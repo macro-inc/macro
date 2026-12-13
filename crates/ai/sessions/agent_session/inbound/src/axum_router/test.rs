@@ -2261,6 +2261,44 @@ async fn a_harness_adopts_an_external_session_with_acp_session_id_and_name() {
     assert_eq!(opened[0].name.as_deref(), Some("Fix auth bug"));
 }
 
+/// An adopted session runs as an agent bound to the machine adopting it, so
+/// the machine access gate always has that machine's binding to check. One
+/// whose agent is bound nowhere, or to another machine, is never adopted.
+#[tokio::test]
+async fn a_harness_adopts_only_as_an_agent_bound_to_itself() {
+    for (named, binding) in [
+        (None, None),
+        (None, Some(harness_id::HarnessId::TEST_B)),
+        (Some(BotId::TEST_A.as_uuid()), None),
+        (
+            Some(BotId::TEST_A.as_uuid()),
+            Some(harness_id::HarnessId::TEST_B),
+        ),
+    ] {
+        let opener = Arc::new(RecordingOpener::default());
+        let mut bots = OneBotDirectory::external_agent();
+        bots.facts.harness_id = binding;
+        let payload = serde_json::json!({
+            "botId": named,
+            "workspace": "/srv/agent",
+            "acpSessionId": "adopted:local-789",
+        })
+        .to_string();
+
+        let response = router_for(opener.clone(), bots)
+            .oneshot(as_harness(payload))
+            .await
+            .unwrap();
+
+        assert_eq!(
+            response.status(),
+            StatusCode::FORBIDDEN,
+            "named {named:?}, bound to {binding:?}"
+        );
+        assert!(opener.opened.lock().unwrap().is_empty());
+    }
+}
+
 #[tokio::test]
 async fn blank_initial_name_on_adopt_is_ignored() {
     let opener = Arc::new(RecordingOpener::default());

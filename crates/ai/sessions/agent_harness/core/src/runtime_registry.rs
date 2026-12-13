@@ -87,9 +87,10 @@ impl<Sender> Clone for ListedConnection<Sender> {
 /// Every harness's live runtime connection.
 pub struct RuntimeRegistry<Sender> {
     connections: DashMap<HarnessId, ListedConnection<Sender>>,
-    /// O(1) index from live `RuntimeConnectionId` to its `TransportKind`, so
-    /// session hot paths resolve transport without querying Postgres.
-    connection_transports: DashMap<RuntimeConnectionId, TransportKind>,
+    /// O(1) index from live `RuntimeConnectionId` to the harness it serves
+    /// and its `TransportKind`, so session hot paths resolve either without
+    /// querying Postgres.
+    connection_transports: DashMap<RuntimeConnectionId, (HarnessId, TransportKind)>,
     presence: Option<Arc<dyn HarnessPresence>>,
     live_sessions: Option<mpsc::UnboundedSender<LiveRuntimeSessions>>,
 }
@@ -170,7 +171,16 @@ where
     ) -> Option<TransportKind> {
         self.connection_transports
             .get(&connection)
-            .map(|entry| *entry.value())
+            .map(|entry| entry.value().1)
+    }
+
+    /// The harness a specific live `connection` serves, in O(1) memory. A
+    /// redial's displaced connection keeps its harness until it closes.
+    #[must_use]
+    pub fn harness_of_connection(&self, connection: RuntimeConnectionId) -> Option<HarnessId> {
+        self.connection_transports
+            .get(&connection)
+            .map(|entry| entry.value().0)
     }
 
     /// The dial metadata recorded for `harness`'s live runtime connection, if any.
@@ -346,7 +356,8 @@ where
         // Listed before it is watched: a socket that dies immediately would
         // otherwise have its eviction run before the entry it is meant to
         // remove exists, leaving the dead connection listed for good.
-        self.connection_transports.insert(listed.id, transport);
+        self.connection_transports
+            .insert(listed.id, (harness, transport));
         if let Some(displaced) = self.connections.insert(harness, listed.clone()) {
             displaced.connection.evict();
             tracing::info!(
@@ -811,6 +822,10 @@ where
 
     fn transport_of_connection(&self, connection: RuntimeConnectionId) -> Option<TransportKind> {
         self.registry.transport_of_connection(connection)
+    }
+
+    fn harness_of_connection(&self, connection: RuntimeConnectionId) -> Option<HarnessId> {
+        self.registry.harness_of_connection(connection)
     }
 
     async fn access_facts(

@@ -635,6 +635,47 @@ impl RuntimeAccessFacts {
             (true, _) | (false, None) => self.agent_owner_may_use,
         }
     }
+
+    /// Whether the person named may act on the runtime directly: answer the
+    /// agent's permission requests and questions, or change its model or
+    /// options. These reach the machine itself rather than going through the
+    /// agent, so only someone who may run there may do them, whatever kind of
+    /// agent it is.
+    #[must_use]
+    pub const fn person_may_control(&self) -> bool {
+        matches!(self.actor_may_use, Some(true))
+    }
+}
+
+/// How an action on an agent's registered runtime is held to that runtime's
+/// access.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuntimeGate {
+    /// A turn: runs when [`RuntimeAccessFacts::may_run`] says so.
+    Turn,
+    /// Acts on the runtime for a person (an answer to the agent, or a change
+    /// of its model or options): that person must pass
+    /// [`RuntimeAccessFacts::person_may_control`]. The harness's own changes,
+    /// which name nobody, pass.
+    PersonControl,
+    /// Open to anyone with edit access to the session: stopping or compacting
+    /// it never gives the runtime new work.
+    Open,
+}
+
+impl RuntimeGate {
+    /// The gate `action` passes on an agent's registered runtime.
+    #[must_use]
+    pub const fn of(action: &AgentAction) -> Self {
+        match action {
+            AgentAction::Prompt(_) => Self::Turn,
+            AgentAction::RespondToPermission(_)
+            | AgentAction::RespondElicitation(_)
+            | AgentAction::SetConfigOption(_)
+            | AgentAction::SetModel(_) => Self::PersonControl,
+            AgentAction::Stop | AgentAction::Compact => Self::Open,
+        }
+    }
 }
 
 /// One operation executed by the harness for an agent session.

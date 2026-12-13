@@ -147,6 +147,18 @@ describe('interaction responses', () => {
     dispose();
   });
 
+  it('says why someone without access to the agent machine cannot answer', async () => {
+    const { controller, issue, onFailure, dispose } = setup();
+    const reason =
+      "You don't have access to Studio Mac, where this agent runs. Ask its owner for access.";
+    issue.mockResolvedValueOnce(
+      err([{ code: 'NO_RUNTIME_ACCESS', message: reason }])
+    );
+    expect(await controller.respond(approval)).toBe(false);
+    expect(onFailure).toHaveBeenCalledExactlyOnceWith(reason);
+    dispose();
+  });
+
   it('releases answers after a network error or a disappearing session', async () => {
     const { controller, issue, onFailure, setSessionId, dispose } = setup();
     issue.mockRejectedValueOnce(new Error('network'));

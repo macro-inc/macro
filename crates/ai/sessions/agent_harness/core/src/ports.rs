@@ -456,6 +456,13 @@ pub trait RuntimeConnections: Send + Sync + 'static {
         None
     }
 
+    /// The harness a specific live `connection` in this process serves, or
+    /// `None` when it is not a live connection here. In-memory, like
+    /// [`Self::transport_of_connection`]. Required, so a wrapper never drops
+    /// it: the runtime access gate reads it to tell which machine a session
+    /// is attached to.
+    fn harness_of_connection(&self, connection: RuntimeConnectionId) -> Option<HarnessId>;
+
     /// The sessions a runtime dialing in for `harness` reported as live, as
     /// [`HarnessBindings::sessions_on_harness`] resolves them.
     fn sessions_on_harness(

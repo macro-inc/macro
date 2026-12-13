@@ -55,6 +55,10 @@ impl RuntimeConnections for Offline {
         None
     }
 
+    fn harness_of_connection(&self, _connection: RuntimeConnectionId) -> Option<HarnessId> {
+        None
+    }
+
     /// What a runtime answers about an agent it still runs, so a test can
     /// tell the question reached it.
     async fn session_credential(

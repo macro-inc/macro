@@ -25,9 +25,9 @@ credentials → `crates/ai/sessions/agent_egress`; ACP wire protocol →
   `connectors::McpConnectionsService`; never filter by source, flag or `enabled`.
 - Never record a session token: spans carry only whether one was presented and
   matched.
-- An external runtime's prompt is authorized when accepted and again at
-  dispatch (`runtime_refusal`), so a prompt queued before access was removed
-  never runs.
+- `runtime_refusal` (at accept and dispatch) holds prompts and a person's
+  answers and model/option changes to the machine (`RuntimeGate`); controls
+  naming nobody are refused on a bound machine (`personless_refusal`).
 - Only directly authenticated users with edit access answer ACP permissions;
   programs (`macro_authorization::is_program_run`) may deny but never approve.
 - The fan-out cap (`core/src/fanout.rs`) holds only action-caused chains

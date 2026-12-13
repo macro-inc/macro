@@ -148,6 +148,11 @@ where
         id: AgentSessionId,
         event: ControlEvent,
     ) -> agent_session_core::error::Result<AcceptedControl> {
+        // Only a bot credential acting for nobody sends a control that names
+        // no person: every internal caller names whose it is.
+        if event.actor.is_none() {
+            self.refuse_personless(id, Some(&event.action)).await?;
+        }
         let action = DeliverAction::control(event);
         let action_id = action.id;
         let outcome = self
@@ -187,6 +192,11 @@ where
         actor: Option<MacroUserIdStr<'static>>,
         prompter: agent_session_core::model::PrompterKind,
     ) -> agent_session_core::error::Result<()> {
+        // The edited prompt becomes the editor's, so an editor acting for
+        // nobody would leave it to run on the agent owner's access.
+        if actor.is_none() {
+            self.refuse_personless(id, None).await?;
+        }
         self.execute(
             id,
             HarnessCommand::EditQueued {
@@ -553,5 +563,57 @@ where
         self.sessions.set_sandbox_size(session_id, size).await?;
         self.sessions.set_user_sandbox_size(owner, size).await?;
         Ok(())
+    }
+}
+
+impl<
+    Sessions,
+    Containers,
+    Announcer,
+    Runtimes,
+    PromptContext,
+    PromptComposer,
+    Egress,
+    Lifecycle,
+    Notifier,
+>
+    AgentHarnessService<
+        Sessions,
+        Containers,
+        Announcer,
+        Runtimes,
+        PromptContext,
+        PromptComposer,
+        Egress,
+        Lifecycle,
+        Notifier,
+    >
+where
+    Sessions: AgentSessionService,
+    Containers: ContainerManager,
+    Announcer: SessionAnnouncer,
+    Runtimes: RuntimeConnections,
+    PromptContext: MessagePromptContext,
+    PromptComposer: AgentPromptComposer,
+    Egress: SandboxEgressProvisioner,
+    Lifecycle: AgentSessionLifecyclePublisher,
+    Notifier: AgentSessionNotifier,
+{
+    /// Refuse a control from outside the harness that acts for nobody where
+    /// it would reach an agent's registered runtime on its owner's access.
+    async fn refuse_personless(
+        &self,
+        id: AgentSessionId,
+        action: Option<&AgentAction>,
+    ) -> agent_session_core::error::Result<()> {
+        match self
+            .inner
+            .personless_refusal(id, action)
+            .await
+            .map_err(into_session_error)?
+        {
+            Some(reason) => Err(AgentSessionError::NoRuntimeAccess(reason)),
+            None => Ok(()),
+        }
     }
 }

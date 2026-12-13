@@ -161,6 +161,7 @@ impl SubagentRuns for RecordingSubagentRuns {
                 recent_steps: vec!["Inspecting files".to_owned()],
                 artifacts: Vec::new(),
                 result_preview: None,
+                pending_approvals: Vec::new(),
             }])
         })
     }

@@ -3,7 +3,7 @@
 //! a collaborator.
 
 use super::*;
-use crate::model::RuntimeAccessFacts;
+use crate::model::{RuntimeAccessFacts, RuntimeGate};
 use agent_session_core::error::NO_RUNTIME_ACCESS_CODE;
 use agent_session_core::events::{
     AgentSessionLifecycleEvent, CommandFailure, CommandRejectedMetadata,
@@ -80,10 +80,18 @@ where
         Err(AgentSessionError::NoRuntimeAccess(reason).into())
     }
 
-    /// Why a queued turn may not run on the session's runtime, or `None` when
-    /// it may. A sandboxed coder session whose owner is outside staff never
+    /// Why an action may not reach the session's runtime, or `None` when it
+    /// may. A sandboxed coder session whose owner is outside staff never
     /// runs again ([`hold_coder_to_staff`]), so its waiting turns are refused
     /// and dropped rather than put back to be refused at every dispatch.
+    ///
+    /// On an agent's registered runtime (a paired machine or a Macro
+    /// computer) a turn is held to [`RuntimeAccessFacts::may_run`], and a
+    /// person's answer to the agent or change of its model or options to
+    /// [`RuntimeAccessFacts::person_may_control`] ([`RuntimeGate`]). A
+    /// person's action is also refused while the session is still attached to
+    /// a runtime its agent is no longer bound to: the access checked is the
+    /// bound runtime's, not that one's.
     pub(super) async fn runtime_refusal(
         &self,
         session_id: AgentSessionId,
@@ -94,27 +102,134 @@ where
         if coder_refused(&session)? {
             return Ok(Some(CODER_STAFF_ONLY.to_owned()));
         }
-        if !matches!(action, AgentAction::Prompt(_)) {
+        let gate = RuntimeGate::of(action);
+        if gate == RuntimeGate::Open
+            || AgentKind::for_session(session.bot_id, &session.harness)? != AgentKind::External
+        {
             return Ok(None);
         }
-        if AgentKind::for_session(session.bot_id, &session.harness)? != AgentKind::External {
+        // The harness's own changes (the model it selects when the session
+        // opens) name nobody. Controls from outside the harness that name
+        // nobody never get this far: see `personless_refusal`.
+        if gate == RuntimeGate::PersonControl && actor.is_none() {
             return Ok(None);
         }
-        let facts = self
-            .runtimes
-            .access_facts(session.bot_id, actor)
-            .await
-            .map_err(|error| HarnessError::RuntimeDirectory(rootcause::report!(error).into()))?;
-        let Some(facts) = facts.filter(|facts| !facts.may_run()) else {
+        if actor.is_some() && self.attached_elsewhere(&session).await? {
+            tracing::warn!(
+                agent.session.id = %session_id,
+                bot_id = %session.bot_id,
+                ?gate,
+                "refused a person's action: the session is attached to a runtime its agent is no longer bound to"
+            );
+            return Ok(Some(MOVED_OFF_RUNTIME.to_owned()));
+        }
+        let facts = self.runtime_facts(&session, actor).await?;
+        let Some(facts) = facts else {
             return Ok(None);
         };
+        let allowed = match gate {
+            RuntimeGate::Turn => facts.may_run(),
+            RuntimeGate::PersonControl => facts.person_may_control(),
+            RuntimeGate::Open => true,
+        };
+        if allowed {
+            return Ok(None);
+        }
         tracing::warn!(
             agent.session.id = %session_id,
             bot_id = %session.bot_id,
             resident = facts.resident,
-            "refused a turn: no access to the agent's runtime"
+            ?gate,
+            "refused an action: no access to the agent's runtime"
         );
-        Ok(Some(runtime_refusal_reason(&facts)))
+        Ok(Some(match gate {
+            RuntimeGate::PersonControl => person_refusal_reason(&facts.runtime_name),
+            RuntimeGate::Turn | RuntimeGate::Open => runtime_refusal_reason(&facts),
+        }))
+    }
+
+    /// Refuse a person's answer to the agent, or change of its model or
+    /// options, that they may not make on the session's runtime. Only the
+    /// caller hears why: nothing was queued or announced.
+    pub(super) async fn authorize_control(
+        &self,
+        session_id: AgentSessionId,
+        command: &DeliverAction,
+    ) -> Result<()> {
+        match self
+            .runtime_refusal(session_id, &command.action, command.actor.as_ref())
+            .await?
+        {
+            Some(reason) => Err(AgentSessionError::NoRuntimeAccess(reason).into()),
+            None => Ok(()),
+        }
+    }
+
+    /// Why an action that names no person, arriving from outside the harness
+    /// (a bot credential acting for nobody), may not reach the session's
+    /// runtime, or `None` when it may. On an agent's registered runtime a turn
+    /// or a control acts for someone, and with nobody named it would run on
+    /// the agent owner's access. Stopping and compacting stay open. The
+    /// harness's own actions never come through here.
+    ///
+    /// `action` is `None` for an edit of a queued prompt, which becomes the
+    /// editor's prompt.
+    pub(super) async fn personless_refusal(
+        &self,
+        session_id: AgentSessionId,
+        action: Option<&AgentAction>,
+    ) -> Result<Option<String>> {
+        if action.is_some_and(|action| RuntimeGate::of(action) == RuntimeGate::Open) {
+            return Ok(None);
+        }
+        let session = self.sessions.get_session(session_id).await?;
+        if AgentKind::for_session(session.bot_id, &session.harness)? != AgentKind::External {
+            return Ok(None);
+        }
+        let runtime = match self.runtime_facts(&session, None).await? {
+            Some(facts) => facts.runtime_name,
+            None if self.attached_elsewhere(&session).await? => {
+                return Ok(Some(MOVED_OFF_RUNTIME.to_owned()));
+            }
+            None => return Ok(None),
+        };
+        tracing::warn!(
+            agent.session.id = %session_id,
+            bot_id = %session.bot_id,
+            "refused an action that acts for nobody on the agent's runtime"
+        );
+        Ok(Some(personless_refusal_reason(&runtime)))
+    }
+
+    async fn runtime_facts(
+        &self,
+        session: &AgentSession,
+        actor: Option<&MacroUserIdStr<'static>>,
+    ) -> Result<Option<RuntimeAccessFacts>> {
+        self.runtimes
+            .access_facts(session.bot_id, actor)
+            .await
+            .map_err(|error| HarnessError::RuntimeDirectory(rootcause::report!(error).into()))
+    }
+
+    /// Whether the session is attached to a live runtime connection here
+    /// whose harness is not its agent's current binding: the agent was
+    /// unbound from that runtime, or moved to another, while the session
+    /// stayed attached. A redial on the same harness is not elsewhere.
+    async fn attached_elsewhere(&self, session: &AgentSession) -> Result<bool> {
+        let Some(serving) = self
+            .sessions
+            .attached_connection(session.id)
+            .and_then(|attached| self.runtimes.harness_of_connection(attached))
+        else {
+            return Ok(false);
+        };
+        let bound = self
+            .runtimes
+            .bound_harness(session.bot_id)
+            .await
+            .map_err(AgentSessionError::Unknown)?;
+        Ok(bound != Some(serving))
     }
 
     /// Settle a prompt refused for runtime access: its conversation turn
@@ -389,15 +504,33 @@ fn refusal_message_id(session_id: AgentSessionId, action_id: AgentActionId) -> m
 /// What the person prompting is told. A resident stops when its owner loses
 /// access, whoever prompts it; a coding agent needs its prompter to have it.
 fn runtime_refusal_reason(facts: &RuntimeAccessFacts) -> String {
-    let runtime = &facts.runtime_name;
     if facts.resident || facts.actor_may_use.is_none() {
-        format!("This agent has stopped: its owner no longer has access to {runtime}.")
-    } else {
         format!(
-            "You don't have access to {runtime}, where this agent runs. Ask its owner for access."
+            "This agent has stopped: its owner no longer has access to {}.",
+            facts.runtime_name
         )
+    } else {
+        person_refusal_reason(&facts.runtime_name)
     }
 }
+
+/// What a person without access to the agent's runtime is told.
+fn person_refusal_reason(runtime: &str) -> String {
+    format!("You don't have access to {runtime}, where this agent runs. Ask its owner for access.")
+}
+
+/// What a caller acting for nobody is told.
+fn personless_refusal_reason(runtime: &str) -> String {
+    format!(
+        "This agent runs on {runtime}, so this needs to come from a person with access to it. \
+         Send it as that person (a token that acts for them), or ask the owner of {runtime} for access."
+    )
+}
+
+/// What a person is told when the session is attached to a runtime its agent
+/// has left.
+const MOVED_OFF_RUNTIME: &str = "This agent no longer runs on the machine this session is \
+     attached to. Start a new session with it.";
 
 fn macro_funded(kind: AgentKind) -> bool {
     match kind {

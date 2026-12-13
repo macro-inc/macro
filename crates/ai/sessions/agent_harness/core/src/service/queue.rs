@@ -643,6 +643,7 @@ where
                 self.enqueue_then_dispatch(session_id, command).await
             }
             HarnessCommand::Deliver(command) => {
+                self.authorize_control(session_id, &command).await?;
                 self.deliver(session_id, command).await?;
                 Ok(CommandOutcome::Completed)
             }

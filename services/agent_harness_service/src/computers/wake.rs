@@ -154,6 +154,17 @@ impl<Inner: RuntimeConnections, Waker: DispatchWaker> RuntimeConnections
         self.inner.connection_of(harness)
     }
 
+    fn transport_of_connection(
+        &self,
+        connection: RuntimeConnectionId,
+    ) -> Option<agent_harness_core::telemetry::TransportKind> {
+        self.inner.transport_of_connection(connection)
+    }
+
+    fn harness_of_connection(&self, connection: RuntimeConnectionId) -> Option<HarnessId> {
+        self.inner.harness_of_connection(connection)
+    }
+
     fn sessions_on_harness(
         &self,
         harness: HarnessId,
