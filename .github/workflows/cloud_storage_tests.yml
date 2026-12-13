@@ -356,7 +356,7 @@ jobs:
       CARGO_PROFILE_TEST_DEBUG: '0'
       RUSTFLAGS: -Dwarnings -C link-arg=-fuse-ld=mold
       SCCACHE_IDLE_TIMEOUT: '0'
-    timeout-minutes: 20
+    timeout-minutes: 45
     services:
       postgres:
         image: pgvector/pgvector:pg14

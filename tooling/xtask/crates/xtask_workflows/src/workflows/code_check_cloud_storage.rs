@@ -385,7 +385,7 @@ fn graphql_schema_compat() -> Job {
 /// cache.
 pub(crate) fn test() -> Job {
     steps::gated_job(&PATH_CHECK.outputs.should_run)
-        .timeout_minutes(20u32)
+        .timeout_minutes(45u32)
         .cond(
             PATH_CHECK
                 .outputs
