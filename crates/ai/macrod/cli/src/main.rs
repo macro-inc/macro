@@ -27,6 +27,7 @@ mod dispatch;
 #[cfg(unix)]
 mod enroll;
 mod executable;
+mod guard;
 #[cfg(unix)]
 mod handoff;
 mod harness;

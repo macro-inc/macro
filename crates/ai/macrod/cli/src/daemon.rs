@@ -72,6 +72,23 @@ pub type InheritedAgent = crate::handoff::HandedOffAgent;
 #[cfg(not(unix))]
 pub type InheritedAgent = std::convert::Infallible;
 
+/// The folders this daemon opens sessions in: its workspace, the worktrees
+/// it creates for native Herdr sessions, and on a Macro computer the managed
+/// workspace name the service uses for it.
+fn runtime_guard(
+    config: &Config,
+    #[cfg(unix)] workspaces: Option<&crate::herdr::repositories::Workspaces>,
+    computer: bool,
+) -> crate::guard::RuntimeGuard {
+    let guard = crate::guard::RuntimeGuard::new(&config.workspace.path);
+    #[cfg(unix)]
+    let guard = match workspaces {
+        Some(workspaces) => guard.with_root(workspaces.worktrees()),
+        None => guard,
+    };
+    if computer { guard.on_computer() } else { guard }
+}
+
 /// How long a handoff may take before macrod gives up on keeping the agent.
 #[cfg(unix)]
 const HANDOFF_TIMEOUT: Duration = Duration::from_secs(30);
@@ -129,6 +146,12 @@ impl Daemon {
                 &config.workspace.path,
             ))
         });
+        let guard = runtime_guard(
+            &config,
+            #[cfg(unix)]
+            workspaces.as_ref(),
+            computer.is_some(),
+        );
         // Taken before the runtime dials: connecting can bind an agent and
         // let someone ask it for a session, and the stream must replay that
         // request however late it opens. This floor is this machine's clock,
@@ -144,6 +167,7 @@ impl Daemon {
             &credentials,
             config.harness.clone(),
             &config.workspace.path,
+            guard,
             tap,
             turns.clone(),
             adopted,

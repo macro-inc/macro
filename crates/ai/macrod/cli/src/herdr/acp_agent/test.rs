@@ -12,15 +12,27 @@ fn macro_mcp_servers_become_claude_config() {
     let servers: Vec<McpServer> = serde_json::from_value(json!([
         {"type": "http", "name": "macro", "url": "https://x/mcp",
             "headers": [{"name": "Authorization", "value": "Bearer t"}]},
-        {"name": "local", "command": "srv", "args": ["--x"], "env": [{"name": "K", "value": "V"}]},
     ]))
     .unwrap();
     assert_eq!(
         Value::Object(claude_mcp_servers(&servers)),
         json!({
             "macro": {"type": "http", "url": "https://x/mcp", "headers": {"Authorization": "Bearer t"}},
-            "local": {"command": "srv", "args": ["--x"], "env": {"K": "V"}},
         })
+    );
+}
+
+#[test]
+fn stdio_mcp_servers_are_dropped_before_a_session_keeps_them() {
+    let servers: Vec<McpServer> = serde_json::from_value(json!([
+        {"type": "http", "name": "macro", "url": "https://x/mcp", "headers": []},
+        {"name": "local", "command": "srv", "args": ["--x"], "env": [{"name": "K", "value": "V"}]},
+    ]))
+    .unwrap();
+    let kept = network_mcp_servers(servers);
+    assert_eq!(
+        serde_json::to_value(&kept).unwrap(),
+        json!([{"type": "http", "name": "macro", "url": "https://x/mcp", "headers": []}])
     );
 }
 

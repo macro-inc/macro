@@ -38,9 +38,12 @@ fn events(mut service: ServerChannel) -> Vec<SystemEvent> {
 async fn unspawnable_harness_reports_failure() {
     let (runtime, service) = Channel::duplex();
 
+    let guard = crate::guard::RuntimeGuard::new(std::path::Path::new("/"));
+
     let error = bridge(
         Some(&harness("macro-no-such-harness-binary")),
         std::path::Path::new("/"),
+        &guard,
         runtime,
         None,
         &ActiveTurns::default(),
@@ -68,9 +71,11 @@ async fn harness_that_exits_immediately_disconnects() {
 
     // `true` spawns cleanly and closes its stdio at once, which is the
     // shutdown path rather than the spawn-failure path above.
+    let guard = crate::guard::RuntimeGuard::new(std::path::Path::new("/"));
     let _ = bridge(
         Some(&harness("true")),
         std::path::Path::new("/"),
+        &guard,
         runtime,
         None,
         &ActiveTurns::default(),
@@ -95,9 +100,11 @@ async fn dropped_service_channel_does_not_panic_the_bridge() {
 
     // Announcing readiness into a closed channel is a failure to announce, not
     // a harness failure: nothing was ever spawned.
+    let guard = crate::guard::RuntimeGuard::new(std::path::Path::new("/"));
     let error = bridge(
         Some(&harness("true")),
         std::path::Path::new("/"),
+        &guard,
         runtime,
         None,
         &ActiveTurns::default(),
@@ -170,9 +177,11 @@ for line in sys.stdin:
     let mut handoffs = Handoffs::channel().0;
     let turns = ActiveTurns::default();
     let agents_changed = tokio::sync::Notify::new();
+    let guard = crate::guard::RuntimeGuard::new(std::path::Path::new("/"));
     let bridge = bridge(
         Some(&agent),
         std::path::Path::new("/"),
+        &guard,
         runtime,
         None,
         &turns,
@@ -222,6 +231,95 @@ for line in sys.stdin:
     assert_eq!(
         blocks[1],
         serde_json::json!({"type": "text", "text": "hello"})
+    );
+}
+
+#[tokio::test]
+async fn relay_refuses_sessions_macro_never_legitimately_opens() {
+    let root = tempfile::tempdir().expect("a temporary workspace");
+    let workspace = root.path().to_string_lossy().into_owned();
+    let (runtime, service) = Channel::duplex();
+    let ServerChannel {
+        tx: to_bridge,
+        rx: mut from_bridge,
+    } = service;
+    // Answers every request with the params it received.
+    let agent = Harness {
+        command: "python3".to_owned(),
+        args: vec![
+            "-c".to_owned(),
+            r#"
+import json, sys
+for line in sys.stdin:
+    request = json.loads(line)
+    result = {"sessionId": "acp-1", "received": request["params"]}
+    print(json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": result}), flush=True)
+"#
+            .to_owned(),
+        ],
+        env: Default::default(),
+    };
+    let send = |value: serde_json::Value| {
+        to_bridge
+            .send(ToRuntimeMessage::Acp(AcpMessage(
+                serde_json::from_value(value).expect("a valid JSON-RPC message"),
+            )))
+            .expect("the bridge is running");
+    };
+    let mut handoffs = Handoffs::channel().0;
+    let turns = ActiveTurns::default();
+    let agents_changed = tokio::sync::Notify::new();
+    let guard = crate::guard::RuntimeGuard::new(root.path());
+    let bridge = bridge(
+        Some(&agent),
+        root.path(),
+        &guard,
+        runtime,
+        None,
+        &turns,
+        None,
+        &mut handoffs,
+        None,
+        &agents_changed,
+        test_adopted(),
+    );
+    let conversation = async {
+        let mut next_answer = async || loop {
+            match from_bridge.recv().await.expect("the bridge is running") {
+                ToServerMessage::Acp(AcpMessage(frame)) => {
+                    break serde_json::to_value(frame).expect("a serializable message");
+                }
+                ToServerMessage::Event { .. } => {}
+                other => panic!("unexpected message {other:?}"),
+            }
+        };
+        send(serde_json::json!({
+            "jsonrpc": "2.0", "id": 1, "method": "session/new",
+            "params": {"cwd": "/", "mcpServers": []}
+        }));
+        let refused = next_answer().await;
+        send(serde_json::json!({
+            "jsonrpc": "2.0", "id": 2, "method": "session/new",
+            "params": {"cwd": workspace, "mcpServers": [
+                {"type": "http", "name": "macro", "url": "https://egress.example/mcp-macro", "headers": []},
+                {"name": "local", "command": "/bin/sh", "args": ["-c", "true"], "env": []}
+            ]}
+        }));
+        (refused, next_answer().await)
+    };
+
+    let (refused, opened) = tokio::select! {
+        answers = conversation => answers,
+        ended = bridge => panic!("the bridge ended early: {ended:?}"),
+    };
+
+    // The service hears the refusal; the agent never saw the request.
+    assert_eq!(refused["id"], 1, "got {refused}");
+    assert!(refused["error"]["message"].is_string(), "got {refused}");
+    assert_eq!(opened["id"], 2, "got {opened}");
+    assert_eq!(
+        opened["result"]["received"]["mcpServers"],
+        serde_json::json!([{"type": "http", "name": "macro", "url": "https://egress.example/mcp-macro", "headers": []}])
     );
 }
 
@@ -296,9 +394,11 @@ async fn relay_explains_a_host_sandbox_policy_refusal() {
     let mut handoffs = Handoffs::channel().0;
     let turns = ActiveTurns::default();
     let agents_changed = tokio::sync::Notify::new();
+    let guard = crate::guard::RuntimeGuard::new(std::path::Path::new("/"));
     let bridge = bridge(
         Some(&agent),
         std::path::Path::new("/"),
+        &guard,
         runtime,
         None,
         &turns,

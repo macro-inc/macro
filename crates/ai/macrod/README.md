@@ -280,8 +280,7 @@ session credential through Macro's egress proxy.
 
 Claude receives MCP configuration in a private file. Codex receives per-launch
 MCP overrides; HTTP credentials come from private environment files sourced in
-the native pane, and stdio servers use private launch scripts. This requires a
-Bourne-compatible pane shell. User-wide Codex configuration is unchanged. SSE MCP
+the native pane. This requires a Bourne-compatible pane shell. User-wide Codex configuration is unchanged. SSE MCP
 servers are rejected for Codex; use streamable HTTP.
 
 A native agent reads its Macro credential once, at launch, and keeps it while
@@ -370,6 +369,24 @@ automatic relaunch when its Macro credential goes stale (restart it in Herdr).
 Transcripts still end its turns. Without a reported session ID, macrod finds
 Codex's transcript by working directory and start time. Viewer windows
 (`macrod herdr-pane`) report their own state through OSC 7501.
+
+## What macrod refuses from Macro
+
+macrod checks every session Macro opens, loads or resumes on it, for every
+harness (native Herdr sessions and generic ACP agents alike), before the agent
+sees it:
+
+- **MCP servers are network endpoints only.** Macro hands sessions HTTP
+  servers through its egress proxy. An MCP entry that is a local command line
+  (ACP stdio) is dropped with a warning in the daemon log naming the entry,
+  never run.
+- **Sessions open only in the folders this machine serves:** `[workspace]
+  path` and below, and the worktrees macrod creates for native sessions
+  (`~/.macrod/herdr/<harness-id>/worktrees`, or under **Storage**). Paths are
+  compared after resolving symbolic links, and on Windows regardless of case or
+  `\\?\` prefix. Any other working directory is refused with an error naming
+  the workspace. Sessions adopted with `/macro-rc` keep the directory of the
+  terminal they run in.
 
 ## What opened a session
 

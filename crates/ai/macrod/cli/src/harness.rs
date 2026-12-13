@@ -18,6 +18,7 @@ use crate::clients::acp_probe::{ProbeError, ProbeSubprocess, probe_subprocess};
 use crate::clients::acp_process::{AcpProcess, AgentEvent, AttachedAgent, RunningAgent};
 use crate::computer::Computer;
 use crate::config::Harness;
+use crate::guard::RuntimeGuard;
 use crate::self_knowledge::SelfKnowledge;
 use crate::turns::ActiveTurns;
 use agent_client_protocol::{LineDirection, RawJsonRpcMessage};
@@ -84,11 +85,13 @@ type LineObserver = Arc<dyn Fn(&str, LineDirection) + Send + Sync>;
 /// Tracks active turns in `turns` and hands every ACP line to `tap` when there
 /// is one. `handoff` asks the bridge to stop at a line boundary and hand the
 /// primary agent over instead. `agents_changed` is raised when the service
-/// says the agents bound to this harness may have changed.
+/// says the agents bound to this harness may have changed. `guard` checks
+/// every frame from the service before it is delivered.
 #[expect(clippy::too_many_arguments, reason = "the bridge's whole input")]
 pub(crate) async fn bridge(
     harness: Option<&Harness>,
     cwd: &Path,
+    guard: &RuntimeGuard,
     channel: RuntimeChannel,
     tap: Option<LineTap>,
     turns: &ActiveTurns,
@@ -139,6 +142,7 @@ pub(crate) async fn bridge(
             relay(
                 attached,
                 mux,
+                guard,
                 &mut to_service,
                 &mut from_service,
                 probes.as_ref(),
@@ -232,6 +236,7 @@ async fn next_primary_event(primary: &mut Option<AttachedAgent>) -> AgentEvent {
 async fn relay(
     mut primary: Option<AttachedAgent>,
     mut mux: AcpMux,
+    guard: &RuntimeGuard,
     to_service_slot: &mut Option<tokio::sync::mpsc::UnboundedSender<ToServerMessage>>,
     from_service: &mut tokio::sync::mpsc::UnboundedReceiver<ToRuntimeMessage>,
     probes: Option<&HarnessModelProbes>,
@@ -307,6 +312,16 @@ async fn relay(
             message = from_service.recv() => {
                 match message {
                     Some(ToRuntimeMessage::Acp(AcpMessage(frame))) => {
+                        let frame = match guard.check(frame) {
+                            Ok(frame) => frame,
+                            Err(refusal) => {
+                                observe_frame(observer, &refusal, LineDirection::Stdout);
+                                if to_service.send(ToServerMessage::Acp(AcpMessage(*refusal))).is_err() {
+                                    return Ok(Relayed::Closed);
+                                }
+                                continue;
+                            }
+                        };
                         let raw_for_adopted = encode(&frame);
                         match mux.route_from_service(frame) {
                             RouteAction::ForwardToPrimary(frame) => {
@@ -363,6 +378,7 @@ async fn relay(
                             hand_off(
                                 agent,
                                 &mut mux,
+                                guard,
                                 to_service,
                                 from_service,
                                 turns,
@@ -403,9 +419,11 @@ async fn relay(
 /// service go to the agent, and the socket is flushed and closed before the
 /// agent's pipes are returned.
 #[cfg(unix)]
+#[expect(clippy::too_many_arguments, reason = "the handoff's whole input")]
 async fn hand_off(
     mut agent: AttachedAgent,
     mux: &mut AcpMux,
+    guard: &RuntimeGuard,
     to_service: tokio::sync::mpsc::UnboundedSender<ToServerMessage>,
     from_service: &mut tokio::sync::mpsc::UnboundedReceiver<ToRuntimeMessage>,
     turns: &ActiveTurns,
@@ -426,7 +444,10 @@ async fn hand_off(
     drop(to_service);
     let drained = tokio::time::timeout(HANDOFF_TIMEOUT, async {
         while let Some(message) = from_service.recv().await {
+            // The socket is closing, so a refused request goes unanswered:
+            // the service asks again of the next process image.
             if let ToRuntimeMessage::Acp(AcpMessage(frame)) = message
+                && let Ok(frame) = guard.check(frame)
                 && let RouteAction::ForwardToPrimary(frame) = mux.route_from_service(frame)
                 && let Ok(frame) = teach(self_knowledge, frame, computer)
                 && let Some(line) = encode(&frame)

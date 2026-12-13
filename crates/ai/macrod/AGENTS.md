@@ -32,7 +32,7 @@ a terminal panel. See `docs/architecture/macro-computers.md`.
   (agents run `teammates_admin guest`).
 - Bump `FORMAT_VERSION` in `cli/src/handoff.rs` when `HandoffState` changes.
 - Updates wait for idle; only tagged release builds update, never `macrod service`.
-- The Codex bridge never picks a sandbox mode, least of all full access.
+- Codex never gets a sandbox mode; `cli/src/guard.rs` vets every Macro frame.
 - `cli/src/herdr/` is `#[cfg(unix)]`. Route herdr calls through `HerdrCli`,
   add capabilities to both backends in `cli/src/herdr/cli/`, and find `hc` via
   `HC_BIN`, never `PATH`.

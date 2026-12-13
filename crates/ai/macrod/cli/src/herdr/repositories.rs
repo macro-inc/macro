@@ -38,6 +38,12 @@ impl<Store: RepositoryStore> Workspaces<Store> {
         }
     }
 
+    /// Where session worktrees live: the only folders besides the configured
+    /// workspace that native sessions open in.
+    pub(crate) fn worktrees(&self) -> PathBuf {
+        self.root.join("worktrees")
+    }
+
     /// The session's worktree under `root/worktrees/<session>`. One that
     /// exists is returned as it is, on whatever branch its agent left it,
     /// without a fetch: only a new worktree fetches `origin/main` and starts
@@ -70,7 +76,7 @@ impl<Store: RepositoryStore> Workspaces<Store> {
     async fn worktree(&self, session: &str, url: &str) -> rootcause::Result<PathBuf> {
         let repository = Repository::parse(url)?;
         let _guard = self.preparing.lock().await;
-        let path = self.root.join("worktrees").join(session);
+        let path = self.worktrees().join(session);
         if path.exists() {
             let remote = git(&path, &["remote", "get-url", "origin"]).await?;
             if Repository::parse(&remote)?.key != repository.key {

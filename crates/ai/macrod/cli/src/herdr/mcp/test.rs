@@ -6,12 +6,11 @@ fn servers(servers: serde_json::Value) -> Vec<McpServer> {
 }
 
 #[test]
-fn native_codex_mcp_keeps_headers_and_stdio_secrets_out_of_arguments() {
+fn native_codex_mcp_keeps_headers_out_of_arguments() {
     use std::os::unix::fs::PermissionsExt as _;
     let root = tempfile::tempdir().unwrap();
     let prepared = codex(root.path(), &servers(json!([
         {"name":"macro.tools", "type":"http", "url":"https://example.com/mcp", "headers":[{"name":"Authorization","value":"Bearer private-test-token"}]},
-        {"name":"local", "command":"example", "args":["private-argument"], "env":[{"name":"TOKEN","value":"private-environment"}]},
     ]))).unwrap();
     assert!(!prepared.args.join(" ").contains("private-"));
     for pair in prepared.args.chunks_exact(2) {
@@ -28,15 +27,10 @@ fn native_codex_mcp_keeps_headers_and_stdio_secrets_out_of_arguments() {
             & 0o777,
         0o600
     );
-    assert!(
-        std::fs::read_to_string(root.path().join("mcp-1.sh"))
-            .unwrap()
-            .contains("private-argument")
-    );
 }
 
 #[test]
-fn unsupported_transport_and_shell_injection_are_rejected() {
+fn unsupported_transports_are_rejected() {
     let root = tempfile::tempdir().unwrap();
     assert!(
         codex(
@@ -47,5 +41,11 @@ fn unsupported_transport_and_shell_injection_are_rejected() {
         )
         .is_err()
     );
-    assert!(codex(root.path(), &servers(json!([{"name":"bad", "command":"example", "args":[], "env":[{"name":"X; echo bad", "value":"value"}]}]))).is_err());
+    assert!(
+        codex(
+            root.path(),
+            &servers(json!([{"name":"local", "command":"example", "args":[], "env":[]}]))
+        )
+        .is_err()
+    );
 }

@@ -8,6 +8,7 @@
 
 pub mod adapter;
 pub mod adopted;
+pub mod guard;
 pub mod mcp;
 pub mod model;
 pub mod mux;

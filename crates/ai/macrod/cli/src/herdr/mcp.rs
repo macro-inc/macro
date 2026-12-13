@@ -48,29 +48,8 @@ pub(crate) fn codex(dir: &Path, servers: &[McpServer]) -> rootcause::Result<Code
             McpServer::Sse(_) => {
                 rootcause::bail!("Codex native MCP requires streamable HTTP, not SSE")
             }
-            McpServer::Stdio(stdio) => {
-                let mut script = String::new();
-                for variable in &stdio.env {
-                    if !valid_variable(&variable.name) {
-                        rootcause::bail!("invalid MCP environment variable");
-                    }
-                    script.push_str(&format!(
-                        "export {}={}\n",
-                        variable.name,
-                        shell_words::quote(&variable.value)
-                    ));
-                }
-                let mut command_line = vec![stdio.command.to_string_lossy().into_owned()];
-                command_line.extend(stdio.args.iter().cloned());
-                script.push_str(&format!("exec {}\n", shell_words::join(&command_line)));
-                let launcher = dir.join(format!("mcp-{index}.sh"));
-                private_file::write(&launcher, script.as_bytes())?;
-                config.insert("command", "/bin/sh".into());
-                let mut launch_args = toml_edit::Array::new();
-                launch_args.push(launcher.to_string_lossy().as_ref());
-                config.insert("args", launch_args.into());
-                &stdio.name
-            }
+            // Stdio servers never get here: `herdr-acp` drops them as a
+            // session opens.
             _ => rootcause::bail!("Codex native MCP does not support this MCP server transport"),
         };
         // TOML quotes both the server key and the inline table's strings.
@@ -89,12 +68,4 @@ pub(crate) fn codex(dir: &Path, servers: &[McpServer]) -> rootcause::Result<Code
         args,
         environment: environment_path,
     })
-}
-
-fn valid_variable(name: &str) -> bool {
-    let mut chars = name.chars();
-    chars
-        .next()
-        .is_some_and(|ch| ch.is_ascii_alphabetic() || ch == '_')
-        && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
 }

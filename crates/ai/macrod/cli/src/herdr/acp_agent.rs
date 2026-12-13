@@ -172,6 +172,24 @@ fn every_mcp_server_fits(params: &Value, decoded: &[McpServer]) -> Result<(), Er
     }
 }
 
+/// The session's network MCP servers. A stdio entry is a command line the
+/// native agent would run as the operator at launch, before any permission
+/// dialog; Macro sends only HTTP servers, so one is dropped, never run.
+fn network_mcp_servers(servers: Vec<McpServer>) -> Vec<McpServer> {
+    servers
+        .into_iter()
+        .filter(|server| {
+            let McpServer::Stdio(stdio) = server else {
+                return true;
+            };
+            // The name only: the command, arguments and environment can
+            // hold credentials.
+            tracing::warn!(mcp_server = %stdio.name, "dropped an MCP server that would run a local command");
+            false
+        })
+        .collect()
+}
+
 mod environment {
     macro_env_var::maybe_env_var! {
         pub struct Home;
@@ -492,14 +510,16 @@ impl Adapter {
             serde_json::to_value(self.list_sessions(request.cwd.as_deref()).await?)
                 .map_err(Error::into_internal_error)
         } else if NewSessionRequest::matches_method(method) {
-            let request: NewSessionRequest = self::params(params.clone())?;
+            let mut request: NewSessionRequest = self::params(params.clone())?;
             every_mcp_server_fits(&params, &request.mcp_servers)?;
+            request.mcp_servers = network_mcp_servers(request.mcp_servers);
             self.new_session(request)
         } else if method == SESSION_CREDENTIAL_METHOD {
             self.session_credential(&self::params(params)?).await
         } else if LoadSessionRequest::matches_method(method) {
-            let request: LoadSessionRequest = self::params(params.clone())?;
+            let mut request: LoadSessionRequest = self::params(params.clone())?;
             every_mcp_server_fits(&params, &request.mcp_servers)?;
+            request.mcp_servers = network_mcp_servers(request.mcp_servers);
             self.load_session(request).await
         } else if SetSessionConfigOptionRequest::matches_method(method) {
             let request: SetSessionConfigOptionRequest = self::params(params)?;
@@ -1377,7 +1397,7 @@ fn config_options(adapter: &dyn HarnessAdapter, current: &str) -> Value {
     }])
 }
 
-/// ACP `mcpServers` entries in Claude Code's `--mcp-config` shape.
+/// ACP `mcpServers` network entries in Claude Code's `--mcp-config` shape.
 pub(crate) fn claude_mcp_servers(servers: &[McpServer]) -> serde_json::Map<String, Value> {
     let headers = |headers: &[HttpHeader]| -> serde_json::Map<String, Value> {
         headers
@@ -1395,18 +1415,6 @@ pub(crate) fn claude_mcp_servers(servers: &[McpServer]) -> serde_json::Map<Strin
             McpServer::Sse(sse) => Some((
                 sse.name.clone(),
                 json!({"type": "sse", "url": sse.url, "headers": headers(&sse.headers)}),
-            )),
-            McpServer::Stdio(stdio) => Some((
-                stdio.name.clone(),
-                json!({
-                    "command": stdio.command,
-                    "args": stdio.args,
-                    "env": stdio
-                        .env
-                        .iter()
-                        .map(|variable| (variable.name.clone(), Value::from(variable.value.clone())))
-                        .collect::<serde_json::Map<_, _>>(),
-                }),
             )),
             _ => None,
         })

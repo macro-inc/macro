@@ -25,6 +25,7 @@ use crate::clients::acp_process::RunningAgent;
 use crate::clients::link::WebSocketDialer;
 use crate::computer::Computer;
 use crate::config::{Harness, HarnessCredentials, MacroApi};
+use crate::guard::RuntimeGuard;
 use crate::harness::{self, BridgeEnd, Handoffs, LineTap};
 use crate::retry_delay::RetryDelays;
 use crate::turns::ActiveTurns;
@@ -80,6 +81,7 @@ impl Runtime {
         credentials: &HarnessCredentials,
         harness: Option<Harness>,
         cwd: &Path,
+        guard: RuntimeGuard,
         tap: Option<LineTap>,
         turns: ActiveTurns,
         adopted: Option<RunningAgent>,
@@ -93,6 +95,7 @@ impl Runtime {
             credentials,
             harness,
             cwd,
+            guard,
             tap,
             turns,
             adopted,
@@ -110,6 +113,7 @@ impl Runtime {
         credentials: &HarnessCredentials,
         harness: Option<Harness>,
         cwd: &Path,
+        guard: RuntimeGuard,
         tap: Option<LineTap>,
         turns: ActiveTurns,
         adopted: Option<RunningAgent>,
@@ -125,6 +129,7 @@ impl Runtime {
             credentials.token.clone(),
             harness,
             cwd.to_owned(),
+            guard,
             tap,
             turns,
             connected_tx,
@@ -177,6 +182,7 @@ async fn serve(
     token: String,
     harness: Option<Harness>,
     cwd: PathBuf,
+    guard: RuntimeGuard,
     tap: Option<LineTap>,
     turns: ActiveTurns,
     connected: watch::Sender<bool>,
@@ -221,6 +227,7 @@ async fn serve(
                 match harness::bridge(
                     harness.as_ref(),
                     &cwd,
+                    &guard,
                     channel,
                     tap.clone(),
                     &turns,

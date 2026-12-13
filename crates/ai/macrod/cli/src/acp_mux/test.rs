@@ -275,9 +275,12 @@ async fn bridge_mcp_only_mode_serves_adopted_sessions_without_primary_subprocess
     let turns = ActiveTurns::default();
     let agents_changed = tokio::sync::Notify::new();
 
+    let guard = crate::guard::RuntimeGuard::new(root.path());
+
     let bridge_fut = bridge(
         None,
         root.path(),
+        &guard,
         runtime,
         None,
         &turns,
@@ -477,9 +480,12 @@ for line in sys.stdin:
     let turns = ActiveTurns::default();
     let agents_changed = tokio::sync::Notify::new();
 
+    let guard = crate::guard::RuntimeGuard::new(root.path());
+
     let bridge_fut = bridge(
         Some(&primary),
         root.path(),
+        &guard,
         runtime,
         None,
         &turns,
