@@ -151,6 +151,17 @@ impl MailAttachmentFiles {
         )
     }
     fn url(&self, key: &str) -> Result<String, AttachmentError> {
+        let object_url = format!("{}/{}", self.distribution_url, urlencoding::encode(key));
+        // Local AWS has no CloudFront: sign for S3 when that is opted in. A
+        // failure fails the request rather than serving an unsigned URL.
+        let local_url = macro_aws_config::sign_local_object_get(&object_url, self.url_ttl_seconds)
+            .map_err(|error| {
+                tracing::error!(?error, "unable to sign local attachment url");
+                AttachmentError::Infrastructure
+            })?;
+        if let Some(url) = local_url {
+            return Ok(url);
+        }
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|_| AttachmentError::Infrastructure)?
@@ -161,11 +172,8 @@ impl MailAttachmentFiles {
             private_key: self.private_key.clone(),
             ..Default::default()
         };
-        cloudfront_sign::get_signed_url(
-            &format!("{}/{}", self.distribution_url, urlencoding::encode(key)),
-            &options,
-        )
-        .map_err(|_| AttachmentError::Infrastructure)
+        cloudfront_sign::get_signed_url(&object_url, &options)
+            .map_err(|_| AttachmentError::Infrastructure)
     }
 }
 fn failed<E: std::fmt::Debug>(error: E) -> AttachmentError {
