@@ -894,6 +894,28 @@ mark {
   transition: background-color 0.3s ease;
 }
 
+/*
+The block menu's targets. The tint layers over a block's own fill (a callout
+keeps its tone) and bleeds past the text on both sides of an unfilled block;
+a block with its own radius keeps it.
+*/
+.md-block-menu-selected {
+  --md-block-menu-tint: var(--color-list-selected-highlighted);
+  background-image: linear-gradient(var(--md-block-menu-tint) 0 0);
+  box-shadow:
+    -6px 0 0 var(--md-block-menu-tint),
+    6px 0 0 var(--md-block-menu-tint);
+}
+
+:where(.md-block-menu-selected) {
+  border-radius: 4px;
+}
+
+/* A filled block already has its own edge. */
+.md-block-menu-selected:is(.md-callout, .md-code-box) {
+  box-shadow: none;
+}
+
 .md-highlight-replaced-nodes-background-color {
   background-color: rgb(from var(--color-accent) r g b / 0.2);
 }

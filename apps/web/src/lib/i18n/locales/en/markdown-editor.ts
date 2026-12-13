@@ -46,4 +46,22 @@ export default {
     "Press '/' for commands, '@' to reference files, ';' for snippets...",
   blankPlaceholderWithAi:
     "Press '/' for commands, '@' to reference files, ';' for snippets, 'space' for AI writing...",
+  // Block handle menu and its conversion submenu. Block names match the
+  // slash menu's.
+  blockActions: 'Block actions',
+  turnInto: 'Turn into',
+  duplicateBlock: 'Duplicate',
+  copyLinkToBlock: 'Copy link to block',
+  commentOnBlock: 'Comment',
+  deleteBlock: 'Delete',
+  commentStartFailed: 'Could not start a comment',
+  normalText: 'Normal Text',
+  heading1: 'Heading 1',
+  heading2: 'Heading 2',
+  heading3: 'Heading 3',
+  bulletList: 'Bullet List',
+  numberedList: 'Numbered List',
+  checklist: 'Checklist',
+  quote: 'Quote',
+  code: 'Code',
 };

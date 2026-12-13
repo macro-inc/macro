@@ -1,16 +1,11 @@
-import {
-  $createListNode,
-  $isListItemNode,
-  $isListNode,
-  type ListItemNode,
-} from '@lexical/list';
+import { IS_MAC } from '@core/constant/isMac';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { $createListNode, $isListItemNode, $isListNode } from '@lexical/list';
 import { mergeRegister } from '@lexical/utils';
 import {
   $getNearestNodeFromDOMNode,
   $getNodeByKey,
   $getRoot,
-  $getSelection,
-  $isRangeSelection,
   COMMAND_PRIORITY_HIGH,
   KEY_DOWN_COMMAND,
   type LexicalEditor,
@@ -19,10 +14,20 @@ import {
 } from 'lexical';
 import { createStore, type SetStoreFunction } from 'solid-js/store';
 
+import {
+  $collectNestedGroup,
+  $getBlockMenuKeys,
+  $isListNestingWrapper,
+} from './blockMenuActions';
+
+export { $collectNestedGroup } from './blockMenuActions';
+
 export const DRAG_DATA_FORMAT = 'application/x-lexical-drag-block';
 
 export type DraggableBlockState = {
   hoveredElement: HTMLElement | null;
+  menuKeys: NodeKey[] | null;
+  menuAnchorKey: NodeKey | null;
   isDragging: boolean;
   targetElement: HTMLElement | null;
   targetPosition: 'before' | 'after' | null;
@@ -31,6 +36,8 @@ export type DraggableBlockState = {
 export const createDraggableBlockStore = () => {
   return createStore<DraggableBlockState>({
     hoveredElement: null,
+    menuKeys: null,
+    menuAnchorKey: null,
     isDragging: false,
     targetElement: null,
     targetPosition: null,
@@ -77,8 +84,7 @@ function getCollapsedMargins(elem: HTMLElement): {
 }
 
 /**
- * Given a list DOM element, find the `<li>` child closest to clientY. Uses
- * midpoint-distance so there are no dead zones between items.
+ * Find the row under clientY, or the closest row when the pointer is in a gap.
  */
 function $getListItemElement(
   editor: LexicalEditor,
@@ -90,36 +96,24 @@ function $getListItemElement(
 
   let closest: HTMLElement | null = null;
   let closestDist = Infinity;
-  // Track the last "real" item (one with actual content, not just a nesting
-  // wrapper) so we can normalize wrapper hits.
-  let lastRealLi: HTMLElement | null = null;
-  let closestIsWrapper = false;
+  let precedingItem: HTMLElement | null = null;
 
   for (const child of listNode.getChildren()) {
     if (!$isListItemNode(child)) continue;
     const li = editor.getElementByKey(child.getKey());
     if (!li) continue;
 
-    const isWrapper =
-      child.getChildren().length > 0 &&
-      child.getChildren().every((c) => $isListNode(c));
+    if (!$isListNestingWrapper(child)) precedingItem = li;
+    if (!precedingItem) continue;
 
-    const rect = li.getBoundingClientRect();
-    const mid = rect.top + rect.height / 2;
-    const dist = Math.abs(clientY - mid);
-
-    if (!isWrapper) lastRealLi = li;
-
+    const { top, bottom } = li.getBoundingClientRect();
+    const dist = Math.max(top - clientY, clientY - bottom, 0);
     if (dist < closestDist) {
       closestDist = dist;
-      closest = li;
-      closestIsWrapper = isWrapper;
+      closest = precedingItem;
     }
   }
 
-  // If the closest hit is a nesting wrapper, return the preceding real item
-  // instead so the handle targets the logical owner of that nested content.
-  if (closestIsWrapper && lastRealLi) return lastRealLi;
   return closest;
 }
 
@@ -187,47 +181,6 @@ function getBlockElement(
   return blockElem;
 }
 
-/**
- * Collect a ListItemNode together with any immediately following siblings that
- * represent nested content.  Exported for use by the drag-handle component.
- *
- * Handles two nesting strategies:
- *
- * 1. **Flat-indent** — siblings with a higher `getIndent()` value.
- * 2. **Tree-nesting** — a sibling ListItemNode whose only children are
- *    ListNodes (a "nesting wrapper" with no text of its own).
- *
- * Must be called inside an editor.update() context.
- */
-export function $collectNestedGroup(item: ListItemNode): ListItemNode[] {
-  const indent = item.getIndent();
-  const group: ListItemNode[] = [item];
-  let sibling = item.getNextSibling();
-
-  while (sibling && $isListItemNode(sibling)) {
-    const sib = sibling as ListItemNode;
-
-    // Flat-indent: higher indent means nested under us.
-    if (sib.getIndent() > indent) {
-      group.push(sib);
-      sibling = sib.getNextSibling();
-      continue;
-    }
-
-    // Tree-nesting: a ListItemNode whose only children are ListNodes is a
-    // wrapper that holds nested content for the previous item.
-    const children = sib.getChildren();
-    if (children.length > 0 && children.every((c) => $isListNode(c))) {
-      group.push(sib);
-      sibling = sib.getNextSibling();
-      continue;
-    }
-
-    break;
-  }
-  return group;
-}
-
 type DraggableBlockPluginProps = {
   setState: SetStoreFunction<DraggableBlockState>;
   /**
@@ -248,7 +201,6 @@ function registerDraggableBlock(
   // is left to the editor's other drop handlers, which copy it.
   let draggedKey: NodeKey | null = null;
   let isKeyboardMode = false;
-  let hasNonCollapsedSelection = false;
   let rafId: number | null = null;
   let latestMouseEvent: MouseEvent | null = null;
 
@@ -265,12 +217,6 @@ function registerDraggableBlock(
     }
     // Ignore mouse-moves while a button is held (text selection, etc.)
     if (event.buttons > 0) return;
-
-    // Hide drag menu if there's a non-collapsed range selection
-    if (hasNonCollapsedSelection) {
-      clearHover();
-      return;
-    }
 
     // Keep the current hover while the cursor sits on the drag handle itself.
     if (target.closest('.draggable-block-menu')) return;
@@ -403,6 +349,11 @@ function registerDraggableBlock(
     event.preventDefault();
     event.stopImmediatePropagation();
 
+    if (!editor.isEditable()) {
+      resetState();
+      return;
+    }
+
     const targetBlockElem = getBlockElement(editor, event, true);
     if (!targetBlockElem) {
       resetState();
@@ -434,7 +385,7 @@ function registerDraggableBlock(
         draggedParent &&
         draggedParent === targetParent
       ) {
-        const group = $collectNestedGroup(draggedNode as ListItemNode);
+        const group = $collectNestedGroup(draggedNode);
 
         // Dropping onto a member of the dragged group is a no-op —
         // prevents detaching nested subtrees from their logical parent.
@@ -465,7 +416,7 @@ function registerDraggableBlock(
         draggedParent &&
         $isListNode(draggedParent)
       ) {
-        const group = $collectNestedGroup(draggedNode as ListItemNode);
+        const group = $collectNestedGroup(draggedNode);
         const listType = draggedParent.getListType();
         const newList = $createListNode(listType);
         for (const item of group) {
@@ -509,7 +460,7 @@ function registerDraggableBlock(
 
         // Determine the split index.  When inserting after the target,
         // include any nesting-wrapper siblings that belong to it.
-        const targetGroup = $collectNestedGroup(targetNode as ListItemNode);
+        const targetGroup = $collectNestedGroup(targetNode);
         const lastInGroup = targetGroup[targetGroup.length - 1];
         const splitIndex = insertBefore
           ? targetNode.getIndexWithinParent()
@@ -603,22 +554,38 @@ function registerDraggableBlock(
   // Hide drag handle when any key is pressed
   const unregisterKeyDown = editor.registerCommand(
     KEY_DOWN_COMMAND,
-    () => {
-      handleKeyboardInput();
-      return false;
+    (event) => {
+      if (
+        editor.isEditable() &&
+        event.key === '/' &&
+        (IS_MAC
+          ? event.metaKey && !event.ctrlKey
+          : event.ctrlKey && !event.metaKey) &&
+        !event.altKey &&
+        !event.shiftKey &&
+        !event.isComposing
+      ) {
+        const menuKeys = $getBlockMenuKeys(editor);
+        if (menuKeys.length) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!event.repeat) {
+            setState({ menuKeys, menuAnchorKey: menuKeys[0] });
+          }
+          return true;
+        }
+      }
+      return handleKeyboardInput();
     },
     COMMAND_PRIORITY_HIGH
   );
 
-  // Hide drag handle when there's a non-collapsed selection
   const unregisterSelectionChange = editor.registerCommand(
     SELECTION_CHANGE_COMMAND,
     () => {
-      const selection = $getSelection();
-      hasNonCollapsedSelection =
-        $isRangeSelection(selection) && !selection.isCollapsed();
-      if (hasNonCollapsedSelection) {
-        clearHover();
+      if (isTouchDevice()) {
+        const [key] = $getBlockMenuKeys(editor);
+        setState({ hoveredElement: key ? editor.getElementByKey(key) : null });
       }
       return false;
     },
