@@ -18,6 +18,8 @@ valid:
   - |
     use sqs_client::email::trace_context::{adopt, ATTRIBUTE};
   - |
+    fn process(message: &aws_sdk_sqs::types::Message) { sqs_client::email::trace_context::link(message, sqs_client::email::trace_context::LINK_ATTRIBUTE); }
+  - |
     use sqs_client::email::SFSDeleteMessage;
   - |
     use sqs_client::email::BACKFILL_DEFERRALS_ATTRIBUTE;

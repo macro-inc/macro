@@ -140,7 +140,13 @@ impl<Q: CallRecordQueryService, L: CallRecordLinkStore> CallArchivedConsumer<Q, 
                         }
                     };
                     let kafka_message = &**message.inner();
+                    // Parent each event on its producer's trace (a fresh one
+                    // for a headerless record), never on this function's
+                    // span, which lasts as long as the consumer.
+                    let consumer_span =
+                        kafka_util::consumer_span(kafka_message, CrmCallLinksGroup::GROUP_NAME);
                     let span = tracing::info_span!(
+                        parent: &consumer_span,
                         "crm_call_link_event",
                         topic = kafka_message.topic(),
                         partition = kafka_message.partition(),

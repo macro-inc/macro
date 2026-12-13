@@ -20,8 +20,8 @@ pub(crate) async fn process_message(
 }
 
 /// The delivery's span, in the trace that queued the notification when the
-/// message carries one. Built by hand: its parent must be set before it is
-/// first entered.
+/// message carries one, or in a trace of its own linked to a bulk fan-out's
+/// producer. Built by hand: its parent must be set before it is first entered.
 fn delivery_span(message: &aws_sdk_sqs::types::Message) -> tracing::Span {
     let span = tracing::info_span!(
         parent: None,
@@ -29,12 +29,19 @@ fn delivery_span(message: &aws_sdk_sqs::types::Message) -> tracing::Span {
         message_id = message.message_id(),
         receive_count = sqs_worker::receive_count(message).map(i64::from),
     );
-    sqs_client::email::trace_context::adopt(
-        &span,
+    let attribute = |name: &str| {
         message
             .message_attributes()
-            .and_then(|attributes| attributes.get(sqs_client::email::trace_context::ATTRIBUTE))
-            .and_then(|attribute| attribute.string_value()),
+            .and_then(|attributes| attributes.get(name))
+            .and_then(|attribute| attribute.string_value())
+    };
+    sqs_client::email::trace_context::adopt(
+        &span,
+        attribute(sqs_client::email::trace_context::ATTRIBUTE),
+    );
+    sqs_client::email::trace_context::link(
+        &span,
+        attribute(sqs_client::email::trace_context::LINK_ATTRIBUTE),
     );
     span
 }

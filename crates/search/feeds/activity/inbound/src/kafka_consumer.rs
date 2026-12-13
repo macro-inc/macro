@@ -118,7 +118,16 @@ where
                         }
                     };
                     let kafka_message = &**message.inner();
+                    // Parent each event on its producer's trace (a fresh one
+                    // for a headerless record), never on this function's
+                    // span: that one lasts as long as the consumer, and
+                    // events under it made one trace past Tempo's limit.
+                    let consumer_span = kafka_util::consumer_span(
+                        kafka_message,
+                        ActivityConsumerGroup::GROUP_NAME,
+                    );
                     let span = tracing::info_span!(
+                        parent: &consumer_span,
                         "activity_source_event",
                         topic = kafka_message.topic(),
                         partition = kafka_message.partition(),

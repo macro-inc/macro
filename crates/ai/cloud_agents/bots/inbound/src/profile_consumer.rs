@@ -120,7 +120,13 @@ impl<R: BotRepo, P: BotProfilePublisher> BotProfileConsumer<R, P> {
                         }
                     };
                     let kafka_message = &**message.inner();
+                    // Parent each event on its producer's trace (a fresh one
+                    // for a headerless record), never on this function's
+                    // span, which lasts as long as the consumer.
+                    let consumer_span =
+                        kafka_util::consumer_span(kafka_message, BotProfilePushGroup::GROUP_NAME);
                     let span = tracing::info_span!(
+                        parent: &consumer_span,
                         "bot_profile_push_event",
                         topic = kafka_message.topic(),
                         partition = kafka_message.partition(),

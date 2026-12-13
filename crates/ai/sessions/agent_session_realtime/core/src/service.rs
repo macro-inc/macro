@@ -73,12 +73,17 @@ where
 
     /// Receives runs and distributes them until reception fails for good.
     ///
-    /// Run this in a supervised task. Each run is acknowledged once it was
-    /// handed to the session's subscribers, and a run for a session nobody
-    /// here subscribed to is acknowledged straight away: the durable log
-    /// already has it. A failed acknowledgement is logged, not fatal; the run
-    /// is delivered again, and subscribers fold by row id.
-    #[tracing::instrument(skip(self), err)]
+    /// Run this in a supervised task, outside any span. Each run is
+    /// acknowledged once it was handed to the session's subscribers, and a
+    /// run for a session nobody here subscribed to is acknowledged straight
+    /// away: the durable log already has it. A failed acknowledgement is
+    /// logged, not fatal; the run is delivered again, and subscribers fold by
+    /// row id.
+    ///
+    /// No span covers the loop: it lives as long as the process, so a span
+    /// around it made every read, fan-out and ack one trace that grew past
+    /// Tempo's per-trace limit. Each run's fan-out is a trace of its own; the
+    /// caller logs the error that ends the loop.
     pub async fn run(&self) -> Result<(), Report> {
         loop {
             let received = Retry::start(receive_retry_strategy(), || self.consumer.recv())
@@ -93,6 +98,7 @@ where
     /// Hand one run to its session's subscribers, then acknowledge it.
     #[tracing::instrument(
         name = "agent.session.log.fan_out",
+        parent = None,
         skip_all,
         fields(
             agent.session.id = %received.run.agent_session_id,

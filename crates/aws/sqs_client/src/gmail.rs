@@ -59,9 +59,12 @@ impl SQS {
                 let mut entry = SendMessageBatchRequestEntry::builder()
                     .id(index.to_string())
                     .message_body(serde_json::to_string(message)?);
+                // A batch can be thousands of history items from one
+                // lifecycle effect: each delivery links to it rather than
+                // joining its trace.
                 if let Some(context) = &context {
                     entry = entry.message_attributes(
-                        crate::email::trace_context::ATTRIBUTE,
+                        crate::email::trace_context::LINK_ATTRIBUTE,
                         context.clone(),
                     );
                 }

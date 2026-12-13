@@ -131,7 +131,10 @@ where
     ///
     /// Callers should run this future in a supervised task. Updates for users without active
     /// subscribers are intentionally dropped.
-    #[tracing::instrument(skip(self), err)]
+    ///
+    /// No span covers the loop: it lives as long as the process, and a span
+    /// around it would put every message it handles in one ever-growing trace.
+    /// The caller logs the error that ends it.
     pub async fn run(&self) -> Result<(), Report> {
         loop {
             let event = Retry::start(receive_retry_strategy(), || self.consumer.recv())

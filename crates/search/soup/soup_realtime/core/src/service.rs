@@ -80,7 +80,10 @@ where
     ///
     /// Callers should run this future in a supervised task. A patch for a user
     /// without active subscribers is intentionally dropped.
-    #[tracing::instrument(skip(self), err)]
+    ///
+    /// No span covers the loop: it lives as long as the process, and a span
+    /// around it would put every message it handles in one ever-growing trace.
+    /// The caller logs the error that ends it.
     pub async fn run(&self) -> Result<(), Report> {
         loop {
             let SoupRealtimeMessage { user_id, patch } = Retry::start(
