@@ -257,20 +257,23 @@ test.describe('a layout of 8 columns in a pane too narrow for them', () => {
     }
   });
 
-  test('keeps a subtask under its parent, its caret pinned with the title', async ({
+  test('keeps a subtask under its parent, its thread line pinned with the title', async ({
     page,
   }) => {
     await openFixture(page, '?columns=8&layout=tree');
-    const caret = page.getByRole('button', { name: 'Subtasks of parent' });
+    const line = page.locator(
+      '[id$="-row:parent"] [data-task-tree-line="parent"]'
+    );
     const child = page.getByText('child-one', { exact: true });
 
     await scrollSideways(page, 300);
 
-    await expect(caret).toBeInViewport({ ratio: 1 });
+    // The pinned title cuts the line's box at the row's bottom edge.
+    await expect(line).toBeInViewport();
     expect(await left(child)).toBeGreaterThan(
       await left(page.getByText('parent', { exact: true }))
     );
-    await caret.click();
+    await line.click({ position: { x: 6, y: 2 } });
     await expect(child).toHaveCount(0);
   });
 

@@ -3492,7 +3492,6 @@ export default {
     noTaskSearchResults: 'Ingen samsvarende oppgaver',
     emptyTaskView: 'Prøv å justere filtrene for å se flere oppgaver.',
     emptyTaskSearch: 'Prøv et annet søk, eller juster filtrene.',
-    subtasksOf: 'Deloppgaver av {{name}}',
     anyDueDate: 'Hvilken som helst frist',
     anyStartDate: 'Hvilken som helst startdato',
     hasDueDate: 'Har frist',

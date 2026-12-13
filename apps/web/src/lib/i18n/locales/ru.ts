@@ -3688,7 +3688,6 @@ export default {
     noTaskSearchResults: 'Подходящих задач нет',
     emptyTaskView: 'Измените фильтры, чтобы увидеть больше задач.',
     emptyTaskSearch: 'Попробуйте другой запрос или измените фильтры.',
-    subtasksOf: 'Подзадачи: {{name}}',
     anyDueDate: 'Любой срок',
     anyStartDate: 'Любая дата начала',
     hasDueDate: 'Есть срок',

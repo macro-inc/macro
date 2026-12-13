@@ -4,7 +4,6 @@ import {
   PriorityCollapseOverflowSensor,
 } from '@app/components/priority-collapse/PriorityCollapseOverflowSensor';
 import { TaskTimerCount } from '@app/features/time-tracking/task-timer-count';
-import { t } from '@app/lib/i18n';
 import type { TreeRowRails } from '@app/util/tree';
 import {
   Entity,
@@ -20,7 +19,6 @@ import type { LayoutProps } from '@entity/composed/list-entity/shared';
 import { soupPropertyToProperty } from '@entity/extractors-property';
 import { EntityReferenceProperties } from '@entity/extractors-property/entity-reference-properties';
 import { TaskPropertyControl } from '@entity/extractors-property/task-property-control';
-import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import { Modals } from '@property/component/modal';
 import {
   PropertiesProvider,
@@ -32,7 +30,7 @@ import { EntityRowTags } from '@property/tags';
 import type { Property, PropertyApiValues } from '@property/types';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { EntityType } from '@service-properties/generated/schemas/entityType';
-import { Button, type TreeRailGeometry, TreeRails } from '@ui';
+import type { TreeRailGeometry } from '@ui';
 import { cn } from '@ui/utils/classname';
 import {
   type Accessor,
@@ -56,6 +54,7 @@ import {
   taskDropLineFlipKey,
   taskListGridTemplate,
 } from './task-grid-template';
+import { TaskTreeLineRails } from './task-tree-lines';
 
 type TaskGridLayoutProps = Omit<LayoutProps, 'entity'> & {
   entity: TaskEntityWithProperties;
@@ -71,20 +70,16 @@ type TaskGridLayoutProps = Omit<LayoutProps, 'entity'> & {
   /** A person chose the columns: each takes its width from the list root. */
   tableMode: boolean;
   /**
-   * The indent steps before the row's Priority in the tree layout; none in
-   * other layouts. The row's toggle takes the last step.
+   * The indent steps before the row's Priority in the tree layout, one per
+   * level; none in other layouts.
    */
   treeIndent?: number;
   /** Whether the row's subtasks show; none for a row without subtasks. */
   treeExpanded?: boolean;
-  onTreeToggle?: () => void;
-  /**
-   * The list's focus is on the row, by the pointer or the arrow keys. The
-   * row's caret shows then.
-   */
-  treeFocused?: boolean;
   /** The thread lines the row draws in the tree layout. */
   treeRails?: TreeRowRails;
+  /** The task ids the row is nested under in the tree, outermost first. */
+  treeAncestorIds?: readonly string[];
   /** The part of a drop line the row draws while a task is dragged in the tree. */
   treeDropLine?: TaskDropLine;
   /**
@@ -113,49 +108,46 @@ const TASK_TREE_RAIL_GEOMETRY: TreeRailGeometry = {
 
 /**
  * The tree layout's thread lines for one row, from its parents' Priority
- * icons to its own. The box starts one indent step after the checkbox: at the
- * tree's first indent column, where the Priority of a top-level task with
- * subtasks is. It spans the whole row's height, so the lines of rows that
- * touch join, and it sits outside the content's overflow clip.
+ * icons to its own. The box starts at the tree's first indent column, where
+ * a top-level task's Priority is. It spans the whole row's height, so the
+ * lines of rows that touch join, and it sits outside the content's overflow
+ * clip. Its lines open and close branches (`TaskTreeLineRails`).
  */
-function TaskTreeRails(props: { rails: TreeRowRails }) {
+function TaskTreeRails(props: {
+  rails: TreeRowRails;
+  ancestorIds?: readonly string[];
+  taskId: string;
+  collapsed: boolean;
+}) {
   return (
     <div
-      class="task-tree-rails pointer-events-none absolute inset-y-0 isolate ms-(--task-tree-step) w-0"
+      class="task-tree-rails pointer-events-none absolute inset-y-0 isolate w-0"
       aria-hidden="true"
     >
-      <TreeRails
-        ancestorRails={props.rails.ancestorRails}
-        startsRail={props.rails.startsRail}
+      <TaskTreeLineRails
+        rails={props.rails}
         geometry={TASK_TREE_RAIL_GEOMETRY}
+        ancestorIds={props.ancestorIds}
+        taskId={props.taskId}
+        collapsed={props.collapsed}
       />
     </div>
   );
 }
 
 /**
- * The tree layout's first indent column: the Priority of a top-level task
- * with subtasks is in it, and each level's is one column further. A drag
- * reads from it where the columns start and how wide one is. It also holds
- * the row's part of a drop line: a vertical line before the dragged task's
- * Priority, gray while a drop changes nothing and the accent color when it
- * moves the task. The line runs down the task's row and the rows under it.
- * The box starts and spans as the thread lines' box does, so the parts on
- * rows that touch join.
+ * The tree layout's first indent column: a top-level task's Priority is in
+ * it, and each level's is one column further. A drag reads from it where
+ * the columns start and how wide one is. It also holds the row's part of a
+ * drop line: a vertical line before the dragged task's Priority, gray while
+ * a drop changes nothing and the accent color when it moves the task. The
+ * line runs down the task's row and the rows under it. The box starts and
+ * spans as the thread lines' box does, so the parts on rows that touch join.
  */
-function TaskTreeDropColumn(props: {
-  line?: TaskDropLine;
-  treeIndent?: number;
-  flipKey?: string;
-}) {
-  // A top-level task without subtasks has its Priority before this column.
-  // It is the only row with no indent, and its line is on no other row.
-  const lineColumn = (line: TaskDropLine) =>
-    props.treeIndent === 0 ? -1 : line.depth;
-
+function TaskTreeDropColumn(props: { line?: TaskDropLine; flipKey?: string }) {
   return (
     <div
-      class="task-tree-drop-column pointer-events-none absolute inset-y-0 ms-(--task-tree-step) w-(--task-tree-step)"
+      class="task-tree-drop-column pointer-events-none absolute inset-y-0 w-(--task-tree-step)"
       aria-hidden="true"
       data-task-tree-column
     >
@@ -169,7 +161,7 @@ function TaskTreeDropColumn(props: {
               line().ends && 'bottom-1 rounded-b-full'
             )}
             style={{
-              left: `calc(${lineColumn(line())} * var(--task-tree-step) - 0.25rem)`,
+              left: `calc(${line().depth} * var(--task-tree-step) - 0.25rem)`,
             }}
             data-task-drop-line={line().kind}
             data-flip-key={
@@ -181,53 +173,6 @@ function TaskTreeDropColumn(props: {
         )}
       </Show>
     </div>
-  );
-}
-
-/**
- * The tree layout's caret, which shows or hides a task's subtasks. It sits
- * in the last step of the row's indent, so it doesn't move Priority. Its
- * container has the panel's background with the row's fill, so the thread
- * lines under it don't show through the ghost button. It shows while the
- * pointer is on the row, while the list's keyboard focus is on the row, and
- * while it has focus itself.
- */
-function TaskTreeCaret(props: {
-  expanded: boolean;
-  taskName: string;
-  rowFocused?: boolean;
-  onToggle?: () => void;
-}) {
-  return (
-    <span
-      class={cn(
-        'task-tree-caret -ms-(--task-tree-toggle-reach) flex size-6 shrink-0 items-center justify-center opacity-0 group-hover/task-row:opacity-100 has-focus-visible:opacity-100',
-        props.rowFocused && 'opacity-100'
-      )}
-    >
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        tabIndex={-1}
-        aria-expanded={props.expanded}
-        aria-label={t('viewMenus.subtasksOf', {
-          name: props.taskName || t('entityActions.taskUntitled'),
-        })}
-        onMouseDown={(event) => event.stopPropagation()}
-        onClick={(event) => {
-          // The row's own click opens the task.
-          event.stopPropagation();
-          props.onToggle?.();
-        }}
-      >
-        <CaretRightIcon
-          class={cn(
-            'size-4 transition-transform duration-100 motion-reduce:transition-none',
-            props.expanded && 'rotate-90'
-          )}
-        />
-      </Button>
-    </span>
   );
 }
 
@@ -369,22 +314,25 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                 )}
               >
                 <Show when={props.treeRails}>
-                  {(rails) => <TaskTreeRails rails={rails()} />}
+                  {(rails) => (
+                    <TaskTreeRails
+                      rails={rails()}
+                      ancestorIds={props.treeAncestorIds}
+                      taskId={props.entity.id}
+                      collapsed={props.treeExpanded === false}
+                    />
+                  )}
                 </Show>
                 <Show when={props.treeIndent !== undefined}>
                   <TaskTreeDropColumn
                     line={props.treeDropLine}
-                    treeIndent={props.treeIndent}
                     flipKey={props.treeFlipKey}
                   />
                 </Show>
                 <PriorityCollapseOverflowSensor
                   controller={collapseController}
                   truncateAsLastResort
-                  class={cn(
-                    'w-full min-w-0 overflow-hidden',
-                    props.treeIndent !== undefined && 'task-tree-clip'
-                  )}
+                  class="w-full min-w-0 overflow-hidden"
                   contentClass="flex min-w-full items-center gap-2"
                 >
                   {/* The tree layout indents the row's content from Priority
@@ -396,14 +344,6 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                     data-flip-key={contentFlipKey()}
                   >
                     <div class="flex shrink-0 items-start gap-1">
-                      <Show when={props.treeExpanded !== undefined}>
-                        <TaskTreeCaret
-                          expanded={props.treeExpanded === true}
-                          taskName={props.entity.name}
-                          rowFocused={props.treeFocused}
-                          onToggle={props.onTreeToggle}
-                        />
-                      </Show>
                       <TaskPropertyControl
                         entity={props.entity}
                         property="priority"

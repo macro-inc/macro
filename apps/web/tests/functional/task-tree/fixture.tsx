@@ -8,6 +8,7 @@ import {
   TASK_BUILTIN_COLUMNS,
   taskPropertyColumnId,
 } from '@app/features/tasks-view/core/task-columns';
+import { TASK_TREE_DEPTH_ALL } from '@app/features/tasks-view/core/task-tree-expansion';
 import type { TasksDataSource } from '@app/features/tasks-view/queries/use-tasks-query';
 import { TasksContent } from '@app/features/tasks-view/tasks-content';
 import { TasksViewProvider } from '@app/features/tasks-view/tasks-view-context';
@@ -336,6 +337,8 @@ function TaskTreeFixture() {
                                     layout,
                                     groupBy: 'status',
                                     columns,
+                                    // The specs read every level of the tree.
+                                    treeDepth: TASK_TREE_DEPTH_ALL,
                                   }}
                                   sourceFactory={(_state, options) =>
                                     layout === 'board'

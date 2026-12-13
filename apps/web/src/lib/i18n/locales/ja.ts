@@ -3397,7 +3397,6 @@ export default {
     noTaskSearchResults: '一致するタスクはありません',
     emptyTaskView: 'フィルタを調整すると、さらにタスクが表示されます。',
     emptyTaskSearch: '別の検索を試すか、フィルタを調整してください。',
-    subtasksOf: '{{name}}のサブタスク',
     anyDueDate: 'すべての期限',
     anyStartDate: 'すべての開始日',
     hasDueDate: '期限あり',

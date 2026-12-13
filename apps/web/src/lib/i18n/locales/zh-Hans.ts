@@ -3263,7 +3263,6 @@ export default {
     noTaskSearchResults: '没有匹配的任务',
     emptyTaskView: '试试调整筛选条件，查看更多任务。',
     emptyTaskSearch: '换个搜索词，或调整筛选条件。',
-    subtasksOf: '{{name}}的子任务',
     anyDueDate: '任何截止日期',
     anyStartDate: '任何开始日期',
     hasDueDate: '有截止日期',

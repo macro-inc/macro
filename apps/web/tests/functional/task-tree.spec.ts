@@ -145,8 +145,12 @@ const taskRows = (page: Page) =>
 
 const layoutButton = (page: Page, name: 'List' | 'Board' | 'Tree') =>
   page.getByRole('button', { name, exact: true });
-const caret = (page: Page, taskName: string) =>
-  page.getByRole('button', { name: `Subtasks of ${taskName}` });
+/** The hit area of the thread line that starts under a task's row. */
+const branchLine = (page: Page, taskId: string) =>
+  taskRow(page, taskId).locator(`[data-task-tree-line="${taskId}"]`);
+/** The Stub mark under a task whose subtasks are hidden; it opens them. */
+const stubMark = (page: Page, taskId: string) =>
+  page.locator(`[data-task-tree-mark="${taskId}"]`);
 const nameLeft = async (page: Page, taskName: string) =>
   (await page.getByText(taskName, { exact: true }).boundingBox())?.x ?? 0;
 const taskRow = (page: Page, taskId: string) =>
@@ -555,10 +559,8 @@ test('a drag in the tree shows a ghost under the row the pointer is on, with a l
   // The first column, on any row: a top-level task. It is less deep than
   // the rows under `child-two`, so the ghost shows after them.
   await dragTo(page, 'child-two', 0);
-  // A top-level task without subtasks has no toggle, so its Priority and its
-  // line are one step further left than the column. The line slides there, so
-  // its place is read once it has arrived.
-  await expect.poll(() => dropLineLeft(page)).toBe(ownDepthLeft - 3 * step);
+  // The line slides there, so its place is read once it has arrived.
+  await expect.poll(() => dropLineLeft(page)).toBe(ownDepthLeft - 2 * step);
   expect(await rowsAndGhosts(page)).toEqual(underParentsRows);
 
   // Right of every column on a row: a subtask of that row's task.
@@ -768,26 +770,19 @@ test('the ghost glides to its next place, and a dropped task glides from its gho
   );
 });
 
-test('a task makes room for its toggle when a drag gives it its first subtask, and takes the room back when its last one leaves', async ({
+test('a task stays where it is when a drag gives it its first subtask, and when its last one leaves', async ({
   page,
 }) => {
   await recordGlides(page);
   await openFixture(page, '?layout=tree&more=1');
   await expect.poll(() => taskRows(page)).toEqual([...TREE_ROWS, 'more-1 1']);
-  const { x: columnsLeft, width: step } = await indentColumn(page);
-  expect(await priorityLeft(page, 'more-1')).toBe(columnsLeft - step);
-
-  // The ghost shows under `more-1`: its content glides one step right, to
-  // where it is after the drop.
-  await startDrag(page, 'grandchild');
-  await dragTo(page, 'more-1', 8);
-  await expect
-    .poll(() => glides(page))
-    .toContain(`row:more-1:content from ${-step},0`);
-  await glidesEnd(page);
+  const { x: columnsLeft } = await indentColumn(page);
   expect(await priorityLeft(page, 'more-1')).toBe(columnsLeft);
 
-  // The drop leaves its content there, and `more-1` has a toggle.
+  // The ghost shows under `more-1`, and the drop leaves `more-1` with a
+  // thread line to its subtask.
+  await startDrag(page, 'grandchild');
+  await dragTo(page, 'more-1', 8);
   await page.mouse.up();
   await expect
     .poll(() => taskRows(page))
@@ -799,26 +794,19 @@ test('a task makes room for its toggle when a drag gives it its first subtask, a
       'more-1 1',
       'grandchild 2',
     ]);
-  await expect(caret(page, 'more-1')).toHaveCount(1);
-  await glidesEnd(page);
-  expect((await glides(page)).join()).not.toContain('row:more-1:content');
+  await expect(branchLine(page, 'more-1')).toHaveCount(1);
   expect(await priorityLeft(page, 'more-1')).toBe(columnsLeft);
 
-  // The subtask goes back. `more-1` keeps its room until the drop, then its
-  // content glides back.
+  // The subtask goes back, and the line goes with it.
   await startDrag(page, 'grandchild');
   await dragTo(page, 'child-one', 8);
   await expect(dropLine(page)).toHaveAttribute('data-task-drop-line', 'moves');
-  await glidesEnd(page);
-  expect(await priorityLeft(page, 'more-1')).toBe(columnsLeft);
   await page.mouse.up();
   await expect.poll(() => taskRows(page)).toEqual([...TREE_ROWS, 'more-1 1']);
-  await expect
-    .poll(() => glides(page))
-    .toContain(`row:more-1:content from ${step},0`);
-  await expect(caret(page, 'more-1')).toHaveCount(0);
+  await expect(branchLine(page, 'more-1')).toHaveCount(0);
   await glidesEnd(page);
-  expect(await priorityLeft(page, 'more-1')).toBe(columnsLeft - step);
+  expect((await glides(page)).join()).not.toContain('row:more-1:content');
+  expect(await priorityLeft(page, 'more-1')).toBe(columnsLeft);
 });
 
 test('fast moves over many rows keep one ghost under the pointer, and gliding rows never show through each other', async ({
@@ -1081,13 +1069,13 @@ test('the Tree button nests subtasks, and List shows the flat rows again', async
   await expect(page.getByText('Launch plan')).toHaveCount(1);
   await expect(page.getByText(/^Preview of /)).toHaveCount(0);
 
-  await caret(page, 'parent').click();
+  await branchLine(page, 'parent').click();
   await expect.poll(() => taskRows(page)).toEqual(PARENT_COLLAPSED_ROWS);
-  await expect(caret(page, 'parent')).toHaveAttribute('aria-expanded', 'false');
-  await caret(page, 'parent').click();
+  await expect(branchLine(page, 'parent')).toHaveCount(0);
+  await stubMark(page, 'parent').click();
   await expect.poll(() => taskRows(page)).toEqual(TREE_ROWS);
 
-  // The caret click left the list focus on the parent's row.
+  // The pointer on the parent's row left the list focus there.
   await page.keyboard.press('ArrowLeft');
   await expect.poll(() => taskRows(page)).toEqual(PARENT_COLLAPSED_ROWS);
   await page.keyboard.press('ArrowRight');
@@ -1095,40 +1083,36 @@ test('the Tree button nests subtasks, and List shows the flat rows again', async
 
   await layoutButton(page, 'List').click();
   await expect.poll(() => taskRows(page)).toEqual(LIST_ROWS);
-  await expect(caret(page, 'parent')).toHaveCount(0);
+  await expect(branchLine(page, 'parent')).toHaveCount(0);
   await expect(page.getByText('Launch plan')).toHaveCount(0);
 });
 
-test('only a top-level task with subtasks is moved right by its toggle, and the subtasks of one parent line up', async ({
+test('every level is one indent step further, and a top-level task starts at the first indent column', async ({
   page,
 }) => {
   await openFixture(page, '?layout=tree');
   await expect.poll(() => taskRows(page)).toEqual(TREE_ROWS);
   const { x: columnsLeft, width: step } = await indentColumn(page);
 
-  // A top-level task's Priority is in the first indent column, after its
-  // toggle. Without subtasks it has no toggle and starts one step before.
+  // With or without subtasks.
   expect(await priorityLeft(page, 'parent')).toBe(columnsLeft);
-  expect(await priorityLeft(page, 'orphan')).toBe(columnsLeft - step);
-  // Each level is one column further, with or without subtasks.
+  expect(await priorityLeft(page, 'orphan')).toBe(columnsLeft);
   expect(await priorityLeft(page, 'child-one')).toBe(columnsLeft + step);
   expect(await priorityLeft(page, 'child-two')).toBe(columnsLeft + step);
   expect(await priorityLeft(page, 'grandchild')).toBe(columnsLeft + 2 * step);
   // So are the names.
-  expect(await nameLeft(page, 'orphan')).toBe(
-    (await nameLeft(page, 'parent')) - step
-  );
+  expect(await nameLeft(page, 'orphan')).toBe(await nameLeft(page, 'parent'));
   expect(await nameLeft(page, 'child-two')).toBe(
     await nameLeft(page, 'child-one')
   );
 
-  // A collapsed task keeps its toggle, so it stays where it is.
-  await caret(page, 'parent').click();
+  // A collapsed task stays where it is.
+  await branchLine(page, 'parent').click();
   await expect.poll(() => taskRows(page)).toEqual(PARENT_COLLAPSED_ROWS);
   expect(await priorityLeft(page, 'parent')).toBe(columnsLeft);
 });
 
-test('the tree puts a toggle between the checkbox and Priority of a task with subtasks, and leaves a top-level task without any as in the list', async ({
+test('the tree leaves a top-level task as in the list, and keeps the checkbox and the cells after the name in their columns', async ({
   page,
 }) => {
   await openFixture(page);
@@ -1140,134 +1124,56 @@ test('the tree puts a toggle between the checkbox and Priority of a task with su
 
   await layoutButton(page, 'Tree').click();
   await expect.poll(() => taskRows(page)).toEqual(TREE_ROWS);
-  const { width: step } = await indentColumn(page);
-  // The toggle takes one step, and only a task with subtasks has one.
-  expect(await priorityLeft(page, 'parent')).toBe(priorityLeftInList + step);
+  expect(await priorityLeft(page, 'parent')).toBe(priorityLeftInList);
   expect(await priorityLeft(page, 'orphan')).toBe(priorityLeftInList);
   for (const task of ['parent', 'child-one', 'grandchild', 'orphan']) {
     // At every level the status icon is as close to Priority as in the list.
     expect(
       (await statusLeft(page, task)) - (await priorityLeft(page, task))
     ).toBe(statusLeftInList - priorityLeftInList);
-    // The checkbox stays in its column and the cells after the name stay
-    // under the column headers.
     expect(await checkboxLeft(page, task)).toBe(checkboxLeftInList);
     expect(await dueDateLeft(page, task)).toBe(dueDateLeftInList);
   }
 });
 
-test('a caret shows on the row under the pointer or with the keyboard focus, just before its Priority', async ({
+test('a thread line closes its branch and lights it in the accent color, and the Stub mark opens it again', async ({
   page,
 }) => {
   await openFixture(page, '?layout=tree');
   await expect.poll(() => taskRows(page)).toEqual(TREE_ROWS);
-  const { width: step } = await indentColumn(page);
-  const shown = { parent: '1', childOne: '0' };
-  const hidden = { parent: '0', childOne: '0' };
-  /** '1' while a caret shows, '0' while it or its container is see-through. */
-  const shows = (task: string) =>
-    caret(page, task).evaluate((button) =>
-      button.checkVisibility({ opacityProperty: true }) ? '1' : '0'
-    );
-  const carets = async () => ({
-    parent: await shows('parent'),
-    childOne: await shows('child-one'),
+  /** The border color of each piece of line a row draws. */
+  const railColors = (taskId: string) =>
+    taskRow(page, taskId)
+      .locator('.task-tree-rails .border-thread-rail')
+      .evaluateAll((pieces) =>
+        pieces.map((piece) => getComputedStyle(piece).borderLeftColor)
+      );
+  const accent = await page.evaluate(() => {
+    const probe = document.createElement('div');
+    probe.style.borderLeft = '1px solid var(--color-accent)';
+    document.body.append(probe);
+    const color = getComputedStyle(probe).borderLeftColor;
+    probe.remove();
+    return color;
   });
-  /** A task's caret and its Priority control, both on the page. */
-  const caretAndPriority = async (task: string) => {
-    const caretBox = await caret(page, task).boundingBox();
-    const priority = await taskRow(page, task)
-      .getByLabel('Change priority')
-      .boundingBox();
-    if (!caretBox || !priority) throw new Error(`No caret on ${task}`);
-    return { caret: caretBox, priority };
-  };
 
-  // The pointer on a row without subtasks: no caret shows.
-  await taskRow(page, 'orphan').hover();
-  await expect.poll(carets).toEqual(hidden);
+  // The pointer on `child-one`'s line lights its rail and the elbow into
+  // `grandchild`, not the elbow from `parent` into `child-one`.
+  const [parentElbow] = await railColors('child-one');
+  expect(parentElbow).not.toBe(accent);
+  await branchLine(page, 'child-one').hover();
+  await expect.poll(() => railColors('grandchild')).toEqual([accent]);
+  expect(await railColors('child-one')).toEqual([parentElbow, accent]);
 
-  // On a row with subtasks: only that row's caret. It is as large as the
-  // Priority control and sits one step before it.
-  await taskRow(page, 'child-one').hover();
-  await expect.poll(carets).toEqual({ parent: '0', childOne: '1' });
-  for (const task of ['child-one', 'parent']) {
-    const { caret: caretBox, priority } = await caretAndPriority(task);
-    expect(caretBox.width).toBe(priority.width);
-    expect(caretBox.y).toBe(priority.y);
-    expect(caretBox.x).toBe(priority.x - step);
-    expect(caretBox.x + caretBox.width).toBeLessThanOrEqual(priority.x);
-  }
-
-  // The caret is a ghost button on an opaque container, so the thread line
-  // under a subtask's caret does not show through it. The container paints
-  // the hovered row's fill over the panel, so it has the row's color.
-  await page.getByText('child-one', { exact: true }).hover();
-  const fills = await caret(page, 'child-one').evaluate((button) => {
-    const container = getComputedStyle(button.parentElement as Element);
-    const row = button.closest('[data-fill]');
-    return {
-      container: container.backgroundColor,
-      containerTint: container.getPropertyValue('--task-row-fill'),
-      row: row ? getComputedStyle(row).backgroundColor : undefined,
-      button: getComputedStyle(button).backgroundColor,
-    };
-  });
-  expect(fills.container).not.toMatch(/rgba\(.*, 0\)|transparent|\/ 0\)/);
-  expect(fills.container).toMatch(/^rgb\(|^oklch\([^/]*\)$|^#/);
-  expect(fills.containerTint).not.toBe('rgba(0, 0, 0, 0)');
-  expect(fills.containerTint).toBe(fills.row);
-  expect(fills.button).toBe('rgba(0, 0, 0, 0)');
-
-  // A top-level task's caret has its own room after the checkbox column, so
-  // the checkbox shows beside it.
-  const checkbox = taskRow(page, 'parent').getByRole('checkbox');
-  await checkbox.hover();
-  await expect.poll(carets).toEqual(shown);
-  await expect
-    .poll(() =>
-      checkbox.evaluate((box) => box.checkVisibility({ opacityProperty: true }))
-    )
-    .toBe(true);
-  const checkboxBox = await checkbox.boundingBox();
-  const parentCaret = await caret(page, 'parent').boundingBox();
-  if (!checkboxBox || !parentCaret) throw new Error('No checkbox or caret');
-  expect(parentCaret.x).toBeGreaterThanOrEqual(
-    checkboxBox.x + checkboxBox.width
-  );
-
-  // A click on it hides and shows the subtasks, and leaves the list's focus
-  // on the row.
-  await caret(page, 'child-one').click();
+  // A click closes the branch.
+  await branchLine(page, 'child-one').click();
   await expect
     .poll(() => taskRows(page))
     .toEqual(TREE_ROWS.filter((row) => row !== 'grandchild 3'));
-  await caret(page, 'child-one').click();
+
+  // The Stub mark opens it again.
+  await stubMark(page, 'child-one').click();
   await expect.poll(() => taskRows(page)).toEqual(TREE_ROWS);
-
-  // The pointer leaves the list. The arrow keys move the focus to `parent`,
-  // and its caret shows.
-  await layoutButton(page, 'Tree').hover();
-  await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('ArrowUp');
-  await expect.poll(carets).toEqual(shown);
-
-  // The keys collapse and expand the focused task, and its caret says which.
-  await page.keyboard.press('ArrowLeft');
-  await expect.poll(() => taskRows(page)).toEqual(PARENT_COLLAPSED_ROWS);
-  await expect(caret(page, 'parent')).toHaveAttribute('aria-expanded', 'false');
-  await expect(caret(page, 'parent')).toHaveCSS('opacity', '1');
-  await page.keyboard.press('ArrowRight');
-  await expect.poll(() => taskRows(page)).toEqual(TREE_ROWS);
-  await expect(caret(page, 'parent')).toHaveAttribute('aria-expanded', 'true');
-
-  // The focus on a row without subtasks: no caret shows, and the keys still
-  // work on the rows that have one.
-  await page.keyboard.press('ArrowDown');
-  await expect.poll(carets).toEqual(hidden);
-  await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('ArrowLeft');
-  await expect.poll(() => taskRows(page)).toEqual(PARENT_COLLAPSED_ROWS);
 });
 
 test('without the flag there is no Tree button, and a stored Tree layout shows the list', async ({

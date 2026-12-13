@@ -3491,7 +3491,6 @@ export default {
     noTaskSearchResults: 'Ingen matchende opgaver',
     emptyTaskView: 'Prøv at justere dine filtre for at se flere opgaver.',
     emptyTaskSearch: 'Prøv en anden søgning, eller justér dine filtre.',
-    subtasksOf: 'Underopgaver til {{name}}',
     anyDueDate: 'Enhver forfaldsdato',
     anyStartDate: 'Enhver startdato',
     hasDueDate: 'Har forfaldsdato',

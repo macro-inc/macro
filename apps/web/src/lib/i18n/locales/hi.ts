@@ -3425,7 +3425,6 @@ export default {
     noTaskSearchResults: 'कोई मेल खाता टास्क नहीं',
     emptyTaskView: 'ज़्यादा टास्क देखने के लिए अपने फ़िल्टर बदलकर देखें।',
     emptyTaskSearch: 'कोई और खोज आज़माएं या अपने फ़िल्टर बदलें।',
-    subtasksOf: '{{name}} के सबटास्क',
     anyDueDate: 'कोई भी नियत तारीख',
     anyStartDate: 'कोई भी शुरुआती तारीख',
     hasDueDate: 'नियत तारीख वाले',

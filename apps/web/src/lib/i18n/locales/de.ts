@@ -3563,7 +3563,6 @@ export default {
     emptyTaskView: 'Passen Sie Ihre Filter an, um mehr Aufgaben zu sehen.',
     emptyTaskSearch:
       'Versuchen Sie eine andere Suche oder passen Sie Ihre Filter an.',
-    subtasksOf: 'Unteraufgaben von {{name}}',
     anyDueDate: 'Beliebiges Fälligkeitsdatum',
     anyStartDate: 'Beliebiges Startdatum',
     hasDueDate: 'Mit Fälligkeitsdatum',

@@ -3380,7 +3380,6 @@ export default {
     noTaskSearchResults: 'Không có công việc nào khớp',
     emptyTaskView: 'Hãy thử điều chỉnh bộ lọc để xem thêm công việc.',
     emptyTaskSearch: 'Hãy thử tìm kiếm khác hoặc điều chỉnh bộ lọc.',
-    subtasksOf: 'Công việc con của {{name}}',
     anyDueDate: 'Mọi hạn chót',
     anyStartDate: 'Mọi ngày bắt đầu',
     hasDueDate: 'Có hạn chót',

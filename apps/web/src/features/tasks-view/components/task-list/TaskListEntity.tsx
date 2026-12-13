@@ -68,9 +68,10 @@ type TaskListEntityProps = Omit<BaseListEntityProps, 'entity'> & {
   treeDepth?: number;
   /** Whether the row's subtasks show; none for a row without subtasks. */
   treeExpanded?: boolean;
-  onTreeToggle?: () => void;
   /** The thread lines the row draws in the tree layout. */
   treeRails?: TreeRowRails;
+  /** The task ids the row is nested under in the tree, outermost first. */
+  treeAncestorIds?: readonly string[];
   /** The part of a drop line the row draws while a task is dragged in the tree. */
   treeDropLine?: TaskDropLine;
   /**
@@ -186,25 +187,6 @@ export function TaskListEntity(props: TaskListEntityProps) {
     : parentDrop?.target(() => props.rowId);
 
   /**
-   * The indent steps before the row's Priority in the tree layout. The
-   * toggle takes the last step. A top-level task without subtasks has no
-   * toggle and no indent, so it starts where it does in the list layout.
-   *
-   * A row also has a tree when the row under it is its subtask. While a task
-   * is dragged, that row can be a ghost: the new parent gets its toggle's
-   * step before the drop, so the drop does not move it.
-   */
-  const treeIndent = () => {
-    if (props.treeDepth === undefined) return undefined;
-
-    const hasTree =
-      props.treeExpanded !== undefined || props.treeRails?.startsRail;
-    if (props.treeDepth === 0 && !hasTree) return 0;
-
-    return props.treeDepth + 1;
-  };
-
-  /**
    * The fill the row's state gives it, for the cells a sideways-scrolling
    * list pins: they paint it again, over the columns scrolled under them.
    * `hover` fills only under the pointer.
@@ -244,7 +226,7 @@ export function TaskListEntity(props: TaskListEntityProps) {
       class={cn(
         'soup-list-entity @container/entity w-[calc(100%-0.5rem)] mr-1 relative group/narrow group/task-row flex flex-col py-0.5 mobile:py-0 rounded-xl',
         {
-          'min-h-10 mx-1': !isMobile(),
+          'min-h-(--task-row-height) mx-1': !isMobile(),
           'bg-list-selected': props.checked,
           'bg-list-selected-highlighted':
             props.checked && props.highlighted && !isTouchDevice(),
@@ -267,11 +249,10 @@ export function TaskListEntity(props: TaskListEntityProps) {
                 each stays a getter and updates on its own. */}
             <TaskGridLayout
               {...layoutProps()}
-              treeIndent={treeIndent()}
+              treeIndent={props.treeDepth}
               treeExpanded={props.treeExpanded}
-              onTreeToggle={props.onTreeToggle}
-              treeFocused={props.highlighted}
               treeRails={props.treeRails}
+              treeAncestorIds={props.treeAncestorIds}
               treeDropLine={props.treeDropLine}
               treeFlipKey={props.flipKey}
             />
@@ -304,9 +285,9 @@ export function TaskListEntity(props: TaskListEntityProps) {
           <div
             class={cn(
               'min-w-0 flex-1 overflow-hidden ml-4 @lg/entity:ml-6',
-              treeIndent() !== undefined && 'task-tree-content-hits'
+              props.treeDepth !== undefined && 'task-tree-content-hits'
             )}
-            style={{ '--task-tree-indent': treeIndent() }}
+            style={{ '--task-tree-indent': props.treeDepth }}
           >
             <Entity.Search.ContentHits
               entity={props.entity}

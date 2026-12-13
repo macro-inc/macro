@@ -3496,7 +3496,6 @@ export default {
     noTaskSearchResults: 'Inga matchande uppgifter',
     emptyTaskView: 'Prova att justera filtren för att se fler uppgifter.',
     emptyTaskSearch: 'Prova en annan sökning eller justera filtren.',
-    subtasksOf: 'Deluppgifter till {{name}}',
     anyDueDate: 'Valfritt förfallodatum',
     anyStartDate: 'Valfritt startdatum',
     hasDueDate: 'Har förfallodatum',

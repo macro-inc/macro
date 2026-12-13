@@ -3621,7 +3621,6 @@ export default {
     noTaskSearchResults: 'Aucune tâche correspondante',
     emptyTaskView: 'Essayez d’ajuster vos filtres pour voir plus de tâches.',
     emptyTaskSearch: 'Essayez une autre recherche ou ajustez vos filtres.',
-    subtasksOf: 'Sous-tâches de {{name}}',
     anyDueDate: 'Toute échéance',
     anyStartDate: 'Toute date de début',
     hasDueDate: 'Avec échéance',

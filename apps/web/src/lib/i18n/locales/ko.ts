@@ -3351,7 +3351,6 @@ export default {
     noTaskSearchResults: '일치하는 작업 없음',
     emptyTaskView: '필터를 조정해 더 많은 작업을 확인해 보세요.',
     emptyTaskSearch: '다른 검색어를 입력하거나 필터를 조정해 보세요.',
-    subtasksOf: '{{name}}의 하위 작업',
     anyDueDate: '모든 마감일',
     anyStartDate: '모든 시작일',
     hasDueDate: '마감일 있음',

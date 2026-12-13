@@ -3289,7 +3289,6 @@ export default {
     noTaskSearchResults: 'ไม่มีงานที่ตรงกัน',
     emptyTaskView: 'ลองปรับตัวกรองเพื่อดูงานเพิ่มเติม',
     emptyTaskSearch: 'ลองค้นหาด้วยคำอื่นหรือปรับตัวกรอง',
-    subtasksOf: 'งานย่อยของ {{name}}',
     anyDueDate: 'วันครบกำหนดใดก็ได้',
     anyStartDate: 'วันที่เริ่มใดก็ได้',
     hasDueDate: 'มีวันครบกำหนด',

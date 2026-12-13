@@ -3697,7 +3697,6 @@ export default {
     noTaskSearchResults: 'Brak pasujących zadań',
     emptyTaskView: 'Spróbuj zmienić filtry, aby zobaczyć więcej zadań.',
     emptyTaskSearch: 'Spróbuj innego wyszukiwania albo zmień filtry.',
-    subtasksOf: 'Podzadania: {{name}}',
     anyDueDate: 'Dowolny termin',
     anyStartDate: 'Dowolna data rozpoczęcia',
     hasDueDate: 'Ma termin',

@@ -512,8 +512,25 @@ async function mountTaskList(
     view,
     rowIds: () => rows().map(keyOf),
     levels: () => rows().map((row) => row.getAttribute('aria-level')),
-    caret: (taskId: string) =>
-      view.queryByRole('button', { name: `Subtasks of ${taskId}` }),
+    /**
+     * What opens or closes a task's subtasks: the Stub mark under its row
+     * while they are hidden, else the thread line that starts under it.
+     */
+    branch: (taskId: string) =>
+      view.container.querySelector<HTMLElement>(
+        `[data-task-tree-mark="${taskId}"]`
+      ) ??
+      view.container.querySelector<HTMLElement>(
+        `[data-task-tree-line="${taskId}"]`
+      ),
+    /** Whether a task's subtasks show; null for a task without any. */
+    expanded: (taskId: string) => {
+      if (view.container.querySelector(`[data-task-tree-mark="${taskId}"]`))
+        return false;
+      return view.container.querySelector(`[data-task-tree-line="${taskId}"]`)
+        ? true
+        : null;
+    },
     /** The row `aria-activedescendant` names, by key, when it is in this list. */
     focusedRow: () => {
       const row = document.getElementById(
@@ -789,7 +806,7 @@ const FAMILY_ROWS = [
 ];
 const PARENT_COLLAPSED_ROWS = [GROUP_ROW, rowOf('parent'), rowOf('other')];
 
-it('nests subtasks one level deeper, with a caret only on a task that has subtasks', async () => {
+it('nests subtasks one level deeper, with a thread line only from a task that has subtasks', async () => {
   const list = await mountTaskList(FAMILY, 'tree');
 
   // The first mount may land before flagPig's first answer.
@@ -797,13 +814,13 @@ it('nests subtasks one level deeper, with a caret only on a task that has subtas
     expect(list.levels()).toEqual([null, '1', '2', '3', '1'])
   );
   expect(list.rowIds()).toEqual(FAMILY_ROWS);
-  expect(list.caret('parent')?.getAttribute('aria-expanded')).toBe('true');
-  expect(list.caret('child')).not.toBeNull();
-  expect(list.caret('grandchild')).toBeNull();
-  expect(list.caret('other')).toBeNull();
+  expect(list.expanded('parent')).toBe(true);
+  expect(list.branch('child')).not.toBeNull();
+  expect(list.branch('grandchild')).toBeNull();
+  expect(list.branch('other')).toBeNull();
 });
 
-it('opens only the top level by default, and a caret opens a deeper task', async () => {
+it('opens only the top level by default, and the Stub mark opens a deeper task', async () => {
   const list = await mountTaskList(
     FAMILY,
     'tree',
@@ -818,34 +835,34 @@ it('opens only the top level by default, and a caret opens a deeper task', async
       ...['parent', 'child', 'other'].map(rowOf),
     ])
   );
-  expect(list.caret('parent')?.getAttribute('aria-expanded')).toBe('true');
-  expect(list.caret('child')?.getAttribute('aria-expanded')).toBe('false');
+  expect(list.expanded('parent')).toBe(true);
+  expect(list.expanded('child')).toBe(false);
 
-  await list.click(list.caret('child')!);
+  await list.click(list.branch('child')!);
   expect(list.rowIds()).toEqual(FAMILY_ROWS);
 });
 
-it('hides and shows the subtasks on a caret click, without opening the task', async () => {
+it('hides the subtasks on a click on their thread line and shows them on the Stub mark, without opening the task', async () => {
   const list = await mountTaskList(FAMILY, 'tree');
 
-  await list.click(list.caret('parent')!);
+  await list.click(list.branch('parent')!);
   expect(list.rowIds()).toEqual(PARENT_COLLAPSED_ROWS);
-  expect(list.caret('parent')?.getAttribute('aria-expanded')).toBe('false');
+  expect(list.expanded('parent')).toBe(false);
   expect(list.focusedRow()).toBe(rowOf('parent'));
   expect(list.openTask()).toBeUndefined();
 
-  await list.click(list.caret('parent')!);
+  await list.click(list.branch('parent')!);
   expect(list.rowIds()).toEqual(FAMILY_ROWS);
-  expect(list.caret('parent')?.getAttribute('aria-expanded')).toBe('true');
+  expect(list.expanded('parent')).toBe(true);
   expect(list.openTask()).toBeUndefined();
 
   // Focus on a row that the collapse hides moves to the collapsed task.
   list.hover('grandchild');
   expect(list.focusedRow()).toBe(rowOf('grandchild'));
-  await list.click(list.caret('child')!);
+  await list.click(list.branch('child')!);
   expect(list.focusedRow()).toBe(rowOf('child'));
 
-  // The same click beside the caret opens the task.
+  // A click on the name opens the task.
   await list.click(list.view.getByText('parent'));
   expect(list.openTask()).toBe('parent');
 });
@@ -881,7 +898,7 @@ it('collapses the group on Left from a parent that is already collapsed', async 
   const list = await mountTaskList(FAMILY, 'tree');
 
   await list.press('ArrowLeft');
-  expect(list.caret('parent')?.getAttribute('aria-expanded')).toBe('false');
+  expect(list.expanded('parent')).toBe(false);
   await list.press('ArrowLeft');
   expect(list.rowIds()).toEqual([GROUP_ROW]);
   expect(list.focusedRow()).toBe(GROUP_ROW);
@@ -900,12 +917,12 @@ it('names the parent only on a subtask whose parent is not a row of the list', a
   expect(nameLookups.join()).not.toContain('"parent"');
 });
 
-it('draws the rows as before in the list layout: no caret and no level', async () => {
+it('draws the rows as before in the list layout: no thread line and no level', async () => {
   const list = await mountTaskList(FAMILY, 'list');
 
   expect(list.rowIds()).toEqual(FAMILY_ROWS);
   expect(list.levels()).toEqual([null, null, null, null, null]);
-  expect(list.caret('parent')).toBeNull();
+  expect(list.branch('parent')).toBeNull();
 
   // Left keeps collapsing the group.
   await list.press('ArrowLeft');
@@ -914,7 +931,7 @@ it('draws the rows as before in the list layout: no caret and no level', async (
 
 it("opens the composer for a subtask of the right-clicked task, and shows that task's subtasks", async () => {
   const list = await mountTaskList(FAMILY, 'tree');
-  await list.click(list.caret('child')!);
+  await list.click(list.branch('child')!);
   expect(list.rowIds()).not.toContain(rowOf('grandchild'));
 
   await list.openRowMenu('child');
@@ -950,7 +967,7 @@ it("hands a subtask to the host's own task creation, with the right-clicked task
     onCreateTask: (options) => hostCreations.push(options ?? {}),
   });
 
-  await list.click(list.caret('child')!);
+  await list.click(list.branch('child')!);
   expect(list.rowIds()).not.toContain(rowOf('grandchild'));
 
   await list.openRowMenu('child');
@@ -1007,7 +1024,7 @@ it('offers no Add subtask for a selection of tasks: a subtask has one parent', a
 
 it("makes a task dropped on a task's row its subtask, and shows that task's subtasks", async () => {
   const list = await mountTaskList(FAMILY, 'tree');
-  await list.click(list.caret('child')!);
+  await list.click(list.branch('child')!);
   expect(list.rowIds()).not.toContain(rowOf('grandchild'));
 
   await list.drag('other', 'child');

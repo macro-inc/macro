@@ -81,6 +81,7 @@ import { TaskListEntity } from './TaskListEntity';
 import { TaskListHeader } from './TaskListHeader';
 import { taskColumnWidthVariables } from './task-grid-template';
 import { useTaskParentDrop } from './task-parent-drop';
+import { type TaskTreeLines, TaskTreeLinesContext } from './task-tree-lines';
 import './task-list.css';
 import { ProjectAssignmentDialog } from '@app/features/projects/projects';
 import { treeRowRails } from '@app/util/tree';
@@ -236,11 +237,30 @@ export function TaskList(props: TaskListProps) {
     }
     return depths;
   });
+  /** The task whose branch the pointer lights (`TaskTreeLines`). */
+  const [hoveredTreeLine, setHoveredTreeLine] = createSignal<string>();
   const isTaskExpanded = (taskId: string) =>
     !isTaskTreeCollapsed(state, taskId, taskDepths().get(taskId) ?? 0);
   const setTaskExpanded = (taskId: string, expanded: boolean) => {
     presence.arm();
+    if (!expanded) moveFocusOutOfBranch(taskId);
     setTaskTreeExpanded(setState, taskId, expanded);
+  };
+  /**
+   * The rows under a task that closes leave the list. The list focus, which
+   * the pointer moves too, goes from one of them to the task's own row: the
+   * nearest ancestor that stays. A lit thread line goes out. Every way of
+   * closing comes here: the thread lines and the keys.
+   */
+  const moveFocusOutOfBranch = (taskId: string) => {
+    setHoveredTreeLine(undefined);
+    const focusedId = list.focus.result()?.item.id;
+    if (focusedId === undefined) return;
+    if (!treeMeta(focusedId)?.ancestorIds.includes(taskId)) return;
+    const ownRow = source
+      .items()
+      .find((row) => row.kind === 'entity' && row.entity.id === taskId);
+    if (ownRow) list.focus.set(ownRow.id, { reason: 'programmatic' });
   };
   // Only the tree layout provides this.
   const parentDrop = useTaskParentDrop();
@@ -716,7 +736,14 @@ export function TaskList(props: TaskListProps) {
     fireAndForget(source.loadMore(), 'tasks-view');
   }
 
-  return (
+  // The tree's thread lines open and close branches.
+  const treeLines: TaskTreeLines = {
+    hovered: hoveredTreeLine,
+    setHovered: setHoveredTreeLine,
+    toggle: (taskId) => setTaskExpanded(taskId, !isTaskExpanded(taskId)),
+  };
+
+  const view = () => (
     <MaybeSoupEntityActionDrawerManager>
       <div
         ref={(element: HTMLDivElement) => {
@@ -981,6 +1008,9 @@ export function TaskList(props: TaskListProps) {
                                 treeRails={treeRailsByRowId().get(
                                   entityRow().id
                                 )}
+                                treeAncestorIds={
+                                  treeMeta(entityRow().id)?.ancestorIds
+                                }
                                 treeExpanded={treeExpanded(
                                   entityRow().id,
                                   entityRow().entity.id
@@ -991,17 +1021,6 @@ export function TaskList(props: TaskListProps) {
                                 flipKey={
                                   parentDrop ? entityRow().id : undefined
                                 }
-                                onTreeToggle={() => {
-                                  // The rows under a collapsed task leave
-                                  // the list, so focus moves to the task.
-                                  list.focus.set(entityRow().id, {
-                                    reason: 'pointer',
-                                  });
-                                  setTaskExpanded(
-                                    entityRow().entity.id,
-                                    !isTaskExpanded(entityRow().entity.id)
-                                  );
-                                }}
                                 columns={columns()}
                                 tableMode={tableMode()}
                                 showProject={showTaskProject()}
@@ -1132,5 +1151,11 @@ export function TaskList(props: TaskListProps) {
         </div>
       </div>
     </MaybeSoupEntityActionDrawerManager>
+  );
+
+  return (
+    <TaskTreeLinesContext.Provider value={treeLines}>
+      {view()}
+    </TaskTreeLinesContext.Provider>
   );
 }

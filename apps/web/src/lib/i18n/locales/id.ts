@@ -3389,7 +3389,6 @@ export default {
     noTaskSearchResults: 'Tidak ada tugas yang cocok',
     emptyTaskView: 'Coba ubah filter Anda untuk melihat lebih banyak tugas.',
     emptyTaskSearch: 'Coba pencarian lain atau ubah filter Anda.',
-    subtasksOf: 'Subtugas dari {{name}}',
     anyDueDate: 'Tenggat apa pun',
     anyStartDate: 'Tanggal mulai apa pun',
     hasDueDate: 'Memiliki tenggat',

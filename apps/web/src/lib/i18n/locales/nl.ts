@@ -3515,7 +3515,6 @@ export default {
     noTaskSearchResults: 'Geen overeenkomende taken',
     emptyTaskView: 'Pas je filters aan om meer taken te zien.',
     emptyTaskSearch: 'Probeer een andere zoekopdracht of pas je filters aan.',
-    subtasksOf: 'Subtaken van {{name}}',
     anyDueDate: 'Elke vervaldatum',
     anyStartDate: 'Elke begindatum',
     hasDueDate: 'Heeft vervaldatum',

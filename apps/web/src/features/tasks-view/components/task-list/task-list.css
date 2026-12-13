@@ -8,14 +8,16 @@
   --task-col-initiative: 8rem;
 }
 
-/* Tree layout: one indent step. The toggle (1.5rem) and the gap after it
-   (0.25rem) are wider than a step, so the toggle reaches back over the step
-   before it (`--task-tree-toggle-reach`): a subtask's toggle sits under its
-   parent's Priority, and the subtask's Priority stays on its step. */
+/* Tree layout: one indent step. */
 .task-grid-row,
 .task-tree-content-hits {
   --task-tree-step: 1.25rem;
-  --task-tree-toggle-reach: 1.75rem;
+}
+
+/* A task row's minimum height. The Stub mark under a collapsed branch
+   (task-tree-lines.tsx) takes its length from it. */
+:root {
+  --task-row-height: 2.5rem;
 }
 
 /* Include spacing inside visible tracks so hidden columns leave no grid gaps.
@@ -57,44 +59,9 @@
 }
 
 /* Tree layout: a row's content, from its Priority on, is indented by the
-   row's steps. The toggle is in the last of them. */
+   row's steps. */
 .task-grid-row .task-tree-indented {
   margin-inline-start: calc(var(--task-tree-indent, 0) * var(--task-tree-step));
-}
-
-/* Tree layout: the toggle's container is opaque and has the row's own
-   color: the panel, under the fill the row's state gives it (`data-fill`,
-   `--task-row-fill` below). So the thread lines under it don't show through
-   the ghost button, and no box of another color shows. */
-.task-grid-row .task-tree-caret {
-  background:
-    linear-gradient(var(--task-row-fill), var(--task-row-fill)),
-    var(--color-panel);
-}
-
-[data-fill='hover']:hover .task-tree-caret {
-  --task-row-fill: var(--color-list-hover);
-}
-
-[data-fill='highlighted'] .task-tree-caret {
-  --task-row-fill: var(--color-list-highlighted);
-}
-
-[data-fill='selected'] .task-tree-caret {
-  --task-row-fill: var(--color-list-selected);
-}
-
-[data-fill='selected-highlighted'] .task-tree-caret {
-  --task-row-fill: var(--color-list-selected-highlighted);
-}
-
-/* Tree layout: a first-level subtask's toggle reaches 0.5rem back past the
-   start of the content cell, into the gap after the checkbox. The content's
-   clip starts that much earlier, so the toggle isn't cut. */
-.task-grid-row .task-tree-clip {
-  width: calc(100% + 0.5rem);
-  margin-inline-start: -0.5rem;
-  padding-inline-start: 0.5rem;
 }
 
 /* Tree layout: a row's search matches start under its name, so the thread

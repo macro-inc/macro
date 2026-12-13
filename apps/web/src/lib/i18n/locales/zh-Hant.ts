@@ -3277,7 +3277,6 @@ export default {
     noTaskSearchResults: '沒有符合的任務',
     emptyTaskView: '試著調整篩選條件以查看更多任務。',
     emptyTaskSearch: '試試其他搜尋，或調整篩選條件。',
-    subtasksOf: '{{name}}的子任務',
     anyDueDate: '任何到期日',
     anyStartDate: '任何開始日期',
     hasDueDate: '有到期日',

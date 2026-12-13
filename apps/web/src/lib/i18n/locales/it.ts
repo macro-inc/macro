@@ -3609,7 +3609,6 @@ export default {
     noTaskSearchResults: 'Nessuna attività corrispondente',
     emptyTaskView: 'Prova a modificare i filtri per vedere più attività.',
     emptyTaskSearch: 'Prova un’altra ricerca o modifica i filtri.',
-    subtasksOf: 'Sottoattività di {{name}}',
     anyDueDate: 'Qualsiasi scadenza',
     anyStartDate: 'Qualsiasi data di inizio',
     hasDueDate: 'Con scadenza',

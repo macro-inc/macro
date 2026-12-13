@@ -3490,7 +3490,6 @@ export default {
     noTaskSearchResults: 'Ei vastaavia tehtäviä',
     emptyTaskView: 'Kokeile muuttaa suodattimia nähdäksesi lisää tehtäviä.',
     emptyTaskSearch: 'Kokeile toista hakua tai muuta suodattimia.',
-    subtasksOf: 'Kohteen {{name}} alitehtävät',
     anyDueDate: 'Mikä tahansa eräpäivä',
     anyStartDate: 'Mikä tahansa alkamispäivä',
     hasDueDate: 'Eräpäivä asetettu',

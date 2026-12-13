@@ -3620,7 +3620,6 @@ export default {
     noTaskSearchResults: 'Nenhuma tarefa corresponde',
     emptyTaskView: 'Experimente ajustar os filtros para ver mais tarefas.',
     emptyTaskSearch: 'Experimente outra pesquisa ou ajuste os filtros.',
-    subtasksOf: 'Subtarefas de {{name}}',
     anyDueDate: 'Qualquer prazo',
     anyStartDate: 'Qualquer data de início',
     hasDueDate: 'Com prazo',
