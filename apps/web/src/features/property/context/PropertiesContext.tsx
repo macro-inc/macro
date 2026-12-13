@@ -10,6 +10,10 @@ import {
   type ParentProps,
   useContext,
 } from 'solid-js';
+import {
+  createValueEditorRequests,
+  ValueEditorRequestContext,
+} from '../core/value-editor-request';
 import { openPropertyEditor } from '../editor/state/propertyEditor';
 import type { Property, PropertyApiValues } from '../types';
 
@@ -30,6 +34,8 @@ export interface PropertySaveHandler {
 }
 
 interface PropertiesContextValue {
+  /** The entity the properties belong to; a composer has none yet. */
+  entityId?: string;
   entityType: EntityType;
   canEdit: boolean;
   documentName?: string;
@@ -54,6 +60,17 @@ interface PropertiesContextValue {
   // Specific modal state accessors
   datePickerModal: Accessor<DatePickerModalState | null>;
   createPropertyModal: Accessor<CreatePropertyModalState | null>;
+
+  /** Definitions Add property doesn't offer, as the panel shows their rows. */
+  selectorHiddenDefinitionIds: () => string[];
+  /**
+   * Adds definitions to the entity, or pins ones it already has. With
+   * `openValueEditor`, the first one's chip opens its value editor once shown.
+   */
+  addDefinitions: (
+    definitionIds: string[],
+    options?: { openValueEditor?: boolean }
+  ) => void;
 
   // Specific modal actions
   openPropertySelector: () => void;
@@ -105,10 +122,14 @@ export function PropertiesProvider(props: PropertiesProviderProps) {
   const [retainedAssigneeIds, setRetainedAssigneeIds] = createSignal<
     readonly string[]
   >([]);
+  const valueEditorRequests = createValueEditorRequests();
   createEffect(
     on(
       () => props.entityId,
-      () => setRetainedAssigneeIds([]),
+      () => {
+        setRetainedAssigneeIds([]);
+        valueEditorRequests.cancel();
+      },
       { defer: true }
     )
   );
@@ -121,9 +142,41 @@ export function PropertiesProvider(props: PropertiesProviderProps) {
       await props.addProperty?.(definitionId);
       props.onPropertyAdded([definitionId]);
     } catch (error) {
+      if (valueEditorRequests.pending() === definitionId) {
+        valueEditorRequests.cancel();
+      }
       props.onPropertyAddFailed?.(definitionId);
       console.error('Failed to add property to entity', error);
     }
+  };
+
+  const addDefinitions = (
+    definitionIds: string[],
+    options?: { openValueEditor?: boolean }
+  ) => {
+    if (!definitionIds.length) {
+      props.onPropertyAdded();
+      return;
+    }
+
+    for (const definitionId of definitionIds) {
+      const existingProperty = props
+        .properties()
+        .find((property) => property.propertyDefinitionId === definitionId);
+
+      if (existingProperty) {
+        props.onPropertyPinned?.(existingProperty.propertyId);
+        continue;
+      }
+
+      props.onPropertyAdded([definitionId]);
+      // The editor opens the value field without waiting for the add; a
+      // value saved meanwhile is held until the add is answered.
+      fireAndForget(addPropertyInBackground(definitionId), 'properties');
+    }
+
+    const first = definitionIds[0];
+    if (options?.openValueEditor && first) valueEditorRequests.request(first);
   };
 
   // Property Selector actions
@@ -142,30 +195,7 @@ export function PropertiesProvider(props: PropertiesProviderProps) {
       undefined,
       {
         hiddenDefinitionIds: props.selectorHiddenDefinitionIds?.(),
-        onPropertyAdded: (definitionIds) => {
-          if (!definitionIds?.length) {
-            props.onPropertyAdded();
-            return;
-          }
-
-          for (const definitionId of definitionIds) {
-            const existingProperty = props
-              .properties()
-              .find(
-                (property) => property.propertyDefinitionId === definitionId
-              );
-
-            if (existingProperty) {
-              props.onPropertyPinned?.(existingProperty.propertyId);
-              continue;
-            }
-
-            props.onPropertyAdded([definitionId]);
-            // The editor opens the value field without waiting for the add; a
-            // value saved meanwhile is held until the add is answered.
-            fireAndForget(addPropertyInBackground(definitionId), 'properties');
-          }
-        },
+        onPropertyAdded: (definitionIds) => addDefinitions(definitionIds ?? []),
       }
     );
   };
@@ -227,6 +257,9 @@ export function PropertiesProvider(props: PropertiesProviderProps) {
   });
 
   const value: PropertiesContextValue = {
+    get entityId() {
+      return props.entityId;
+    },
     get entityType() {
       return props.entityType;
     },
@@ -252,6 +285,9 @@ export function PropertiesProvider(props: PropertiesProviderProps) {
     // Specific modal state
     datePickerModal,
     createPropertyModal,
+    selectorHiddenDefinitionIds: () =>
+      props.selectorHiddenDefinitionIds?.() ?? [],
+    addDefinitions,
     // Specific modal actions
     openPropertySelector,
     openDatePicker,
@@ -263,7 +299,9 @@ export function PropertiesProvider(props: PropertiesProviderProps) {
 
   return (
     <PropertiesContext.Provider value={value}>
-      {props.children}
+      <ValueEditorRequestContext.Provider value={valueEditorRequests}>
+        {props.children}
+      </ValueEditorRequestContext.Provider>
     </PropertiesContext.Provider>
   );
 }

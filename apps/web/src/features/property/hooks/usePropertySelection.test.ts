@@ -43,6 +43,23 @@ it('never offers properties that are set elsewhere or computed', () => {
   expect(names).toEqual(['Effort']);
 });
 
+it('finds the dependency property by its earlier name', () => {
+  const names = createRoot((dispose) => {
+    const { filteredProperties } = usePropertySelection(
+      () => [],
+      () => [
+        definition(SYSTEM_PROPERTY_IDS.DEPENDS_ON, 'Blocked by', 'ENTITY'),
+        definition('effort', 'Effort', 'NUMBER'),
+      ],
+      () => 'Depends on'
+    );
+    const result = filteredProperties().map((property) => property.displayName);
+    dispose();
+    return result;
+  });
+  expect(names).toEqual(['Blocked by']);
+});
+
 it('omits frozen deal fields when adding properties to a company but keeps them for other entities', () => {
   const teamDealStage = definition(
     '01970000-0000-7000-8000-000000000001',

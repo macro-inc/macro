@@ -6,6 +6,7 @@ import {
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import LinkBreakIcon from '@icon/system/regular/link-break.svg';
 import PushPinSlashIcon from '@icon/system/regular/push-pin-slash.svg';
+import { Property } from '@property';
 import {
   isAssigneesProperty,
   splitAssignees,
@@ -15,7 +16,6 @@ import { PropertyValuePill } from '@property/component/PropertyValuePill';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { usePropertiesContext } from '@property/context/PropertiesContext';
 import { isOpenStatus } from '@property/core/task-dependencies';
-import { openPropertyEditor } from '@property/editor/state/propertyEditor';
 import { createTaskDependencyQuery } from '@property/queries/task-dependencies';
 import type { PropertyApiValues, Property as PropertyT } from '@property/types';
 import {
@@ -148,23 +148,6 @@ export const InlinePropertyValue: Component<InlinePropertyValueProps> = (
       }
       canEdit={ctx.canEdit}
       onSave={ctx.saveHandler.saveProperty}
-      onEdit={
-        props.entityId && usesInlineEditor()
-          ? (property, anchor) =>
-              openPropertyEditor(
-                [
-                  {
-                    id: props.entityId!,
-                    name: ctx.documentName ?? 'Document',
-                    entityType: ctx.entityType,
-                  },
-                ],
-                'direct',
-                property,
-                { restoreFocus: () => anchor?.focus() }
-              )
-          : undefined
-      }
       class={props.class}
       iconClass={props.iconClass ?? 'size-3 touch:size-4 shrink-0'}
       agentHost={props.agentHost}
@@ -209,7 +192,13 @@ export const InlinePropertyValue: Component<InlinePropertyValueProps> = (
         </Show>
       }
       entitySelfFilter={{ entityType: ctx.entityType, blockId: props.entityId }}
-      editor={props.editor}
+      // Text, number, link and checkbox values edit in a popover under the chip.
+      editor={
+        props.editor ??
+        (props.entityId && usesInlineEditor()
+          ? Property.ValuePopoverEditor
+          : undefined)
+      }
       taskId={isTaskStatus() ? props.entityId : undefined}
       valueText={props.valueText}
       prefix={props.prefix}

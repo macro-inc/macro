@@ -3,10 +3,12 @@ import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal, Show } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { afterEach, expect, it, vi } from 'vitest';
+import { InlineBooleanEditor } from '../editors/inline/InlineBooleanEditor';
 import { InlineNumberEditor } from '../editors/inline/InlineNumberEditor';
 import { InlineTextEditor } from '../editors/inline/InlineTextEditor';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 import type {
+  BooleanProperty,
   DateApiValue,
   DateProperty,
   EntityProperty,
@@ -18,6 +20,10 @@ import { formatDateValue } from '../utils/formatting';
 import { getSelectValues } from '../utils/typeGuards';
 import { useProperty } from './context';
 import { Root } from './Root';
+import {
+  createValueEditorRequests,
+  ValueEditorRequestContext,
+} from './value-editor-request';
 
 vi.mock('@core/component/HoverCard', () => ({
   useHoldParentHoverCardOpen: () => {},
@@ -372,6 +378,32 @@ it('edits an empty-value slot and preserves zero as a number', async () => {
   saved.resolve();
   await saved.promise;
   expect(await screen.findByRole('button', { name: '0' })).toBeTruthy();
+});
+
+it('focuses a just-added checkbox instead of toggling it', async () => {
+  const field: BooleanProperty = {
+    ...priority,
+    propertyDefinitionId: 'archived-definition',
+    displayName: 'Archived',
+    valueType: 'BOOLEAN',
+    value: null,
+  };
+  const onSave = vi.fn(async () => {});
+  render(() => {
+    const requests = createValueEditorRequests();
+    requests.request(field.propertyDefinitionId);
+    return (
+      <ValueEditorRequestContext.Provider value={requests}>
+        <Root property={field} canEdit onSave={onSave}>
+          <InlineBooleanEditor />
+        </Root>
+      </ValueEditorRequestContext.Provider>
+    );
+  });
+
+  const toggle = screen.getByRole('button');
+  await vi.waitFor(() => expect(document.activeElement).toBe(toggle));
+  expect(onSave).not.toHaveBeenCalled();
 });
 
 it('keeps empty-value slots passive for read-only inline fields', () => {

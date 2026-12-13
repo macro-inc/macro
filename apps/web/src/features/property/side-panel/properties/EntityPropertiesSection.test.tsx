@@ -53,6 +53,9 @@ vi.mock('@property', () => ({
   },
   useProperty: vi.fn(),
 }));
+vi.mock('@property/component/add-property/AddPropertyPopover', () => ({
+  AddPropertyPopover: () => null,
+}));
 vi.mock('@property/component/modal', () => ({ Modals: () => null }));
 vi.mock('@property/component/propertyValue/PropertyValueIcon', () => ({
   PropertyValueIcon: () => null,

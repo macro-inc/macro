@@ -3,6 +3,7 @@ import { type Accessor, createMemo, createSignal } from 'solid-js';
 import type { PropertyDefinitionDomain } from '../types';
 import { isPickableProperty } from '../utils/pickable-property';
 import { propertyDisplayName } from '../utils/system-labels';
+import { propertyNameMatches } from '../utils/transforms';
 
 export function usePropertySelection(
   existingPropertyIds: () => string[],
@@ -42,7 +43,8 @@ export function usePropertySelection(
       const name = property.displayName.toLowerCase();
       if (
         name.includes(query) ||
-        propertyDisplayName(property).toLowerCase().includes(query)
+        propertyDisplayName(property).toLowerCase().includes(query) ||
+        propertyNameMatches(property.id, property.displayName, query)
       ) {
         return true;
       }
