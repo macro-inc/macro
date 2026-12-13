@@ -59,8 +59,11 @@ test("a person's timeline bar, undated chip and menus say the person's name", as
     page.getByRole('button', { name: 'Grace Hopper No dates', exact: true })
   ).toBeVisible();
   await page.getByRole('button', { name: 'Show timeline items' }).click();
+  // The bar keeps the same name, so look for the item in the sidebar.
   await expect(
-    page.getByRole('button', { name: 'Ada Lovelace', exact: true })
+    page
+      .locator('[data-gantt-label]')
+      .getByRole('button', { name: 'Ada Lovelace', exact: true })
   ).toBeVisible();
   // Touch devices show each bar's menu button.
   await page.evaluate(() => {

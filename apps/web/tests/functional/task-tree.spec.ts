@@ -841,7 +841,7 @@ test('fast moves over many rows keep one ghost under the pointer, and gliding ro
     await page.mouse.move(pointerX, last.y + last.height, { steps: 40 });
     await page.mouse.move(pointerX, first.y, { steps: 40 });
   }
-  await dragTo(page, 'more-3', 8);
+  await restUnder(page, 'more-3');
 
   await expect
     .poll(() => rowsAndGhosts(page))
