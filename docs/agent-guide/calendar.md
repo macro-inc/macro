@@ -2173,6 +2173,11 @@ The screen-reader-only title identifies New personal booking link, New team book
 link, or Edit booking link. It has five steps:
 Details, Location & availability, Questions, Booking rules, and Review.
 Details contains title, description, and duration.
+If the server rejects a field on save, the editor keeps the draft and returns to
+that step. A calendar refusal shows the message beside **Calendar account** even
+when the only choice is the primary inbox. Unrecognized errors stay beside Save.
+If automatic setup finds that the last calendar was disconnected, the personal
+page shows the reason beside **Connect calendar**.
 Next validates required values without saving; Back preserves the draft and
 control state and returns to the preceding step even if external schedule changes
 invalidate earlier values. Next and Back move between steps and focus the active

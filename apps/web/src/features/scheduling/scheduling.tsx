@@ -93,6 +93,7 @@ export function SchedulingHost(props: ParentProps) {
         members,
         bookingAccounts,
         canTakeBookings: personal.canTakeBookings,
+        calendarError: personal.calendarError,
         connectCalendar: () => fireAndForget(connectCalendar(), 'scheduling'),
         userId: () => user.userId() ?? '',
         createBookingLinkWithAgent: async (scope) => {

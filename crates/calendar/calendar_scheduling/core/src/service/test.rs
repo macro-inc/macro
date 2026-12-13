@@ -26,7 +26,7 @@ async fn team_permissions_and_host_membership_are_server_enforced() {
     bad.event_types[0].hosts.push("stranger".into());
     assert!(matches!(
         service.save("admin", team, bad).await,
-        Err(Error::Invalid(_))
+        Err(Error::InvalidSetting(SettingsRule::HostMembership))
     ));
     assert!(service.save("member", team, p).await.is_ok());
     assert!(service.settings("admin", team).await.is_ok());
@@ -42,7 +42,7 @@ async fn personal_calendar_cannot_impersonate_another_host() {
     p.event_types[0].hosts = vec!["member".into()];
     assert!(matches!(
         service.save("admin", None, p).await,
-        Err(Error::Invalid(_))
+        Err(Error::InvalidSetting(SettingsRule::HostMembership))
     ));
 }
 #[tokio::test]
@@ -1236,7 +1236,7 @@ async fn new_manual_approval_configuration_and_legacy_links_are_blocked() {
     p.event_types[0].requires_confirmation = true;
     assert!(matches!(
         service.save("admin", None, p.clone()).await,
-        Err(Error::Invalid(_))
+        Err(Error::InvalidSetting(SettingsRule::Confirmation))
     ));
     store
         .save_profile(OwnedProfile {
@@ -1342,7 +1342,7 @@ async fn stale_team_events_can_be_repaired_one_at_a_time() {
     profile.event_types[0].hosts.push("new-outsider".into());
     assert!(matches!(
         service.save("admin", Some(team), profile).await,
-        Err(Error::Invalid(_))
+        Err(Error::InvalidSetting(SettingsRule::HostMembership))
     ));
 }
 

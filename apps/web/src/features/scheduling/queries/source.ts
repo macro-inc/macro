@@ -1,11 +1,12 @@
 import { getDisplayNameParts, type MacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { throwOnErr } from '@core/util/result';
+import { ThrownResultError, throwOnErr } from '@core/util/result';
 import { queryClient } from '@queries/client';
 import { schedulingClient } from '@service-email/scheduling';
 import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import type { SchedulingSource } from '../context/scheduling-context';
+import { BookingSettingsError } from '../core/booking-error';
 import { bookingAbandoned } from '../core/booking-list';
 import {
   type Booking,
@@ -114,6 +115,16 @@ function schedulingInsightsQueryOptions(
   });
 }
 
+async function saveBookingProfile(next: SchedulingProfile, teamId?: string) {
+  const result = await schedulingClient.save(next, teamId);
+  if (result.isOk()) return result.value.profile;
+  const [error] = result.error;
+  if (error?.status === 400 && error.arg) {
+    throw new BookingSettingsError(error.arg, error.message);
+  }
+  throw new ThrownResultError(result.error);
+}
+
 const saveSchedulingProfileOptions = {
   mutationFn: async ({
     next,
@@ -121,8 +132,7 @@ const saveSchedulingProfileOptions = {
   }: {
     next: SchedulingProfile;
     owner: SchedulingScope;
-  }) =>
-    (await throwOnErr(() => schedulingClient.save(next, owner.teamId))).profile,
+  }) => saveBookingProfile(next, owner.teamId),
   onSuccess: (
     data: SchedulingProfile,
     { owner }: { owner: SchedulingScope }
@@ -228,9 +238,7 @@ async function createDefaultBookingLinkIfNeeded(
     eventTypes: [bookingLink],
   };
 
-  return (
-    await throwOnErr(() => schedulingClient.save(updatedProfile, undefined))
-  ).profile;
+  return saveBookingProfile(updatedProfile);
 }
 
 /**
@@ -244,7 +252,7 @@ export function usePersonalBookingProfile(userId: Accessor<string>) {
   const profile = useQuery(() =>
     schedulingProfileQueryOptions(scopeId(), undefined)
   );
-  useQuery(() => ({
+  const setup = useQuery(() => ({
     ...defaultBookingLinkQueryOptions(scopeId(), userId()),
     enabled:
       !!userId() &&
@@ -252,12 +260,22 @@ export function usePersonalBookingProfile(userId: Accessor<string>) {
       profile.isSuccess &&
       needsDefaultBookingLink(profile.data),
   }));
+  // The account list can be stale when the last calendar is disconnected.
+  // Keep the setup query eligible to retry after reconnecting.
+  const calendarError = () =>
+    profile.isSuccess &&
+    needsDefaultBookingLink(profile.data) &&
+    setup.error instanceof BookingSettingsError &&
+    setup.error.rule === 'bookingCalendar'
+      ? setup.error.message
+      : undefined;
   return {
     profile,
+    calendarError,
     /** Undefined until the user's calendars load. */
     canTakeBookings: (): boolean | undefined => {
       const loaded = accounts();
-      return loaded && loaded.length > 0;
+      return loaded && loaded.length > 0 && !calendarError();
     },
   };
 }

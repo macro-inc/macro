@@ -55,6 +55,8 @@ export type EventType = {
 
 export type EventValidationIssue = {
   field:
+    | 'description'
+    | 'location'
     | 'title'
     | 'slug'
     | 'durationMinutes'

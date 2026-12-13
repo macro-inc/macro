@@ -38,6 +38,42 @@ export const EVENT_EDITOR_STEPS = [
 
 export type EventEditorStep = (typeof EVENT_EDITOR_STEPS)[number]['id'];
 
+export function rejectedEventField(rule: string | undefined) {
+  return match(rule)
+    .returnType<
+      | { step: EventEditorStep; field: EventValidationIssue['field'] }
+      | undefined
+    >()
+    .with('title', 'description', 'slug', 'durationMinutes', (field) => ({
+      step: 'details',
+      field,
+    }))
+    .with('bookingCalendar', 'emailLinkId', 'videoMeetings', () => ({
+      step: 'location',
+      field: 'emailLinkId',
+    }))
+    .with('hosts', 'hostMembership', 'mode', () => ({
+      step: 'location',
+      field: 'hosts',
+    }))
+    .with('scheduleId', () => ({ step: 'location', field: 'scheduleId' }))
+    .with('location', 'meetingType', () => ({
+      step: 'location',
+      field: 'location',
+    }))
+    .with('questions', () => ({ step: 'questions', field: 'questions' }))
+    .with(
+      'intervalMinutes',
+      'horizonDays',
+      'beforeMinutes',
+      'afterMinutes',
+      'noticeMinutes',
+      'dailyLimit',
+      (field) => ({ step: 'rules', field })
+    )
+    .otherwise(() => undefined);
+}
+
 /** Blank custom links receive a stable, unique title-based URL before saving. */
 export function bookingLinkSlug(event: EventType, others: EventType[]): string {
   if (event.slug.trim()) return event.slug;

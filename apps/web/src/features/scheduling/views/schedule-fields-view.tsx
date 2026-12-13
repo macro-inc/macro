@@ -36,6 +36,7 @@ import { createAvailabilityRules } from '../primitives/create-availability-rules
 /** Edit weekly rules and date exceptions, with a calendar preview of both. */
 export function ScheduleFields(props: {
   schedule: AvailabilitySchedule;
+  nameError?: string;
   disabled?: boolean;
   onEditingChange?: (editing: boolean) => void;
   onChange: (
@@ -166,6 +167,7 @@ export function ScheduleFields(props: {
         <div class="flex min-w-0 flex-wrap items-center justify-between gap-4">
           <div class="min-w-0 flex-1 pr-1">
             <AvailabilityScheduleTitle
+              error={props.nameError}
               name={props.schedule.name}
               disabled={!!props.disabled}
               onChange={(name) =>

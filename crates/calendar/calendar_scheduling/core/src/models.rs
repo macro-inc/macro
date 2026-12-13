@@ -357,6 +357,117 @@ pub struct TeamMember {
     /// Whether this member is a team owner or admin, who may manage any host's bookings.
     pub admin: bool,
 }
+/// A failed settings rule. Its stable name is safe to record without the input.
+#[derive(Debug, thiserror::Error, strum::AsRefStr)]
+#[strum(serialize_all = "camelCase")]
+pub enum SettingsRule {
+    /// Display name exceeds the page limit.
+    #[error("Use at most 200 characters for the display name.")]
+    PageName,
+    /// Introduction exceeds the page limit.
+    #[error("Use at most 4000 characters for the introduction.")]
+    PageDescription,
+    /// Too many schedules on the page.
+    #[error("Use at most 30 availability schedules.")]
+    ScheduleCount,
+    /// Too many links on the page.
+    #[error("Use at most 100 booking links.")]
+    LinkCount,
+    /// Missing or oversized schedule name.
+    #[error("Give the schedule a name of at most 100 characters.")]
+    ScheduleName,
+    /// Duplicate schedule identity or invalid schedule size.
+    #[error("Invalid availability schedule")]
+    Schedule,
+    /// Duplicate or out-of-range weekday.
+    #[error("Each weekday must appear exactly once")]
+    Weekdays,
+    /// Multiple overrides on the same date.
+    #[error("Only one override is allowed per date")]
+    Overrides,
+    /// Missing default schedule.
+    #[error("Choose an existing default availability schedule")]
+    DefaultSchedule,
+    /// Invalid or duplicate link identity.
+    #[error("Booking links must have unique lowercase slugs")]
+    Slug,
+    /// Missing or oversized link title.
+    #[error("Give the booking link a title of at most 200 characters.")]
+    Title,
+    /// Link description exceeds the limit.
+    #[error("Use at most 4000 characters for the description.")]
+    Description,
+    /// Meeting location or joining instructions exceed the limit.
+    #[error("Use at most 2000 characters for the location.")]
+    Location,
+    /// Meeting duration is outside the supported range.
+    #[error("Duration must be between 5 and 480 minutes.")]
+    DurationMinutes,
+    /// Slot spacing is outside the supported range.
+    #[error("Time-slot interval must be between 5 and 480 minutes.")]
+    IntervalMinutes,
+    /// Booking horizon is outside the supported range.
+    #[error("Booking window must be between 1 and 365 days.")]
+    HorizonDays,
+    /// Buffer before a meeting exceeds the limit.
+    #[error("Use at most 7 days before a meeting.")]
+    BeforeMinutes,
+    /// Buffer after a meeting exceeds the limit.
+    #[error("Use at most 7 days after a meeting.")]
+    AfterMinutes,
+    /// Minimum advance notice exceeds the limit.
+    #[error("Use at most 7 days of minimum notice.")]
+    NoticeMinutes,
+    /// Daily booking cap is outside the supported range.
+    #[error("Daily limit must be between 1 and 100 bookings.")]
+    DailyLimit,
+    /// Link references a missing schedule.
+    #[error("Choose an existing availability schedule.")]
+    ScheduleId,
+    /// Empty, duplicate or oversized host selection.
+    #[error("Choose between 1 and 30 distinct hosts.")]
+    Hosts,
+    /// Link mode is incompatible with the owner.
+    #[error("Scheduling type does not match the profile")]
+    Mode,
+    /// Multiple conferencing providers selected.
+    #[error("Choose either a Macro call or Google Meet")]
+    MeetingType,
+    /// Team link pins a personal account.
+    #[error("Team booking links book on each host's primary account")]
+    TeamAccount,
+    /// Invalid question count, identities or labels.
+    #[error("Use up to 20 distinct questions with labels of 1 to 500 characters.")]
+    Questions,
+    /// Wall time is not five characters long.
+    #[error("Times must use HH:MM")]
+    TimeFormat,
+    /// Wall time cannot be parsed.
+    #[error("Invalid time")]
+    Time,
+    /// Too many intervals in a day.
+    #[error("At most eight time ranges are allowed per day")]
+    WindowCount,
+    /// Empty, reversed or overlapping time ranges.
+    #[error("Time ranges must be positive and cannot overlap")]
+    Overlap,
+    /// Personal page creation requires a writable primary calendar.
+    #[error("Connect a calendar to create a booking link")]
+    BookingCalendar,
+    /// Selected inbox is no longer bookable.
+    #[error("Choose one of your connected accounts for this booking link")]
+    EmailLinkId,
+    /// Selected inbox cannot add a video conference.
+    #[error("This account can't add video meetings. Choose a Macro call or a custom location.")]
+    VideoMeetings,
+    /// New manual approvals are unsupported.
+    #[error("Manual approval is not available yet. Use automatic confirmation.")]
+    Confirmation,
+    /// Host does not belong to the page owner.
+    #[error("Every host must be a current member of this calendar's owner")]
+    HostMembership,
+}
+
 /// Use-case failures mapped by transport adapters.
 #[derive(Debug, thiserror::Error, strum::IntoStaticStr)]
 #[strum(serialize_all = "snake_case")]
@@ -364,6 +475,9 @@ pub enum Error {
     /// Invalid configuration or request.
     #[error("{0}")]
     Invalid(String),
+    /// A rejected booking setting with a machine-readable rule.
+    #[error(transparent)]
+    InvalidSetting(#[from] SettingsRule),
     /// Missing profile, link, or booking.
     #[error("Scheduling resource not found")]
     NotFound,

@@ -1,8 +1,17 @@
 import { createRoot } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BookingRejectedError, TimeTakenError } from '../core/booking-error';
-import type { BookingReceipt } from '../core/types';
+import {
+  BookingRejectedError,
+  BookingSettingsError,
+  TimeTakenError,
+} from '../core/booking-error';
+import {
+  type BookingReceipt,
+  type EventType,
+  newEventType,
+} from '../core/types';
 import { type BookingSource, createBookingFlow } from './booking-flow';
+import { createEventEditor } from './create-event-editor';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -470,4 +479,52 @@ describe('a booking page’s months', () => {
     expect(flow.monthDays()).toEqual({ status: 'unknown' });
     expect(days).toHaveBeenCalledTimes(1);
   });
+});
+
+it('returns from review to the rejected calendar account and preserves the draft for retry', async () => {
+  const event = { ...newEventType('hours', ['host'], false), title: 'Intro' };
+  const message = 'Choose a connected calendar';
+  const saved: EventType[] = [];
+  const editor = createEventEditor({
+    event,
+    events: () => [],
+    missingHosts: () => [],
+    accountIssue: () => undefined,
+    hasSchedule: () => true,
+    createActive: () => true,
+    onSave: async (draft) => {
+      if (!draft.emailLinkId) {
+        throw new BookingSettingsError('bookingCalendar', message);
+      }
+      saved.push(draft);
+    },
+  });
+  editor.goToStep('review');
+  expect(editor.step()).toBe('review');
+  await editor.save();
+  expect(editor.step()).toBe('location');
+  expect(editor.issues()).toEqual([{ field: 'emailLinkId', message }]);
+  expect(editor.submitError()).toBe('');
+  editor.update('emailLinkId', 'connected');
+  expect(editor.issues()).toEqual([]);
+  await editor.save();
+  expect(saved).toMatchObject([{ title: 'Intro', emailLinkId: 'connected' }]);
+});
+
+it('keeps a refusal without a recognized field visible at submission', async () => {
+  const editor = createEventEditor({
+    event: { ...newEventType('hours', ['host'], false), title: 'Intro' },
+    events: () => [],
+    missingHosts: () => [],
+    accountIssue: () => undefined,
+    hasSchedule: () => true,
+    createActive: () => true,
+    onSave: async () => {
+      throw new BookingSettingsError('futureRule', 'Rejected');
+    },
+  });
+  editor.goToStep('review');
+  await editor.save();
+  expect(editor.step()).toBe('review');
+  expect(editor.submitError()).toBe('Rejected');
 });

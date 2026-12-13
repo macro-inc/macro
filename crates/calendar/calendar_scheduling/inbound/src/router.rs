@@ -241,15 +241,15 @@ impl IntoResponse for ApiError {
             Error::NotFound => StatusCode::NOT_FOUND,
             Error::Forbidden => StatusCode::FORBIDDEN,
             Error::Conflict => StatusCode::CONFLICT,
-            Error::Invalid(_) => StatusCode::BAD_REQUEST,
+            Error::Invalid(_) | Error::InvalidSetting(_) => StatusCode::BAD_REQUEST,
             Error::CalendarUnavailable | Error::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
             Error::CalendarRejected => StatusCode::UNPROCESSABLE_ENTITY,
         };
-        let mut response = (
-            status,
-            Json(serde_json::json!({"message": self.0.to_string()})),
-        )
-            .into_response();
+        let mut body = serde_json::json!({"message": self.0.to_string()});
+        if let Error::InvalidSetting(rule) = &self.0 {
+            body["rule"] = rule.as_ref().into();
+        }
+        let mut response = (status, Json(body)).into_response();
         if status == StatusCode::TOO_MANY_REQUESTS {
             response.headers_mut().insert(
                 axum::http::header::RETRY_AFTER,

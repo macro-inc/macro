@@ -15,6 +15,7 @@ export function BookingPageEditor(props: {
   headerTitle?: JSX.Element;
   shareAction?: JSX.Element;
   profile: PublicProfile;
+  error?: { rule: string; message: string };
   canEdit: boolean;
   saving: boolean;
   hasChanges: boolean;
@@ -142,7 +143,16 @@ export function BookingPageEditor(props: {
               <PublicBookingProfile
                 profile={props.profile}
                 heading={
-                  <Field label="Display name" labelClass="sr-only" class="mt-3">
+                  <Field
+                    error={
+                      props.error?.rule === 'pageName'
+                        ? props.error.message
+                        : undefined
+                    }
+                    label="Display name"
+                    labelClass="sr-only"
+                    class="mt-3"
+                  >
                     <TextInput
                       class="h-[1lh] min-h-0 border-0 bg-transparent p-0 text-3xl font-semibold tracking-tight ring-1 ring-edge-frame ring-offset-4 ring-offset-panel @min-[640px]/public-booking:text-4xl"
                       placeholder="Your name or team name"
@@ -155,7 +165,16 @@ export function BookingPageEditor(props: {
                   </Field>
                 }
                 introduction={
-                  <Field label="Introduction" labelClass="sr-only" class="mt-4">
+                  <Field
+                    error={
+                      props.error?.rule === 'pageDescription'
+                        ? props.error.message
+                        : undefined
+                    }
+                    label="Introduction"
+                    labelClass="sr-only"
+                    class="mt-4"
+                  >
                     <TextArea
                       ref={(element) => {
                         let previousWidth = 0;

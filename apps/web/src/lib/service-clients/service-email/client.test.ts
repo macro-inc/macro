@@ -12,6 +12,7 @@ vi.mock('@core/constant/servers', async (importOriginal) => ({
 vi.mock('@core/util/fetchWithToken', () => ({ fetchWithToken }));
 
 import { emailClient } from './client';
+import { schedulingClient } from './scheduling';
 
 it.each([
   ['credentials_unreadable', 'credentials_unreadable'],
@@ -248,5 +249,34 @@ it.each([
     const result = await write();
     expect(result.isErr()).toBe(true);
     expect(fetchWithToken).toHaveBeenCalledTimes(1);
+  }
+);
+
+it.each([
+  [
+    { message: 'Connect a calendar to create a booking link' },
+    'bookingCalendar',
+  ],
+  [{ rule: 'title', message: 'Title too long' }, 'title'],
+])(
+  'preserves the booking refusal across the fetch boundary',
+  async (body, rule) => {
+    fetchWithToken.mockImplementationOnce(async (_url, init) => {
+      const error = await init.errorResponseFilter(
+        Response.json(body, { status: 400 })
+      );
+      return err([error]);
+    });
+    const result = await schedulingClient.save({
+      id: 'page',
+      name: '',
+      description: '',
+      schedules: [],
+      eventTypes: [],
+      revision: 0,
+    });
+    expect(result._unsafeUnwrapErr()).toEqual([
+      { code: 'HTTP_ERROR', status: 400, arg: rule, message: body.message },
+    ]);
   }
 );

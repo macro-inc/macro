@@ -57,7 +57,7 @@ async fn only_personal_links_choose_an_account() {
     team_profile.event_types[0].email_link_id = Some(WORK_INBOX);
     assert!(matches!(
         service.save("admin", team, team_profile).await,
-        Err(Error::Invalid(_))
+        Err(Error::InvalidSetting(SettingsRule::TeamAccount))
     ));
 
     let personal = service.list_links("admin", None, None).await.unwrap();
@@ -82,7 +82,7 @@ async fn a_link_books_only_on_an_account_that_can_take_its_bookings() {
     p.event_types[0].email_link_id = Some(removed);
     assert!(matches!(
         service.save("admin", None, p.clone()).await,
-        Err(Error::Invalid(_))
+        Err(Error::InvalidSetting(SettingsRule::EmailLinkId))
     ));
 
     p.event_types[0].email_link_id = Some(SIDE_INBOX);
@@ -90,7 +90,7 @@ async fn a_link_books_only_on_an_account_that_can_take_its_bookings() {
     assert!(
         matches!(
             service.save("admin", None, p.clone()).await,
-            Err(Error::Invalid(message)) if message.contains("side@example.com")
+            Err(Error::InvalidSetting(SettingsRule::VideoMeetings))
         ),
         "a video meeting needs an account that can add one"
     );
@@ -115,7 +115,7 @@ async fn a_link_books_only_on_an_account_that_can_take_its_bookings() {
     assert!(
         matches!(
             service.save("admin", None, video_on).await,
-            Err(Error::Invalid(_))
+            Err(Error::InvalidSetting(SettingsRule::EmailLinkId))
         ),
         "asking a removed account for a video meeting is a new choice"
     );
@@ -128,10 +128,31 @@ async fn a_personal_booking_page_waits_for_a_calendar_that_can_take_bookings() {
     let memory = Arc::new(Memory::default());
     let service = TestService::new(memory.clone(), calendar.clone(), Members);
 
+    // Older bundles sent this default link immediately after reading an empty page.
+    let mut initial = profile(None);
+    initial.name = "My calendar".into();
+    initial.schedules[0].name = "Working hours".into();
+    initial.schedules[0].weekly[0].windows.clear();
+    initial.schedules[0].weekly[6].windows.clear();
+    let link = &mut initial.event_types[0];
+    link.title = "My's Booking Link".into();
+    link.slug = "my-s-booking-link".into();
+    link.description = "Book a meeting with My".into();
+    link.macro_call = true;
+    link.notice_minutes = 120;
+    link.horizon_days = 60;
+    let refusal = service
+        .save("admin", None, initial.clone())
+        .await
+        .unwrap_err();
     assert!(matches!(
-        service.save("admin", None, profile(None)).await,
-        Err(Error::Invalid(message)) if message == NO_BOOKING_CALENDAR
+        refusal,
+        Error::InvalidSetting(SettingsRule::BookingCalendar)
     ));
+    assert_eq!(
+        refusal.to_string(),
+        "Connect a calendar to create a booking link"
+    );
     assert_eq!(service.settings("admin", None).await.unwrap().revision, 0);
 
     // A team page needs no personal calendar of its creator's.
@@ -141,7 +162,7 @@ async fn a_personal_booking_page_waits_for_a_calendar_that_can_take_bookings() {
     // The first calendar lets the page start; a page already saved keeps
     // saving after its calendars are gone.
     calendar.no_accounts.store(false, Ordering::SeqCst);
-    let saved = service.save("admin", None, profile(None)).await.unwrap();
+    let saved = service.save("admin", None, initial).await.unwrap();
     calendar.no_accounts.store(true, Ordering::SeqCst);
     service.save("admin", None, saved).await.unwrap();
 }

@@ -21,6 +21,38 @@ const json = (body: unknown) => ({
   body: JSON.stringify(body),
 });
 
+/** Keep auth, retry and conflict handling on the shared fetch path. */
+async function settingsError(response: Response) {
+  if (response.status !== 400) return;
+  const body: unknown = await response.json().catch(() => undefined);
+  if (
+    !body ||
+    typeof body !== 'object' ||
+    !('message' in body) ||
+    typeof body.message !== 'string' ||
+    !body.message.trim()
+  )
+    return;
+  // Older servers included the account address in this message. Fetch errors
+  // can reach telemetry, so never pass that address through.
+  const video = body.message.endsWith(
+    "can't add video meetings. Choose a Macro call or a custom location."
+  );
+  let rule =
+    'rule' in body && typeof body.rule === 'string' ? body.rule : undefined;
+  if (!rule && body.message === 'Connect a calendar to create a booking link')
+    rule = 'bookingCalendar';
+  if (!rule && video) rule = 'videoMeetings';
+  return {
+    code: 'HTTP_ERROR' as const,
+    status: response.status,
+    arg: rule,
+    message: video
+      ? "This account can't add video meetings. Choose a Macro call or a custom location."
+      : body.message,
+  };
+}
+
 export const schedulingClient = {
   settings: (teamId?: string) =>
     fetchWithToken<{ profile: SchedulingProfile }>(
@@ -29,7 +61,11 @@ export const schedulingClient = {
   save: (profile: SchedulingProfile, teamId?: string) =>
     fetchWithToken<{ profile: SchedulingProfile }>(
       `${host}/settings${scope(teamId)}`,
-      { method: 'PUT', ...json(schedulingProfileForSave(profile)) }
+      {
+        method: 'PUT',
+        ...json(schedulingProfileForSave(profile)),
+        errorResponseFilter: settingsError,
+      }
     ),
   bookings: (teamId?: string, range?: { from: string; to: string }) => {
     const query = new URLSearchParams();

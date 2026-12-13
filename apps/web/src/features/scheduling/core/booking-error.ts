@@ -1,3 +1,13 @@
+/** A settings refusal that the editor can associate with a field. */
+export class BookingSettingsError extends Error {
+  constructor(
+    readonly rule: string,
+    message: string
+  ) {
+    super(message);
+  }
+}
+
 /** A request rejected before a reservation was accepted. */
 export class BookingRejectedError extends Error {}
 

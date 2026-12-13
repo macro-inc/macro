@@ -163,13 +163,13 @@ async fn invalid_drafts_and_non_members_do_not_write() {
     invalid.event.duration_minutes = 0;
     assert!(matches!(
         service.create_link(USER, None, invalid).await,
-        Err(Error::Invalid(_))
+        Err(Error::InvalidSetting(SettingsRule::DurationMinutes))
     ));
     let mut forged = draft();
     forged.event.hosts = vec!["macro|other@example.com".into()];
     assert!(matches!(
         service.create_link(USER, None, forged).await,
-        Err(Error::Invalid(_))
+        Err(Error::InvalidSetting(SettingsRule::HostMembership))
     ));
     assert!(matches!(
         service

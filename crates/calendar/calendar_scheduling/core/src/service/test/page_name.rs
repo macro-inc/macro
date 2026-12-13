@@ -235,3 +235,30 @@ async fn a_failed_name_lookup_fails_the_save_before_anything_is_stored() {
     ));
     assert!(memory.profiles.lock().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn booking_text_limits_count_characters_and_identify_the_rejected_field() {
+    let service = TestService::new(
+        Arc::new(Memory::default()),
+        Arc::new(Calendar::default()),
+        Members,
+    );
+    let mut page = profile(None);
+    page.name = "名".repeat(200);
+    page.description = "é".repeat(4000);
+    page.schedules[0].name = "名".repeat(100);
+    page.event_types[0].title = "é".repeat(200);
+    page.event_types[0].description = "名".repeat(4000);
+    page.event_types[0].location = "é".repeat(2000);
+    let mut saved = service.save("admin", None, page).await.unwrap();
+    saved.event_types[0].title.push('a');
+    let refusal = service.save("admin", None, saved).await.unwrap_err();
+    assert!(matches!(
+        refusal,
+        Error::InvalidSetting(SettingsRule::Title)
+    ));
+    assert_eq!(
+        refusal.to_string(),
+        "Give the booking link a title of at most 200 characters."
+    );
+}

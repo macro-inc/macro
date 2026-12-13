@@ -8,8 +8,6 @@ use chrono::{DateTime, Duration, NaiveDate, Utc};
 use model_user::Language;
 use uuid::Uuid;
 
-/// Why a personal booking page cannot be created yet.
-const NO_BOOKING_CALENDAR: &str = "Connect a calendar to create a booking link";
 /// The English page name older versions saved for every new page, as if its
 /// owner had typed it.
 const LEGACY_DEFAULT_NAME: &str = "My calendar";
@@ -175,6 +173,9 @@ impl<R: Repository, C, D: Directory> Service<R, C, D> {
         }
     }
     /// Save a validated, revision-protected profile. Any team member may edit team links.
+    #[tracing::instrument(name = "scheduling.save_settings", skip_all, fields(
+        profile_id = %profile.id, validation_rule = tracing::field::Empty
+    ))]
     pub async fn save(
         &self,
         user: &str,
@@ -200,18 +201,29 @@ impl<R: Repository, C, D: Directory> Service<R, C, D> {
         if unnamed(&owner.profile.name) || owner.profile.name.trim() == owner_name.trim() {
             owner.profile.name = String::new();
         }
-        validate_profile(&owner.profile, team.is_some())?;
-        let previous = self.repository.profile(owner.profile.id).await?;
-        self.validate_personal_start(&owner, previous.as_ref())
-            .await?;
-        self.validate_hosts(&owner, previous.as_ref()).await?;
-        self.validate_accounts(&owner, previous.as_ref()).await?;
+        self.validate_settings(&owner).await.inspect_err(|error| {
+            if let Error::InvalidSetting(rule) = error {
+                tracing::Span::current().record("validation_rule", rule.as_ref());
+            }
+        })?;
         let mut saved = self.repository.save_profile(owner).await?;
         if saved.name.is_empty() {
             saved.name = owner_name;
         }
         Ok(saved)
     }
+    async fn validate_settings(&self, owner: &OwnedProfile) -> Result<(), Error>
+    where
+        C: BookingAccounts,
+    {
+        validate_profile(&owner.profile, owner.team_id.is_some())?;
+        let previous = self.repository.profile(owner.profile.id).await?;
+        self.validate_personal_start(owner, previous.as_ref())
+            .await?;
+        self.validate_hosts(owner, previous.as_ref()).await?;
+        self.validate_accounts(owner, previous.as_ref()).await
+    }
+
     /// A personal booking page starts only once its owner has connected a
     /// calendar that can take bookings: without one, its links could neither
     /// read their availability nor put a booked meeting on a calendar. A page
@@ -230,7 +242,7 @@ impl<R: Repository, C, D: Directory> Service<R, C, D> {
         if previous.is_some() || !self.calendars.booking_accounts(host).await?.is_empty() {
             return Ok(());
         }
-        Err(Error::Invalid(NO_BOOKING_CALENDAR.into()))
+        Err(SettingsRule::BookingCalendar.into())
     }
     /// A personal link books only on a connected account its host can write,
     /// and a video meeting needs an account that can add one. Only a changed
@@ -268,16 +280,9 @@ impl<R: Repository, C, D: Directory> Service<R, C, D> {
             let account = accounts
                 .iter()
                 .find(|account| Some(account.email_link_id) == event.email_link_id)
-                .ok_or_else(|| {
-                    Error::Invalid(
-                        "Choose one of your connected accounts for this booking link".into(),
-                    )
-                })?;
+                .ok_or(SettingsRule::EmailLinkId)?;
             if event.google_meet && !account.video_meetings {
-                return Err(Error::Invalid(format!(
-                    "{} can't add video meetings. Choose a Macro call or a custom location.",
-                    account.email_address
-                )));
+                return Err(SettingsRule::VideoMeetings.into());
             }
         }
         Ok(())
@@ -302,16 +307,12 @@ impl<R: Repository, C, D: Directory> Service<R, C, D> {
                 previous.and_then(|p| p.profile.event_types.iter().find(|e| e.id == event.id));
             // Permit repairing one legacy event at a time; booking still validates current hosts.
             if event.requires_confirmation && !old.is_some_and(|e| e.requires_confirmation) {
-                return Err(Error::Invalid(
-                    "Manual approval is not available yet. Use automatic confirmation.".into(),
-                ));
+                return Err(SettingsRule::Confirmation.into());
             }
             if event.hosts.iter().any(|host| !members.contains(host))
                 && !old.is_some_and(|e| e.hosts == event.hosts && (!event.enabled || e.enabled))
             {
-                return Err(Error::Invalid(
-                    "Every host must be a current member of this calendar's owner".into(),
-                ));
+                return Err(SettingsRule::HostMembership.into());
             }
         }
         Ok(())

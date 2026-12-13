@@ -378,3 +378,37 @@ it('keeps the bookings on screen when a refresh fails', () => {
     captured.results = [];
   }
 });
+
+it('offers connection after setup finds a stale account, then recovers after a retry', async () => {
+  captured.accounts = () => [{ emailLinkId: 'old' }];
+  const setupResult: Record<string, unknown> = {};
+  captured.results.push({ isSuccess: true, data: UNSAVED }, setupResult);
+  const [personal, dispose] = createRoot((dispose) => [
+    usePersonalBookingProfile(() => 'host'),
+    dispose,
+  ]);
+  const setup = last();
+  vi.mocked(schedulingClient.settings).mockResolvedValueOnce(
+    ok({ profile: UNSAVED })
+  );
+  vi.mocked(schedulingClient.save).mockResolvedValueOnce(
+    err([
+      {
+        code: 'HTTP_ERROR',
+        status: 400,
+        arg: 'bookingCalendar',
+        message: 'Connect a calendar',
+      },
+    ])
+  );
+  setupResult.error = await setup()
+    .queryFn()
+    .catch((error: unknown) => error);
+  expect(personal.canTakeBookings()).toBe(false);
+  expect(personal.calendarError()).toBe('Connect a calendar');
+  expect(setup().enabled).toBe(true);
+  setupResult.error = undefined;
+  expect(personal.canTakeBookings()).toBe(true);
+  expect(personal.calendarError()).toBeUndefined();
+  dispose();
+});

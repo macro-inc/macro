@@ -36,6 +36,7 @@ export type SchedulingCapabilities = {
    * on; undefined while that loads. Their booking page starts only then.
    */
   canTakeBookings: Accessor<boolean | undefined>;
+  calendarError?: Accessor<string | undefined>;
   /** Start connecting a calendar account. */
   connectCalendar: () => void;
   userId: Accessor<string>;
