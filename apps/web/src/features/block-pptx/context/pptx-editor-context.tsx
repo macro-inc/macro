@@ -1,6 +1,6 @@
 /**
  * The capabilities the PPTX editor needs from its host: one open
- * presentation engine, a way to persist new versions, and permissions.
+ * presentation engine, downloads, and permissions.
  * Production wiring lives in `pptx-block.tsx`; the browser fixture supplies
  * its own.
  */
@@ -17,6 +17,7 @@ import type {
   FindOptions,
   FontResolution,
   LinkRegion,
+  OpcAssetDescriptor,
   PresetPath,
   ShapeGeometryInfo,
   SlideOutline,
@@ -26,6 +27,7 @@ import type {
   TextLayoutInfo,
   TextMatch,
 } from '@core/pptx-engine/types';
+import type { OfficeAssetObjectUrl } from '@queries/storage/office-runtime';
 import { type Accessor, createContext, type JSX, useContext } from 'solid-js';
 
 /** The fonts a presentation engine draws with, and adding to them. */
@@ -46,20 +48,6 @@ export interface PresentationFonts {
    */
   register: (bytes: ArrayBuffer, key: string) => Promise<number>;
 }
-
-/** A stored version of the deck. */
-export interface StoredPresentation {
-  bytes: ArrayBuffer;
-  /** Its document version id. */
-  version: number;
-}
-
-/** What became of a save. */
-export type PresentationSaveOutcome =
-  /** Stored as this new version. */
-  | { saved: number }
-  /** Refused: this version was stored after the expected one. */
-  | { conflict: number };
 
 /** Undo/redo availability after a change. */
 export interface HistoryState {
@@ -113,8 +101,15 @@ export interface PresentationEngine {
     backdrop: boolean,
     trace?: RenderTrace
   ) => Promise<ImageBitmap>;
-  /** The bytes of a video or audio clip (`MediaOutline.part`). */
+  /**
+   * The bytes of a video or audio clip (`MediaOutline.part`) the engine
+   * holds; a shared presentation's clips are stored outside it (`asset`).
+   */
   mediaBytes?: (part: string) => Promise<Uint8Array>;
+  /** Where a shared presentation's binary part is stored, if it is. */
+  asset?: (part: string) => OpcAssetDescriptor | undefined;
+  /** An object URL of a stored part's bytes; its owner revokes it. */
+  assetUrl?: (descriptor: OpcAssetDescriptor) => Promise<OfficeAssetObjectUrl>;
   /** The bytes of an embedded package, such as a chart's workbook. */
   embeddedBytes?: (part: string) => Promise<Uint8Array>;
   /** A slide's clickable link areas (slide shows follow them). */
@@ -141,7 +136,7 @@ export interface PresentationEngine {
   breakGroup: () => Promise<EditOutcome>;
   undo: () => Promise<EditOutcome>;
   redo: () => Promise<EditOutcome>;
-  /** The current presentation as `.pptx` bytes. */
+  /** The engine's presentation as `.pptx` bytes (without stored clips). */
   save: () => Promise<Uint8Array>;
   /** Copies shapes of slide `index` for a `pasteShapes` op (any presentation). */
   copyShapes: (index: number, shapes: number[]) => Promise<ClipboardPayload>;
@@ -149,14 +144,6 @@ export interface PresentationEngine {
   copySlides: (slides: number[]) => Promise<ClipboardPayload>;
   /** Every occurrence of `query` in slide text, in slide order. */
   findText: (query: string, options?: FindOptions) => Promise<TextMatch[]>;
-  /**
-   * Replaces the open presentation with a newer stored version (its bytes
-   * are transferred), dropping its undo history. Rejects, keeping the
-   * current one, when they can't be read. A collaborative engine instead
-   * brings that version's changes into the shared presentation, keeping
-   * everyone's other edits.
-   */
-  reopen: (latest: StoredPresentation) => Promise<void>;
   /** Releases the engine's memory. */
   close: () => void;
   /** Outlines of preset shapes at `width`×`height` points, for galleries. */
@@ -191,13 +178,8 @@ export interface PresentationEngine {
   onRemoteChange?: (
     listener: (result: EditResult, history: HistoryState) => void
   ) => () => void;
-  /**
-   * Collaborative engines: the highest stored version the shared
-   * presentation holds, when known.
-   */
-  storedVersion?: () => number | undefined;
-  /** Told about each version this editor stored. */
-  onSaved?: (version: number) => void;
+  /** Resolves once every edit made so far is written (collaborative engines). */
+  idle?: () => Promise<void>;
 }
 
 /** Where a collaborator is: a slide and the shapes they selected. */
@@ -226,38 +208,20 @@ export interface PresentationCollaboration {
 
 export interface PptxEditorContext {
   engine: PresentationEngine;
-  /**
-   * Stores bytes as the document's new version if `expectedVersion` is still
-   * the latest; otherwise stores nothing and names the latest. Rejects when
-   * the save fails.
-   */
-  persist: (
-    bytes: Uint8Array,
-    expectedVersion: number
-  ) => Promise<PresentationSaveOutcome>;
-  /** The stored version the editor opened. */
-  storedVersion: number;
   /** Whether the viewer may edit. */
   canEdit: Accessor<boolean>;
   /** File name for downloads (with extension). */
   fileName: Accessor<string>;
   /** Hands a file to the user (download); a .pptx unless `mimeType` says otherwise. */
   download: (bytes: Uint8Array, fileName: string, mimeType?: string) => void;
+  /** Downloads the presentation as a `.pptx` (File ▸ Save a Copy). */
+  exportPresentation: () => Promise<void>;
   /** Reports a failure to the user. */
   notifyError: (message: string) => void;
   /** Tells the user about something that is not a failure. */
   notifyInfo?: (message: string) => void;
   /** Warns the user about something that may cost them work. */
   notifyWarning?: (message: string) => void;
-  /**
-   * Calls `onChange` when the stored file changes outside this editor (an
-   * AI edit, say); returns an unsubscribe. Hosts without such signals omit it.
-   */
-  watchStoredFile?: (onChange: () => void) => () => void;
-  /** Downloads the latest stored version, to bring in outside changes. */
-  fetchLatest?: () => Promise<StoredPresentation>;
-  /** Quiet period before an automatic save (ms); `0` saves only on demand. */
-  autosaveDelay?: number;
   /** Presence of other people, for collaborative presentations. */
   collaboration?: PresentationCollaboration;
   /**

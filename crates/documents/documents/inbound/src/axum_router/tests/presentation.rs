@@ -1,8 +1,8 @@
 use super::*;
-use documents_core::presentation::{
-    PresentationFiles, PresentationService, PresentationWrite, StoredPresentation,
-};
-use pptx_engine::{Presentation, inspect::ShapeKindName};
+use documents_core::ports::{BoxedPresentationFuture, LivePresentationEdit, LivePresentationStore};
+use documents_core::presentation::{PresentationFiles, PresentationService, StoredPresentation};
+use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt, ViewAccessLevel};
+use pptx_engine::{EditOp, Presentation, font::FontDb, inspect::ShapeKindName};
 
 const DECK_ID: &str = "019fd3b9-3c6c-7c05-89c2-a27f01218140";
 const PROJECT_ID: Uuid = Uuid::from_u128(0x0000_0000_0000_0000_0000_0000_0000_0456);
@@ -10,37 +10,65 @@ const DECK: &[u8] = include_bytes!(
     "../../../../../../engines/pptx/pptx_engine/tests/corpus/generated/tables-financial-statement.pptx"
 );
 
-/// Versions of one deck, newest last; version ids count from 1.
+/// One uploaded deck and its live room, created on the first edit.
 struct MemoryDeck {
-    versions: Mutex<Vec<Vec<u8>>>,
+    upload: Vec<u8>,
+    room: Mutex<Option<Vec<u8>>>,
+}
+
+impl MemoryDeck {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            upload: DECK.to_vec(),
+            room: Mutex::new(None),
+        })
+    }
+
+    fn room(&self) -> Option<Vec<u8>> {
+        self.room.lock().unwrap().clone()
+    }
 }
 
 #[async_trait]
 impl PresentationFiles for MemoryDeck {
     async fn read(&self, document_id: &str) -> anyhow::Result<StoredPresentation> {
         assert_eq!(document_id, DECK_ID);
-        let versions = self.versions.lock().unwrap();
         Ok(StoredPresentation {
-            bytes: versions.last().unwrap().clone(),
-            version: versions.len() as i64,
+            bytes: self.upload.clone(),
+            version: 1,
         })
     }
+}
 
-    async fn write(
-        &self,
-        document_id: &str,
-        bytes: Vec<u8>,
-        expected: i64,
-    ) -> anyhow::Result<PresentationWrite> {
-        assert_eq!(document_id, DECK_ID);
-        let mut versions = self.versions.lock().unwrap();
-        let latest = versions.len() as i64;
-        if latest != expected {
-            return Ok(PresentationWrite::Conflict { latest });
-        }
-        versions.push(bytes);
-        Ok(PresentationWrite::Saved {
-            version: latest + 1,
+impl LivePresentationStore for MemoryDeck {
+    fn export_pptx<'a>(
+        &'a self,
+        access: &'a EntityAccessReceipt<ViewAccessLevel>,
+    ) -> BoxedPresentationFuture<'a, Option<Vec<u8>>> {
+        assert_eq!(access.entity().entity_id, DECK_ID);
+        Box::pin(async move { Ok(self.room()) })
+    }
+
+    fn edit<'a>(
+        &'a self,
+        access: &'a EntityAccessReceipt<EditAccessLevel>,
+        ops: Vec<EditOp>,
+    ) -> BoxedPresentationFuture<'a, LivePresentationEdit> {
+        assert_eq!(access.entity().entity_id, DECK_ID);
+        Box::pin(async move {
+            let mut room = self.room.lock().unwrap();
+            let bytes = room.clone().unwrap_or_else(|| self.upload.clone());
+            let mut presentation = Presentation::open(bytes)?;
+            let result = presentation
+                .apply(&ops, FontDb::global())
+                .map_err(|error| {
+                    documents_core::ports::LivePresentationError::Rejected(error.to_string())
+                })?;
+            *room = Some(presentation.save()?);
+            Ok(LivePresentationEdit {
+                presentation,
+                result,
+            })
         })
     }
 }
@@ -59,10 +87,8 @@ fn deck_router(
     // Someone else's document, so the caller's access is checked.
     *documents.document_owner.lock().unwrap() =
         Some(Owner::from_principal_str("macro|file-owner@example.com").unwrap());
-    let deck = Arc::new(MemoryDeck {
-        versions: Mutex::new(vec![DECK.to_vec()]),
-    });
-    state.presentations = Arc::new(PresentationService::new(deck.clone()));
+    let deck = MemoryDeck::new();
+    state.presentations = Arc::new(PresentationService::new(deck.clone(), deck.clone()));
     (router_for(state), deck, documents, access)
 }
 
@@ -149,7 +175,7 @@ async fn read_refuses_documents_that_are_not_decks() {
 }
 
 #[tokio::test]
-async fn edit_saves_one_new_version_and_returns_the_changed_slides() {
+async fn edit_writes_the_live_room_and_returns_the_changed_slides() {
     let (router, deck, _, _) = deck_router(FileType::Pptx);
     let (slide, shape) = first_text_shape(DECK);
 
@@ -174,10 +200,8 @@ async fn edit_saves_one_new_version_and_returns_the_changed_slides() {
             .contains("Quarterly results, restated"),
         "{body}"
     );
-    let versions = deck.versions.lock().unwrap();
-    assert_eq!(versions.len(), 2);
     assert!(
-        texts(&versions[1])
+        texts(&deck.room().unwrap())
             .iter()
             .any(|text| text == "Quarterly results, restated")
     );
@@ -206,7 +230,7 @@ async fn an_operation_the_deck_rejects_saves_nothing() {
             .ends_with("(no changes were saved)"),
         "{body}"
     );
-    assert_eq!(deck.versions.lock().unwrap().len(), 1);
+    assert!(deck.room().is_none());
 }
 
 #[tokio::test]
@@ -227,7 +251,7 @@ async fn edit_without_edit_access_saves_nothing() {
     .await;
 
     assert!(status.is_client_error(), "{status}");
-    assert_eq!(deck.versions.lock().unwrap().len(), 1);
+    assert!(deck.room().is_none());
 }
 
 #[tokio::test]
@@ -269,7 +293,7 @@ async fn copy_creates_the_edited_deck_in_the_project_and_leaves_the_original() {
             .iter()
             .any(|text| text == "Résultats trimestriels")
     );
-    assert_eq!(deck.versions.lock().unwrap().len(), 1, "original unchanged");
+    assert!(deck.room().is_none(), "original unchanged");
     assert_eq!(
         access
             .document_access_calls()
@@ -344,68 +368,22 @@ fn edit_operations_name_the_same_fields_in_both_schemas() {
     assert_openapi_matches_json_schema::<documents_core::word_document::WordDocumentOperation>();
 }
 
-fn put_deck(path: &str, bytes: &[u8]) -> Request<Body> {
-    with_jwt(Request::put(path).header(
-        "content-type",
-        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-    ))
-    .body(Body::from(bytes.to_vec()))
-    .unwrap()
-}
-
 #[tokio::test]
-async fn save_stores_a_deck_based_on_the_latest_version() {
+async fn whole_decks_can_no_longer_be_saved_over_the_live_room() {
     let (router, deck, _, _) = deck_router(FileType::Pptx);
 
-    let (status, body) = send(
+    let status = send_status(
         &router,
-        put_deck(
-            &format!("/{DECK_ID}/presentation/file?expectedVersion=1"),
-            DECK,
-        ),
+        with_jwt(Request::put(format!(
+            "/{DECK_ID}/presentation/file?expectedVersion=1"
+        )))
+        .body(Body::from(DECK.to_vec()))
+        .unwrap(),
     )
     .await;
 
-    assert_eq!((status, body), (StatusCode::OK, json!({ "version": 2 })));
-    assert_eq!(deck.versions.lock().unwrap().len(), 2);
-}
-
-#[tokio::test]
-async fn save_refuses_a_deck_based_on_an_older_version() {
-    let (router, deck, _, _) = deck_router(FileType::Pptx);
-    deck.versions.lock().unwrap().push(DECK.to_vec());
-
-    let (status, body) = send(
-        &router,
-        put_deck(
-            &format!("/{DECK_ID}/presentation/file?expectedVersion=1"),
-            DECK,
-        ),
-    )
-    .await;
-
-    assert_eq!(
-        (status, body),
-        (StatusCode::CONFLICT, json!({ "latestVersion": 2 }))
-    );
-    assert_eq!(deck.versions.lock().unwrap().len(), 2, "nothing was stored");
-}
-
-#[tokio::test]
-async fn save_refuses_documents_that_are_not_decks() {
-    let (router, deck, _, _) = deck_router(FileType::Pdf);
-
-    let (status, _) = send(
-        &router,
-        put_deck(
-            &format!("/{DECK_ID}/presentation/file?expectedVersion=1"),
-            DECK,
-        ),
-    )
-    .await;
-
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(deck.versions.lock().unwrap().len(), 1);
+    assert!(status.is_client_error(), "{status}");
+    assert!(deck.room().is_none());
 }
 
 /// A deck router whose renders are kept in memory.
@@ -419,12 +397,9 @@ fn render_router() -> (
     *documents.document_owner.lock().unwrap() =
         Some(Owner::from_principal_str("macro|file-owner@example.com").unwrap());
     let images = Arc::new(documents_core::rendered_images::fake::FakeRenderedImages::default());
-    state.presentations = Arc::new(
-        PresentationService::new(Arc::new(MemoryDeck {
-            versions: Mutex::new(vec![DECK.to_vec()]),
-        }))
-        .with_images(images.clone()),
-    );
+    let deck = MemoryDeck::new();
+    state.presentations =
+        Arc::new(PresentationService::new(deck.clone(), deck).with_images(images.clone()));
     (router_for(state), images, access)
 }
 

@@ -88,6 +88,9 @@ fn synthetic_deck_pptx() -> Vec<u8> {
             r#"<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr algn="ctr"/><a:r><a:rPr b="1"/><a:t>Slide One Title</a:t></a:r><a:endParaRPr lang="en-US"/></a:p></p:txBody>"#,
             r#"</p:sp>"#,
             r#"<p:sp><p:nvSpPr><p:cNvPr id="3" name="Subtitle 2"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/>{}</p:sp>"#,
+            r#"<p:pic><p:nvPicPr><p:cNvPr id="4" name="Picture 1"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>"#,
+            r#"<p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>"#,
+            r#"<p:spPr/></p:pic>"#,
             r#"</p:spTree></p:cSld></p:sld>"#
         ),
         SLIDE_1_SHAPE_3_TX_BODY
@@ -337,7 +340,7 @@ fn surgical_shape_text_edit_preserves_other_shapes_and_all_other_parts() {
     assert!(slide1_xml.contains("Updated Slide One Title"));
     assert!(slide1_xml.contains(SLIDE_1_SHAPE_3_TX_BODY));
     assert!(slide1_xml.contains(r#"<a:pPr algn="ctr"/>"#));
-    assert!(slide1_xml.contains(r#"<a:rPr b="1"/>"#));
+    assert!(slide1_xml.contains(r#"<a:rPr b="1""#));
 }
 
 #[test]
@@ -368,6 +371,7 @@ fn surgical_reorder_delete_duplicate_and_media_replace_preserve_invariants() {
         PartPath::parse("/ppt/_rels/presentation.xml.rels").expect("valid"),
         PartPath::parse("/ppt/slides/slide1.xml").expect("valid"),
         PartPath::parse("/ppt/slides/_rels/slide1.xml.rels").expect("valid"),
+        PartPath::parse("/ppt/notesSlides/notesSlide1.xml").expect("valid"),
         PartPath::parse("/ppt/notesSlides/_rels/notesSlide1.xml.rels").expect("valid"),
         PartPath::content_types(),
     ];

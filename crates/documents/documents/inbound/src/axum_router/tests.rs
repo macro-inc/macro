@@ -1354,6 +1354,7 @@ fn test_state(
         #[cfg(feature = "ai_tools")]
         presentations: Arc::new(documents_core::presentation::PresentationService::new(
             Arc::new(documents_core::presentation::NoPresentationFiles),
+            Arc::new(documents_core::ports::NoLivePresentations),
         )),
         #[cfg(feature = "ai_tools")]
         word_documents: Arc::new(documents_core::word_document::WordDocumentService::new(

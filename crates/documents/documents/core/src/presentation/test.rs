@@ -27,33 +27,12 @@ fn receipt<T: RequiredPermission>(access_level: AccessLevel) -> EntityAccessRece
     .unwrap()
 }
 
-/// Versions of one document, newest last; version ids count from 1.
-#[derive(Default)]
-struct MemoryFiles {
-    versions: Mutex<Vec<Vec<u8>>>,
-    /// Files someone else saves right after the next reads, one per read
-    /// (an open editor's autosave landing between an edit's read and write).
-    saved_between: Mutex<Vec<Vec<u8>>>,
-}
+/// The uploaded file of a deck without a live room: read, never written.
+struct MemoryFiles(Vec<u8>);
 
 impl MemoryFiles {
     fn with(bytes: &[u8]) -> Arc<Self> {
-        Arc::new(Self {
-            versions: Mutex::new(vec![bytes.to_vec()]),
-            ..Self::default()
-        })
-    }
-
-    fn count(&self) -> usize {
-        self.versions.lock().unwrap().len()
-    }
-
-    fn latest(&self) -> Vec<u8> {
-        self.versions.lock().unwrap().last().unwrap().clone()
-    }
-
-    fn save_between(&self, bytes: Vec<u8>) {
-        self.saved_between.lock().unwrap().push(bytes);
+        Arc::new(Self(bytes.to_vec()))
     }
 }
 
@@ -61,35 +40,79 @@ impl MemoryFiles {
 impl PresentationFiles for MemoryFiles {
     async fn read(&self, document_id: &str) -> anyhow::Result<StoredPresentation> {
         assert_eq!(document_id, DOCUMENT);
-        let mut versions = self.versions.lock().unwrap();
-        let stored = StoredPresentation {
-            bytes: versions.last().unwrap().clone(),
-            version: versions.len() as i64,
-        };
-        let mut between = self.saved_between.lock().unwrap();
-        if !between.is_empty() {
-            versions.push(between.remove(0));
-        }
-        Ok(stored)
-    }
-
-    async fn write(
-        &self,
-        document_id: &str,
-        bytes: Vec<u8>,
-        expected: i64,
-    ) -> anyhow::Result<PresentationWrite> {
-        assert_eq!(document_id, DOCUMENT);
-        let mut versions = self.versions.lock().unwrap();
-        let latest = versions.len() as i64;
-        if latest != expected {
-            return Ok(PresentationWrite::Conflict { latest });
-        }
-        versions.push(bytes);
-        Ok(PresentationWrite::Saved {
-            version: latest + 1,
+        Ok(StoredPresentation {
+            bytes: self.0.clone(),
+            version: 1,
         })
     }
+}
+
+/// A live room, created from the uploaded file on the first edit as
+/// office_runtime upgrades it.
+#[derive(Default)]
+struct FakeLive {
+    upload: Vec<u8>,
+    room: Mutex<Option<Vec<u8>>>,
+    writes: Mutex<usize>,
+    /// Others keep changing the room: every edit gives up.
+    busy: bool,
+}
+
+impl FakeLive {
+    fn room(&self) -> Option<Vec<u8>> {
+        self.room.lock().unwrap().clone()
+    }
+
+    fn writes(&self) -> usize {
+        *self.writes.lock().unwrap()
+    }
+}
+
+impl LivePresentationStore for FakeLive {
+    fn export_pptx<'a>(
+        &'a self,
+        access: &'a EntityAccessReceipt<ViewAccessLevel>,
+    ) -> crate::ports::BoxedPresentationFuture<'a, Option<Vec<u8>>> {
+        assert_eq!(access.entity().entity_id, DOCUMENT);
+        Box::pin(async move { Ok(self.room()) })
+    }
+
+    fn edit<'a>(
+        &'a self,
+        access: &'a EntityAccessReceipt<EditAccessLevel>,
+        ops: Vec<EditOp>,
+    ) -> crate::ports::BoxedPresentationFuture<'a, crate::ports::LivePresentationEdit> {
+        assert_eq!(access.entity().entity_id, DOCUMENT);
+        Box::pin(async move {
+            if self.busy {
+                return Err(LivePresentationError::Busy.into());
+            }
+            let mut room = self.room.lock().unwrap();
+            let bytes = room.clone().unwrap_or_else(|| self.upload.clone());
+            let mut presentation = Presentation::open(bytes)?;
+            let result = presentation
+                .apply(&ops, embedded_fonts())
+                .map_err(|e| LivePresentationError::Rejected(e.to_string()))?;
+            *room = Some(presentation.save()?);
+            *self.writes.lock().unwrap() += 1;
+            Ok(crate::ports::LivePresentationEdit {
+                presentation,
+                result,
+            })
+        })
+    }
+}
+
+/// A service over `bytes` uploaded and no live room yet, and that room.
+fn deck(bytes: &[u8]) -> (PresentationService, Arc<FakeLive>) {
+    let live = Arc::new(FakeLive {
+        upload: bytes.to_vec(),
+        ..FakeLive::default()
+    });
+    (
+        PresentationService::new(MemoryFiles::with(bytes), live.clone()),
+        live,
+    )
 }
 
 /// `bytes` with the text of `shape` on `slide` replaced, as an editor saves it.
@@ -146,7 +169,7 @@ fn texts(bytes: &[u8]) -> Vec<String> {
 
 #[tokio::test]
 async fn read_describes_shapes_tables_and_ids() {
-    let service = PresentationService::new(MemoryFiles::with(DECK));
+    let service = deck(DECK).0;
     let text = service
         .read(receipt(AccessLevel::View), None)
         .await
@@ -160,7 +183,7 @@ async fn read_describes_shapes_tables_and_ids() {
 
 #[tokio::test]
 async fn read_can_select_slides() {
-    let service = PresentationService::new(MemoryFiles::with(DECK));
+    let service = deck(DECK).0;
     let text = service
         .read(receipt(AccessLevel::View), Some(&[2]))
         .await
@@ -170,9 +193,8 @@ async fn read_can_select_slides() {
 }
 
 #[tokio::test]
-async fn edit_saves_one_new_version_and_describes_the_change() {
-    let files = MemoryFiles::with(DECK);
-    let service = PresentationService::new(files.clone());
+async fn edit_writes_the_live_room_once_and_describes_the_change() {
+    let (service, live) = deck(DECK);
     let (slide, shape) = first_text_shape(DECK);
     let outcome = service
         .edit(
@@ -195,7 +217,7 @@ async fn edit_saves_one_new_version_and_describes_the_change() {
         .await
         .unwrap();
 
-    assert_eq!(files.count(), 2, "exactly one new version");
+    assert_eq!(live.writes(), 1, "exactly one write");
     assert_eq!(outcome.document_id, DOCUMENT);
     assert!(outcome.structure_changed);
     assert_eq!(outcome.created.len(), 1);
@@ -207,15 +229,14 @@ async fn edit_saves_one_new_version_and_describes_the_change() {
         "{}",
         outcome.changed_slides
     );
-    let saved = texts(&files.latest());
+    let saved = texts(&live.room().unwrap());
     assert!(saved.iter().any(|t| t == "Quarterly results, restated"));
     assert!(saved.iter().any(|t| t == "Appendix"));
 }
 
 #[tokio::test]
 async fn shape_links_are_set_and_described() {
-    let files = MemoryFiles::with(DECK);
-    let service = PresentationService::new(files.clone());
+    let service = deck(DECK).0;
     let (slide, shape) = first_text_shape(DECK);
     let outcome = service
         .edit(
@@ -240,8 +261,7 @@ async fn shape_links_are_set_and_described() {
 
 #[tokio::test]
 async fn text_direction_and_guides_are_set_and_described() {
-    let files = MemoryFiles::with(DECK);
-    let service = PresentationService::new(files.clone());
+    let service = deck(DECK).0;
     let (slide, shape) = first_text_shape(DECK);
     let ops: Vec<EditOp> = serde_json::from_value(serde_json::json!([
         { "op": "formatBody", "slide": slide, "shape": shape,
@@ -273,8 +293,7 @@ async fn text_direction_and_guides_are_set_and_described() {
 
 #[tokio::test]
 async fn masters_smart_art_equations_and_comments_are_described() {
-    let files = MemoryFiles::with(DECK);
-    let service = PresentationService::new(files.clone());
+    let service = deck(DECK).0;
     let (slide, _) = first_text_shape(DECK);
     let ops: Vec<EditOp> = serde_json::from_value(serde_json::json!([
         { "op": "insertEquation", "slide": slide, "latex": "a^2+b^2=c^2" },
@@ -310,8 +329,7 @@ async fn masters_smart_art_equations_and_comments_are_described() {
 
 #[tokio::test]
 async fn animations_are_edited_and_described() {
-    let files = MemoryFiles::with(DECK);
-    let service = PresentationService::new(files.clone());
+    let service = deck(DECK).0;
     let (slide, shape) = first_text_shape(DECK);
     let fly_in = serde_json::from_value(serde_json::json!({
         "shapeId": shape, "class": "entrance", "effect": "flyIn",
@@ -343,8 +361,7 @@ async fn animations_are_edited_and_described() {
 
 #[tokio::test]
 async fn rejected_batches_save_nothing() {
-    let files = MemoryFiles::with(DECK);
-    let service = PresentationService::new(files.clone());
+    let (service, live) = deck(DECK);
     let (slide, shape) = first_text_shape(DECK);
     let error = service
         .edit(
@@ -372,13 +389,12 @@ async fn rejected_batches_save_nothing() {
         "{error:#}"
     );
     assert!(error.to_string().contains("no changes were saved"));
-    assert_eq!(files.count(), 1);
+    assert_eq!(live.writes(), 0);
 }
 
 #[tokio::test]
 async fn batch_size_is_bounded() {
-    let files = MemoryFiles::with(DECK);
-    let service = PresentationService::new(files.clone());
+    let (service, live) = deck(DECK);
     let error = service
         .edit(receipt(AccessLevel::Edit), &[])
         .await
@@ -401,12 +417,12 @@ async fn batch_size_is_bounded() {
             .await
             .is_err()
     );
-    assert_eq!(files.count(), 1);
+    assert_eq!(live.writes(), 0);
 }
 
 #[tokio::test]
 async fn unreadable_files_are_reported() {
-    let service = PresentationService::new(MemoryFiles::with(b"not a zip"));
+    let service = deck(b"not a zip").0;
     let error = service
         .read(receipt(AccessLevel::View), None)
         .await
@@ -422,18 +438,32 @@ async fn unreadable_files_are_reported() {
 
 #[tokio::test]
 async fn hosts_without_storage_fail_clearly() {
-    let service = PresentationService::new(Arc::new(NoPresentationFiles));
+    let service = PresentationService::new(
+        Arc::new(NoPresentationFiles),
+        Arc::new(crate::ports::NoLivePresentations),
+    );
     let error = service
         .read(receipt(AccessLevel::View), None)
         .await
         .unwrap_err();
     assert!(format!("{error:#}").contains("cannot be opened from this host"));
+    let (slide, _) = first_text_shape(DECK);
+    let error = service
+        .edit(
+            receipt(AccessLevel::Edit),
+            &[EditOp::SetSlideHidden {
+                slide,
+                hidden: true,
+            }],
+        )
+        .await
+        .unwrap_err();
+    assert!(format!("{error:#}").contains("cannot be edited from this host"));
 }
 
 #[tokio::test]
 async fn edited_copy_leaves_the_original_alone() {
-    let files = MemoryFiles::with(DECK);
-    let service = PresentationService::new(files.clone());
+    let (service, live) = deck(DECK);
     let (slide, shape) = first_text_shape(DECK);
     let (copy, outcome) = service
         .edited_copy(
@@ -454,8 +484,8 @@ async fn edited_copy_leaves_the_original_alone() {
         outcome.changed_slides
     );
     // Nothing was written over the original.
-    assert_eq!(files.count(), 1);
-    assert!(!texts(&files.latest()).contains(&"Bonjour".to_owned()));
+    assert_eq!(live.writes(), 0);
+    assert!(live.room().is_none());
     // A copy without operations keeps the original bytes exactly.
     let (plain, _) = service
         .edited_copy(receipt(AccessLevel::View), &[])
@@ -466,7 +496,7 @@ async fn edited_copy_leaves_the_original_alone() {
 
 #[tokio::test]
 async fn read_reports_sections_and_header_footer() {
-    let service = PresentationService::new(MemoryFiles::with(SECTIONED));
+    let service = deck(SECTIONED).0;
     let text = service
         .read(receipt(AccessLevel::View), None)
         .await
@@ -483,8 +513,7 @@ async fn read_reports_sections_and_header_footer() {
 
 #[tokio::test]
 async fn section_edits_report_the_new_section() {
-    let files = MemoryFiles::with(SECTIONED);
-    let service = PresentationService::new(files.clone());
+    let (service, _live) = deck(SECTIONED);
     let slides: Vec<u32> = Presentation::open(SECTIONED.to_vec())
         .unwrap()
         .slides()
@@ -566,12 +595,29 @@ fn descriptions_mention_crops_adjustments_and_effects_only_when_present() {
 }
 
 #[tokio::test]
-async fn an_edit_never_overwrites_a_version_saved_after_its_read() {
-    let files = MemoryFiles::with(DECK);
+async fn reads_renders_and_copies_come_from_the_live_room_when_there_is_one() {
+    let (service, live) = deck(DECK);
+    let (slide, shape) = first_text_shape(DECK);
+    *live.room.lock().unwrap() = Some(with_text(DECK, slide, shape, "Live change"));
+
+    let text = service
+        .read(receipt(AccessLevel::View), None)
+        .await
+        .unwrap();
+    assert!(text.contains("Live change"), "{text}");
+    let (copy, _) = service
+        .edited_copy(receipt(AccessLevel::View), &[])
+        .await
+        .unwrap();
+    assert!(texts(&copy).contains(&"Live change".to_owned()));
+}
+
+#[tokio::test]
+async fn an_edit_applies_on_top_of_the_live_room() {
+    let (service, live) = deck(DECK);
     let (their_slide, their_shape) = second_slide_text_shape(DECK);
-    // An open editor saves its own change while the edit is being applied.
-    files.save_between(with_text(DECK, their_slide, their_shape, "Editor's change"));
-    let service = PresentationService::new(files.clone());
+    // Someone already changed the live deck in the editor.
+    *live.room.lock().unwrap() = Some(with_text(DECK, their_slide, their_shape, "Editor's change"));
     let (slide, shape) = first_text_shape(DECK);
     service
         .edit(
@@ -586,25 +632,19 @@ async fn an_edit_never_overwrites_a_version_saved_after_its_read() {
         .await
         .unwrap();
 
-    assert_eq!(files.count(), 3, "the editor's version, then the edit's");
-    let latest = texts(&files.latest());
+    let latest = texts(&live.room().unwrap());
     assert!(latest.contains(&"Editor's change".to_owned()), "{latest:?}");
     assert!(latest.contains(&"Agent's change".to_owned()), "{latest:?}");
 }
 
 #[tokio::test]
-async fn an_edit_gives_up_when_the_deck_keeps_changing() {
-    let files = MemoryFiles::with(DECK);
-    let (their_slide, their_shape) = second_slide_text_shape(DECK);
-    for n in 0..MAX_EDIT_ATTEMPTS {
-        files.save_between(with_text(
-            DECK,
-            their_slide,
-            their_shape,
-            &format!("Save {n}"),
-        ));
-    }
-    let service = PresentationService::new(files.clone());
+async fn an_edit_reports_a_room_that_keeps_changing() {
+    let live = Arc::new(FakeLive {
+        upload: DECK.to_vec(),
+        busy: true,
+        ..FakeLive::default()
+    });
+    let service = PresentationService::new(MemoryFiles::with(DECK), live.clone());
     let (slide, shape) = first_text_shape(DECK);
     let error = service
         .edit(
@@ -626,32 +666,7 @@ async fn an_edit_gives_up_when_the_deck_keeps_changing() {
         ),
         "{error:#}"
     );
-    assert_eq!(files.count(), 1 + MAX_EDIT_ATTEMPTS as usize);
-    assert!(!texts(&files.latest()).contains(&"Agent's change".to_owned()));
-}
-
-#[tokio::test]
-async fn save_stores_only_on_top_of_the_latest_version() {
-    let files = MemoryFiles::with(DECK);
-    let service = PresentationService::new(files.clone());
-    let (slide, shape) = first_text_shape(DECK);
-    let first = with_text(DECK, slide, shape, "First save");
-
-    let saved = service
-        .save(receipt(AccessLevel::Edit), first, 1)
-        .await
-        .unwrap();
-    assert_eq!(saved, PresentationWrite::Saved { version: 2 });
-
-    // A save based on version 1 would drop version 2.
-    let stale = with_text(DECK, slide, shape, "Stale save");
-    let refused = service
-        .save(receipt(AccessLevel::Edit), stale, 1)
-        .await
-        .unwrap();
-    assert_eq!(refused, PresentationWrite::Conflict { latest: 2 });
-    assert_eq!(files.count(), 2);
-    assert!(texts(&files.latest()).contains(&"First save".to_owned()));
+    assert_eq!(live.writes(), 0);
 }
 
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
@@ -669,8 +684,7 @@ fn png_size(png: &[u8]) -> (u32, u32) {
 #[tokio::test]
 async fn render_stores_one_image_per_slide_for_two_slides() {
     let images = Arc::new(FakeRenderedImages::default());
-    let service =
-        PresentationService::new(MemoryFiles::with(SECTIONED)).with_images(images.clone());
+    let service = deck(SECTIONED).0.with_images(images.clone());
 
     let rendered = service
         .render(receipt(AccessLevel::View), &owner(), Some(&[2, 1]))
@@ -704,7 +718,8 @@ async fn render_stores_one_image_per_slide_for_two_slides() {
 async fn render_puts_more_slides_on_one_sheet_and_is_deterministic() {
     let count = slide_count(SECTIONED);
     assert!(count >= 3, "the deck has {count} slides");
-    let service = PresentationService::new(MemoryFiles::with(SECTIONED))
+    let service = deck(SECTIONED)
+        .0
         .with_images(Arc::new(FakeRenderedImages::default()));
 
     let first = service
@@ -724,7 +739,8 @@ async fn render_puts_more_slides_on_one_sheet_and_is_deterministic() {
 
 #[tokio::test]
 async fn render_refuses_a_slide_outside_the_deck() {
-    let service = PresentationService::new(MemoryFiles::with(DECK))
+    let service = deck(DECK)
+        .0
         .with_images(Arc::new(FakeRenderedImages::default()));
 
     let error = service
@@ -741,7 +757,7 @@ async fn render_refuses_a_slide_outside_the_deck() {
 #[tokio::test]
 async fn rendered_images_are_read_back_only_for_their_presentation() {
     let images = Arc::new(FakeRenderedImages::default());
-    let service = PresentationService::new(MemoryFiles::with(DECK)).with_images(images.clone());
+    let service = deck(DECK).0.with_images(images.clone());
     let rendered = service
         .render(receipt(AccessLevel::View), &owner(), Some(&[1]))
         .await
@@ -768,7 +784,7 @@ async fn rendered_images_are_read_back_only_for_their_presentation() {
 #[tokio::test]
 async fn an_edit_preview_renders_only_the_changed_slides() {
     let images = Arc::new(FakeRenderedImages::default());
-    let service = PresentationService::new(MemoryFiles::with(DECK)).with_images(images.clone());
+    let service = deck(DECK).0.with_images(images.clone());
     let (slide, shape) = first_text_shape(DECK);
     let number = Presentation::open(DECK.to_vec())
         .unwrap()
@@ -801,7 +817,7 @@ async fn an_edit_preview_renders_only_the_changed_slides() {
 #[tokio::test]
 async fn an_edit_without_preview_renders_nothing() {
     let images = Arc::new(FakeRenderedImages::default());
-    let service = PresentationService::new(MemoryFiles::with(DECK)).with_images(images.clone());
+    let service = deck(DECK).0.with_images(images.clone());
     let (slide, shape) = first_text_shape(DECK);
 
     let edit = service
@@ -825,8 +841,7 @@ async fn an_edit_without_preview_renders_nothing() {
 #[tokio::test]
 async fn deleting_a_slide_previews_nothing() {
     let images = Arc::new(FakeRenderedImages::default());
-    let service =
-        PresentationService::new(MemoryFiles::with(SECTIONED)).with_images(images.clone());
+    let service = deck(SECTIONED).0.with_images(images.clone());
     let last = Presentation::open(SECTIONED.to_vec())
         .unwrap()
         .slides()
@@ -877,8 +892,8 @@ impl RenderedImageStore for DownImages {
 
 #[tokio::test]
 async fn an_edit_is_saved_without_a_preview_when_images_cannot_be_stored() {
-    let files = MemoryFiles::with(DECK);
-    let service = PresentationService::new(files.clone()).with_images(Arc::new(DownImages));
+    let (service, live) = deck(DECK);
+    let service = service.with_images(Arc::new(DownImages));
     let (slide, shape) = first_text_shape(DECK);
 
     let edit = service
@@ -896,14 +911,17 @@ async fn an_edit_is_saved_without_a_preview_when_images_cannot_be_stored() {
         .unwrap();
 
     assert!(edit.preview.is_none());
-    assert_eq!(files.count(), 2, "the edit is saved");
-    assert!(texts(&files.latest()).iter().any(|t| t == "Saved anyway"));
+    assert_eq!(live.writes(), 1, "the edit is saved");
+    assert!(
+        texts(&live.room().unwrap())
+            .iter()
+            .any(|t| t == "Saved anyway")
+    );
 }
 
 #[tokio::test]
 async fn a_render_id_that_is_not_a_file_id_is_not_looked_up() {
-    let service =
-        PresentationService::new(MemoryFiles::with(DECK)).with_images(Arc::new(DownImages));
+    let service = deck(DECK).0.with_images(Arc::new(DownImages));
 
     for id in ["", "../other", "a/b", "file%2F1"] {
         let png = service

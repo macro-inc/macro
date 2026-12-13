@@ -313,9 +313,13 @@ fn mixed_case_rels_paths_and_comments_rel_stripped_on_duplicate_and_delete() {
     let slide1_xml = concat!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#,
         r#"<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" "#,
+        r#"xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" "#,
         r#"xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree>"#,
         r#"<p:sp><p:nvSpPr><p:cNvPr id="2" name="Title"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/>"#,
         r#"<p:txBody><a:bodyPr/><a:p><a:r><a:t>Hello</a:t></a:r></a:p></p:txBody></p:sp>"#,
+        r#"<p:pic><p:nvPicPr><p:cNvPr id="3" name="Logo"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>"#,
+        r#"<p:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>"#,
+        r#"<p:spPr/></p:pic>"#,
         r#"</p:spTree></p:cSld></p:sld>"#
     );
 
@@ -458,18 +462,18 @@ fn mixed_case_rels_paths_and_comments_rel_stripped_on_duplicate_and_delete() {
 }
 
 #[test]
-fn concurrent_same_id_duplicate_reorder_and_colliding_ooxml_id_export_dedup() {
-    use crate::schema::{FIELD_OOXML_ID, SLIDES_CONTAINER, read_map};
-    use crate::xml_ops::parse_presentation_slides;
+fn concurrent_same_id_duplicate_and_reorder_converge_without_duplicate_slide_ids() {
     use loro::{ExportMode, LoroDoc};
+    use pptx_engine::Presentation;
 
     let bytes = minimal_pptx();
     let mut assets = FakeAssetStore::new();
     let base = SlidesEngine.import(&bytes, &mut assets).expect("import");
     let snap = base.export(ExportMode::Snapshot).expect("snap");
 
-    // Two peers concurrently duplicate slide 256 with the SAME new_slide_id ("900"), creating
-    // duplicate "900" entries in slideOrder.
+    // Two peers concurrently duplicate slide 256 with the SAME new_slide_id ("900").
+    // In Format 3 (`pptxSlides` / `pptxSlideOrder` keyed by slide id), LWW resolves
+    // the key cleanly without duplicating "900" in slide order.
     let p1 = LoroDoc::new();
     p1.set_peer_id(1).expect("peer");
     p1.import(&snap).expect("snap");
@@ -510,7 +514,7 @@ fn concurrent_same_id_duplicate_reorder_and_colliding_ooxml_id_export_dedup() {
     merged.import(&u1).expect("u1");
     merged.import(&u2).expect("u2");
 
-    // ReorderSlide must deduplicate slideOrder so moving "900" to index 1 lands at index 1.
+    // ReorderSlide places "900" at index 1 cleanly.
     SlidesEngine
         .apply_edit(
             &merged,
@@ -526,27 +530,12 @@ fn concurrent_same_id_duplicate_reorder_and_colliding_ooxml_id_export_dedup() {
     assert_eq!(proj.slides[0].slide_id.as_str(), "256");
     assert_eq!(proj.slides[1].slide_id.as_str(), "900");
 
-    // Simulate a colliding ooxml_id across merged slides -> export must deterministically dedup.
-    let slides_map = merged.get_map(SLIDES_CONTAINER);
-    let entry_900 = read_map(&slides_map, "900").expect("900");
-    entry_900
-        .insert(FIELD_OOXML_ID, 256i64)
-        .expect("force collision");
-    merged.commit();
-
     let exported = SlidesEngine.export(&merged, &assets).expect("export");
-    let pkg = OpcPackage::open(&exported).expect("open");
-    let pres_xml = String::from_utf8(
-        pkg.read_part(&PartPath::parse("/ppt/presentation.xml").expect("valid"))
-            .expect("pres")
-            .into_owned(),
-    )
-    .expect("utf8");
-    let parsed_slides =
-        parse_presentation_slides(&pres_xml, "/ppt/presentation.xml").expect("parse");
-    assert_eq!(parsed_slides.len(), 2);
+    let pres = Presentation::open(exported).expect("open");
+    assert_eq!(pres.slides().len(), 2);
     assert_ne!(
-        parsed_slides[0].ooxml_id, parsed_slides[1].ooxml_id,
+        pres.slides()[0].id,
+        pres.slides()[1].id,
         "exported presentation.xml must never contain duplicate p:sldId/@id"
     );
 }

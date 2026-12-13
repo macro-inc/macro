@@ -46,7 +46,7 @@ Every direct edit tool has the same two layers:
 | Markdown, tasks | Yes (`EditDocument`) | `Doc` in ai-editing-worker, a live Loro peer of sync-service | CRDT merge; ops address durable node ids |
 | Spreadsheet | No (`EditSpreadsheet` takes ops) | `prepareSpreadsheetEdit` (`packages/spreadsheet`, IronCalc WASM) in the worker | Strict revision check; 409 on any change since the read |
 | Word | No (`EditWordDocument` takes ops) | `editWord` (`packages/collaboration/src/docx`) in the worker, live peer | CRDT merge; block ids |
-| PowerPoint | No (`EditPresentation` takes ops) | `pptx_engine` natively in `crates/documents/documents`, S3 version per edit | None: last writer wins |
+| PowerPoint | No (`EditPresentation` takes ops) | `pptx_engine` natively in `crates/documents/documents`, applied to the live room through `office_runtime` | Room CAS: retried, then 409 |
 | Canvas | Yes (`EditCanvas`) | `CanvasSession` in the worker, live peer, text measured and rendered in Browser Rendering | Revision hash; unrelated concurrent edits rebased |
 
 The sandbox (`crates/ai/code_mode/code_execution/outbound`) runs a fresh `deno` process per call:

@@ -448,20 +448,6 @@ export function createSlideEditor(options: SlideEditorOptions) {
   /** Counts editing sessions, so late async work can tell it outlived one. */
   let editSession = 0;
 
-  // A reloaded presentation invalidates selection and text editing.
-  session.onReplaced(() => {
-    editSession++;
-    batch(() => {
-      setEditing(null);
-      setSelected(null);
-      setSelectedLayout(null);
-      setDrag(null);
-    });
-    textDrag = null;
-    pendingPress = null;
-    textSteps.clear();
-  });
-
   function goToSlide(i: number) {
     stopEditing();
     batch(() => {

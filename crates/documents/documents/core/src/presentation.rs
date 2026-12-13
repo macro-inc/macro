@@ -1,8 +1,10 @@
 //! Presentation (`.pptx`) workflows for AI tools: describing a deck as text
-//! and applying edit operations as a new version of the document.
+//! and applying edit operations to its live collaborative copy.
 //!
-//! The PPTX engine runs in-process; the stored file is read and written
-//! through [`PresentationFiles`].
+//! The PPTX engine runs in-process. A deck is read from its live room
+//! ([`LivePresentationStore`]) when it has one, and otherwise from the
+//! uploaded file ([`PresentationFiles`], read-only). Edits always go through
+//! the live room, which is created from the uploaded file on the first edit.
 
 mod describe;
 mod render;
@@ -11,21 +13,18 @@ pub use describe::describe;
 pub use render::{MAX_IMAGES, MAX_PNG_BYTES, MAX_RENDER_SLIDES, SlideImage, plan_images};
 
 use super::rendered_images::{NoRenderedImages, RenderedImageStore};
+use crate::ports::{LivePresentationError, LivePresentationStore};
 use anyhow::Context;
 use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt, ViewAccessLevel};
 use macro_user_id::user_id::MacroUserIdStr;
 use pptx_engine::font::FontDb;
-use pptx_engine::{EditOp, Presentation};
+use pptx_engine::{EditOp, EditResult, Presentation};
 use schemars::JsonSchema;
 use serde::Serialize;
 use std::sync::Arc;
 
 /// Most operations one edit may apply.
 pub const MAX_OPERATIONS: usize = 100;
-
-/// Times an edit is re-read and re-applied when the deck was saved by
-/// someone else between its read and its write.
-pub const MAX_EDIT_ATTEMPTS: u32 = 3;
 
 /// A stored version of a presentation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,35 +35,12 @@ pub struct StoredPresentation {
     pub version: i64,
 }
 
-/// What became of a write conditioned on the version it was based on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PresentationWrite {
-    /// Stored as the new latest version.
-    Saved {
-        /// The new version's id.
-        version: i64,
-    },
-    /// Another version was stored after the expected one; nothing was
-    /// written.
-    Conflict {
-        /// The latest version's id.
-        latest: i64,
-    },
-}
-
-/// Reads and writes the stored file of a presentation document.
+/// Reads the uploaded file of a presentation document that has no live room
+/// yet. Never written: edits go to the live room.
 #[async_trait::async_trait]
 pub trait PresentationFiles: Send + Sync + 'static {
     /// The latest stored version of the document.
     async fn read(&self, document_id: &str) -> anyhow::Result<StoredPresentation>;
-    /// Stores `bytes` as the document's newest version if `expected` is
-    /// still the latest one, atomically.
-    async fn write(
-        &self,
-        document_id: &str,
-        bytes: Vec<u8>,
-        expected: i64,
-    ) -> anyhow::Result<PresentationWrite>;
 }
 
 /// Used where no file store is wired: every call fails with a clear message.
@@ -74,15 +50,6 @@ pub struct NoPresentationFiles;
 impl PresentationFiles for NoPresentationFiles {
     async fn read(&self, _document_id: &str) -> anyhow::Result<StoredPresentation> {
         anyhow::bail!("presentations cannot be opened from this host")
-    }
-
-    async fn write(
-        &self,
-        _document_id: &str,
-        _bytes: Vec<u8>,
-        _expected: i64,
-    ) -> anyhow::Result<PresentationWrite> {
-        anyhow::bail!("presentations cannot be edited from this host")
     }
 }
 
@@ -130,7 +97,7 @@ pub enum PresentationError {
     /// Too many or too few operations.
     #[error("send between 1 and {MAX_OPERATIONS} operations")]
     BatchSize,
-    /// The deck kept being saved by others while the edit was saved.
+    /// The deck kept being changed by others while the edit was saved.
     #[error(
         "the presentation kept changing while this edit was being saved; read it again and retry (no changes were saved)"
     )]
@@ -199,31 +166,21 @@ pub struct PresentationEdit {
     pub preview: Option<RenderedSlides>,
 }
 
-/// An edit as it was saved: the deck with the operations applied, its new
-/// version, and what changed.
-pub struct SavedEdit {
-    /// The edited deck, as saved.
-    pub presentation: Presentation,
-    /// The version it was saved as.
-    pub version: i64,
-    /// What the operations did.
-    pub outcome: PresentationEditOutcome,
-    /// 1-based numbers of the slides the operations changed, in deck order.
-    pub changed: Vec<usize>,
-}
-
 /// Reads and edits presentations after the caller obtained an access receipt.
 pub struct PresentationService {
     files: Arc<dyn PresentationFiles>,
+    live: Arc<dyn LivePresentationStore>,
     images: Arc<dyn RenderedImageStore>,
 }
 
 impl PresentationService {
-    /// Compose the service over a file store. Rendering fails until images
-    /// have a store ([`Self::with_images`]).
-    pub fn new(files: Arc<dyn PresentationFiles>) -> Self {
+    /// Compose the service over the live rooms and the uploaded files decks
+    /// without a room are read from. Rendering fails until images have a
+    /// store ([`Self::with_images`]).
+    pub fn new(files: Arc<dyn PresentationFiles>, live: Arc<dyn LivePresentationStore>) -> Self {
         Self {
             files,
+            live,
             images: Arc::new(NoRenderedImages),
         }
     }
@@ -232,6 +189,35 @@ impl PresentationService {
     pub fn with_images(mut self, images: Arc<dyn RenderedImageStore>) -> Self {
         self.images = images;
         self
+    }
+
+    /// The deck's current bytes: its live room exported when it has one,
+    /// otherwise the uploaded file.
+    #[tracing::instrument(
+        name = "presentation.read_bytes",
+        skip_all,
+        err,
+        fields(document_id = %receipt.entity().entity_id, live = tracing::field::Empty)
+    )]
+    async fn read_bytes(
+        &self,
+        receipt: &EntityAccessReceipt<ViewAccessLevel>,
+    ) -> anyhow::Result<Vec<u8>> {
+        let live = self
+            .live
+            .export_pptx(receipt)
+            .await
+            .context("exporting the live presentation")?;
+        tracing::Span::current().record("live", live.is_some());
+        match live {
+            Some(bytes) => Ok(bytes),
+            None => Ok(self
+                .files
+                .read(&receipt.entity().entity_id)
+                .await
+                .context("reading the presentation file")?
+                .bytes),
+        }
     }
 
     /// Renders the given 1-based slides (or the first ones) as at most two
@@ -255,12 +241,7 @@ impl PresentationService {
         slides: Option<&[usize]>,
     ) -> anyhow::Result<RenderedSlides> {
         let document_id = receipt.entity().entity_id.clone();
-        let bytes = self
-            .files
-            .read(&document_id)
-            .await
-            .context("reading the presentation file")?
-            .bytes;
+        let bytes = self.read_bytes(&receipt).await?;
         let slides = slides.map(<[usize]>::to_vec);
         let span = tracing::Span::current();
         let (slide_count, images, omitted) = tokio::task::spawn_blocking(move || {
@@ -344,12 +325,7 @@ impl PresentationService {
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         slides: Option<&[usize]>,
     ) -> anyhow::Result<String> {
-        let bytes = self
-            .files
-            .read(&receipt.entity().entity_id)
-            .await
-            .context("reading the presentation file")?
-            .bytes;
+        let bytes = self.read_bytes(&receipt).await?;
         let slides = slides.map(<[usize]>::to_vec);
         // Parsing and describing a large deck is CPU work.
         tokio::task::spawn_blocking(move || describe(&mut open(bytes)?, slides.as_deref()))
@@ -357,7 +333,7 @@ impl PresentationService {
             .context("describing the presentation")?
     }
 
-    /// Applies `ops` atomically and saves the result as a new version.
+    /// Applies `ops` atomically to the deck's live room.
     pub async fn edit(
         &self,
         receipt: EntityAccessReceipt<EditAccessLevel>,
@@ -369,10 +345,10 @@ impl PresentationService {
             .outcome)
     }
 
-    /// Applies `ops` atomically and saves the result as a new version; with
-    /// a preview, also renders the slides it changed, from the saved deck,
-    /// after the write. The edit never depends on the preview: one that
-    /// cannot be rendered or stored only leaves the result without images.
+    /// Applies `ops` atomically to the deck's live room; with a preview, also
+    /// renders the slides it changed, from the edited deck, after the write.
+    /// The edit never depends on the preview: one that cannot be rendered or
+    /// stored only leaves the result without images.
     #[tracing::instrument(
         name = "presentation.edit",
         skip_all,
@@ -396,7 +372,7 @@ impl PresentationService {
             return Err(PresentationError::BatchSize.into());
         }
         let document_id = receipt.entity().entity_id.clone();
-        let saved = self.apply_and_save(&document_id, ops).await?;
+        let saved = self.apply_live(&receipt, ops).await?;
         let preview = match preview {
             EditPreview::ChangedSlides { owner } if !saved.changed.is_empty() => {
                 let (presentation, changed) = (saved.presentation, saved.changed);
@@ -434,110 +410,33 @@ impl PresentationService {
         })
     }
 
-    /// Reads the latest version, applies `ops` and saves the result on the
-    /// condition that nobody saved another version in between; when someone
-    /// did, the edit is applied again to theirs, so neither is lost. Returns
-    /// the attempt that was saved.
-    #[tracing::instrument(
-        name = "presentation.apply_and_save",
-        skip_all,
-        fields(document_id = %document_id, operations = ops.len(), attempts = tracing::field::Empty),
-        err
-    )]
-    async fn apply_and_save(&self, document_id: &str, ops: &[EditOp]) -> anyhow::Result<SavedEdit> {
-        let mut attempts = 0;
-        let saved = loop {
-            if attempts == MAX_EDIT_ATTEMPTS {
-                break None;
-            }
-            attempts += 1;
-            if let Some(saved) = self.attempt_edit(document_id, ops).await? {
-                break Some(saved);
-            }
-        };
-        tracing::Span::current().record("attempts", attempts);
-        saved.ok_or_else(|| PresentationError::Busy.into())
-    }
-
-    /// One read → apply → conditional write; `None` when another version
-    /// was saved after the read, so nothing was written.
-    async fn attempt_edit(
+    /// Applies `ops` inside the live room's write loop and describes what
+    /// they changed in the deck as written.
+    async fn apply_live(
         &self,
-        document_id: &str,
+        receipt: &EntityAccessReceipt<EditAccessLevel>,
         ops: &[EditOp],
-    ) -> anyhow::Result<Option<SavedEdit>> {
-        let stored = self
-            .files
-            .read(document_id)
+    ) -> anyhow::Result<LiveEdit> {
+        let applied = self
+            .live
+            .edit(receipt, ops.to_vec())
             .await
-            .context("reading the presentation file")?;
-        let batch = ops.to_vec();
-        let id = document_id.to_owned();
-        let applied = tokio::task::spawn_blocking(move || apply(id, stored.bytes, &batch))
-            .await
-            .context("editing the presentation")??;
-        // The write runs to completion even if this request is dropped, so a
-        // version is never recorded without its file.
-        let files = self.files.clone();
-        let id = document_id.to_owned();
-        let expected = stored.version;
-        let bytes = applied.bytes;
-        let written = tokio::spawn(async move { files.write(&id, bytes, expected).await })
-            .await
-            .context("saving the presentation")?
-            .context("saving the presentation")?;
-        Ok(match written {
-            PresentationWrite::Saved { version } => Some(SavedEdit {
-                presentation: applied.presentation,
-                version,
-                outcome: applied.outcome,
-                changed: applied.changed,
-            }),
-            PresentationWrite::Conflict { latest } => {
-                tracing::info!(
-                    expected,
-                    latest,
-                    "presentation saved elsewhere meanwhile; applying the edit again"
-                );
-                None
-            }
+            .map_err(live_edit_error)?;
+        let document_id = receipt.entity().entity_id.clone();
+        let span = tracing::Span::current();
+        // Describing the changed slides of a large deck is CPU work.
+        tokio::task::spawn_blocking(move || {
+            let _entered = span.enter();
+            let mut presentation = applied.presentation;
+            let (outcome, changed) = edit_outcome(document_id, &mut presentation, &applied.result)?;
+            anyhow::Ok(LiveEdit {
+                presentation,
+                outcome,
+                changed,
+            })
         })
-    }
-
-    /// Stores `bytes` (the whole deck, as an editor saves it) as a new
-    /// version if `expected` is still the latest version.
-    #[tracing::instrument(
-        name = "presentation.save",
-        skip_all,
-        fields(
-            document_id = %receipt.entity().entity_id,
-            bytes = bytes.len(),
-            expected,
-            outcome = tracing::field::Empty
-        ),
-        err
-    )]
-    pub async fn save(
-        &self,
-        receipt: EntityAccessReceipt<EditAccessLevel>,
-        bytes: Vec<u8>,
-        expected: i64,
-    ) -> anyhow::Result<PresentationWrite> {
-        let files = self.files.clone();
-        let id = receipt.entity().entity_id.clone();
-        // As in `apply_and_save`: never a version without its file.
-        let written = tokio::spawn(async move { files.write(&id, bytes, expected).await })
-            .await
-            .context("saving the presentation")?
-            .context("saving the presentation")?;
-        tracing::Span::current().record(
-            "outcome",
-            match written {
-                PresentationWrite::Saved { .. } => "saved",
-                PresentationWrite::Conflict { .. } => "conflict",
-            },
-        );
-        Ok(written)
+        .await
+        .context("describing the presentation edit")?
     }
 
     /// Applies `ops` (possibly none) to a copy of the deck and returns the
@@ -551,12 +450,7 @@ impl PresentationService {
         if ops.len() > MAX_OPERATIONS {
             return Err(PresentationError::BatchSize.into());
         }
-        let bytes = self
-            .files
-            .read(&receipt.entity().entity_id)
-            .await
-            .context("reading the presentation file")?
-            .bytes;
+        let bytes = self.read_bytes(&receipt).await?;
         if ops.is_empty() {
             // A plain copy: keep the original bytes exactly.
             open(bytes.clone())?;
@@ -589,13 +483,28 @@ fn open(bytes: Vec<u8>) -> anyhow::Result<Presentation> {
     Presentation::open(bytes).map_err(|e| PresentationError::Unreadable(e.to_string()).into())
 }
 
-/// A batch applied to a deck, not yet saved.
-struct Applied {
+/// A batch applied to the live room, and what it changed.
+struct LiveEdit {
+    /// The deck as written.
     presentation: Presentation,
-    bytes: Vec<u8>,
     outcome: PresentationEditOutcome,
     /// 1-based numbers of the slides the batch changed, in deck order.
     changed: Vec<usize>,
+}
+
+/// The live store's refusals as the caller sees them; the rest stay ours.
+fn live_edit_error(error: anyhow::Error) -> anyhow::Error {
+    match error.downcast::<LivePresentationError>() {
+        Ok(LivePresentationError::Rejected(message)) => PresentationError::Rejected(message).into(),
+        Ok(LivePresentationError::Busy) => PresentationError::Busy.into(),
+        Err(error) => error.context("editing the presentation"),
+    }
+}
+
+/// A batch applied to a copy of a deck, not yet stored.
+struct Applied {
+    bytes: Vec<u8>,
+    outcome: PresentationEditOutcome,
 }
 
 /// Images of the slides an edit changed.
@@ -604,7 +513,7 @@ struct PreviewImages {
     omitted: Vec<u32>,
 }
 
-/// Images of the `changed` slides of the saved deck, and its slide count.
+/// Images of the `changed` slides of the edited deck, and its slide count.
 fn render_changed(
     mut pres: Presentation,
     changed: &[usize],
@@ -627,7 +536,7 @@ fn preview_failed(step: &'static str, error: &anyhow::Error) {
     tracing::warn!(step, error = %error, "the presentation edit was saved without a preview");
 }
 
-/// Applies a batch to a deck; returns the edited deck, its file and what
+/// Applies a batch to a copy of a deck; returns the copy's file and what
 /// changed.
 fn apply(document_id: String, bytes: Vec<u8>, ops: &[EditOp]) -> anyhow::Result<Applied> {
     let mut pres = open(bytes)?;
@@ -635,6 +544,20 @@ fn apply(document_id: String, bytes: Vec<u8>, ops: &[EditOp]) -> anyhow::Result<
         .apply(ops, embedded_fonts())
         .map_err(|e| PresentationError::Rejected(e.to_string()))?;
     let saved = pres.save().context("serializing the presentation")?;
+    let (outcome, _) = edit_outcome(document_id, &mut pres, &result)?;
+    Ok(Applied {
+        bytes: saved,
+        outcome,
+    })
+}
+
+/// What an applied batch did, named for `document_id`, and the 1-based
+/// numbers of the slides it changed, in deck order.
+fn edit_outcome(
+    document_id: String,
+    pres: &mut Presentation,
+    result: &EditResult,
+) -> anyhow::Result<(PresentationEditOutcome, Vec<usize>)> {
     let numbers: Vec<usize> = result
         .changed_slides
         .iter()
@@ -650,7 +573,7 @@ fn apply(document_id: String, bytes: Vec<u8>, ops: &[EditOp]) -> anyhow::Result<
     let changed_slides = if numbers.is_empty() && !result.structure_changed {
         String::new()
     } else {
-        describe(&mut pres, Some(&numbers))?
+        describe(pres, Some(&numbers))?
     };
     let outcome = PresentationEditOutcome {
         document_id,
@@ -666,12 +589,7 @@ fn apply(document_id: String, bytes: Vec<u8>, ops: &[EditOp]) -> anyhow::Result<
         structure_changed: result.structure_changed,
         changed_slides,
     };
-    Ok(Applied {
-        presentation: pres,
-        bytes: saved,
-        outcome,
-        changed: numbers,
-    })
+    Ok((outcome, numbers))
 }
 
 /// Longest static file id.

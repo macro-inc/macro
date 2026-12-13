@@ -345,4 +345,34 @@ describe('safeFetch', () => {
       expect(Date.now()).toBe(startTime + 7000);
     });
   });
+
+  test.each(['video/mp4', 'video/webm'])(
+    'returns binary Uint8Array for %s responses',
+    async (mimeType) => {
+      const payload = new Uint8Array([
+        0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70,
+      ]);
+      mockFetch.mockImplementationOnce(() =>
+        Promise.resolve({
+          ok: true,
+          arrayBuffer: () => Promise.resolve(payload.buffer),
+          json: () => {
+            throw new SyntaxError('must not parse binary video as JSON');
+          },
+          headers: new Headers({ 'Content-Type': mimeType }),
+        } as unknown as Response)
+      );
+
+      const result = await safeFetch<Uint8Array>('https://localhost/asset');
+
+      expect(result.isOk()).toBe(true);
+      if (result.isOk()) {
+        expect(result.value).toBeInstanceOf(Uint8Array);
+        expect(Array.from(result.value)).toEqual(Array.from(payload));
+        const blob = new Blob([result.value], { type: mimeType });
+        expect(blob.type).toBe(mimeType);
+        expect(blob.size).toBe(payload.byteLength);
+      }
+    }
+  );
 });

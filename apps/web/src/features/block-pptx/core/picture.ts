@@ -278,6 +278,26 @@ export function aspectCrop(
 }
 
 /**
+ * The package part path of the image a copied picture shows (`copyShapes`
+ * payload JSON), from its `a:blip` relationship.
+ */
+export function pictureImageTarget(payload: string): string | undefined {
+  let parsed: {
+    shapes?: string[];
+    rels?: { id: string; target: string }[];
+  };
+  try {
+    parsed = JSON.parse(payload);
+  } catch {
+    return undefined;
+  }
+  const embed = /<a:blip\b[^>]*\br:embed="([^"]+)"/.exec(
+    parsed.shapes?.[0] ?? ''
+  )?.[1];
+  return parsed.rels?.find((r) => r.id === embed)?.target;
+}
+
+/**
  * The image a copied picture shows (`copyShapes` payload JSON): the part its
  * `a:blip` embeds, or the payload's first image part.
  */

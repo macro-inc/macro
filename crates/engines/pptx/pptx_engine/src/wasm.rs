@@ -147,6 +147,59 @@ impl PptxDocument {
         })
     }
 
+    /// Opens the presentation that shared entries describe (`Entries` JSON,
+    /// `opcAssets` included) with the bytes of the offloaded binary parts
+    /// fetched so far (`Record<partName, Uint8Array>`). Parts not given
+    /// (video and audio, failed fetches) stay out until `registerAsset`.
+    #[wasm_bindgen(js_name = fromEntriesWithAssets)]
+    pub fn from_entries_with_assets(
+        entries: &str,
+        seed: f64,
+        assets: JsValue,
+    ) -> Result<PptxDocument, JsError> {
+        console_error_panic_hook::set_once();
+        let entries: Entries = serde_json::from_str(entries).map_err(js_err)?;
+        let mut raw = std::collections::BTreeMap::new();
+        if !assets.is_null() && !assets.is_undefined() {
+            let object: js_sys::Object = assets
+                .dyn_into()
+                .map_err(|_| JsError::new("assets must map part names to Uint8Array"))?;
+            let pairs = js_sys::Object::entries(&object);
+            for i in 0..pairs.length() {
+                let pair: js_sys::Array = pairs
+                    .get(i)
+                    .dyn_into()
+                    .map_err(|_| JsError::new("invalid assets entry"))?;
+                let part = pair
+                    .get(0)
+                    .as_string()
+                    .ok_or_else(|| JsError::new("an asset's part name must be a string"))?;
+                let bytes = js_sys::Uint8Array::new(&pair.get(1)).to_vec();
+                raw.insert(crate::collab::assets::part_name(&part), bytes);
+            }
+        }
+        let mut pres = Presentation::from_entries_with_raw_assets(entries, seed as u64, &raw)
+            .map_err(js_err)?;
+        pres.set_clock(Some(local_now()));
+        Ok(Self {
+            editor: Editor::new(pres),
+        })
+    }
+
+    /// Hydrates (or replaces) an offloaded binary part with the bytes fetched
+    /// for its `opcAssets` descriptor; not reported back as a local change.
+    #[wasm_bindgen(js_name = registerAsset)]
+    pub fn register_asset(&mut self, part: &str, bytes: Vec<u8>) {
+        self.pres().register_asset(part, bytes);
+    }
+
+    /// Drops an offloaded binary part whose `opcAssets` entry is gone; not
+    /// reported back as a local change.
+    #[wasm_bindgen(js_name = removeAsset)]
+    pub fn remove_asset(&mut self, part: &str) {
+        self.pres().remove_asset(part);
+    }
+
     /// Starts collaborative editing of a file opened with the constructor;
     /// the next `collabChanges` describes the whole presentation, in the
     /// layout `format` names (format 1 when omitted).

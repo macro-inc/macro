@@ -43,12 +43,19 @@ type LogEntry =
   | { kind: 'breakGroup' }
   | { kind: 'enableCollab'; seed: number; format: CollabFormat }
   | { kind: 'collabChanges' }
-  | { kind: 'applyCollab'; changes: string };
+  | { kind: 'applyCollab'; changes: string }
+  | { kind: 'registerAsset'; part: string; bytes: Uint8Array }
+  | { kind: 'removeAsset'; part: string };
 
 /** What a document was opened from. */
 type Source =
   | { kind: 'bytes'; bytes: Uint8Array }
-  | { kind: 'entries'; entries: string; seed: number };
+  | {
+      kind: 'entries';
+      entries: string;
+      seed: number;
+      assets: Record<string, Uint8Array>;
+    };
 
 interface OpenDocument {
   doc: WasmPptxDocument;
@@ -116,9 +123,10 @@ async function recover() {
       const doc =
         open.source.kind === 'bytes'
           ? new wasm.PptxDocument(open.source.bytes)
-          : wasm.PptxDocument.fromEntries(
+          : wasm.PptxDocument.fromEntriesWithAssets(
               open.source.entries,
-              open.source.seed
+              open.source.seed,
+              open.source.assets
             );
       // Replaying the same calls in order also replays the same random ids.
       for (const step of open.log) {
@@ -134,6 +142,10 @@ async function recover() {
           .with({ kind: 'applyCollab' }, ({ changes }) =>
             doc.applyCollab(changes)
           )
+          .with({ kind: 'registerAsset' }, ({ part, bytes }) =>
+            doc.registerAsset(part, bytes)
+          )
+          .with({ kind: 'removeAsset' }, ({ part }) => doc.removeAsset(part))
           .exhaustive(() => {
             throw new Error('Unknown change log entry');
           });
@@ -217,12 +229,16 @@ async function serve(
       });
       return [openResponse(id, doc), []] as [PptxResponse, Transferable[]];
     })
-    .with({ kind: 'openEntries' }, ({ docKey, entries, seed }) => {
-      const doc = wasm.PptxDocument.fromEntries(entries, seed);
+    .with({ kind: 'openEntries' }, ({ docKey, entries, seed, assets }) => {
+      const doc = wasm.PptxDocument.fromEntriesWithAssets(
+        entries,
+        seed,
+        assets
+      );
       documents.get(docKey)?.doc.free();
       documents.set(docKey, {
         doc,
-        source: { kind: 'entries', entries, seed },
+        source: { kind: 'entries', entries, seed, assets },
         collab: true,
         log: [],
       });
@@ -245,6 +261,26 @@ async function serve(
         doc.applyCollab(changes)
       );
       return [editResponse(id, documentFor(docKey), json), []] as [
+        PptxResponse,
+        Transferable[],
+      ];
+    })
+    .with({ kind: 'registerAsset' }, ({ docKey, part, bytes }) => {
+      record(docKey, { kind: 'registerAsset', part, bytes }, (doc) => {
+        doc.registerAsset(part, bytes);
+        return undefined;
+      });
+      return [{ id, ok: true, kind: 'asset' }, []] as [
+        PptxResponse,
+        Transferable[],
+      ];
+    })
+    .with({ kind: 'removeAsset' }, ({ docKey, part }) => {
+      record(docKey, { kind: 'removeAsset', part }, (doc) => {
+        doc.removeAsset(part);
+        return undefined;
+      });
+      return [{ id, ok: true, kind: 'asset' }, []] as [
         PptxResponse,
         Transferable[],
       ];

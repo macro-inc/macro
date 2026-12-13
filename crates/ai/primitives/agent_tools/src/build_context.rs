@@ -417,6 +417,12 @@ pub async fn build_tool_service_context_from_env(
         ),
         office_runtime_outbound::TokioBlockingComputeExecutor::default(),
     ));
+    let office_presentation_adapter = Arc::new(
+        office_runtime_outbound::OfficeRuntimePresentationAdapter::new(
+            Arc::clone(&office_runtime),
+            &env.document_permission_jwt,
+        ),
+    );
     let office_word_adapter = Arc::new(office_runtime_outbound::OfficeRuntimeWordAdapter::new(
         office_runtime,
     ));
@@ -535,6 +541,7 @@ pub async fn build_tool_service_context_from_env(
     )
     .with_presentation_files(
         Arc::new(document_files.clone()),
+        office_presentation_adapter,
         Arc::new(
             documents_outbound::static_file_images::StaticFileRenderedImages::new(
                 side_effect_clients.static_files.clone(),

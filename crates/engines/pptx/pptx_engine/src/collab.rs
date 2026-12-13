@@ -13,15 +13,25 @@
 //! | `pptxRels` | `relsPart\|rId` | `<Relationship/>` element |
 //! | `pptxSlides`, `pptxSlideOrder` | slide id | rId, position key |
 //! | `pptxShapes`, `pptxShapeOrder` | `slidePart\|shape id` | shape XML, position key |
-//! | `pptxText` (format 2) | `slidePart\|shape id\|sp id` | a text body as rich text ([`TextEntry`]) |
+//! | `pptxText` (format 2+) | `slidePart\|shape id\|sp id` | a text body as rich text ([`TextEntry`]) |
+//! | `opcAssets` (format 3) | part name | an offloaded binary part's `AssetDescriptor` JSON |
 //!
 //! Format 1 ([`Layout::Shapes`]) keeps each shape whole, text included, so
 //! two people typing in one text box overwrite each other. Format 2
 //! ([`Layout::Text`]) moves the text bodies of slide shapes into rich texts
 //! that merge character by character (see [`text_body`]); the shape entry
-//! keeps a placeholder where each body was. This engine reads both and
-//! writes format 1 unless asked for format 2
+//! keeps a placeholder where each body was. Format 3 ([`Layout::Assets`])
+//! is format 2 with binary parts (media, fonts, embeddings) moved out of
+//! `pptxParts` into private storage: `opcAssets` names each one by its
+//! descriptor, and peers fetch the bytes themselves ([`assets`]). This engine
+//! reads all three and writes format 1 unless asked for a newer layout
 //! ([`Presentation::enable_collab_with`], [`Presentation::upgrade_collab_layout`]).
+//!
+//! In format 3 a new or changed binary part leaves [`Presentation::collab_changes`]
+//! as a pending asset: an `opcAssets` entry whose value is
+//! [`assets::PENDING_ASSET_PREFIX`] and the bytes in base64. The writer stores
+//! the bytes and writes their descriptor instead; a pending value never
+//! reaches the shared document.
 //!
 //! A collaborative [`Presentation`] keeps a mirror of the maps. After local
 //! edits, [`Presentation::collab_changes`] reports the entries to write; remote
@@ -30,7 +40,10 @@
 //! additions never collide (see [`crate::opc::IdSource`]).
 
 mod assemble;
+pub mod assets;
 mod decompose;
+#[cfg(feature = "loro")]
+pub mod loro;
 pub mod order;
 pub mod text_body;
 mod text_layout;
@@ -46,7 +59,7 @@ use std::sync::Arc;
 use text_body::{DeltaOp, TextBody};
 
 /// The newest entry layout this engine reads, stored in `pptxMeta.format`.
-pub const FORMAT_VERSION: u32 = 2;
+pub const FORMAT_VERSION: u32 = 3;
 
 /// How the shared maps hold a presentation.
 ///
@@ -59,6 +72,8 @@ pub enum Layout {
     /// Format 2: the text bodies of slide shapes as rich texts in
     /// `pptxText`.
     Text,
+    /// Format 3: format 2 with binary parts offloaded to `opcAssets`.
+    Assets,
 }
 
 impl Layout {
@@ -67,6 +82,7 @@ impl Layout {
         match self {
             Layout::Shapes => 1,
             Layout::Text => 2,
+            Layout::Assets => 3,
         }
     }
 
@@ -75,6 +91,7 @@ impl Layout {
         match format {
             1 => Some(Layout::Shapes),
             2 => Some(Layout::Text),
+            3 => Some(Layout::Assets),
             _ => None,
         }
     }
@@ -104,8 +121,11 @@ pub mod container {
     /// `slidePart|shape key|sp id` → text body (format 2). Not a string map:
     /// each value is a map with the body's raw XML and a rich text.
     pub const TEXT: &str = "pptxText";
+    /// Part name → offloaded binary part's `AssetDescriptor` JSON (format 3;
+    /// `office_assets_core::OPC_ASSETS_CONTAINER`).
+    pub const OPC_ASSETS: &str = "opcAssets";
     /// Every string map.
-    pub const ALL: [&str; 8] = [
+    pub const ALL: [&str; 9] = [
         META,
         PARTS,
         TYPES,
@@ -114,6 +134,7 @@ pub mod container {
         SLIDE_ORDER,
         SHAPES,
         SHAPE_ORDER,
+        OPC_ASSETS,
     ];
 }
 
@@ -446,6 +467,16 @@ impl Entries {
         }
     }
 
+    /// The content type the entries give part `name`: its override, else
+    /// the default for its extension.
+    pub fn content_type_of(&self, name: &str) -> Option<&str> {
+        if let Some(ct) = self.get(container::TYPES, &decompose::scoped("override", name)) {
+            return Some(ct);
+        }
+        let ext = assets::extension(name)?.to_ascii_lowercase();
+        self.get(container::TYPES, &decompose::scoped("default", &ext))
+    }
+
     /// Whether the entries hold a presentation (a peer has seeded them).
     pub fn is_seeded(&self) -> bool {
         self.get(container::META, "format").is_some()
@@ -590,6 +621,7 @@ impl Diff<'_> {
     /// Removes every entry of a deleted part.
     fn remove_part(&mut self, name: &str, main: &str) {
         self.set(container::PARTS, name, None);
+        self.set(container::OPC_ASSETS, name, None);
         let prefix = scoped(name, "");
         for c in [container::RELS, container::SHAPES, container::SHAPE_ORDER] {
             let stale: Vec<String> = self
@@ -634,22 +666,34 @@ impl Presentation {
         }));
     }
 
-    /// Moves shared maps in format 1 to format 2: the next
-    /// [`Presentation::collab_changes`] writes `format = 2`, every slide
-    /// shape's text bodies as shared texts, and the shapes with
-    /// placeholders. Nothing to do in format 2 already.
+    /// Moves shared maps in an older format to the newest one
+    /// ([`FORMAT_VERSION`]): the next [`Presentation::collab_changes`] writes
+    /// the new format, every slide shape's text bodies as shared texts, the
+    /// shapes with placeholders, and every binary part as a pending asset in
+    /// place of its inline copy. Nothing to do in the newest format already.
     pub fn upgrade_collab_layout(&mut self) -> Result<()> {
         let Some(mirror) = self.collab.clone() else {
             return Err(Error::InvalidEdit(
                 "not a collaborative presentation".into(),
             ));
         };
-        if mirror.layout == Layout::Text {
+        if mirror.layout == Layout::Assets {
             return Ok(());
         }
+        self.rewrite_collab_entries()
+    }
+
+    /// Makes the next [`Presentation::collab_changes`] decompose every part
+    /// again in the newest layout (moving inline binaries left by an older
+    /// peer to `opcAssets`, say).
+    pub(crate) fn rewrite_collab_entries(&mut self) -> Result<()> {
+        let Some(mirror) = self.collab.clone() else {
+            return Err(Error::InvalidEdit(
+                "not a collaborative presentation".into(),
+            ));
+        };
         let mut next = (*mirror).clone();
-        next.layout = Layout::Text;
-        // Every part is decomposed again, in the new layout.
+        next.layout = Layout::Assets;
         next.rewrite = true;
         self.collab = Some(Arc::new(next));
         Ok(())
@@ -660,6 +704,20 @@ impl Presentation {
         self.collab.as_ref().map(|m| m.layout)
     }
 
+    /// Canonical part name of an offloaded binary asset recorded in `opcAssets`
+    /// matching `target` (case-insensitively per ECMA-376 OPC), even when its
+    /// bytes were intentionally left unhydrated in `self.pkg` (e.g. video/audio).
+    pub(crate) fn offloaded_asset_name(&self, target: &str) -> Option<String> {
+        let wanted = assets::part_name(target);
+        self.collab
+            .as_ref()?
+            .entries
+            .map(container::OPC_ASSETS)
+            .keys()
+            .find(|key| assets::part_name(key).eq_ignore_ascii_case(&wanted))
+            .map(|key| assets::part_name(key))
+    }
+
     fn use_random_ids(&mut self, seed: u64) {
         self.flush();
         self.pkg.use_random_ids(Arc::new(IdSource::new(seed)));
@@ -667,15 +725,29 @@ impl Presentation {
         self.rels.clear();
     }
 
-    /// Opens the presentation the shared maps describe.
+    /// Opens the presentation the shared maps describe, without the bytes of
+    /// any offloaded binary part ([`Presentation::from_entries_with_raw_assets`]).
     pub fn from_entries(entries: Entries, seed: u64) -> Result<Self> {
+        Self::from_entries_with_raw_assets(entries, seed, &BTreeMap::new())
+    }
+
+    /// Opens the presentation the shared maps describe with the bytes of
+    /// the offloaded binary parts in `assets` (part name → bytes). A part
+    /// `opcAssets` names that `assets` lacks (a video not worth loading, a
+    /// fetch that failed) is left out until [`Presentation::register_asset`]
+    /// brings it; nothing reports it as deleted meanwhile.
+    pub fn from_entries_with_raw_assets(
+        entries: Entries,
+        seed: u64,
+        assets: &BTreeMap<String, Vec<u8>>,
+    ) -> Result<Self> {
         if !entries.is_seeded() {
             return Err(Error::InvalidEdit(
                 "the shared presentation is empty".into(),
             ));
         }
         let layout = entries.layout()?;
-        let mut pres = Presentation::open(assemble::package(&entries)?)?;
+        let mut pres = Presentation::open(assemble::package(&entries, assets, false)?)?;
         pres.use_random_ids(seed);
         let synced = pres.identities();
         pres.collab = Some(Arc::new(Mirror {
@@ -685,6 +757,38 @@ impl Presentation {
             rewrite: false,
         }));
         Ok(pres)
+    }
+
+    /// Hydrates (or replaces) offloaded binary part `part` with `bytes`, as
+    /// fetched for its `opcAssets` descriptor. The shared maps already
+    /// describe it, so it is not reported as a local change.
+    pub fn register_asset(&mut self, part: &str, bytes: Vec<u8>) {
+        let name = assets::part_name(part);
+        self.pkg.write(&name, bytes, None);
+        self.forget(&name);
+        self.sync_identity(&name);
+    }
+
+    /// Drops offloaded binary part `part` (its `opcAssets` entry is gone).
+    /// Not reported as a local change.
+    pub fn remove_asset(&mut self, part: &str) {
+        let name = assets::part_name(part);
+        self.pkg.delete(&name);
+        self.forget(&name);
+        self.sync_identity(&name);
+    }
+
+    /// Records part `name` as the maps hold it now.
+    fn sync_identity(&mut self, name: &str) {
+        let Some(mirror) = self.collab.as_mut() else {
+            return;
+        };
+        let identity = self.pkg.part_identity(name);
+        let mirror = Arc::make_mut(mirror);
+        match identity {
+            Some(identity) => mirror.synced.insert(name.to_owned(), identity),
+            None => mirror.synced.remove(name),
+        };
     }
 
     /// Whether this presentation takes part in collaborative editing.
@@ -733,6 +837,24 @@ impl Presentation {
                 continue;
             }
             let parts = decompose::decompose(self, name, mirror.layout)?;
+            if let Some(bytes) = parts.asset {
+                // An inline copy from an older format goes; the bytes go to
+                // the writer to store, unless the maps already describe them
+                // (an upgrade rewrites parts it has not changed).
+                diff.set(container::PARTS, name, None);
+                let stored = mirror
+                    .entries
+                    .get(container::OPC_ASSETS, name)
+                    .is_some_and(|value| !assets::is_pending(value));
+                let unchanged = mirror.synced.get(name) == current.get(name);
+                if !(stored && unchanged) {
+                    diff.set(
+                        container::OPC_ASSETS,
+                        name,
+                        Some(assets::encode_pending(&bytes)),
+                    );
+                }
+            }
             if let Some(value) = parts.part {
                 diff.set(container::PARTS, name, Some(value));
             }
@@ -826,12 +948,17 @@ impl Presentation {
         }
         let main = assemble::main_part(&next.entries).unwrap_or_else(|| self.main_part.clone());
         let mut affected = BTreeSet::new();
+        let mut asset_parts = BTreeSet::new();
         let mut types_changed = false;
         for change in changes {
             let (container_name, key) = match change {
                 CollabChange::Entry(c) => (c.container.as_str(), c.key.as_str()),
                 CollabChange::Text(c) => (container::TEXT, c.text.as_str()),
             };
+            if container_name == container::OPC_ASSETS {
+                asset_parts.insert(assets::part_name(key));
+                continue;
+            }
             match assemble::affected_part(container_name, key, &main) {
                 Some(part) => {
                     affected.insert(part);
@@ -842,9 +969,25 @@ impl Presentation {
         for name in &affected {
             match assemble::part(&next.entries, name, Some(&main))? {
                 Some(bytes) => self.pkg.write(name, bytes, None),
+                // An offloaded part keeps the bytes it was hydrated with.
+                None if next.entries.get(container::OPC_ASSETS, name).is_some() => {}
                 None => self.pkg.delete(name),
             }
         }
+        // A descriptor's bytes come through `register_asset`; a pending value
+        // (between engines that skip storage) carries them; a removed entry
+        // takes the part with it.
+        for name in &asset_parts {
+            match next.entries.get(container::OPC_ASSETS, name) {
+                Some(value) => {
+                    if let Some(bytes) = assets::decode_pending(value) {
+                        self.pkg.write(name, bytes, None);
+                    }
+                }
+                None => self.pkg.delete(name),
+            }
+        }
+        affected.extend(asset_parts);
         if types_changed || !affected.is_empty() {
             let types = ContentTypes::parse(&assemble::content_types(&next.entries))?;
             self.pkg.set_content_types(types);

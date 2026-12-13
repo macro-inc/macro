@@ -170,6 +170,19 @@ describe('download by id', () => {
     expect(savedFile().size).toBe(4);
   });
 
+  it("saves a PowerPoint presentation's server export under its filename", async () => {
+    mocks.exportDocument.mockResolvedValue(new Uint8Array([8, 9, 10]));
+
+    await makeDownloadAction().execute([documentRow('pptx')]);
+
+    expect(mocks.exportDocument).toHaveBeenCalledWith({ documentId: 'doc-1' });
+    expect(savedFile().name).toBe('Plan.pptx');
+    expect(savedFile().type).toBe(
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+    );
+    expect(savedFile().size).toBe(3);
+  });
+
   it('saves the latest stored version under its stored name', async () => {
     const { metadata, location } = mockStoredFile('png', 'Diagram', 'image');
 

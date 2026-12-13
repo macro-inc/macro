@@ -1,36 +1,19 @@
 /**
- * The sync service as a shared presentation needs it: whether the shared
- * copy exists, storing its first snapshot, and the live transport.
+ * The live transport of a shared presentation on the sync service.
  */
 
-import { syncServiceClient } from '@service-sync/client';
 import { createSyncServiceSource } from '@service-sync/source';
+import type { DocumentSyncAuthorization } from '@service-sync/source/authorization';
 import type { PresentationConnection } from './presentation-collab';
 
-/** Whether the sync service holds this presentation. */
-export async function presentationSyncExists(
-  documentId: string
-): Promise<boolean> {
-  const result = await syncServiceClient.exists({ documentId });
-  if (result.isErr()) throw new Error('Unable to reach the sync service.');
-  return result.value.exists;
-}
-
-/** Stores the first shared snapshot of a presentation. */
-export async function initializePresentationSync(
-  documentId: string,
-  snapshot: Uint8Array
-): Promise<void> {
-  const result = await syncServiceClient.initializeFromSnapshot({
-    documentId,
-    snapshot,
-  });
-  if (result.isErr()) throw new Error('Unable to share the presentation.');
-}
-
-/** The live transport; it fetches a fresh permission token on each connect. */
+/**
+ * Connects with the token and authorization the block loaded; without them
+ * it fetches a fresh permission token on each connect.
+ */
 export function connectPresentationSync(
-  documentId: string
+  documentId: string,
+  token?: string,
+  authorization?: DocumentSyncAuthorization
 ): PresentationConnection {
-  return createSyncServiceSource(documentId, undefined);
+  return createSyncServiceSource(documentId, token, authorization);
 }

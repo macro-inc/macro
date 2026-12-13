@@ -1271,3 +1271,219 @@ fn client_induced_engine_edit_errors_classify_as_not_found_or_invalid_request() 
         );
     });
 }
+
+#[test]
+fn apply_presentation_edit_updates_live_room_and_stages_new_media_with_cas_retry() {
+    block_on(async {
+        let actor = test_actor();
+        let token = test_token();
+        let repo = FakeDocumentRepo::default();
+        let legacy = FakeLegacyArchiveStore::default();
+        let sync = FakeSyncRoom::default();
+        let assets = FakeAssetStore::default();
+
+        // Seed a format-3 room directly via pptx_engine so this test exercises the CAS loop
+        // and opcAssets staging independently of legacy archive import.
+        let mut seed_pres =
+            pptx_engine::Presentation::open(build_slides_pptx_with_media()).expect("open");
+        seed_pres.enable_collab_with(1, pptx_engine::collab::Layout::Assets);
+        let seed_changes = seed_pres.collab_changes().expect("seed changes");
+        let seed_entries = pptx_engine::collab::Entries::default();
+        let pending = pptx_engine::collab::assets::pending_assets(&seed_entries, &seed_changes);
+        let scope = office_assets_core::AssetDocumentScope::parse("pptx-cas").expect("scope");
+        let orchestrator = OfficeAssetOrchestrator::new(assets.clone());
+        let mut staged = orchestrator
+            .stage_blobs(
+                &scope,
+                pending
+                    .into_iter()
+                    .map(|a| (Some(a.part), a.content_type, a.bytes))
+                    .collect(),
+            )
+            .await
+            .expect("stage seed");
+        let offloaded =
+            pptx_engine::collab::assets::offload(seed_changes, &seed_entries, &mut staged)
+                .expect("offload");
+        let doc = LoroDoc::new();
+        pptx_engine::collab::loro::write_changes(&doc, &offloaded).expect("write");
+        doc.commit();
+
+        repo.insert(OfficeDocumentRecord {
+            document_id: "pptx-cas".to_owned(),
+            owner: Owner::User(actor),
+            file_type: Some("pptx".to_owned()),
+            content: DocumentContent::ready(DocumentContentLocation::SyncService),
+        });
+        sync.seed_room("pptx-cas", &doc.export(ExportMode::Snapshot).expect("snap"));
+        sync.force_conflicts(1);
+
+        let runtime = OfficeDocumentRuntime::new(repo, legacy.clone(), sync.clone(), orchestrator);
+
+        let slide_id = seed_pres.slides()[0].id;
+        let ops: Vec<pptx_engine::EditOp> = serde_json::from_value(serde_json::json!([
+            { "op": "setText", "slide": slide_id, "shape": 2, "text": "Edited via runtime" }
+        ]))
+        .expect("ops");
+        let fonts = Arc::new(pptx_engine::font::FontDb::new());
+        let applied = runtime
+            .apply_presentation_edit(
+                &edit_receipt(EntityType::Document, "pptx-cas"),
+                &token,
+                move |pres| {
+                    pres.apply(&ops, &fonts)
+                        .map_err(|err| OfficeRuntimeError::InvalidRequest(err.to_string()))
+                },
+            )
+            .await
+            .expect("apply_presentation_edit should succeed after 1 conflict");
+
+        assert!(!applied.value.changed_slides.is_empty());
+        assert_eq!(
+            sync.update_calls(),
+            2,
+            "initial conflict + successful retry"
+        );
+        assert_eq!(legacy.read_calls(), 0);
+
+        let updated_snap = sync
+            .read_current_state("pptx-cas")
+            .await
+            .expect("read")
+            .expect("present")
+            .snapshot;
+        let updated_doc = LoroDoc::new();
+        updated_doc.import(&updated_snap).expect("import");
+        assert!(crate::has_unified_office_schema(
+            OfficeFormat::Slides,
+            &updated_doc
+        ));
+        let entries = pptx_engine::collab::loro::read_entries(&updated_doc).expect("entries");
+        let mut reopened = pptx_engine::Presentation::from_entries(entries, 9).expect("reopen");
+        let text = reopened.outline().expect("outline").slides[0].shapes[0].paragraphs[0]
+            .text
+            .clone();
+        assert_eq!(text, "Edited via runtime");
+    });
+}
+
+#[test]
+fn apply_presentation_edit_duplicate_slide_preserves_unhydrated_video_relationship() {
+    block_on(async {
+        let actor = test_actor();
+        let token = test_token();
+        let repo = FakeDocumentRepo::default();
+        let legacy = FakeLegacyArchiveStore::default();
+        let sync = FakeSyncRoom::default();
+        let assets = FakeAssetStore::default();
+        let orchestrator = OfficeAssetOrchestrator::new(assets.clone());
+
+        let scope = office_assets_core::AssetDocumentScope::parse("pptx-video-dup").expect("scope");
+        let video_bytes = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom".to_vec();
+        let video_ct = ContentType::parse("video/mp4").expect("video/mp4");
+        let video_desc = orchestrator
+            .put_asset_bytes(&scope, video_bytes.clone(), &video_ct)
+            .await
+            .expect("upload video");
+
+        // Import a real deck and attach an offloaded video/mp4 relationship to slide 1.
+        let mut seed_pres =
+            pptx_engine::Presentation::open(build_slides_pptx_with_media()).expect("open");
+        seed_pres.enable_collab_with(1, pptx_engine::collab::Layout::Assets);
+        let seed_changes = seed_pres.collab_changes().expect("seed changes");
+        let seed_entries = pptx_engine::collab::Entries::default();
+        let pending = pptx_engine::collab::assets::pending_assets(&seed_entries, &seed_changes);
+        let mut staged = orchestrator
+            .stage_blobs(
+                &scope,
+                pending
+                    .into_iter()
+                    .map(|a| (Some(a.part), a.content_type, a.bytes))
+                    .collect(),
+            )
+            .await
+            .expect("stage seed");
+        let offloaded =
+            pptx_engine::collab::assets::offload(seed_changes, &seed_entries, &mut staged)
+                .expect("offload");
+        let doc = LoroDoc::new();
+        pptx_engine::collab::loro::write_changes(&doc, &offloaded).expect("write");
+        doc.get_map(pptx_engine::collab::container::TYPES)
+            .insert("default|mp4", "video/mp4")
+            .expect("type");
+        doc.get_map(pptx_engine::collab::container::OPC_ASSETS)
+            .insert(
+                "/ppt/media/clip.mp4",
+                serde_json::to_string(&video_desc).expect("json").as_str(),
+            )
+            .expect("asset");
+        doc.get_map(pptx_engine::collab::container::RELS)
+            .insert(
+                "/ppt/slides/_rels/slide1.xml.rels|rId20",
+                r#"<Relationship Id="rId20" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/video" Target="../media/clip.mp4"/>"#,
+            )
+            .expect("rel");
+        // Reference rId20 from a shape on slide 1 so `prune_rels` treats the video as in-use.
+        doc.get_map(pptx_engine::collab::container::SHAPES)
+            .insert(
+                "/ppt/slides/slide1.xml|99",
+                r#"<p:pic xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:nvPicPr><p:cNvPr id="99" name="Video 1"/><p:cNvPicPr/><p:nvPr><a:videoFile r:link="rId20"/></p:nvPr></p:nvPicPr><p:blipFill><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>"#,
+            )
+            .expect("video shape");
+        doc.get_map(pptx_engine::collab::container::SHAPE_ORDER)
+            .insert("/ppt/slides/slide1.xml|99", "z")
+            .expect("video shape order");
+        doc.commit();
+
+        repo.insert(OfficeDocumentRecord {
+            document_id: "pptx-video-dup".to_owned(),
+            owner: Owner::User(actor),
+            file_type: Some("pptx".to_owned()),
+            content: DocumentContent::ready(DocumentContentLocation::SyncService),
+        });
+        sync.seed_room(
+            "pptx-video-dup",
+            &doc.export(ExportMode::Snapshot).expect("snap"),
+        );
+
+        let runtime = OfficeDocumentRuntime::new(repo, legacy, sync, orchestrator);
+        let slide_id = seed_pres.slides()[0].id;
+        let ops = vec![pptx_engine::EditOp::DuplicateSlide { slide: slide_id }];
+        let fonts = Arc::new(pptx_engine::font::FontDb::new());
+
+        runtime
+            .apply_presentation_edit(
+                &edit_receipt(EntityType::Document, "pptx-video-dup"),
+                &token,
+                move |pres| {
+                    pres.apply(&ops, &fonts)
+                        .map_err(|err| OfficeRuntimeError::InvalidRequest(err.to_string()))
+                },
+            )
+            .await
+            .expect("duplicateSlide edit succeeds");
+
+        let exported = runtime
+            .export_office_file(&view_receipt(EntityType::Document, "pptx-video-dup"))
+            .await
+            .expect("export");
+        let pkg = opc_core::OpcPackage::open(&exported.bytes).expect("open exported opc");
+        assert_eq!(
+            pkg.read_part(&PartPath::parse("/ppt/media/clip.mp4").expect("path"))
+                .expect("video bytes")
+                .as_ref(),
+            video_bytes.as_slice()
+        );
+        let mut reopened = pptx_engine::Presentation::open(exported.bytes).expect("reopen");
+        assert_eq!(reopened.slides().len(), 2);
+        let dup_part = reopened.slides()[1].part.clone();
+        let dup_rels = reopened.part_rels(&dup_part).expect("dup rels");
+        assert!(
+            dup_rels
+                .iter()
+                .any(|r| r.rel_type.ends_with("/video")
+                    && dup_rels.resolve(r) == "/ppt/media/clip.mp4"),
+            "exported duplicated slide must preserve video relationship"
+        );
+    });
+}

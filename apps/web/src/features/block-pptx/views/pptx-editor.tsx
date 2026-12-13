@@ -51,7 +51,6 @@ import SelectionAll from '@icon/system/regular/selection-all.svg';
 import SquaresFour from '@icon/system/regular/squares-four.svg';
 import StackSimple from '@icon/system/regular/stack-simple.svg';
 import Trash from '@icon/system/regular/trash.svg';
-import WarningIcon from '@icon/system/regular/warning.svg';
 import { ContextMenu } from '@kobalte/core/context-menu';
 import { Telemetry } from '@macro-inc/observability';
 import { Button } from '@ui/components/Button';
@@ -318,15 +317,8 @@ export function PptxEditor() {
 
   const session = createPresentationSession({
     engine,
-    persist: context.persist,
-    storedVersion: context.storedVersion,
     canEdit,
     notifyError: context.notifyError,
-    notifyInfo: context.notifyInfo,
-    notifyWarning: context.notifyWarning,
-    watchStoredFile: context.watchStoredFile,
-    fetchLatest: context.fetchLatest,
-    autosaveDelay: context.autosaveDelay,
   });
   const [loadError, setLoadError] = createSignal<string>();
   const flow = useFlow();
@@ -773,7 +765,6 @@ export function PptxEditor() {
     expectText,
     tableTarget,
     slideSelection: selectedSlideIds,
-    collaborative: () => !!engine.collaborative,
   });
 
   const deckSetup = createDeckSetup({
@@ -1730,7 +1721,8 @@ export function PptxEditor() {
     moveSlideDown: () => moveSelectedSlides((_, last) => last + 2),
     moveSlideToStart: () => moveSelectedSlides(() => 0),
     moveSlideToEnd: () => moveSelectedSlides(() => Number.MAX_SAFE_INTEGER),
-    save: () => take(() => fireAndForget(session.save(), 'pptx-editor')),
+    // Edits are stored as they are made; the key stays off the browser's.
+    save: () => take(() => {}),
     saveAs: () => take(() => fireAndForget(download(), 'pptx-editor')),
     print: () => take(() => setPrinting(true)),
     undo: () => take(() => fireAndForget(undo(), 'pptx-editor')),
@@ -2599,9 +2591,6 @@ export function PptxEditor() {
     onFontsAdded: () => session.redraw(),
   });
   fireAndForget(fontSource.loadDeckFonts(), 'pptx-fonts');
-  session.onReplaced(() =>
-    fireAndForget(fontSource.loadDeckFonts(), 'pptx-fonts')
-  );
   const setFont = commands.setFont;
   commands.setFont = (font: string) => {
     if (!font.startsWith('+'))
@@ -2796,7 +2785,7 @@ export function PptxEditor() {
 
   const download = async () => {
     try {
-      context.download(await engine.save(), context.fileName());
+      await context.exportPresentation();
     } catch {
       context.notifyError('The presentation could not be exported.');
     }
@@ -3306,14 +3295,6 @@ export function PptxEditor() {
     ];
   });
 
-  const saveLabel = () =>
-    ({
-      saved: 'Saved',
-      dirty: 'Unsaved changes',
-      saving: 'Saving…',
-      error: 'Save failed',
-    })[session.saveState()];
-
   // ---- slide rail menu -----------------------------------------------------
 
   /** The slide rail, or with `grid` the slide sorter. */
@@ -3657,11 +3638,6 @@ export function PptxEditor() {
             'pptx-editor'
           )
         }
-        saveLabel={saveLabel()}
-        saveFailed={session.saveState() === 'error'}
-        onSave={() => {
-          session.save().catch(() => {});
-        }}
         onPrint={() => setPrinting(true)}
         onExport={() => setExporting(true)}
         onDownload={() => fireAndForget(download(), 'pptx-download')}
@@ -3700,23 +3676,6 @@ export function PptxEditor() {
             }
             end={
               <div class="flex items-center gap-1">
-                {/* Saving is automatic and silent; only a failed save shows,
-                    as a way to try again. */}
-                <Show when={!readonly() && session.saveState() === 'error'}>
-                  <button
-                    type="button"
-                    class="flex items-center gap-1 rounded-md px-1.5 py-1 text-failure text-xs hover:bg-ink/5"
-                    data-testid="pptx-save-state"
-                    aria-label="Save failed: try again"
-                    title="Save failed: try again (⌘S)"
-                    onClick={() => {
-                      session.save().catch(() => {});
-                    }}
-                  >
-                    <WarningIcon class="size-3.5" />
-                    Save failed
-                  </button>
-                </Show>
                 <RibbonButton
                   aria-label="Print"
                   tooltip="Print or save as PDF (⌘P)"

@@ -161,36 +161,69 @@ fn detects_unified_office_schema_and_distinguishes_legacy_rooms() {
         &unified_docx
     ));
 
-    // Legacy pptxMeta room must NOT be mistaken for a unified slidesMeta room.
+    // Legacy pptxMeta format 2 room (or format 3 with inline b64:) must NOT count as unified.
     let legacy_pptx = LoroDoc::new();
-    let pptx_meta = legacy_pptx.get_map("pptxMeta");
-    pptx_meta.insert("format", "2").expect("insert");
+    legacy_pptx
+        .get_map("pptxMeta")
+        .insert("format", "2")
+        .expect("insert");
+    legacy_pptx
+        .get_map("pptxParts")
+        .insert("/ppt/presentation.xml", "<p:presentation/>")
+        .expect("insert");
     legacy_pptx.commit();
     assert!(!has_unified_office_schema(
         OfficeFormat::Slides,
         &legacy_pptx
     ));
 
-    // Unified slidesMeta / sheetsMeta rooms return true only for their matching format.
-    for (format, meta_key, main_part) in [
-        (OfficeFormat::Slides, "slidesMeta", "/ppt/presentation.xml"),
-        (OfficeFormat::Sheets, "sheetsMeta", "/xl/workbook.xml"),
-    ] {
-        let doc = LoroDoc::new();
-        let meta = doc.get_map(meta_key);
-        meta.insert("schema_version", 1_i64).expect("insert");
-        meta.insert("main_part", main_part).expect("insert");
-        doc.commit();
+    let b64_pptx = LoroDoc::new();
+    b64_pptx
+        .get_map("pptxMeta")
+        .insert("format", "3")
+        .expect("insert");
+    b64_pptx
+        .get_map("pptxParts")
+        .insert("/ppt/media/a.png", "b64:AAAA")
+        .expect("insert");
+    b64_pptx.commit();
+    assert!(!has_unified_office_schema(OfficeFormat::Slides, &b64_pptx));
 
-        assert!(has_unified_office_schema(format, &doc));
-        for other in [
-            OfficeFormat::Word,
-            OfficeFormat::Slides,
-            OfficeFormat::Sheets,
-        ] {
-            if other != format {
-                assert!(!has_unified_office_schema(other, &doc));
-            }
-        }
-    }
+    // Unified pptxMeta format 3 room returns true only for Slides.
+    let unified_pptx = LoroDoc::new();
+    unified_pptx
+        .get_map("pptxMeta")
+        .insert("format", "3")
+        .expect("insert");
+    unified_pptx
+        .get_map("pptxParts")
+        .insert("/ppt/presentation.xml", "<p:presentation/>")
+        .expect("insert");
+    unified_pptx.commit();
+    assert!(has_unified_office_schema(
+        OfficeFormat::Slides,
+        &unified_pptx
+    ));
+    assert!(!has_unified_office_schema(
+        OfficeFormat::Word,
+        &unified_pptx
+    ));
+    assert!(!has_unified_office_schema(
+        OfficeFormat::Sheets,
+        &unified_pptx
+    ));
+
+    // Unified sheetsMeta room returns true only for Sheets.
+    let sheets_doc = LoroDoc::new();
+    let meta = sheets_doc.get_map("sheetsMeta");
+    meta.insert("schema_version", 1_i64).expect("insert");
+    meta.insert("main_part", "/xl/workbook.xml")
+        .expect("insert");
+    sheets_doc.commit();
+    assert!(has_unified_office_schema(OfficeFormat::Sheets, &sheets_doc));
+    assert!(!has_unified_office_schema(OfficeFormat::Word, &sheets_doc));
+    assert!(!has_unified_office_schema(
+        OfficeFormat::Slides,
+        &sheets_doc
+    ));
 }

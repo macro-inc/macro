@@ -517,10 +517,10 @@ fn deleting_a_shape_deletes_its_text() {
     assert_eq!(texts(&mut b)[0], ["Title"]);
 }
 
-/// A format-1 room moves to format 2 in one batch of changes, and a peer
-/// that receives it follows the new layout.
+/// A format-1 room moves to the newest format in one batch of changes, and
+/// a peer that receives it follows the new layout.
 #[test]
-fn upgrading_moves_format_one_to_format_two() {
+fn upgrading_moves_format_one_to_the_newest_format() {
     let (_, mut a, mut b) = peers();
     assert_eq!(a.collab_layout(), Some(Layout::Shapes));
     a.upgrade_collab_layout().unwrap();
@@ -530,7 +530,7 @@ fn upgrading_moves_format_one_to_format_two() {
             &EntryChange {
                 container: container::META.into(),
                 key: "format".into(),
-                value: Some("2".into()),
+                value: Some(FORMAT_VERSION.to_string()),
             }
             .into()
         )
@@ -549,7 +549,7 @@ fn upgrading_moves_format_one_to_format_two() {
         .count();
     assert_eq!(sets, 3);
     b.apply_collab_changes(&changes).unwrap();
-    assert_eq!(b.collab_layout(), Some(Layout::Text));
+    assert_eq!(b.collab_layout(), Some(Layout::Assets));
     assert_eq!(a.collab_entries(), b.collab_entries());
     assert!(b.collab_changes().unwrap().is_empty());
     assert_eq!(texts(&mut b), [vec!["Title", "Body"], vec!["Second"]]);
@@ -611,14 +611,14 @@ fn an_upgrade_survives_remote_changes_before_it_is_written() {
     );
     a.upgrade_collab_layout().unwrap();
     a.apply_collab_changes(&from_b).unwrap();
-    assert_eq!(a.collab_layout(), Some(Layout::Text));
+    assert_eq!(a.collab_layout(), Some(Layout::Assets));
     let changes = a.collab_changes().unwrap();
     assert!(
         changes.contains(
             &EntryChange {
                 container: container::META.into(),
                 key: "format".into(),
-                value: Some("2".into()),
+                value: Some(FORMAT_VERSION.to_string()),
             }
             .into()
         )

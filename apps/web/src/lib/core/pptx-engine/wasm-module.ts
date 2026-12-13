@@ -79,6 +79,13 @@ export interface WasmPptxDocument {
   collabChanges: () => string;
   /** Applies `CollabChange[]` JSON from the shared maps; returns `EditResult` JSON. */
   applyCollab: (changes: string) => string;
+  /**
+   * Hydrates or replaces the bytes of an `opcAssets` part; not reported back
+   * as a local change.
+   */
+  registerAsset: (part: string, bytes: Uint8Array) => void;
+  /** Drops the bytes of an `opcAssets` part; not reported back as a local change. */
+  removeAsset: (part: string) => void;
   /** Clipboard payload JSON of shapes (`ids`: JSON array) of slide `index`. */
   copyShapes: (index: number, ids: string) => string;
   /** Clipboard payload JSON of slides (`ids`: JSON array of slide ids). */
@@ -94,6 +101,16 @@ interface PptxEngineWasmModule {
     new (bytes: Uint8Array): WasmPptxDocument;
     /** Opens the presentation shared `CollabEntries` JSON describe. */
     fromEntries: (entries: string, seed: number) => WasmPptxDocument;
+    /**
+     * Opens Format 3 `CollabEntries` JSON with the bytes of the `opcAssets`
+     * parts that were fetched; parts without bytes (video, audio, a failed
+     * fetch) are absent.
+     */
+    fromEntriesWithAssets: (
+      entries: string,
+      seed: number,
+      assets: Record<string, Uint8Array>
+    ) => WasmPptxDocument;
   };
   /** Registers a TTF/OTF/TTC/WOFF/WOFF2 file; returns the faces added. */
   registerFont: (bytes: Uint8Array) => number;

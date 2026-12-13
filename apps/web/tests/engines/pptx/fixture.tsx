@@ -19,12 +19,18 @@ import { SheetPaneFrame } from '@core/component/OfficeSidePane/sheet';
 import { createGoogleFontSource } from '@core/fonts/google-source';
 import { attachGlobalDOMScope, useHotKeyRoot } from '@core/hotkey/hotkeys';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import {
+  closePresentation,
+  enableCollab,
+  openPresentation,
+} from '@core/pptx-engine/client';
 import type {
   CollabEntries,
   CollabFormat,
   DeckOutline,
   EditOp,
   EditResult,
+  OpcAssetDescriptor,
 } from '@core/pptx-engine/types';
 import { Dialog } from '@ui/components/Dialog';
 import { LoroDoc, LoroMap, LoroText } from 'loro-crdt';
@@ -41,10 +47,13 @@ import {
   type PresentationEngine,
   type PresentationPeer,
 } from '../../../src/features/block-pptx/context/pptx-editor-context';
-import { PPTX_TEXT } from '../../../src/features/block-pptx/core/collab-entries';
+import {
+  offloadAssetChanges,
+  PPTX_TEXT,
+  writeEntryChanges,
+} from '../../../src/features/block-pptx/core/collab-entries';
 import { createPanesAsSheets } from '../../../src/features/block-pptx/primitives/create-panes-as-sheets';
 import {
-  buildPresentationSeed,
   openCollaborativePresentation,
   openWorkerPresentation,
 } from '../../../src/features/block-pptx/queries/presentation-engine';
@@ -125,12 +134,37 @@ declare global {
  */
 async function openLocalCollab(bytes: ArrayBuffer, format: CollabFormat) {
   const doc = new LoroDoc();
-  // One stored version, the one opened.
-  const stored = { bytes: bytes.slice(0), version: 1 };
-  doc.import(await buildPresentationSeed(stored, () => new LoroDoc(), format));
+  const assets = new Map<string, Uint8Array>();
+  let seq = 0;
+  const uploadAsset = async (
+    data: Uint8Array,
+    contentType: string
+  ): Promise<OpcAssetDescriptor> => {
+    const sha256 = (++seq).toString(16).padStart(64, '0');
+    assets.set(sha256, data.slice());
+    return {
+      blob_ref: `doc:${sha256}`,
+      sha256,
+      content_type: contentType,
+      byte_len: data.byteLength,
+    };
+  };
+  const key = `fixture-seed-${Date.now().toString(36)}-${seq++}`;
+  try {
+    await openPresentation(key, bytes.slice(0));
+    const seed = await enableCollab(key, 1, format === 1 ? 1 : 3);
+    const changes = await offloadAssetChanges(doc, seed, uploadAsset);
+    writeEntryChanges(doc, changes, 'pptx-seed');
+  } finally {
+    closePresentation(key);
+  }
   const engine = await openCollaborativePresentation(doc, {
-    stored,
-    fetchVersion: async () => bytes.slice(0),
+    fetchAsset: async (desc) => {
+      const data = assets.get(desc.sha256);
+      if (!data) throw new Error(`Missing fixture asset ${desc.sha256}`);
+      return data;
+    },
+    uploadAsset,
   });
   return { engine, doc };
 }
@@ -169,22 +203,20 @@ function Fixture() {
   const params = new URLSearchParams(location.search);
   const panesAsSheets = createPanesAsSheets();
   const readonly = params.has('readonly');
-  const autosave = params.get('autosave');
   const collab = params.has('collab');
   // `?collab=2`: the shared texts layout (format 2).
   const collabFormat: CollabFormat = params.get('collab') === '2' ? 2 : 1;
   const [engine, setEngine] = createSignal<PresentationEngine>();
   const [error, setError] = createSignal<string>();
   const [name, setName] = createSignal('Presentation.pptx');
-  const [saved, setSaved] = createSignal<Uint8Array | null>(null);
-  const [saves, setSaves] = createSignal(0);
+  const [saved] = createSignal<Uint8Array | null>(null);
+  const [saves] = createSignal(0);
   const [errors, setErrors] = createSignal<string[]>([]);
   const [notices, setNotices] = createSignal<string[]>([]);
   const [animatedDialog, setAnimatedDialog] = createSignal(false);
   const renders: RenderRecord[] = [];
   /** The "server" copy: what was opened, then each save, and its version. */
   let stored: Uint8Array = new Uint8Array();
-  let version = 1;
   const watchers = new Set<() => void>();
 
   async function externalEdit(
@@ -198,7 +230,6 @@ function Fixture() {
       const { result } = await other.apply(ops);
       if (!result) throw new Error('The edit was refused.');
       stored = await other.save();
-      version++;
       if (announce) for (const watcher of watchers) watcher();
       return result;
     } finally {
@@ -238,7 +269,6 @@ function Fixture() {
     setError(undefined);
     setName(fileName);
     stored = new Uint8Array(bytes.slice(0));
-    version = 1;
     try {
       if (!collab) {
         setEngine(logRenders(await openWorkerPresentation(bytes), renders));
@@ -280,40 +310,26 @@ function Fixture() {
   const initial = params.get('deck') ?? DECKS['Kitchen sink (financial)'];
   if (!params.has('bench')) openCorpus(initial).catch(showError);
 
+  const downloadBlob = (bytes: Uint8Array, fileName: string) => {
+    const url = URL.createObjectURL(new Blob([bytes as BlobPart]));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   const context = (e: PresentationEngine): PptxEditorContext => ({
     engine: e,
-    persist: async (bytes, expectedVersion) => {
-      await new Promise((r) => setTimeout(r, 150));
-      if (expectedVersion !== version) return { conflict: version };
-      stored = bytes.slice();
-      version++;
-      setSaved(bytes);
-      setSaves((n) => n + 1);
-      return { saved: version };
-    },
-    storedVersion: version,
     canEdit: () => !readonly,
     fileName: name,
-    download: (bytes, fileName) => {
-      const url = URL.createObjectURL(new Blob([bytes as BlobPart]));
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    download: downloadBlob,
+    exportPresentation: async () => {
+      downloadBlob(await e.save(), name());
     },
     notifyError: (message) => setErrors((list) => [...list, message]),
     notifyInfo: (message) => setNotices((list) => [...list, message]),
     notifyWarning: (message) => setNotices((list) => [...list, message]),
-    watchStoredFile: (onChange) => {
-      watchers.add(onChange);
-      return () => watchers.delete(onChange);
-    },
-    fetchLatest: async () => ({
-      bytes: stored.slice().buffer as ArrayBuffer,
-      version,
-    }),
-    autosaveDelay: autosave === null ? undefined : Number(autosave),
     currentUser: () => ({ name: params.get('author') ?? 'Alex Morgan' }),
     // Downloads from Google Fonts only when asked, so regressions stay offline.
     googleFonts: params.has('googleFonts')

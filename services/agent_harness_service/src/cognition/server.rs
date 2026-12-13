@@ -356,6 +356,12 @@ pub async fn build(config: Config, deps: CognitionDeps<'_>) -> anyhow::Result<Co
         ),
         office_runtime_outbound::TokioBlockingComputeExecutor::default(),
     ));
+    let office_presentation_adapter = Arc::new(
+        office_runtime_outbound::OfficeRuntimePresentationAdapter::new(
+            Arc::clone(&office_runtime),
+            config.document_permission_jwt.as_ref(),
+        ),
+    );
     let office_word_adapter = Arc::new(office_runtime_outbound::OfficeRuntimeWordAdapter::new(
         office_runtime,
     ));
@@ -463,6 +469,7 @@ pub async fn build(config: Config, deps: CognitionDeps<'_>) -> anyhow::Result<Co
     )
     .with_presentation_files(
         Arc::new(document_files.clone()),
+        office_presentation_adapter,
         Arc::new(
             documents_outbound::static_file_images::StaticFileRenderedImages::new(
                 side_effect_clients.static_files.clone(),

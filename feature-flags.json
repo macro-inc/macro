@@ -207,7 +207,6 @@
   "inline-ai-editing": {"description": "Inline AI editing.", "local": true},
   "macro-connect": {"description": "Integrations through Macro Connect instead of Pipedream.", "local": false},
   "nango": {"description": "The Nango connector source, per user; the connector catalog now decides which source serves an app.", "local": false},
-  "office-crdt-pptx-text": {"description": "New shared presentations share slide text as rich text (collaborative format 2), so people typing in one text box merge character by character. Every version of the app since this flag reads format 2; nothing writes it while this is off. Off everywhere, dev included, until the reading versions are deployed and older tabs have aged out (format-1-only tabs refuse format-2 presentations rather than misread them).", "local": false},
   "onboarding-v4-connectors": {"description": "The connector steps of the marketing site's onboarding, configured through the flag's payload.", "local": true},
   "pipedream-mcp": {"description": "Pipedream MCP.", "local": true},
   "pipedream-outage-banner": {"description": "An outage banner at the top of Settings > Integrations while Pipedream is down; the connector catalog now records outages.", "local": false},

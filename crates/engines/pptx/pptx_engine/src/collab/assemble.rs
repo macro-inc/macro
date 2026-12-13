@@ -11,7 +11,7 @@ use crate::opc::{Relationships, normalize_part_name, rel_type, rels_part_name};
 use crate::xml::{Ns, XmlDoc};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 const RELATIONSHIPS_NS: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
 const CONTENT_TYPES_NS: &str = "http://schemas.openxmlformats.org/package/2006/content-types";
@@ -27,11 +27,16 @@ pub(super) fn part_names(entries: &Entries) -> BTreeSet<String> {
     names
 }
 
-/// The main presentation part, from the package relationships.
+/// The main presentation part, from the package relationships (case-insensitive on the `.rels`
+/// part name per ECMA-376 OPC).
 pub(super) fn main_part(entries: &Entries) -> Option<String> {
-    let prefix = scoped(crate::opc::PACKAGE_RELS_PART, "");
     entries
-        .prefixed(container::RELS, &prefix)
+        .map(container::RELS)
+        .iter()
+        .filter(|(key, _)| {
+            key.rsplit_once(super::KEY_SEPARATOR)
+                .is_some_and(|(part, _)| part.eq_ignore_ascii_case(crate::opc::PACKAGE_RELS_PART))
+        })
         .filter_map(|(_, xml)| parse_relationship(xml))
         .find(|(rel_type, _)| {
             rel_type == rel_type::OFFICE_DOCUMENT || rel_type == rel_type::OFFICE_DOCUMENT_STRICT
@@ -85,15 +90,23 @@ fn decode(value: &str) -> Vec<u8> {
 /// The main part with its slide list.
 fn presentation_part(entries: &Entries, name: &str, frame: &str) -> Result<Vec<u8>> {
     let mut doc = XmlDoc::parse(frame.as_bytes(), name)?;
-    let rels_prefix = scoped(&rels_part_name(name), "");
+    let expected_rels = rels_part_name(name);
     let slides = entries.map(container::SLIDES);
     let order = entries.map(container::SLIDE_ORDER);
+    let live_rids: BTreeSet<&str> = entries
+        .map(container::RELS)
+        .keys()
+        .filter_map(|key| {
+            let (part, rid) = key.rsplit_once(super::KEY_SEPARATOR)?;
+            part.eq_ignore_ascii_case(&expected_rels).then_some(rid)
+        })
+        .collect();
     let ids = sorted_by_key(order.iter().filter_map(|(id, key)| {
         let rid = slides.get(id)?;
         // A slide whose relationship another peer removed is not listed.
-        entries
-            .get(container::RELS, &format!("{rels_prefix}{rid}"))
-            .map(|_| (id.as_str(), key.as_str()))
+        live_rids
+            .contains(rid.as_str())
+            .then_some((id.as_str(), key.as_str()))
     }));
     if !ids.is_empty() {
         let root = doc.root();
@@ -146,7 +159,7 @@ pub(super) fn part(entries: &Entries, name: &str, main: Option<&str>) -> Result<
     let Some(value) = entries.get(container::PARTS, name) else {
         return Ok(None);
     };
-    if main == Some(name) {
+    if main.is_some_and(|m| m.eq_ignore_ascii_case(name)) {
         return presentation_part(entries, name, value).map(Some);
     }
     let prefix = scoped(name, "");
@@ -202,8 +215,15 @@ fn escape_into(out: &mut String, value: &str) {
     }
 }
 
-/// A complete `.pptx` built from the entries (parts stored uncompressed).
-pub(super) fn package(entries: &Entries) -> Result<Vec<u8>> {
+/// A complete `.pptx` built from the entries, with the offloaded binary
+/// parts `assets` holds (part name → bytes) or a pending value carries;
+/// parts are compressed when `compress` says so (a file for download), else
+/// stored (a package opened right away).
+pub(super) fn package(
+    entries: &Entries,
+    assets: &BTreeMap<String, Vec<u8>>,
+    compress: bool,
+) -> Result<Vec<u8>> {
     let main = main_part(entries);
     let mut writer = crate::zip::Writer::new();
     let types = content_types(entries);
@@ -211,19 +231,41 @@ pub(super) fn package(entries: &Entries) -> Result<Vec<u8>> {
         "[Content_Types].xml",
         crate::zip::WriteData::Fresh {
             data: &types,
-            compress: false,
+            compress,
         },
     )?;
+    let offloaded = entries.map(container::OPC_ASSETS);
     for name in part_names(entries) {
+        // An inline copy left by an older peer never shadows the stored part.
+        if offloaded.contains_key(&name) {
+            continue;
+        }
         if let Some(bytes) = part(entries, &name, main.as_deref())? {
             writer.add(
                 name.trim_start_matches('/'),
                 crate::zip::WriteData::Fresh {
                     data: &bytes,
-                    compress: false,
+                    compress,
                 },
             )?;
         }
+    }
+    for (name, value) in offloaded {
+        let pending = super::assets::decode_pending(value);
+        let Some(bytes) = assets
+            .get(name)
+            .or_else(|| assets.get(&super::assets::part_name(name)))
+            .or(pending.as_ref())
+        else {
+            continue;
+        };
+        writer.add(
+            name.trim_start_matches('/'),
+            crate::zip::WriteData::Fresh {
+                data: bytes,
+                compress,
+            },
+        )?;
     }
     writer.finish()
 }

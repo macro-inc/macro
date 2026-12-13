@@ -15,12 +15,14 @@ model_file_type = { workspace = true }
 model_owner = { workspace = true }
 office_assets_core = { workspace = true }
 opc_core = { workspace = true }
+pptx_engine = { workspace = true, features = ["loro"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sheets_core = { workspace = true }
 slides_core = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
+uuid = { workspace = true, features = ["v4"] }
 word_core = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 
@@ -29,4 +31,3 @@ futures = { workspace = true }
 macro_user_id = { workspace = true }
 office_conformance = { workspace = true }
 permissions_types = { workspace = true }
-uuid = { workspace = true }

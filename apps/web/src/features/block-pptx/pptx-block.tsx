@@ -1,6 +1,7 @@
 /**
  * The pptx block: app chrome (header, file menu, sharing) around the
- * presentation editor, wired to the worker engine and document storage.
+ * presentation editor, wired to the worker engine, sync service, and
+ * `office_runtime` assets/exports.
  */
 
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
@@ -18,16 +19,12 @@ import {
 import { SheetPaneFrame } from '@core/component/OfficeSidePane/sheet';
 import { toast } from '@core/component/Toast/Toast';
 import { useShareModal } from '@core/component/TopBar/shareModal';
-import {
-  isFeatureEnabled,
-  officeCrdtPptxText,
-} from '@core/constant/featureFlags';
 import { useAuthor, useUserId } from '@core/context/user';
 import { createGoogleFontSource } from '@core/fonts/google-source';
 import { blockDataSignal } from '@core/internal/BlockLoader';
 import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { watchPresentationChanges } from '@core/pptx-engine/changes';
+import type { OpcAssetDescriptor } from '@core/pptx-engine/types';
 import { blockMetadataSignal } from '@core/signal/load';
 import { useCanEdit, useGetPermissions } from '@core/signal/permissions';
 import { getDisplayName, tryMacroId } from '@core/user';
@@ -39,8 +36,17 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { downloadFile } from '@filesystem/download';
 import DownloadSimple from '@icon/system/regular/download-simple.svg';
 import type { Span } from '@macro-inc/observability';
+import {
+  createOfficeAssetObjectUrl,
+  downloadOfficeExport,
+  fetchOfficeAssetBlob,
+  openOfficeDocument,
+  PPTX_MIME,
+  uploadOfficeAsset,
+} from '@queries/storage/office-runtime';
+import type { DocumentSyncAuthorization } from '@service-sync/source/authorization';
 import { Button } from '@ui/components/Button';
-import { LoroDoc } from 'loro-crdt';
+import type { LoroDoc } from 'loro-crdt';
 import {
   createSignal,
   type JSX,
@@ -60,35 +66,17 @@ import {
   PptxEditorProvider,
   type PresentationCollaboration,
   type PresentationEngine,
-  type StoredPresentation,
 } from './context/pptx-editor-context';
 import type { PptxData } from './definition';
 import { createPanesAsSheets } from './primitives/create-panes-as-sheets';
 import { createPresentationCollabSession } from './queries/presentation-collab';
-import {
-  buildPresentationSeed,
-  openCollaborativePresentation,
-  openWorkerPresentation,
-} from './queries/presentation-engine';
-import {
-  fetchPresentationFile,
-  fetchPresentationVersion,
-  PPTX_MIME,
-  savePresentationFile,
-} from './queries/presentation-file';
-import {
-  connectPresentationSync,
-  initializePresentationSync,
-  presentationSyncExists,
-} from './queries/presentation-sync';
+import { openCollaborativePresentation } from './queries/presentation-engine';
+import { connectPresentationSync } from './queries/presentation-sync';
 import { PhoneEditorLayout } from './views/mobile/editor-layout';
 import { MobilePptxHeader } from './views/mobile/pptx-header';
 import { PptxEditor } from './views/pptx-editor';
 import { PptxHeader } from './views/pptx-header';
 
-/** Every save stores the whole file as a new version, so big decks save less often. */
-const LARGE_DECK_BYTES = 5 * 1024 * 1024;
-const LARGE_DECK_AUTOSAVE_MS = 5000;
 const PPTX_TABS_ONLY_STORE = createRibbonTabsOnlyStore(
   'pptx-ribbon-tabs-only-v1'
 );
@@ -101,36 +89,73 @@ function download(bytes: Uint8Array | Blob, name: string, mimeType?: string) {
   fireAndForget(downloadFile(blob, name), 'pptx-download');
 }
 
-/** Opens a presentation engine and mounts the editor once ready. */
+/** Opens a collaborative presentation engine and mounts the editor once ready. */
 function PresentationHost(props: {
   documentId: string;
-  /** The latest stored version, as loaded. */
-  stored: StoredPresentation;
+  doc: LoroDoc;
   canEdit: () => boolean;
   fileName: () => string;
+  exportPresentation: () => Promise<void>;
   onEngine: (engine: PresentationEngine | undefined) => void;
-  /** Opens the engine, traced under `span`; the stored file by default. */
-  open?: (span: Span) => Promise<PresentationEngine>;
-  collaboration?: PresentationCollaboration;
+  collaboration: PresentationCollaboration;
 }) {
   const [engine, setEngine] = createSignal<PresentationEngine>();
   const [failure, setFailure] = createSignal<string>();
   const author = useAuthor();
   const userId = useUserId();
   const flow = useFlow();
+  const assetAbort = new AbortController();
   let disposed = false;
+
+  const fetchAsset = async (desc: OpcAssetDescriptor): Promise<Uint8Array> => {
+    const blob = await fetchOfficeAssetBlob(props.documentId, desc.blob_ref, {
+      contentType: desc.content_type,
+      signal: assetAbort.signal,
+    });
+    return new Uint8Array(await blob.arrayBuffer());
+  };
+
+  const uploadAsset = async (
+    bytes: Uint8Array,
+    contentType: string
+  ): Promise<OpcAssetDescriptor> => {
+    const uploaded = await uploadOfficeAsset(
+      props.documentId,
+      bytes,
+      contentType,
+      { signal: assetAbort.signal }
+    );
+    return {
+      blob_ref: uploaded.blobRef,
+      sha256: uploaded.sha256,
+      content_type: uploaded.contentType,
+      byte_len: uploaded.byteLen,
+    };
+  };
+
+  const assetUrl = (desc: OpcAssetDescriptor) =>
+    createOfficeAssetObjectUrl(props.documentId, desc.blob_ref, {
+      contentType: desc.content_type,
+      signal: assetAbort.signal,
+    });
+
   // Started while the component is created, not in onMount: the hold must be
   // claimed before the phase that mounted this host (`pptx.collab`,
   // `block.publish`) releases the view's flow in its own effect. It lasts
   // until the editor is mounted, so `pptx.first_slide` takes over the flow.
   const open = () =>
-    flow.task('pptx.open', async (span) => {
+    flow.task('pptx.open', async (span: Span) => {
       span.setAttr('document.id', props.documentId);
-      span.setAttr('pptx.bytes', props.stored.bytes.byteLength);
-      span.setAttr('pptx.collaborative', props.collaboration !== undefined);
-      // A copy is transferred, so a remount can open the original again.
-      const e = await (props.open?.(span) ??
-        openWorkerPresentation(props.stored.bytes.slice(0), span));
+      span.setAttr('pptx.collaborative', true);
+      const e = await openCollaborativePresentation(props.doc, {
+        fetchAsset,
+        uploadAsset,
+        assetUrl,
+        onError: (error) => {
+          console.error('[pptx] presentation asset error', error);
+        },
+        parent: span,
+      });
       if (disposed) {
         e.close();
         return;
@@ -142,34 +167,26 @@ function PresentationHost(props: {
     try {
       await open();
     } catch (e) {
-      setFailure(e instanceof Error ? e.message : String(e));
+      if (!disposed) setFailure(e instanceof Error ? e.message : String(e));
     }
   };
   fireAndForget(start(), 'pptx-editor');
   onCleanup(() => {
     disposed = true;
+    assetAbort.abort();
     engine()?.close();
     props.onEngine(undefined);
   });
 
   const context = (e: PresentationEngine): PptxEditorContext => ({
     engine: e,
-    persist: (bytes, expectedVersion) =>
-      savePresentationFile(props.documentId, bytes, expectedVersion),
-    storedVersion: props.stored.version,
     canEdit: props.canEdit,
     fileName: props.fileName,
     download: (bytes, name, mimeType) => download(bytes, name, mimeType),
+    exportPresentation: props.exportPresentation,
     notifyError: (message) => toast.failure(message),
     notifyInfo: (message) => toast.success(message),
     notifyWarning: (message) => toast.alert(message),
-    watchStoredFile: (onChange) =>
-      watchPresentationChanges(props.documentId, onChange),
-    fetchLatest: () => fetchPresentationFile(props.documentId),
-    autosaveDelay:
-      props.stored.bytes.byteLength > LARGE_DECK_BYTES
-        ? LARGE_DECK_AUTOSAVE_MS
-        : undefined,
     collaboration: props.collaboration,
     currentUser: () => ({ name: author() }),
     googleFonts: createGoogleFontSource(),
@@ -180,8 +197,18 @@ function PresentationHost(props: {
     <Switch fallback={<PptxSkeleton />}>
       <Match when={failure()}>
         {(message) => (
-          <div class="flex size-full items-center justify-center p-6 text-center text-ink-muted text-sm">
-            This presentation could not be opened: {message()}
+          <div class="flex size-full flex-col items-center justify-center gap-3 p-6 text-center text-ink-muted text-sm">
+            <span>This presentation could not be opened: {message()}</span>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() =>
+                fireAndForget(props.exportPresentation(), 'pptx-download')
+              }
+            >
+              <DownloadSimple class="pointer-events-none size-3 shrink-0 touch:size-6" />
+              Download
+            </Button>
           </div>
         )}
       </Match>
@@ -201,16 +228,17 @@ const displayName = (userId: string | undefined) =>
   'Someone';
 
 /**
- * The presentation as everyone with access edits it live: shared maps on the
- * sync service, seeded from the stored file the first time an editor opens
- * it. Viewers before that, and sessions that can't reach the sync service,
- * get the stored file (read-only when live editing is unavailable).
+ * The presentation as everyone with access edits it live: Format 3 shared
+ * maps on the sync service, lazily created/migrated on the server through
+ * `office_runtime`.
  */
 function CollaborativePresentationHost(props: {
   documentId: string;
-  stored: StoredPresentation;
+  token?: string;
+  authorization?: DocumentSyncAuthorization;
   canEdit: () => boolean;
   fileName: () => string;
+  exportPresentation: () => Promise<void>;
   onEngine: (engine: PresentationEngine | undefined) => void;
 }) {
   const userId = useUserId();
@@ -219,25 +247,17 @@ function CollaborativePresentationHost(props: {
     userId: userId(),
     canEdit: props.canEdit,
     displayName,
-    exists: () => presentationSyncExists(props.documentId),
-    buildSeed: () =>
-      buildPresentationSeed(
-        { bytes: props.stored.bytes.slice(0), version: props.stored.version },
-        () => new LoroDoc(),
-        // Read when the room is seeded, so a flag change applies to the
-        // next new presentation.
-        isFeatureEnabled(officeCrdtPptxText) ? 2 : 1
+    openDocument: () => openOfficeDocument(props.documentId),
+    connect: () =>
+      connectPresentationSync(
+        props.documentId,
+        props.token,
+        props.authorization
       ),
-    initialize: (snapshot) =>
-      initializePresentationSync(props.documentId, snapshot),
-    connect: () => connectPresentationSync(props.documentId),
   });
   usePending('pptx.collab', () => session.state().t === 'loading');
   return (
     <Switch fallback={<PptxSkeleton />}>
-      <Match when={session.state().t === 'unshared'}>
-        <PresentationHost {...props} canEdit={() => false} />
-      </Match>
       <Match
         when={(() => {
           const state = session.state();
@@ -245,18 +265,22 @@ function CollaborativePresentationHost(props: {
         })()}
       >
         {(message) => (
-          // Live editing is unavailable: the stored file, read-only, says why.
-          <div class="flex size-full flex-col">
-            <div
-              role="status"
-              data-testid="pptx-collab-error"
-              class="shrink-0 border-edge-muted border-b bg-panel px-4 py-2 text-ink-muted text-sm"
+          <div
+            role="status"
+            data-testid="pptx-collab-error"
+            class="flex size-full flex-col items-center justify-center gap-3 p-6 text-center text-ink-muted text-sm"
+          >
+            <span>{message()}</span>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() =>
+                fireAndForget(props.exportPresentation(), 'pptx-download')
+              }
             >
-              {message()}
-            </div>
-            <div class="min-h-0 flex-1">
-              <PresentationHost {...props} canEdit={() => false} />
-            </div>
+              <DownloadSimple class="pointer-events-none size-3 shrink-0 touch:size-6" />
+              Download
+            </Button>
           </div>
         )}
       </Match>
@@ -269,27 +293,12 @@ function CollaborativePresentationHost(props: {
       >
         {(doc) => (
           <PresentationHost
-            {...props}
-            open={(span) =>
-              openCollaborativePresentation(doc, {
-                stored: {
-                  bytes: props.stored.bytes.slice(0),
-                  version: props.stored.version,
-                },
-                fetchVersion: (version) =>
-                  fetchPresentationVersion(props.documentId, version),
-                onCatchUpFailed: (error) => {
-                  console.error(
-                    '[pptx] changes stored elsewhere could not be brought in',
-                    error
-                  );
-                  toast.failure(
-                    'Changes made to this presentation elsewhere could not be loaded.'
-                  );
-                },
-                parent: span,
-              })
-            }
+            documentId={props.documentId}
+            doc={doc}
+            canEdit={props.canEdit}
+            fileName={props.fileName}
+            exportPresentation={props.exportPresentation}
+            onEngine={props.onEngine}
             collaboration={session.collaboration}
           />
         )}
@@ -303,7 +312,7 @@ function DownloadOnly(props: { onDownload: () => void }): JSX.Element {
     <div class="flex size-full flex-col items-center justify-center gap-3 p-6 text-ink-muted text-sm">
       Presentations can't be previewed here yet.
       <Button variant="secondary" size="sm" onClick={props.onDownload}>
-        <DownloadSimple class="size-3 touch:size-6 shrink-0 pointer-events-none" />
+        <DownloadSimple class="pointer-events-none size-3 shrink-0 touch:size-6" />
         Download
       </Button>
     </div>
@@ -338,17 +347,13 @@ export default function PptxBlock(props: { share?: string }) {
   };
 
   const [engine, setEngine] = createSignal<PresentationEngine>();
-  const downloadCurrent = async () => {
+  const exportPresentation = async () => {
     try {
-      const e = engine();
-      if (e) {
-        download(await e.save(), downloadName());
-        return;
-      }
-      const url = data()?.blobUrl;
-      if (!url) return;
-      const response = await fetch(url);
-      download(await response.blob(), downloadName());
+      await engine()?.idle?.();
+      const exported = await downloadOfficeExport(documentId, downloadName(), {
+        fileType: 'pptx',
+      });
+      download(exported.bytes, exported.filename, exported.mimeType);
     } catch {
       toast.failure('Error downloading file');
     }
@@ -364,7 +369,7 @@ export default function PptxBlock(props: { share?: string }) {
               documentId={documentId}
               name={name}
               openShare={openShare}
-              download={downloadCurrent}
+              download={exportPresentation}
             />
           }
         >
@@ -372,7 +377,7 @@ export default function PptxBlock(props: { share?: string }) {
             documentId={documentId}
             name={name}
             openShare={openShare}
-            download={downloadCurrent}
+            download={exportPresentation}
           />
         </Show>
         <div class="min-h-0 flex-1">
@@ -390,27 +395,24 @@ export default function PptxBlock(props: { share?: string }) {
               <Show when={data()} keyed>
                 {(d) => (
                   <Show
-                    when={d.bytes}
+                    when={d.editor}
                     fallback={
                       <DownloadOnly
                         onDownload={() =>
-                          fireAndForget(downloadCurrent(), 'pptx-download')
+                          fireAndForget(exportPresentation(), 'pptx-download')
                         }
                       />
                     }
                   >
-                    {(bytes) => (
-                      <CollaborativePresentationHost
-                        documentId={documentId}
-                        stored={{
-                          bytes: bytes(),
-                          version: d.documentMetadata.documentVersionId,
-                        }}
-                        canEdit={canEdit}
-                        fileName={downloadName}
-                        onEngine={setEngine}
-                      />
-                    )}
+                    <CollaborativePresentationHost
+                      documentId={documentId}
+                      token={d.token}
+                      authorization={d.authorization}
+                      canEdit={canEdit}
+                      fileName={downloadName}
+                      exportPresentation={exportPresentation}
+                      onEngine={setEngine}
+                    />
                   </Show>
                 )}
               </Show>

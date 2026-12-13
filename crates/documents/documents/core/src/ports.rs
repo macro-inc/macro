@@ -5,11 +5,19 @@
 #[cfg(feature = "document_create")]
 pub mod create;
 pub mod editing;
+#[cfg(feature = "live_presentation")]
+pub mod live_presentation;
 pub mod markdown;
 pub mod mentions;
 pub mod sync;
 #[cfg(test)]
 mod test;
+
+#[cfg(feature = "live_presentation")]
+pub use live_presentation::{
+    BoxedPresentationFuture, LivePresentationEdit, LivePresentationError, LivePresentationStore,
+    NoLivePresentations,
+};
 
 use std::collections::HashMap;
 use std::future::Future;

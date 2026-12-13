@@ -23,7 +23,6 @@ import Check from '@icon/system/regular/check.svg';
 import DotsThree from '@icon/system/regular/dots-three.svg';
 import DotsThreeVertical from '@icon/system/regular/dots-three-vertical.svg';
 import DownloadSimple from '@icon/system/regular/download-simple.svg';
-import FloppyDisk from '@icon/system/regular/floppy-disk.svg';
 import ImageSquare from '@icon/system/regular/image-square.svg';
 import PencilSimple from '@icon/system/regular/pencil-simple.svg';
 import Play from '@icon/system/regular/play.svg';
@@ -31,7 +30,6 @@ import Plus from '@icon/system/regular/plus.svg';
 import Presentation from '@icon/system/regular/presentation.svg';
 import Printer from '@icon/system/regular/printer.svg';
 import TextAa from '@icon/system/regular/text-aa.svg';
-import WarningIcon from '@icon/system/regular/warning.svg';
 import { Button } from '@ui';
 import { type Component, createSignal, For, Show } from 'solid-js';
 import type { EditorLayoutProps } from '../../components/editor-layout';
@@ -57,7 +55,7 @@ function CommandSheet(props: {
   );
 }
 
-/** Save, Print, Export and Download, which the desktop shows by the ribbon. */
+/** Print, Export and Download, which the desktop shows by the ribbon. */
 function FileSheet(props: { layout: EditorLayoutProps; onClose: () => void }) {
   const rows: {
     label: () => string;
@@ -65,12 +63,6 @@ function FileSheet(props: { layout: EditorLayoutProps; onClose: () => void }) {
     run: () => void;
     testId: string;
   }[] = [
-    {
-      label: () => props.layout.saveLabel,
-      icon: FloppyDisk,
-      run: props.layout.onSave,
-      testId: 'pptx-phone-save',
-    },
     {
       label: () => 'Print',
       icon: Printer,
@@ -190,17 +182,6 @@ export function PhoneEditorLayout(props: EditorLayoutProps) {
         >
           {slideLabel()}
         </span>
-        <Show when={!props.readonly && props.saveFailed}>
-          <Button
-            aria-label="Save failed: try again"
-            size="icon-md"
-            variant="ghost"
-            data-testid="pptx-save-state"
-            onClick={props.onSave}
-          >
-            <WarningIcon class="size-5 shrink-0 text-failure" />
-          </Button>
-        </Show>
         <Button
           aria-label="Present"
           size="sm"

@@ -52,6 +52,7 @@ use documents_core::{
     ports::create::DocumentCreationService,
     ports::editing::{EditingWorkerService, EditorName},
     ports::mentions::NoOpDocumentMentionTracker,
+    ports::{LivePresentationStore, NoLivePresentations},
     presentation::{NoPresentationFiles, PresentationFiles, PresentationService},
     word_document::WordDocumentUpgrader,
 };
@@ -119,8 +120,8 @@ pub struct DocumentToolContext<
     pub word_documents: Arc<documents_core::word_document::WordDocumentService<DSvc, EDSvc>>,
 
     /// Reading and editing PowerPoint presentations. Hosts without a file
-    /// store keep the default, whose calls fail with a clear message; wire
-    /// one with [`Self::with_presentation_files`].
+    /// store and live rooms keep the default, whose calls fail with a clear
+    /// message; wire them with [`Self::with_presentation_files`].
     pub presentations: Arc<PresentationService>,
 
     /// Reading Figma designs. Hosts without a file store keep the default,
@@ -269,7 +270,10 @@ impl<
             messages,
             spreadsheet,
             word_documents,
-            presentations: Arc::new(PresentationService::new(Arc::new(NoPresentationFiles))),
+            presentations: Arc::new(PresentationService::new(
+                Arc::new(NoPresentationFiles),
+                Arc::new(NoLivePresentations),
+            )),
             designs: Arc::new(DesignService::new(Arc::new(NoDesignFiles))),
             photoshop_documents: Arc::new(PhotoshopService::new(Arc::new(NoPhotoshopFiles))),
             illustrator_documents: Arc::new(IllustratorService::new(Arc::new(NoIllustratorFiles))),
@@ -301,14 +305,16 @@ impl<
         )
     }
 
-    /// Store presentations the presentation tools read and edit through
-    /// `files`, and keep their slide renders in `images`.
+    /// Read and edit presentations through their live rooms in `live`
+    /// (decks without one are read from the uploaded file in `files`), and
+    /// keep their slide renders in `images`.
     pub fn with_presentation_files(
         mut self,
         files: Arc<dyn PresentationFiles>,
+        live: Arc<dyn LivePresentationStore>,
         images: Arc<dyn RenderedImageStore>,
     ) -> Self {
-        self.presentations = Arc::new(PresentationService::new(files).with_images(images));
+        self.presentations = Arc::new(PresentationService::new(files, live).with_images(images));
         self
     }
 

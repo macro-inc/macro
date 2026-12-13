@@ -35,9 +35,6 @@ export interface EditorLayoutProps {
   keepFocus: boolean;
   /** New slide (a new layout in Slide Master view), as Ctrl+M. */
   onNewSlide: () => void;
-  saveLabel: string;
-  saveFailed: boolean;
-  onSave: () => void;
   onPrint: () => void;
   onExport: () => void;
   onDownload: () => void;

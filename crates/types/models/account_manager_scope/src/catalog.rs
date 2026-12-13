@@ -805,11 +805,6 @@ pub(crate) const CATALOG: &[(&str, &str, Requirement)] = &[
         DOCUMENTS_OR_TASKS,
     ),
     (
-        "PUT",
-        "/documents/{document_id}/presentation/file",
-        DOCUMENTS_OR_TASKS,
-    ),
-    (
         "POST",
         "/documents/{document_id}/presentation/render",
         DOCUMENTS_OR_TASKS,

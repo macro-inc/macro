@@ -234,7 +234,7 @@ pub fn sibling_name(pres: &Presentation, part: &str) -> String {
 }
 
 /// Relationship types whose targets a copied part shares instead of copying.
-fn shares_target(rel_type: &str) -> bool {
+pub(crate) fn shares_target(rel_type: &str) -> bool {
     const SHARED: &[&str] = &[
         "/slideLayout",
         "/slideMaster",
@@ -305,7 +305,19 @@ pub fn copy_part_tree(
         }
         let target = source_rels.resolve(r);
         if !pres.pkg.has_part(&target) {
-            // Dangling internal targets are dropped rather than copied.
+            // An unhydrated `opcAssets` part (e.g. video/audio not loaded into
+            // memory) still exists in the room: preserve shared relationships
+            // to its canonical part path instead of dropping them as dangling.
+            if shares_target(&r.rel_type)
+                && let Some(canonical) = pres.offloaded_asset_name(&target)
+            {
+                rels.push(Relationship {
+                    id: r.id.clone(),
+                    rel_type: r.rel_type.clone(),
+                    target: relative_target(&new, &canonical),
+                    mode: TargetMode::Internal,
+                });
+            }
             continue;
         }
         let target = pres

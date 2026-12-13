@@ -2727,7 +2727,45 @@ impl<
                     .upload_url_service
                     .copy_object(&source_key, &dest_key)
                     .await;
-                if copied.is_err() || file_type != Some(FileType::Canvas) {
+                if copied.is_err() {
+                    copied
+                } else if file_type == Some(FileType::Pptx) && query_version_id.is_none() {
+                    // Pre-Wave-3C-2 `.pptx` decks may already have live edits in a
+                    // sync room even while Postgres `content_location` is still
+                    // `ObjectStorage`/`ConvertedPdf`. Copy both the room and any
+                    // document-scoped `office-assets/` so edits are never lost.
+                    match self
+                        .sync_service_client
+                        .exists(&original_metadata.document_id)
+                        .await
+                    {
+                        Ok(true) => {
+                            canvas_room = true;
+                            match self
+                                .sync_service_client
+                                .copy_document(
+                                    &original_metadata.document_id,
+                                    &new_document_id,
+                                    sync_version_id,
+                                )
+                                .await
+                            {
+                                Ok(()) => {
+                                    copied_office_assets = true;
+                                    self.upload_url_service
+                                        .copy_office_assets(
+                                            &original_metadata.document_id,
+                                            &new_document_id,
+                                        )
+                                        .await
+                                }
+                                Err(error) => Err(error),
+                            }
+                        }
+                        Ok(false) => Ok(()),
+                        Err(error) => Err(error),
+                    }
+                } else if file_type != Some(FileType::Canvas) {
                     copied
                 } else {
                     // Canvas keeps its original JSON as a migration seed, while

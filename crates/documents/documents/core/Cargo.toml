@@ -5,10 +5,12 @@ publish = false
 version = "0.1.0"
 
 [features]
-ai_tools = ["schema", "dep:ai_billing_core", "dep:illustrator_engine", "dep:ai_usage_core", "dep:fig_engine", "dep:async-trait", "dep:messages_core", "dep:pptx_engine", "dep:psd_engine", "dep:schemars", "dep:sha2", "document_create_adapters", "messages_core/json-schema"]
+ai_tools = ["schema", "dep:ai_billing_core", "dep:illustrator_engine", "dep:ai_usage_core", "dep:fig_engine", "dep:async-trait", "dep:messages_core", "live_presentation", "dep:psd_engine", "dep:schemars", "dep:sha2", "document_create_adapters", "messages_core/json-schema"]
 default = ["ai_tools", "schema", "document_create_adapters", "service"]
 document_create = ["dep:sha2"]
 document_create_adapters = ["document_create"]
+# The `ports::LivePresentationStore` port, for office_runtime's presentation adapter.
+live_presentation = ["dep:pptx_engine"]
 schema = ["macro_user_id/schema", "pptx_engine?/openapi"]
 # The in-memory rendered-image store, for documents_inbound's route tests.
 test-utils = []

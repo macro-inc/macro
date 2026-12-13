@@ -8,6 +8,8 @@ import { getFileDocumentBlob, loadFileDocumentData } from './file-document';
 
 const DOCX_MIME =
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const PPTX_MIME =
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 const XLSX_MIME =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const XLSM_MIME = 'application/vnd.ms-excel.sheet.macroEnabled.12';
@@ -87,6 +89,27 @@ export function exportedDocxDownloadSource(
       catchToResult(async () => {
         const bytes = await downloadExportedOfficeDocument(documentId, signal);
         return { blob: new Blob([bytes.slice().buffer], { type: DOCX_MIME }) };
+      }),
+  };
+}
+
+/**
+ * A PowerPoint presentation (`.pptx`) as document storage exports it from the
+ * live sync room (or original upload), named like the Slides editor's download.
+ */
+export function exportedPptxDownloadSource(
+  documentId: string,
+  documentName: string
+): DownloadSource {
+  return {
+    id: documentId,
+    name: formatDocumentName(documentName || 'Presentation', 'pptx', {
+      caseInsensitiveSuffix: true,
+    }),
+    load: ({ signal }) =>
+      catchToResult(async () => {
+        const bytes = await downloadExportedOfficeDocument(documentId, signal);
+        return { blob: new Blob([bytes.slice().buffer], { type: PPTX_MIME }) };
       }),
   };
 }

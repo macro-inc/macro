@@ -1,11 +1,13 @@
 /**
  * A collaborative presentation on the shared sync stack: a Loro document
- * with a local snapshot, write-ahead log, live transport, and presence,
- * seeded from the stored `.pptx` the first time someone who can edit opens it.
+ * with a local snapshot, write-ahead log, live transport, and presence. The
+ * server creates it from the uploaded `.pptx` (and migrates older layouts to
+ * Format 3) through `office_runtime` when it is opened (`openOfficeDocument`).
  * The editor runs over it with `openCollaborativePresentation`.
  */
 
 import { fireAndForget } from '@core/util/fireAndForget';
+import { ThrownResultError, thrownResultErrorHasCode } from '@core/util/result';
 import { schema } from '@loro-mirror/core';
 import { createAwareness } from '@macro-inc/collaboration/collab/awareness';
 import type { Chatter } from '@macro-inc/collaboration/collab/chatter';
@@ -62,8 +64,6 @@ const PPTX_LORO_SCHEMA = schema(
 export type PresentationCollabState =
   | { t: 'loading' }
   | { t: 'ready'; doc: LoroDoc }
-  /** Nobody who can edit has opened it yet: show the stored file. */
-  | { t: 'unshared' }
   | { t: 'error'; message: string };
 
 export type PresentationConnection = {
@@ -77,12 +77,11 @@ export interface PresentationCollabOptions {
   canEdit: Accessor<boolean>;
   /** A display name for a user id. */
   displayName: (userId: string | undefined) => string;
-  /** Whether the sync service already holds this presentation. */
-  exists: () => Promise<boolean>;
-  /** The first shared snapshot, built from the stored file. */
-  buildSeed: () => Promise<Uint8Array>;
-  /** Stores the first snapshot. Rejects when it could not be stored. */
-  initialize: (snapshot: Uint8Array) => Promise<void>;
+  /**
+   * Creates the shared presentation from the uploaded file, or migrates an
+   * older layout to Format 3, on the server (`POST /documents/{id}/office/open`).
+   */
+  openDocument: () => Promise<unknown>;
   /** Opens the live transport. Called once, after the presentation exists. */
   connect: () => PresentationConnection;
   persistence?: {
@@ -113,6 +112,40 @@ const NEWER_FORMAT =
 
 const isNewerFormat = (state: PresentationCollabState) =>
   state.t === 'error' && state.message === NEWER_FORMAT;
+
+/** Whether a request failed with an HTTP status that has no code of its own. */
+function failedWithStatus(cause: unknown, status: number) {
+  return (
+    cause instanceof ThrownResultError &&
+    cause.errors.some(
+      (error) =>
+        error.code === 'HTTP_ERROR' &&
+        error.message.endsWith(`status: ${status}`)
+    )
+  );
+}
+
+/** Why the server could not open the presentation, as the person is told. */
+function openFailureMessage(cause: unknown) {
+  if (thrownResultErrorHasCode(cause, 'CONFLICT'))
+    return 'This presentation is still processing. Try opening it again shortly.';
+  if (thrownResultErrorHasCode(cause, 'NOT_FOUND'))
+    return 'The original file is no longer available. Upload it again.';
+  if (
+    thrownResultErrorHasCode(cause, 'BAD_REQUEST') ||
+    failedWithStatus(cause, 400) ||
+    failedWithStatus(cause, 422)
+  )
+    return 'This file is not a PowerPoint presentation the editor can open.';
+  // An older shared presentation whose state is too large to migrate
+  // (`RoomStateTooLarge`).
+  if (
+    thrownResultErrorHasCode(cause, 'PAYLOAD_TOO_LARGE') ||
+    failedWithStatus(cause, 413)
+  )
+    return 'This presentation is too large to open in the live editor. You can still download it.';
+  return 'Unable to open this presentation.';
+}
 
 const NOWHERE: PresentationSelection = {
   slide: -1,
@@ -249,6 +282,15 @@ export function createPresentationCollabSession(
       setState({ t: 'error', message: NEWER_FORMAT });
       return;
     }
+    // Older layouts are migrated by the server before connecting; one still
+    // here was not, and editing it would write the wrong layout.
+    if (version < PPTX_FORMAT_VERSION) {
+      setState({
+        t: 'error',
+        message: 'This presentation could not be opened.',
+      });
+      return;
+    }
     if (!started) {
       // Persist the base before accepting edits so a crash can always replay
       // WAL entries against a valid snapshot.
@@ -279,31 +321,25 @@ export function createPresentationCollabSession(
     if (!started) await start();
   }
 
-  /** Seeds the shared presentation; `false` when this viewer can't. */
-  async function seed(): Promise<boolean> {
-    if (!options.canEdit()) {
-      setState({ t: 'unshared' });
-      return false;
-    }
-    const snapshot = await options.buildSeed();
-    if (disposed) return false;
-    try {
-      await options.initialize(snapshot);
-    } catch (cause) {
-      // Another editor may have seeded it first.
-      if (!(await options.exists())) throw cause;
-    }
-    return true;
-  }
-
   async function hydrate() {
     await wal.ready();
     const cached = await loadCachedState(manager, snapshots, walStore).catch(
       () => false
     );
     if (disposed) return;
-    if (cached && presentationFormat(manager.doc) !== undefined) await start();
-    else if (!(await options.exists()) && !(await seed())) return;
+    if (cached && presentationFormat(manager.doc) === PPTX_FORMAT_VERSION) {
+      await start();
+    } else {
+      // The server creates the shared presentation (or migrates an older
+      // layout) before the live transport connects to it.
+      try {
+        await options.openDocument();
+      } catch (cause) {
+        if (disposed) return;
+        setState({ t: 'error', message: openFailureMessage(cause) });
+        return;
+      }
+    }
     if (disposed) return;
     const opened = runWithOwner(owner, () => options.connect());
     if (!opened) return;

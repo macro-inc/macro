@@ -20757,7 +20757,7 @@
             }
           },
           "409": {
-            "description": "DOCX upload is still processing, or its live export is waiting to be built; retry the export.",
+            "description": "DOCX or PPTX upload is still processing, or its live export is waiting to be built; retry the export.",
             "content": {
               "application/json": {
                 "schema": {
@@ -20767,7 +20767,7 @@
             }
           },
           "413": {
-            "description": "The Word document is too large to export.",
+            "description": "The Office document is too large to export.",
             "content": {
               "application/json": {
                 "schema": {
@@ -21972,7 +21972,7 @@
     "/documents/{document_id}/presentation/edits": {
       "post": {
         "tags": ["document"],
-        "summary": "Apply a batch of edit operations to a PowerPoint deck atomically with the\ncaller's edit access, saved as a new version. If any operation fails,\nnothing is saved.",
+        "summary": "Apply a batch of edit operations to a PowerPoint deck atomically with the\ncaller's edit access, written to its live collaborative copy (open editors\nsee the change). If any operation fails, nothing is saved.",
         "operationId": "edit_presentation",
         "parameters": [
           {
@@ -22026,7 +22026,7 @@
             "description": "Document not found"
           },
           "409": {
-            "description": "Others kept saving the deck while the edit was being saved; nothing was saved, retry",
+            "description": "Others kept changing the deck while the edit was being saved; nothing was saved, retry",
             "content": {
               "application/json": {
                 "schema": {
@@ -22034,100 +22034,6 @@
                 }
               }
             }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/documents/{document_id}/presentation/file": {
-      "put": {
-        "tags": ["document"],
-        "summary": "Store a whole `.pptx` (the request body) as the deck's newest version, as\nthe browser editor saves it, if `expectedVersion` is still the latest\nversion. Otherwise nothing is stored and `409` names the latest version:\nthe caller brings in the changes made since and saves again, so an AI\nedit or another editor's save is never overwritten.",
-        "operationId": "save_presentation_file",
-        "parameters": [
-          {
-            "name": "document_id",
-            "in": "path",
-            "description": "Document identity",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "expectedVersion",
-            "in": "query",
-            "description": "The document version the saved deck was based on: the one the editor\nopened, or its last save.",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "The whole .pptx, at most 100 MiB.",
-          "content": {
-            "application/vnd.openxmlformats-officedocument.presentationml.presentation": {
-              "schema": {
-                "type": "string",
-                "format": "binary"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PresentationSaved"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Not a PowerPoint presentation, or an empty body",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required"
-          },
-          "403": {
-            "description": "Document edit access denied"
-          },
-          "404": {
-            "description": "Document not found"
-          },
-          "409": {
-            "description": "Saved by someone else after the expected version; nothing was stored",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PresentationSaveConflict"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "Larger than 100 MiB"
           },
           "500": {
             "description": "",
@@ -74301,30 +74207,6 @@
             "format": "int32",
             "description": "Slides in the deck.",
             "minimum": 0
-          }
-        }
-      },
-      "PresentationSaveConflict": {
-        "type": "object",
-        "description": "A save refused because the deck was saved by someone else after the\nexpected version; bring their changes in and save again.",
-        "required": ["latestVersion"],
-        "properties": {
-          "latestVersion": {
-            "type": "integer",
-            "format": "int64",
-            "description": "The latest version's id."
-          }
-        }
-      },
-      "PresentationSaved": {
-        "type": "object",
-        "description": "The version a save was stored as.",
-        "required": ["version"],
-        "properties": {
-          "version": {
-            "type": "integer",
-            "format": "int64",
-            "description": "The new version's id."
           }
         }
       },

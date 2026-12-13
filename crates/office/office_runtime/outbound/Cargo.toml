@@ -7,7 +7,7 @@ version = "0.1.0"
 [dependencies]
 anyhow = { workspace = true }
 aws-sdk-s3 = { workspace = true }
-documents_core = { workspace = true, default-features = false }
+documents_core = { workspace = true, default-features = false, features = ["live_presentation"] }
 entity_access_core = { workspace = true, default-features = false }
 futures = { workspace = true }
 macro_db_client = { workspace = true }
@@ -15,6 +15,7 @@ macro_sync_service_jwt = { workspace = true }
 office_assets_core = { workspace = true }
 office_runtime_core = { workspace = true }
 permissions_types = { workspace = true }
+pptx_engine = { workspace = true, features = ["embedded-fonts"] }
 s3_key = { workspace = true }
 shared_types = { workspace = true }
 sqlx = { workspace = true }

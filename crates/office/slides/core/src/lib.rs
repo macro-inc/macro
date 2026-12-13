@@ -1,14 +1,16 @@
-//! Pure-Rust, zero-I/O, wasm32-safe PresentationML (`.pptx`) format engine built on
-//! [`opc_core`] and [`loro::LoroDoc`].
+//! Pure-Rust, zero-I/O, wasm32-safe PresentationML (`.pptx`) format engine adapter built on
+//! [`pptx_engine::collab`] Format 3 + `opcAssets`, [`opc_core`], and [`loro::LoroDoc`].
 //!
 //! `slides_core` implements [`opc_core::OfficeEngine`] with:
 //!
-//! - Lossless `.pptx` ↔ `LoroDoc` import/export using slide-level, shape-level,
-//!   presentation-level, and `.rels`-level [`opc_core::RawGuard`] passthrough.
-//! - Binary media, embedded font, and OLE offloading through [`opc_core::AssetStore`]
-//!   with SHA-256 + byte-length verification and zero binary/base64 payloads in Loro.
-//! - Character-level collaborative editing of shape text bodies via per-paragraph
-//!   [`loro::LoroText`] containers inside [`loro::LoroMovableList`].
+//! - Canonical Format 3 `LoroDoc` layout (`pptxMeta`, `pptxParts`, `pptxTypes`, `pptxRels`,
+//!   `pptxSlides`, `pptxSlideOrder`, `pptxShapes`, `pptxShapeOrder`, `pptxText`, `opcAssets`)
+//!   shared directly with the browser Slides editor and AI presentation agent.
+//! - Lossless `.pptx` ↔ `LoroDoc` import/export with `slidesGuards` passthrough for untouched
+//!   XML parts.
+//! - Binary media, embedded font, and OLE offloading through [`opc_core::AssetStore`] into
+//!   `opcAssets` with SHA-256 + byte-length verification and zero binary/base64 payloads in Loro.
+//! - Character-level collaborative editing of shape text bodies via `pptxText` rich-text deltas.
 //! - Typed [`SlideEditOp`] mutations and deterministic [`DeckProjection`] read views.
 
 #![deny(missing_docs)]
@@ -20,7 +22,6 @@ pub mod import;
 pub mod project;
 pub mod schema;
 pub mod types;
-pub mod xml_ops;
 
 use loro::LoroDoc;
 use opc_core::{AssetStore, EditSummary, OfficeEngine};

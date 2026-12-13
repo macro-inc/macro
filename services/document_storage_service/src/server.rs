@@ -869,6 +869,13 @@ async fn run_server() -> anyhow::Result<()> {
     let office_word_adapter = Arc::new(office_runtime_outbound::OfficeRuntimeWordAdapter::new(
         Arc::clone(&office_runtime),
     ));
+    // Presentation reads, renders and AI edits run against the live `.pptx` room.
+    let office_presentation_adapter = Arc::new(
+        office_runtime_outbound::OfficeRuntimePresentationAdapter::new(
+            Arc::clone(&office_runtime),
+            config.document_permission_jwt.as_ref(),
+        ),
+    );
     let document_service = Arc::new(
         DocumentServiceImpl::new(
             document_repo,
@@ -3547,6 +3554,7 @@ async fn run_server() -> anyhow::Result<()> {
             presentations: Arc::new(
                 documents_core::presentation::PresentationService::new(
                     document_files.clone(),
+                    office_presentation_adapter,
                 )
                 .with_images(rendered_images),
             ),

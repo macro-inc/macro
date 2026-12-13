@@ -169,4 +169,17 @@ export type ChartStyle =
   | 'contour'
   | 'wireframeContour';
 
-export type CollabFormat = 1 | 2;
+export type CollabFormat = 1 | 2 | 3;
+
+/**
+ * An `opcAssets` value: the JSON descriptor of a binary part's bytes in
+ * private document-scoped storage (`office_assets_core::AssetDescriptor`).
+ * It is stored in the Loro document, not exchanged with the engine.
+ */
+export type OpcAssetDescriptor = {
+  /** `doc:<sha256>`. */
+  blob_ref: string;
+  sha256: string;
+  content_type: string;
+  byte_len: number;
+};

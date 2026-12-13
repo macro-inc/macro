@@ -2550,11 +2550,17 @@ async fn bot_owned_copy_reads_the_source_owner_key_and_writes_the_bot_key() {
             .returning(|_, _| Box::pin(std::future::ready(Ok(()))));
         repo.expect_get_team_task_metadata()
             .returning(|_| Box::pin(std::future::ready(Ok(None))));
+        // A Word document's copy carries its live room when it has one; this one has none.
+        let mut sync = crate::ports::sync::MockDocumentSyncPort::new();
+        sync.expect_exists()
+            .withf(|id| id == "doc-1")
+            .times(usize::from(file_type == "docx"))
+            .returning(|_| Box::pin(std::future::ready(Ok(false))));
         let uploads = RecordingUploadUrlPort::default();
         let service = DocumentServiceImpl::new(
             repo,
             test_cloudfront_config(),
-            crate::ports::sync::MockDocumentSyncPort::new(),
+            sync,
             uploads.clone(),
             TestTaskPropertiesPort,
             TestConnectionService::default(),
@@ -5101,6 +5107,97 @@ async fn copy_document_copies_sync_room_and_office_assets_for_synced_office_file
             "copied {file_type} must have SyncService content location"
         );
     }
+}
+
+#[tokio::test]
+async fn copy_document_copies_live_sync_room_and_office_assets_for_legacy_pptx_with_room() {
+    let principal = CreationPrincipal::User(
+        macro_user_id::user_id::MacroUserIdStr::try_from("macro|user@example.com".to_string())
+            .unwrap(),
+    );
+
+    let mut original = make_test_metadata();
+    original.project_id = None;
+    original.project_name = None;
+    original.file_type = Some("pptx".to_string());
+    original.document_bom = None;
+
+    let mut repo = make_mock_repo();
+    repo.expect_get_document_metadata()
+        .returning(move |_| Box::pin(std::future::ready(Ok(original.clone()))));
+    // Pre-Wave-3C-2 `.pptx` still marked ObjectStorage in Postgres, but has a live sync room.
+    repo.expect_get_persisted_document_content().returning(|_| {
+        Box::pin(std::future::ready(Ok(Some(DocumentContent::ready(
+            DocumentContentLocation::ObjectStorage,
+        )))))
+    });
+    repo.expect_get_owner_team()
+        .returning(|_| Box::pin(std::future::ready(Ok(None))));
+    repo.expect_get_document_version_id()
+        .returning(|_| Box::pin(std::future::ready(Ok((1, false)))));
+    repo.expect_get_latest_document_version_id()
+        .returning(|_| Box::pin(std::future::ready(Ok((1, false)))));
+    repo.expect_copy_document().returning(|args, _| {
+        let mut copied = make_test_metadata();
+        copied.document_id = "doc-copy".to_string();
+        copied.document_version_id = 2;
+        copied.owner = args.owner;
+        copied.project_id = None;
+        copied.file_type = args.original_document.file_type;
+        copied.document_bom = None;
+        Box::pin(std::future::ready(Ok(copied)))
+    });
+    repo.expect_set_document_content()
+        .returning(|_, _| Box::pin(std::future::ready(Ok(()))));
+    repo.expect_get_team_task_metadata()
+        .returning(|_| Box::pin(std::future::ready(Ok(None))));
+
+    let mut sync = crate::ports::sync::MockDocumentSyncPort::new();
+    sync.expect_exists().times(1).returning(|id| {
+        assert_eq!(id, "doc-1");
+        Box::pin(std::future::ready(Ok(true)))
+    });
+    sync.expect_copy_document()
+        .times(1)
+        .returning(|src, dst, _| {
+            assert_eq!(src, "doc-1");
+            assert_eq!(dst, "doc-copy");
+            Box::pin(std::future::ready(Ok(())))
+        });
+
+    let uploads = RecordingUploadUrlPort::default();
+    let service = DocumentServiceImpl::new(
+        repo,
+        test_cloudfront_config(),
+        sync,
+        uploads.clone(),
+        TestTaskPropertiesPort,
+        TestConnectionService::default(),
+        TestEntityAccessManagementService::default(),
+        TestForeignEntityService::default(),
+        TestEventBroker::default(),
+    );
+    let mut context = task_document_context("doc-1");
+    context.file_type = Some("pptx".to_string());
+    context.sub_type = None;
+
+    service
+        .copy_document(
+            authenticated_receipt("doc-1"),
+            context,
+            &principal,
+            "copied legacy pptx".to_string(),
+            None,
+            None,
+        )
+        .await
+        .expect("legacy pptx with sync room should copy cleanly");
+
+    assert_eq!(
+        *uploads.office_asset_copies.lock().unwrap(),
+        [("doc-1".to_string(), "doc-copy".to_string())],
+        "expected office assets copied alongside live room for legacy pptx"
+    );
 }
 
 #[tokio::test]

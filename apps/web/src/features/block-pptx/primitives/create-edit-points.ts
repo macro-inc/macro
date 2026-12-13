@@ -168,7 +168,7 @@ export function createEditPoints(options: EditPointsOptions) {
     )
   );
 
-  // Going to another slide or reloading the presentation ends the mode.
+  // Going to another slide ends the mode.
   createEffect(
     on(
       session.slideIndex,
@@ -178,7 +178,6 @@ export function createEditPoints(options: EditPointsOptions) {
       { defer: true }
     )
   );
-  session.onReplaced(exit);
 
   return {
     active,

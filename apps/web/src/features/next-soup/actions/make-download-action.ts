@@ -9,6 +9,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import type { EntityData } from '@entity';
 import {
   exportedDocxDownloadSource,
+  exportedPptxDownloadSource,
   exportedSpreadsheetDownloadSource,
   storedDocumentDownloadSource,
 } from '@queries/storage/document-download';
@@ -27,6 +28,7 @@ function documentDownloadSource(
   // Storage rebuilds Office documents from their live sync room or v0 archive,
   // whichever block opens them.
   if (fileType === 'docx') return exportedDocxDownloadSource(id, name);
+  if (fileType === 'pptx') return exportedPptxDownloadSource(id, name);
   if (fileType === 'xlsx' || fileType === 'xlsm') {
     return exportedSpreadsheetDownloadSource(id, name, fileType);
   }

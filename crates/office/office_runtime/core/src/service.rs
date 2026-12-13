@@ -560,29 +560,21 @@ where
 
         let document_id = &record.document_id;
         if self.sync.room_exists(document_id).await? {
-            if format == OfficeFormat::Word {
-                // Migrate legacy v1 (`docxBlocks`) or v2 (`b64:` in `wordParts`) rooms in-place
-                // via CAS update so existing edits and `docxMarks` are preserved without ever
-                // clobbering from S3 v0.
-                self.ensure_word_room_migrated_to_v3(document_id).await?;
-                if record.content.location == Some(DocumentContentLocation::SyncService)
-                    && record.content.state == DocumentContentState::Ready
-                {
-                    return Ok(UpgradeOutcome::AlreadySynced);
-                }
-                self.repo.mark_synced(document_id).await?;
-                return Ok(UpgradeOutcome::MetadataReconciled);
-            }
+            // Rooms written by older editors (`.docx` v1/v2, `.pptx` format 1/2, inline `b64:`
+            // binaries) migrate in place via CAS update, so existing edits are preserved
+            // without ever clobbering from S3 v0.
+            let migrated = self.ensure_room_migrated(document_id, format).await?;
             if record.content.location == Some(DocumentContentLocation::SyncService)
                 && record.content.state == DocumentContentState::Ready
             {
                 return Ok(UpgradeOutcome::AlreadySynced);
             }
-            // Guard against reconciling pre-existing legacy `pptxMeta` rooms whose Postgres
-            // metadata still points to `ObjectStorage`: only reconcile rooms that carry the
-            // unified `office_runtime` Loro schema.
-            self.verify_room_uses_unified_schema(document_id, format)
-                .await?;
+            // Guard against reconciling a room whose Postgres metadata still points to
+            // `ObjectStorage`: only reconcile rooms that carry the unified Loro schema.
+            if !migrated {
+                self.verify_room_uses_unified_schema(document_id, format)
+                    .await?;
+            }
             self.repo.mark_synced(document_id).await?;
             return Ok(UpgradeOutcome::MetadataReconciled);
         }
@@ -643,9 +635,7 @@ where
                 })
             }
             InitRoomOutcome::AlreadyExists => {
-                if format == OfficeFormat::Word {
-                    self.ensure_word_room_migrated_to_v3(document_id).await?;
-                } else {
+                if !self.ensure_room_migrated(document_id, format).await? {
                     self.verify_room_uses_unified_schema(document_id, format)
                         .await?;
                 }
@@ -653,6 +643,21 @@ where
                 Ok(UpgradeOutcome::AlreadySynced)
             }
         }
+    }
+
+    /// Migrates an existing room of a format whose older room layouts migrate in place,
+    /// returning whether it did (the room is then known to be in the unified schema).
+    async fn ensure_room_migrated(
+        &self,
+        document_id: &str,
+        format: OfficeFormat,
+    ) -> Result<bool, OfficeRuntimeError> {
+        match format {
+            OfficeFormat::Word => self.ensure_word_room_migrated_to_v3(document_id).await?,
+            OfficeFormat::Slides => self.ensure_slides_room_migrated(document_id).await?,
+            OfficeFormat::Sheets => return Ok(false),
+        }
+        Ok(true)
     }
 
     async fn ensure_word_room_migrated_to_v3(
@@ -976,6 +981,8 @@ fn classify_sheets_edit_error(err: SheetsError) -> OfficeRuntimeError {
         | SheetsError::CorruptState(_) => OfficeRuntimeError::Sheets(err),
     }
 }
+
+mod slides;
 
 #[cfg(test)]
 mod test;

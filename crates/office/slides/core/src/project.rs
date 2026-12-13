@@ -1,15 +1,13 @@
-//! Read-only projection types and projector over a PresentationML [`loro::LoroDoc`].
+//! Read-only projection types and projector over a canonical Format 3 PresentationML
+//! [`loro::LoroDoc`].
 
 use loro::LoroDoc;
 use opc_core::{AssetDescriptor, PartPath};
+use pptx_engine::collab::container;
 use serde::{Deserialize, Serialize};
 
 use crate::error::SlidesError;
-use crate::schema::{
-    FIELD_NAME, FIELD_ORDER_KEY, FIELD_PARAGRAPHS, FIELD_PART_PATH, FIELD_SHAPE_IDS,
-    OPC_ASSETS_CONTAINER, SHAPE_TEXTS_CONTAINER, SLIDES_CONTAINER, live_slide_ids, read_main_part,
-    read_map, read_movable_list, read_opt_map, read_paragraphs, read_string,
-};
+use crate::schema::{extract_slide_shapes, find_main_part, live_slides, map_pptx_error};
 use crate::types::{ShapeId, SlideId, SlideOrderKey};
 
 /// Read-only projection of a single shape's text body on a slide.
@@ -19,7 +17,7 @@ pub struct ShapeTextProjection {
     pub shape_id: ShapeId,
     /// Shape display name (`p:cNvPr/@name`), possibly empty.
     pub name: String,
-    /// Ordered plain-text paragraphs currently in the shape's [`loro::LoroText`] buffers.
+    /// Ordered plain-text paragraphs currently in the shape's text body.
     pub paragraphs: Vec<String>,
 }
 
@@ -79,61 +77,38 @@ impl DeckProjection {
     }
 }
 
-/// Projects a [`DeckProjection`] from the current CRDT state in `doc`.
+/// Projects a [`DeckProjection`] from the current Format 3 CRDT state in `doc`.
 pub fn project_deck(doc: &LoroDoc) -> Result<DeckProjection, SlidesError> {
-    let main_part = read_main_part(doc)?;
-    let slides_map = doc.get_map(SLIDES_CONTAINER);
-    let shape_texts_map = doc.get_map(SHAPE_TEXTS_CONTAINER);
-    let live_ids = live_slide_ids(doc)?;
+    let entries = pptx_engine::collab::loro::read_entries(doc).map_err(map_pptx_error)?;
+    if !entries.is_seeded() {
+        return Err(SlidesError::CorruptState(
+            "missing pptxMeta.format in slides room".to_owned(),
+        ));
+    }
 
-    let mut slides = Vec::with_capacity(live_ids.len());
-    for slide_id in live_ids {
-        let slide_entry = read_map(&slides_map, slide_id.as_str())?;
-        let part_path = PartPath::parse(&read_string(&slide_entry, FIELD_PART_PATH)?)?;
-        let order_key = SlideOrderKey::parse(&read_string(&slide_entry, FIELD_ORDER_KEY)?)?;
-        let shape_ids_json = read_string(&slide_entry, FIELD_SHAPE_IDS)?;
-        let shape_id_strs: Vec<String> = serde_json::from_str(&shape_ids_json)
-            .map_err(|err| SlidesError::CorruptState(format!("invalid shape_ids JSON: {err}")))?;
+    let main_part = find_main_part(&entries)?;
+    let ordered_slides = live_slides(&entries, &main_part)?;
 
-        let slide_shapes_map = read_opt_map(&shape_texts_map, slide_id.as_str());
-        let mut shapes = Vec::with_capacity(shape_id_strs.len());
-        for raw_shape_id in shape_id_strs {
-            let shape_id = ShapeId::parse(&raw_shape_id)?;
-            if let Some(ref map) = slide_shapes_map
-                && let Some(shape_entry) = read_opt_map(map, shape_id.as_str())
-            {
-                let name = read_string(&shape_entry, FIELD_NAME)?;
-                let para_list = read_movable_list(&shape_entry, FIELD_PARAGRAPHS)?;
-                let paragraphs = read_paragraphs(&para_list)?;
-                shapes.push(ShapeTextProjection {
-                    shape_id,
-                    name,
-                    paragraphs,
-                });
-            }
-        }
-
+    let mut slides = Vec::with_capacity(ordered_slides.len());
+    for slide in ordered_slides {
+        let shapes = extract_slide_shapes(&entries, slide.part_path.as_str())?;
         slides.push(SlideProjection {
-            slide_id,
-            part_path,
-            order_key,
+            slide_id: slide.slide_id,
+            part_path: slide.part_path,
+            order_key: slide.order_key,
             shapes,
         });
     }
 
-    let assets_map = doc.get_map(OPC_ASSETS_CONTAINER);
-    let mut asset_keys: Vec<String> = assets_map.keys().map(|k| k.to_string()).collect();
-    asset_keys.sort();
-
-    let mut assets = Vec::with_capacity(asset_keys.len());
-    for key in asset_keys {
-        let path = PartPath::parse(&key)?;
-        let desc_json = read_string(&assets_map, &key)?;
-        let desc: AssetDescriptor = serde_json::from_str(&desc_json).map_err(|err| {
+    let mut assets = Vec::new();
+    for (key, value) in entries.map(container::OPC_ASSETS) {
+        let path = PartPath::parse(key)?;
+        let desc: AssetDescriptor = serde_json::from_str(value).map_err(|err| {
             SlidesError::CorruptState(format!("invalid asset descriptor for `{key}`: {err}"))
         })?;
         assets.push((path, desc));
     }
+    assets.sort_by(|a, b| a.0.as_str().cmp(b.0.as_str()));
 
     Ok(DeckProjection {
         main_part,

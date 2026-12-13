@@ -977,18 +977,6 @@ export const enablePptxEditor = defineFlag({
 });
 
 /**
- * New shared presentations share slide text as rich text (collaborative
- * format 2), so people typing in one text box merge character by character.
- * Every version of the app since this flag reads format 2; nothing writes
- * it while this is off. Off everywhere, dev included, until the reading
- * versions are deployed and older tabs have aged out (format-1-only tabs
- * refuse format-2 presentations rather than misread them).
- */
-export const officeCrdtPptxText = defineFlag({
-  key: 'office-crdt-pptx-text',
-});
-
-/**
  * New PowerPoint presentations from the create menus (Launcher, a project's
  * New menu, and the mobile create sheet). Needs the editor too. Off by
  * default everywhere, dev included, until the blank-deck flow is ready to

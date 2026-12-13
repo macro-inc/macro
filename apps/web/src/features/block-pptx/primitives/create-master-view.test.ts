@@ -107,7 +107,6 @@ function fakeEngine() {
       history: { canUndo: false, canRedo: false },
     }),
     save: async () => new Uint8Array(),
-    reopen: async () => {},
     close: () => {},
     copyShapes: vi.fn(async () => '{}'),
     copySlides: async () => '{}',
@@ -139,11 +138,8 @@ describe('Slide Master view session', () => {
     return createRoot((dispose) => {
       const session = createPresentationSession({
         engine,
-        persist: async () => ({ saved: 2 }),
-        storedVersion: 1,
         canEdit: () => true,
         notifyError: () => {},
-        autosaveDelay: 0,
       });
       return { session, engine, dispose };
     });

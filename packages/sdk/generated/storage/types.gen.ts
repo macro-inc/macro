@@ -22522,27 +22522,6 @@ export type PresentationRendered = {
 };
 
 /**
- * A save refused because the deck was saved by someone else after the
- * expected version; bring their changes in and save again.
- */
-export type PresentationSaveConflict = {
-    /**
-     * The latest version's id.
-     */
-    latestVersion: number;
-};
-
-/**
- * The version a save was stored as.
- */
-export type PresentationSaved = {
-    /**
-     * The new version's id.
-     */
-    version: number;
-};
-
-/**
  * A stored PNG of one or more slides.
  */
 export type PresentationSlideImage = {
@@ -40868,11 +40847,11 @@ export type ExportDocumentErrors = {
     401: GenericErrorResponse;
     404: GenericErrorResponse;
     /**
-     * DOCX upload is still processing, or its live export is waiting to be built; retry the export.
+     * DOCX or PPTX upload is still processing, or its live export is waiting to be built; retry the export.
      */
     409: ErrorResponse;
     /**
-     * The Word document is too large to export.
+     * The Office document is too large to export.
      */
     413: ErrorResponse;
     500: GenericErrorResponse;
@@ -41550,7 +41529,7 @@ export type EditPresentationErrors = {
      */
     404: unknown;
     /**
-     * Others kept saving the deck while the edit was being saved; nothing was saved, retry
+     * Others kept changing the deck while the edit was being saved; nothing was saved, retry
      */
     409: ErrorResponse;
     500: ErrorResponse;
@@ -41563,63 +41542,6 @@ export type EditPresentationResponses = {
 };
 
 export type EditPresentationResponse = EditPresentationResponses[keyof EditPresentationResponses];
-
-export type SavePresentationFileData = {
-    /**
-     * The whole .pptx, at most 100 MiB.
-     */
-    body: Blob | File;
-    path: {
-        /**
-         * Document identity
-         */
-        document_id: string;
-    };
-    query: {
-        /**
-         * The document version the saved deck was based on: the one the editor
-         * opened, or its last save.
-         */
-        expectedVersion: number;
-    };
-    url: '/documents/{document_id}/presentation/file';
-};
-
-export type SavePresentationFileErrors = {
-    /**
-     * Not a PowerPoint presentation, or an empty body
-     */
-    400: ErrorResponse;
-    /**
-     * Authentication required
-     */
-    401: unknown;
-    /**
-     * Document edit access denied
-     */
-    403: unknown;
-    /**
-     * Document not found
-     */
-    404: unknown;
-    /**
-     * Saved by someone else after the expected version; nothing was stored
-     */
-    409: PresentationSaveConflict;
-    /**
-     * Larger than 100 MiB
-     */
-    413: unknown;
-    500: ErrorResponse;
-};
-
-export type SavePresentationFileError = SavePresentationFileErrors[keyof SavePresentationFileErrors];
-
-export type SavePresentationFileResponses = {
-    200: PresentationSaved;
-};
-
-export type SavePresentationFileResponse = SavePresentationFileResponses[keyof SavePresentationFileResponses];
 
 export type RenderPresentationData = {
     body: PresentationRenderRequest;

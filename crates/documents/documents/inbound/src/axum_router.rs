@@ -12,9 +12,8 @@
 //! - `POST /create_presentation` — create an empty PowerPoint deck
 //! - `GET /{document_id}/presentation`, `POST .../presentation/edits`,
 //!   `POST .../presentation/copy`, `POST .../presentation/render`,
-//!   `GET .../presentation/renders/{file_id}`, `PUT .../presentation/file` —
-//!   read, edit, copy, render, or save (on top of an expected version) a
-//!   PowerPoint deck
+//!   `GET .../presentation/renders/{file_id}` —
+//!   read, edit, copy, or render a PowerPoint deck
 //! - `GET /{document_id}/word`, `POST .../word/edits` — read or edit an uploaded
 //!   Word document's live copy
 //! - `GET /{document_id}/design`, `/photoshop`, `/illustrator` — read a design
@@ -538,15 +537,6 @@ where
             axum::routing::get(
                 presentation::get_presentation_render_handler::<T, Svc, Auth, Adapters>,
             ),
-        )
-        .route(
-            "/{document_id}/presentation/file",
-            axum::routing::put(
-                presentation::save_presentation_file_handler::<T, Svc, Auth, Adapters>,
-            )
-            .layer(axum::extract::DefaultBodyLimit::max(
-                presentation::MAX_SAVE_BYTES,
-            )),
         )
         .route(
             "/{document_id}/word",

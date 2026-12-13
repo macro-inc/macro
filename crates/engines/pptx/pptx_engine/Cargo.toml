@@ -23,6 +23,11 @@ cli = ["dep:clap", "embedded-fonts"]
 schema = ["dep:schemars"]
 # OpenAPI schemas for the edit operations (the presentation HTTP routes).
 openapi = ["dep:utoipa"]
+# Reading and writing the collaborative maps as a Loro document and resolving
+# their offloaded binary parts (`opcAssets`) through an `opc_core::AssetStore`,
+# for the server (importing, exporting, migrating and editing live rooms). The
+# browser build never enables it: the web editor has its own Loro bindings.
+loro = ["dep:loro", "dep:opc_core"]
 # The `pptx_engine_types` codegen binary: the TypeScript face of the JSON the
 # browser worker exchanges with the engine (apps/web/src/lib/core/pptx-engine).
 typescript = [
@@ -56,6 +61,8 @@ serde_json = { workspace = true }
 sha2 = { workspace = true }
 skrifa = { workspace = true }
 harfrust = { workspace = true }
+loro = { workspace = true, optional = true }
+opc_core = { workspace = true, optional = true }
 strum = { workspace = true }
 specta = { workspace = true, optional = true }
 specta-serde = { workspace = true, optional = true }

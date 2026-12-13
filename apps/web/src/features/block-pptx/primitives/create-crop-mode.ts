@@ -130,9 +130,6 @@ export function createCropMode(options: CropModeOptions) {
     });
   }
 
-  // A reloaded presentation has nothing to crop.
-  session.onReplaced(cancel);
-
   return {
     active,
     shape,

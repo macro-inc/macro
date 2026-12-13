@@ -22,21 +22,31 @@ pub(super) struct Decomposed {
     pub shapes: Option<Vec<(String, String)>>,
     /// Slides of the main part in order: `(slide id, rId)`.
     pub slides: Option<Vec<(String, String)>>,
-    /// Text bodies of a slide's shapes in format 2: `(shape key|sp id, body)`.
+    /// Text bodies of a slide's shapes in format 2+: `(shape key|sp id, body)`.
     pub texts: Option<Vec<(String, SplitBody)>>,
+    /// The bytes of a binary part, offloaded to `opcAssets` (format 3).
+    pub asset: Option<Vec<u8>>,
 }
 
-/// Whether `name` is a relationships part.
+/// Whether `name` is a relationships part (case-insensitive per ECMA-376 OPC).
 pub(super) fn is_rels_part(name: &str) -> bool {
-    name.ends_with(".rels") && name.contains("/_rels/")
+    let lower = name.to_ascii_lowercase();
+    lower.ends_with(".rels") && lower.contains("/_rels/")
 }
 
 /// The part a relationships part belongs to (`/` for the package).
 pub(super) fn rels_source(rels_part: &str) -> String {
-    let Some((dir, file)) = rels_part.rsplit_once("/_rels/") else {
+    let lower = rels_part.to_ascii_lowercase();
+    let Some(pos) = lower.rfind("/_rels/") else {
         return "/".to_owned();
     };
-    let file = file.strip_suffix(".rels").unwrap_or(file);
+    let dir = &rels_part[..pos];
+    let rest = &rels_part[pos + "/_rels/".len()..];
+    let file = if rest.len() >= 5 && rest[rest.len() - 5..].eq_ignore_ascii_case(".rels") {
+        &rest[..rest.len() - 5]
+    } else {
+        rest
+    };
     if dir.is_empty() && file.is_empty() {
         "/".to_owned()
     } else {
@@ -178,7 +188,7 @@ pub(super) fn decompose(pres: &mut Presentation, name: &str, layout: Layout) -> 
             let mut texts = Vec::new();
             for (key, &node) in keys.into_iter().zip(&nodes) {
                 let mut fragment = doc.fragment(node);
-                if layout == Layout::Text {
+                if layout >= Layout::Text {
                     for body in text_layout::split(&mut fragment) {
                         texts.push((scoped(&key, &body.item), body));
                     }
@@ -189,12 +199,27 @@ pub(super) fn decompose(pres: &mut Presentation, name: &str, layout: Layout) -> 
             return Ok(Decomposed {
                 part: Some(utf8(frame.to_bytes())),
                 shapes: Some(shapes),
-                texts: (layout == Layout::Text).then_some(texts),
+                texts: (layout >= Layout::Text).then_some(texts),
                 ..Decomposed::default()
             });
         }
     }
     let bytes = pres.pkg.read(name)?.into_owned();
+    let content_type = pres.pkg.content_type(name).unwrap_or_default();
+    if layout >= Layout::Assets {
+        // Text that happens to start like an inline binary would be read
+        // back as one, so it is offloaded too.
+        if super::assets::is_binary_part(name, content_type, &bytes) || bytes.starts_with(b"b64:") {
+            return Ok(Decomposed {
+                asset: Some(bytes),
+                ..Decomposed::default()
+            });
+        }
+        return Ok(Decomposed {
+            part: Some(utf8(bytes)),
+            ..Decomposed::default()
+        });
+    }
     Ok(Decomposed {
         part: Some(encode_part(&pres.pkg, name, bytes)),
         ..Decomposed::default()

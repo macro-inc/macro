@@ -112,7 +112,7 @@ impl OfficeFormat {
     pub fn unified_meta_container(self) -> &'static str {
         match self {
             Self::Word => word_core::schema::META_CONTAINER,
-            Self::Slides => slides_core::schema::META_CONTAINER,
+            Self::Slides => pptx_engine::collab::container::META,
             Self::Sheets => sheets_core::schema::META_CONTAINER,
         }
     }
@@ -127,22 +127,25 @@ impl fmt::Display for OfficeFormat {
 /// Returns `true` when `doc` contains the canonical unified `office_runtime` schema for `format`:
 ///
 /// - `Word`: `docxMeta.formatVersion == 3`, non-empty `wordParts`, and zero legacy `b64:` entries.
-/// - `Slides` / `Sheets`: `slidesMeta` / `sheetsMeta` with a positive `schema_version` and
-///   non-empty `main_part`.
+/// - `Slides`: `pptxMeta.format == "3"`, non-empty `pptxParts`, and zero legacy `b64:` entries.
+/// - `Sheets`: `sheetsMeta` with a positive `schema_version` and non-empty `main_part`.
 pub fn has_unified_office_schema(format: OfficeFormat, doc: &LoroDoc) -> bool {
-    if format == OfficeFormat::Word {
-        return word_core::schema::is_unified_v3_word_doc(doc);
+    match format {
+        OfficeFormat::Word => word_core::schema::is_unified_v3_word_doc(doc),
+        OfficeFormat::Slides => pptx_engine::collab::loro::is_current(doc),
+        OfficeFormat::Sheets => {
+            let meta = doc.get_map(format.unified_meta_container());
+            let has_version = matches!(
+                meta.get("schema_version"),
+                Some(ValueOrContainer::Value(LoroValue::I64(version))) if version >= 1
+            );
+            let has_main_part = matches!(
+                meta.get("main_part"),
+                Some(ValueOrContainer::Value(LoroValue::String(main_part))) if !main_part.is_empty()
+            );
+            has_version && has_main_part
+        }
     }
-    let meta = doc.get_map(format.unified_meta_container());
-    let has_version = matches!(
-        meta.get("schema_version"),
-        Some(ValueOrContainer::Value(LoroValue::I64(version))) if version >= 1
-    );
-    let has_main_part = matches!(
-        meta.get("main_part"),
-        Some(ValueOrContainer::Value(LoroValue::String(main_part))) if !main_part.is_empty()
-    );
-    has_version && has_main_part
 }
 
 fn is_xlsm_file_type_str(raw: Option<&str>) -> bool {

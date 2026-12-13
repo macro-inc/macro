@@ -9,7 +9,12 @@
  * open editor is told about.
  */
 
-import type { EditOp } from '@core/pptx-engine/types';
+import {
+  closePresentation,
+  enableCollab,
+  openPresentation,
+} from '@core/pptx-engine/client';
+import type { EditOp, OpcAssetDescriptor } from '@core/pptx-engine/types';
 import { noopChatter } from '@macro-inc/collaboration/collab/chatter';
 import type { SnapshotStore } from '@macro-inc/collaboration/collab/snapshot-store';
 import { InMemoryWALStore } from '@macro-inc/collaboration/collab/wal';
@@ -25,13 +30,14 @@ import { createSignal, Match, onCleanup, Show, Switch } from 'solid-js';
 import {
   PptxEditorProvider,
   type PresentationEngine,
-  type PresentationSaveOutcome,
-  type StoredPresentation,
 } from '../../../src/features/block-pptx/context/pptx-editor-context';
-import { readEntries } from '../../../src/features/block-pptx/core/collab-entries';
+import {
+  offloadAssetChanges,
+  readEntries,
+  writeEntryChanges,
+} from '../../../src/features/block-pptx/core/collab-entries';
 import { createPresentationCollabSession } from '../../../src/features/block-pptx/queries/presentation-collab';
 import {
-  buildPresentationSeed,
   openCollaborativePresentation,
   openWorkerPresentation,
 } from '../../../src/features/block-pptx/queries/presentation-engine';
@@ -50,6 +56,11 @@ class MemorySnapshots implements SnapshotStore<Uint8Array> {
   }
 }
 
+interface StoredPresentation {
+  bytes: ArrayBuffer;
+  version: number;
+}
+type PresentationSaveOutcome = { saved: number } | { conflict: number };
 interface FileStore {
   latest: () => Promise<StoredPresentation>;
   version: (version: number) => Promise<ArrayBuffer>;
@@ -128,7 +139,7 @@ export function CollabFixture(props: {
     : memoryFiles(deckBytes);
   /** The stored version this editor opened. */
   const opened = files.latest();
-  const [saves, setSaves] = createSignal(0);
+  const [saves] = createSignal(0);
 
   /** Stores `ops` applied to the latest version, as an AI edit does. */
   async function externalEdit(ops: EditOp[]) {
@@ -145,28 +156,54 @@ export function CollabFixture(props: {
     }
   }
 
+  const assets = new Map<string, Uint8Array>();
+  let assetSeq = 0;
+  const uploadAsset = async (
+    bytes: Uint8Array,
+    contentType: string
+  ): Promise<OpcAssetDescriptor> => {
+    const sha256 = (++assetSeq).toString(16).padStart(64, '0');
+    assets.set(sha256, bytes.slice());
+    return {
+      blob_ref: `doc:${sha256}`,
+      sha256,
+      content_type: contentType,
+      byte_len: bytes.byteLength,
+    };
+  };
+  const fetchAsset = async (desc: OpcAssetDescriptor): Promise<Uint8Array> => {
+    const data = assets.get(desc.sha256);
+    if (!data) throw new Error(`Missing fixture asset ${desc.sha256}`);
+    return data;
+  };
+
   const session = createPresentationCollabSession({
     documentId,
     userId: user,
     canEdit: () => !readonly,
     displayName: shortName,
-    exists: async () =>
-      (
+    openDocument: async () => {
+      const exists = (
         await fetch(`${worker}document/${documentId}/exists`, {
           method: 'HEAD',
         })
-      ).ok,
-    buildSeed: async () => {
+      ).ok;
+      if (exists) return;
       const stored = await opened;
-      // The seed takes its bytes; the editor opens the same version later.
-      return buildPresentationSeed(
-        { bytes: stored.bytes.slice(0), version: stored.version },
-        () => new LoroDoc(),
-        // `format=2`: seed in the shared texts layout.
-        props.params.get('format') === '2' ? 2 : 1
-      );
-    },
-    initialize: async (snapshot) => {
+      const seedDoc = new LoroDoc();
+      const key = `collab-seed-${Date.now().toString(36)}-${assetSeq++}`;
+      try {
+        await openPresentation(key, stored.bytes.slice(0));
+        const changes = await offloadAssetChanges(
+          seedDoc,
+          await enableCollab(key, 1, 3),
+          uploadAsset
+        );
+        writeEntryChanges(seedDoc, changes, 'pptx-seed');
+      } finally {
+        closePresentation(key);
+      }
+      const snapshot = seedDoc.export({ mode: 'snapshot' });
       const response = await fetch(
         `${worker}document/${documentId}/initialize`,
         {
@@ -177,8 +214,15 @@ export function CollabFixture(props: {
           ),
         }
       );
-      if (!response.ok)
-        throw new Error(`initialize failed: ${response.status}`);
+      if (!response.ok) {
+        const existsNow = (
+          await fetch(`${worker}document/${documentId}/exists`, {
+            method: 'HEAD',
+          })
+        ).ok;
+        if (!existsNow)
+          throw new Error(`initialize failed: ${response.status}`);
+      }
     },
     connect: () => {
       const socket = createSyncSocket(socketUrl);
@@ -249,21 +293,14 @@ export function CollabFixture(props: {
           <Match when={doc()} keyed>
             {(ready) => {
               let closed = false;
-              let version = 1;
-              void opened
-                .then((stored) => {
-                  version = stored.version;
-                  return openCollaborativePresentation(ready, {
-                    stored,
-                    fetchVersion: files.version,
-                    onCatchUpFailed: (e) =>
-                      setErrors((list) => [...list, String(e)]),
-                  });
-                })
-                .then(
-                  (e) => (closed ? e.close() : setEngine(e)),
-                  (e: unknown) => setErrors((list) => [...list, String(e)])
-                );
+              void openCollaborativePresentation(ready, {
+                fetchAsset,
+                uploadAsset,
+                onError: (e) => setErrors((list) => [...list, String(e)]),
+              }).then(
+                (e) => (closed ? e.close() : setEngine(e)),
+                (e: unknown) => setErrors((list) => [...list, String(e)])
+              );
               onCleanup(() => {
                 closed = true;
                 engine()?.close();
@@ -275,22 +312,12 @@ export function CollabFixture(props: {
                     <PptxEditorProvider
                       context={{
                         engine: e,
-                        persist: async (bytes, expected) => {
-                          const outcome = await files.save(bytes, expected);
-                          if ('saved' in outcome) setSaves((n) => n + 1);
-                          return outcome;
-                        },
-                        storedVersion: version,
-                        fetchLatest: files.latest,
                         canEdit: () => !readonly,
                         fileName: () => 'Presentation.pptx',
                         download: () => {},
+                        exportPresentation: async () => {},
                         notifyError: (message) =>
                           setErrors((list) => [...list, message]),
-                        // Saves only on demand unless `autosave` gives a delay.
-                        autosaveDelay: Number(
-                          props.params.get('autosave') ?? 0
-                        ),
                         collaboration: session.collaboration,
                         currentUser: () => ({ name: shortName(user) }),
                       }}

@@ -10,7 +10,6 @@ import {
   closePresentation,
   copyShapes,
   copySlides,
-  enableCollab,
   findText,
   getEmbeddedBytes,
   getEmbeddedFontData,
@@ -31,6 +30,8 @@ import {
   openPresentationEntries,
   redoEdit,
   registerFont,
+  registerPresentationAsset,
+  removePresentationAsset,
   renderEquation,
   renderSlide,
   renderSlideLayer,
@@ -43,47 +44,39 @@ import type {
   CellRef,
   CollabChange,
   CollabEntries,
-  CollabFormat,
   EditResult,
   FindOptions,
+  OpcAssetDescriptor,
 } from '@core/pptx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { TextDrift } from '@macro-inc/collaboration/office/text-drift';
 import type { Span } from '@macro-inc/observability';
+import type { OfficeAssetObjectUrl } from '@queries/storage/office-runtime';
 import { type LoroDoc, UndoManager } from 'loro-crdt';
 import type {
   EditOutcome,
   HistoryState,
   PresentationEngine,
-  StoredPresentation,
 } from '../context/pptx-editor-context';
 import {
-  changeId,
-  changeValue,
+  assetDescriptor,
+  assetHydration,
   collectTouched,
   configurePresentationText,
   currentChanges,
   emptyTouched,
   LOCAL_EDIT_ORIGIN,
   mergeTouched,
+  OPC_ASSETS,
+  offloadAssetChanges,
+  PENDING_ASSET_PREFIX,
   PPTX_CONTAINERS,
-  presentationFormat,
   readEntries,
-  removal,
   type Touched,
+  touchedByChanges,
+  type UploadAsset,
   writeEntryChanges,
 } from '../core/collab-entries';
-import {
-  FILE_VERSION_ORIGIN,
-  recordStoredVersion,
-  storedVersion,
-} from '../core/stored-version';
-
-/** Commit origin of changes brought in from a newer stored version. */
-const IMPORT_ORIGIN = 'pptx-import';
-
-/** Times catch-up starts again because another peer brought a version in first. */
-const CATCH_UP_ATTEMPTS = 3;
 
 let nextKey = 0;
 
@@ -159,97 +152,89 @@ export async function openWorkerPresentation(
     breakGroup: () => breakEditGroup(key),
     undo: () => undoEdit(key),
     redo: () => redoEdit(key),
-    reopen: async (next) => {
-      await openPresentation(key, next.bytes);
-    },
   };
 }
 
-/**
- * Every shared-map entry of a presentation file in the layout `format`
- * names (bytes are transferred).
- */
-async function fileEntries(
-  bytes: ArrayBuffer,
-  format: CollabFormat
-): Promise<CollabChange[]> {
-  const key = newKey();
-  try {
-    await openPresentation(key, bytes);
-    return await enableCollab(key, peerSeed(), format);
-  } finally {
-    closePresentation(key);
-  }
+/** The worker calls a collaborative engine makes to stay in step. */
+export interface CollaborativeWorker {
+  open: (
+    key: string,
+    entries: CollabEntries,
+    seed: number,
+    assets: Record<string, Uint8Array>,
+    parent?: Span
+  ) => Promise<unknown>;
+  apply: typeof applyEdits;
+  applyCollab: (
+    key: string,
+    changes: CollabChange[]
+  ) => Promise<EditResult | null>;
+  registerAsset: (
+    key: string,
+    part: string,
+    bytes: Uint8Array
+  ) => Promise<void>;
+  removeAsset: (key: string, part: string) => Promise<void>;
+  embeddedBytes: (key: string, part: string) => Promise<Uint8Array>;
+  close: (key: string) => void;
 }
 
-/**
- * The shared maps of a new collaborative presentation, from a stored
- * version, which they are then known to hold, in the layout `format` names.
- */
-export async function buildPresentationSeed(
-  stored: StoredPresentation,
-  createDoc: () => LoroDoc,
-  format: CollabFormat = 1
-): Promise<Uint8Array> {
-  const doc = createDoc();
-  writeEntryChanges(doc, await fileEntries(stored.bytes, format), 'pptx-seed');
-  recordStoredVersion(doc, stored.version);
-  return doc.export({ mode: 'snapshot' });
-}
-
-/**
- * The entry changes that carry the difference between two versions of a
- * file (an edit made to the stored file elsewhere) into the shared maps.
- */
-async function fileDelta(
-  base: ArrayBuffer,
-  next: ArrayBuffer,
-  format: CollabFormat
-): Promise<CollabChange[]> {
-  const index = (changes: CollabChange[]) =>
-    new Map(changes.map((c) => [changeId(c), c]));
-  const before = index(await fileEntries(base, format));
-  const after = index(await fileEntries(next, format));
-  const delta: CollabChange[] = [];
-  for (const [id, change] of after) {
-    const old = before.get(id);
-    if (!old || changeValue(old) !== changeValue(change)) delta.push(change);
-  }
-  for (const [id, change] of before)
-    if (!after.has(id)) delta.push(removal(change));
-  return delta;
-}
-
-/** The layout a shared document is in (format 1 until it says otherwise). */
-const roomFormat = (doc: LoroDoc): CollabFormat =>
-  presentationFormat(doc) === 2 ? 2 : 1;
+const sharedWorker: CollaborativeWorker = {
+  open: openPresentationEntries,
+  apply: applyEdits,
+  applyCollab: applyCollabChanges,
+  registerAsset: registerPresentationAsset,
+  removeAsset: removePresentationAsset,
+  embeddedBytes: getEmbeddedBytes,
+  close: closePresentation,
+};
 
 export interface CollaborativeEngineOptions {
-  /** The latest stored version, as this editor opened it. */
-  stored: StoredPresentation;
-  /** Downloads one stored version (the base of changes made elsewhere). */
-  fetchVersion: (version: number) => Promise<ArrayBuffer>;
-  /** Reports a failure to bring in changes made elsewhere while opening. */
-  onCatchUpFailed?: (error: unknown) => void;
+  /** Downloads a binary part's bytes (`opcAssets` descriptor). */
+  fetchAsset: (descriptor: OpcAssetDescriptor) => Promise<Uint8Array>;
+  /** Stores a new binary part's bytes; resolves with its descriptor. */
+  uploadAsset: UploadAsset;
+  /** An object URL of a stored part's bytes (clips play from it). */
+  assetUrl?: (descriptor: OpcAssetDescriptor) => Promise<OfficeAssetObjectUrl>;
+  /** Reports a failure editing goes on after (a picture that didn't load). */
+  onError?: (error: unknown) => void;
   /** The span the engine's open is traced under. */
   parent?: Span;
+  /** The worker it runs in; the shared PPTX worker unless a test gives one. */
+  worker?: CollaborativeWorker;
 }
 
+/** What the session hears when binary parts changed: draw everything again. */
+const REDRAW: EditResult = {
+  created: [],
+  changedSlides: [],
+  structureChanged: true,
+  replaced: 0,
+};
+
+const hasPending = (touched: Touched) =>
+  touched.entries.size > 0 || touched.texts.size > 0;
+
 /**
- * A `PresentationEngine` over shared maps on a Loro document. Local edits
- * run in the worker and are written to the document; changes that arrive
- * in the document (other people, undo, redo) are applied to the worker.
- * Undo and redo act on this person's changes only.
+ * A `PresentationEngine` over a Format 3 shared presentation on a Loro
+ * document. Local edits run in the worker and are written to the document;
+ * changes that arrive in the document (other people, undo, redo) are applied
+ * to the worker. Undo and redo act on this person's changes only.
  *
- * The stored file is changed outside the shared maps too (AI edits write a
- * new version). The maps record which stored version they hold
- * (`core/stored-version.ts`); opening, `reopen` and a refused save bring the
- * changes of every newer version into them, so nothing stored is lost.
+ * Binary parts live outside the document (`opcAssets` descriptors). Opening
+ * fetches the pictures and fonts the deck draws; a part that can't be fetched
+ * is left out and reported, never failing the open. Parts other people add
+ * or change are fetched and handed to the worker as they arrive; video and
+ * audio never enter the worker. A local edit's new parts are uploaded before
+ * its changes are written; when an upload fails nothing is written and the
+ * worker is given the document's values again.
  */
 export async function openCollaborativePresentation(
   doc: LoroDoc,
   options: CollaborativeEngineOptions
 ): Promise<PresentationEngine> {
+  const worker = options.worker ?? sharedWorker;
+  const report = (error: unknown) => options.onError?.(error);
   const key = newKey();
   // Each undo step carries an id from when it is made, kept as it moves
   // between the undo and redo stacks (a pop is followed by its push).
@@ -258,8 +243,6 @@ export async function openCollaborativePresentation(
   const undo = new UndoManager(doc, {
     mergeInterval: 0,
     maxUndoSteps: 200,
-    // Versions stored elsewhere (an agent's edit) are no one's undo step.
-    excludeOriginPrefixes: [FILE_VERSION_ORIGIN, IMPORT_ORIGIN],
     onPush: () => {
       const value = poppedStep ?? nextStep++;
       poppedStep = undefined;
@@ -286,7 +269,12 @@ export async function openCollaborativePresentation(
   /** Shared texts replaced whole while a local edit runs, else null. */
   let replacedInFlight: Set<string> | null = null;
   let capturing = false;
+  let opened = false;
   let closed = false;
+  /** Asset bytes by sha256, fetched or uploaded once each. */
+  const assetBytes = new Map<string, Promise<Uint8Array>>();
+  /** The sha256 of the bytes the worker holds, by part. */
+  const hydrated = new Map<string, string>();
 
   const history = (): HistoryState => ({
     canUndo: undo.canUndo(),
@@ -306,6 +294,68 @@ export async function openCollaborativePresentation(
     return run;
   }
 
+  function fetchAsset(descriptor: OpcAssetDescriptor): Promise<Uint8Array> {
+    const cached = assetBytes.get(descriptor.sha256);
+    if (cached) return cached;
+    const fetching = options.fetchAsset(descriptor).catch((error: unknown) => {
+      // A failed download is tried again the next time it is needed.
+      assetBytes.delete(descriptor.sha256);
+      throw error;
+    });
+    assetBytes.set(descriptor.sha256, fetching);
+    return fetching;
+  }
+
+  /**
+   * Hands the worker a part's bytes once fetched, if the document still
+   * names those bytes then. Runs in the queue; the fetch does not hold it.
+   */
+  function hydrateLater(part: string, descriptor: OpcAssetDescriptor) {
+    fetchAsset(descriptor)
+      .then((bytes) =>
+        serial(async () => {
+          if (closed) return;
+          if (assetDescriptor(doc, part)?.sha256 !== descriptor.sha256) return;
+          await worker.registerAsset(key, part, bytes);
+          hydrated.set(part, descriptor.sha256);
+          notify(REDRAW);
+        })
+      )
+      .catch(report);
+  }
+
+  /**
+   * Brings the worker's bytes of `parts` in line with the document: removed
+   * parts are dropped; new or changed ones the worker draws (or held before)
+   * are fetched. Must run inside `serial`.
+   */
+  async function syncAssets(parts: Iterable<string>): Promise<boolean> {
+    let removed = false;
+    for (const part of parts) {
+      const descriptor = assetDescriptor(doc, part);
+      if (!descriptor) {
+        try {
+          await worker.removeAsset(key, part);
+          hydrated.delete(part);
+          removed = true;
+        } catch (error) {
+          report(error);
+        }
+        continue;
+      }
+      if (hydrated.get(part) === descriptor.sha256) continue;
+      const wanted =
+        assetHydration(part, descriptor) === 'open' || hydrated.has(part);
+      if (wanted) hydrateLater(part, descriptor);
+    }
+    return removed;
+  }
+
+  const assetParts = (touched: Touched) =>
+    [...touched.entries.values()]
+      .filter((entry) => entry.container === OPC_ASSETS)
+      .map((entry) => entry.key);
+
   /**
    * Gives the engine the document's current values of everything changed
    * since the last call (shared texts whole, so it needs no deltas).
@@ -313,30 +363,82 @@ export async function openCollaborativePresentation(
   async function flushPending(): Promise<EditResult | null> {
     // The engine gets the texts whole: the deltas that led there are moot.
     drift.take();
-    if ((pending.entries.size === 0 && pending.texts.size === 0) || closed)
-      return null;
+    if (!hasPending(pending) || closed) return null;
     const sent = pending;
     pending = emptyTouched();
+    let result: EditResult | null;
     try {
-      return await applyCollabChanges(key, currentChanges(doc, sent));
+      result = await worker.applyCollab(key, currentChanges(doc, sent));
     } catch (error) {
       // Keep them for the next flush, with anything queued since.
       mergeTouched(pending, sent);
       throw error;
     }
+    const removed = await syncAssets(assetParts(sent));
+    return removed ? { ...(result ?? REDRAW), structureChanged: true } : result;
+  }
+
+  /**
+   * Puts the worker back to the document's values of what an unwritten
+   * batch changed, binary parts included. Must run inside `serial`.
+   */
+  async function rollback(changes: readonly CollabChange[]) {
+    const { touched, assets } = touchedByChanges(changes);
+    for (const part of assets) {
+      const descriptor = assetDescriptor(doc, part);
+      try {
+        if (descriptor && assetHydration(part, descriptor) !== 'never') {
+          await worker.registerAsset(key, part, await fetchAsset(descriptor));
+          hydrated.set(part, descriptor.sha256);
+        } else {
+          await worker.removeAsset(key, part);
+          hydrated.delete(part);
+        }
+      } catch (error) {
+        report(error);
+      }
+    }
+    const result = await worker.applyCollab(key, currentChanges(doc, touched));
+    notify(
+      assets.size > 0
+        ? { ...(result ?? REDRAW), structureChanged: true }
+        : (result ?? REDRAW)
+    );
+  }
+
+  /** A batch's changes with its new binary parts uploaded. */
+  function offload(changes: CollabChange[]): Promise<CollabChange[]> {
+    const pendingAsset = changes.some(
+      (change) =>
+        'value' in change &&
+        typeof change.value === 'string' &&
+        change.value.startsWith(PENDING_ASSET_PREFIX)
+    );
+    if (!pendingAsset) return Promise.resolve(changes);
+    return offloadAssetChanges(
+      doc,
+      changes,
+      options.uploadAsset,
+      (part, bytes, descriptor) => {
+        assetBytes.set(descriptor.sha256, Promise.resolve(bytes));
+        hydrated.set(part, descriptor.sha256);
+      }
+    );
   }
 
   configurePresentationText(doc);
+  // Subscribed before anything is read: changes arriving while the assets
+  // download are kept and given to the engine once it is open.
   const unsubscribe = doc.subscribe((batch) => {
     if (batch.by === 'local' && batch.origin === LOCAL_EDIT_ORIGIN) return;
     const touched = emptyTouched();
     collectTouched(batch.events, touched);
-    if (touched.entries.size === 0 && touched.texts.size === 0) return;
+    if (!hasPending(touched)) return;
     mergeTouched(pending, touched);
     drift.remote(touched.deltas);
     for (const text of touched.replaced) replacedInFlight?.add(text);
     // Undo and redo flush their own changes and report the result.
-    if (capturing) return;
+    if (capturing || !opened) return;
     flushSoon();
   });
 
@@ -377,41 +479,44 @@ export async function openCollaborativePresentation(
     });
   }
 
-  /**
-   * Brings the changes of stored versions newer than the ones the maps hold,
-   * up to `latest`, into the maps. Must run inside `serial`.
-   */
-  async function catchUp(latest: StoredPresentation) {
-    for (let attempt = 1; attempt <= CATCH_UP_ATTEMPTS; attempt++) {
-      const held = storedVersion(doc);
-      // Maps from before versions were recorded hold the version opened.
-      if (held === undefined || held >= latest.version) {
-        recordStoredVersion(doc, latest.version);
-        return;
-      }
-      const base = await options.fetchVersion(held);
-      const delta = await fileDelta(
-        base,
-        latest.bytes.slice(0),
-        roomFormat(doc)
-      );
-      // Another peer brought a version in meanwhile: this delta's base is
-      // stale, and writing it could undo their newer edits.
-      if (storedVersion(doc) !== held) continue;
-      writeEntryChanges(doc, delta, IMPORT_ORIGIN);
-      const result = await flushPending();
-      // Recorded only once the engine has the changes, so a failure leaves
-      // the version to bring in again.
-      recordStoredVersion(doc, latest.version);
-      if (result) notify(result);
-      return;
+  /** The bytes of the parts the deck draws, as many as could be fetched. */
+  async function initialAssets(): Promise<Record<string, Uint8Array>> {
+    const wanted: [string, OpcAssetDescriptor][] = [];
+    for (const part of doc.getMap(OPC_ASSETS).keys()) {
+      const descriptor = assetDescriptor(doc, part);
+      if (descriptor && assetHydration(part, descriptor) === 'open')
+        wanted.push([part, descriptor]);
     }
-    throw new Error('Changes made to this presentation elsewhere kept moving.');
+    const fetched = await Promise.allSettled(
+      wanted.map(async ([part, descriptor]) => {
+        const bytes = await fetchAsset(descriptor);
+        return { part, descriptor, bytes };
+      })
+    );
+    const assets: Record<string, Uint8Array> = {};
+    for (const outcome of fetched) {
+      if (outcome.status === 'rejected') {
+        report(outcome.reason);
+        continue;
+      }
+      const { part, descriptor, bytes } = outcome.value;
+      assets[part] = bytes;
+      hydrated.set(part, descriptor.sha256);
+    }
+    return assets;
   }
 
-  const entries: CollabEntries = readEntries(doc);
   try {
-    await openPresentationEntries(key, entries, peerSeed(), options.parent);
+    const assets = await initialAssets();
+    // Read after the downloads: changes made meanwhile are in it (and are
+    // given to the engine again below, which is harmless).
+    await worker.open(
+      key,
+      readEntries(doc),
+      peerSeed(),
+      assets,
+      options.parent
+    );
   } catch (error) {
     // Nothing was opened: stop listening (a refused layout, say).
     closed = true;
@@ -419,14 +524,85 @@ export async function openCollaborativePresentation(
     undo.free();
     throw error;
   }
-  // An AI edit made while nobody had the deck open is in the stored file
-  // only: bring it in before anyone edits (and saves) without it.
-  await serial(() => catchUp(options.stored)).catch((error: unknown) => {
-    options.onCatchUpFailed?.(error);
-  });
+  opened = true;
+  // Changes (and parts) that arrived while the assets downloaded.
+  if (hasPending(pending)) flushSoon();
+
+  /**
+   * Hydrates on-demand binary parts (such as chart workbooks under
+   * `/ppt/embeddings/*`) before duplicating slides or copying shapes/slides so
+   * cloned part trees preserve their embedded targets.
+   */
+  async function hydrateDemandAssets(): Promise<void> {
+    const needed: [string, OpcAssetDescriptor][] = [];
+    for (const part of doc.getMap(OPC_ASSETS).keys()) {
+      const descriptor = assetDescriptor(doc, part);
+      if (
+        descriptor &&
+        assetHydration(part, descriptor) === 'demand' &&
+        hydrated.get(part) !== descriptor.sha256
+      ) {
+        needed.push([part, descriptor]);
+      }
+    }
+    if (needed.length === 0) return;
+    const fetched = await Promise.allSettled(
+      needed.map(async ([part, descriptor]) => ({
+        part,
+        descriptor,
+        bytes: await fetchAsset(descriptor),
+      }))
+    );
+    for (const outcome of fetched) {
+      if (outcome.status === 'rejected') {
+        report(outcome.reason);
+        continue;
+      }
+      if (closed) return;
+      const { part, descriptor, bytes } = outcome.value;
+      if (assetDescriptor(doc, part)?.sha256 !== descriptor.sha256) continue;
+      try {
+        await worker.registerAsset(key, part, bytes);
+        hydrated.set(part, descriptor.sha256);
+      } catch (error) {
+        report(error);
+      }
+    }
+  }
 
   return {
     ...readers(key),
+    copyShapes: (index, shapes) =>
+      serial(async () => {
+        await hydrateDemandAssets();
+        return copyShapes(key, index, shapes);
+      }),
+    copySlides: (slides) =>
+      serial(async () => {
+        await hydrateDemandAssets();
+        return copySlides(key, slides);
+      }),
+    // A chart's workbook and other parts the deck doesn't draw are fetched
+    // when first asked for.
+    embeddedBytes: async (part) => {
+      const descriptor = assetDescriptor(doc, part);
+      if (
+        descriptor &&
+        assetHydration(part, descriptor) === 'demand' &&
+        hydrated.get(part) !== descriptor.sha256
+      ) {
+        const bytes = await fetchAsset(descriptor);
+        await serial(async () => {
+          if (closed) return;
+          if (assetDescriptor(doc, part)?.sha256 !== descriptor.sha256) return;
+          await worker.registerAsset(key, part, bytes);
+          hydrated.set(part, descriptor.sha256);
+        });
+      }
+      return worker.embeddedBytes(key, part);
+    },
+    asset: (part) => assetDescriptor(doc, part),
+    assetUrl: options.assetUrl,
     apply: (ops, group) =>
       serial(async () => {
         // Remote changes queued before this edit reach the engine first,
@@ -436,10 +612,10 @@ export async function openCollaborativePresentation(
         do {
           const earlier = await flushPending();
           if (earlier) notify(earlier);
-        } while (
-          !closed &&
-          (pending.entries.size > 0 || pending.texts.size > 0)
-        );
+        } while (!closed && hasPending(pending));
+        if (ops.some((op) => op.op === 'duplicateSlide')) {
+          await hydrateDemandAssets();
+        }
         if (group !== openGroup) {
           closeGroup();
           if (group !== undefined) {
@@ -450,11 +626,16 @@ export async function openCollaborativePresentation(
         drift.begin();
         const replaced = new Set<string>();
         replacedInFlight = replaced;
-        let outcome: Awaited<ReturnType<typeof applyEdits>>;
+        let outcome: Awaited<ReturnType<typeof applyEdits>> | undefined;
+        let changes: CollabChange[];
         try {
-          outcome = await applyEdits(key, ops, group);
+          outcome = await worker.apply(key, ops, group);
+          // New pictures and clips are uploaded before anything is written.
+          changes = await offload(outcome.changes ?? []);
         } catch (error) {
           drift.abort();
+          if (outcome?.changes?.length)
+            await rollback(outcome.changes).catch(report);
           throw error;
         } finally {
           replacedInFlight = null;
@@ -465,8 +646,8 @@ export async function openCollaborativePresentation(
         // a text replaced meanwhile (or one that no longer fits) is dropped,
         // and the engine gets that text again.
         const seen = drift.finish();
-        if (outcome.changes?.length)
-          writeEntryChanges(doc, outcome.changes, LOCAL_EDIT_ORIGIN, {
+        if (changes.length)
+          writeEntryChanges(doc, changes, LOCAL_EDIT_ORIGIN, {
             adjust: (text, delta) =>
               replaced.has(text)
                 ? null
@@ -486,21 +667,18 @@ export async function openCollaborativePresentation(
       }),
     undo: () => step('undo'),
     redo: () => step('redo'),
-    // A newer stored version (an AI edit, say): bring its changes in.
-    reopen: (latest) => serial(() => catchUp(latest)),
-    storedVersion: () => storedVersion(doc),
     onRemoteChange: (listener) => {
       remoteListeners.add(listener);
       return () => remoteListeners.delete(listener);
     },
-    onSaved: (version) => recordStoredVersion(doc, version),
+    idle: () => serial(async () => {}),
     collaborative: true,
     close: () => {
       closed = true;
       unsubscribe();
       undo.free();
       remoteListeners.clear();
-      closePresentation(key);
+      worker.close(key);
     },
   };
 }

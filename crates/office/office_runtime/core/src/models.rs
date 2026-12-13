@@ -67,6 +67,25 @@ impl fmt::Debug for ExportedOfficeFile {
     }
 }
 
+/// A `.pptx` engine edit written into the live room by
+/// [`crate::OfficeDocumentRuntime::apply_presentation_edit`].
+pub struct AppliedPresentationEdit<T> {
+    /// What the edit closure returned.
+    pub value: T,
+    /// The presentation as the edit left it (for describing or rendering what changed).
+    pub presentation: pptx_engine::Presentation,
+    /// Encoded Loro version vector after the update was applied.
+    pub revision: Vec<u8>,
+}
+
+impl<T> fmt::Debug for AppliedPresentationEdit<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AppliedPresentationEdit")
+            .field("revision_len", &self.revision.len())
+            .finish_non_exhaustive()
+    }
+}
+
 /// Outcome of attempting a unified export for a document that may still be legacy or unsynced.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SyncedOfficeExport {

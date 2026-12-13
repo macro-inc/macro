@@ -10,12 +10,15 @@
 //!   reading immutable v0 S3 archives and BOM part sets without ever mutating or deleting them.
 //! - [`TokioBlockingComputeExecutor`] — [`office_runtime_core::OfficeComputeExecutorPort`]
 //!   offloading synchronous engine work onto `tokio::task::spawn_blocking` under a semaphore.
+//! - [`OfficeRuntimeWordAdapter`] / [`OfficeRuntimePresentationAdapter`] — `documents_core`'s
+//!   Word and live presentation ports over [`office_runtime_core::OfficeDocumentRuntime`].
 
 #![deny(missing_docs)]
 
 pub mod compute_executor;
 pub mod document_repo;
 pub mod legacy_s3;
+pub mod presentation_adapter;
 pub mod sync_room;
 pub mod word_adapter;
 
@@ -29,5 +32,6 @@ pub use document_repo::DocumentsCoreOfficeRepo;
 pub use legacy_s3::{
     DEFAULT_MAX_LEGACY_ARCHIVE_BYTES, PART_DOWNLOADS, S3LegacyOfficeArchive, assemble_bom_zip,
 };
+pub use presentation_adapter::OfficeRuntimePresentationAdapter;
 pub use sync_room::SyncServiceOfficeRoom;
 pub use word_adapter::OfficeRuntimeWordAdapter;

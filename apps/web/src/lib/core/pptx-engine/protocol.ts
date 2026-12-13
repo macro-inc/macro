@@ -33,8 +33,16 @@ interface Base {
 
 export type PptxRequest =
   | (Base & { kind: 'open'; bytes: ArrayBuffer })
-  /** Opens shared collaborative entries (`CollabEntries` JSON). */
-  | (Base & { kind: 'openEntries'; entries: string; seed: number })
+  /**
+   * Opens shared collaborative entries (Format 3 `CollabEntries` JSON) with
+   * the bytes of the `opcAssets` parts that were fetched.
+   */
+  | (Base & {
+      kind: 'openEntries';
+      entries: string;
+      seed: number;
+      assets: Record<string, Uint8Array>;
+    })
   /**
    * Starts collaborative editing of an opened file in the layout `format`
    * names; answers every entry.
@@ -42,6 +50,10 @@ export type PptxRequest =
   | (Base & { kind: 'enableCollab'; seed: number; format: CollabFormat })
   /** Applies shared-map changes (`CollabChange[]` JSON) made elsewhere. */
   | (Base & { kind: 'applyCollab'; changes: string })
+  /** Hydrates or replaces an `opcAssets` part's bytes; answers `asset`. */
+  | (Base & { kind: 'registerAsset'; part: string; bytes: Uint8Array })
+  /** Drops an `opcAssets` part's bytes; answers `asset`. */
+  | (Base & { kind: 'removeAsset'; part: string })
   | (Base & { kind: 'close' })
   | (Base & { kind: 'outline' })
   | (Base & { kind: 'slideOutline'; index: number })
@@ -159,6 +171,7 @@ type PptxAnswer =
       size: [number, number];
     }
   | { id: number; ok: true; kind: 'close' }
+  | { id: number; ok: true; kind: 'asset' }
   | { id: number; ok: true; kind: 'outline'; outline: DeckOutline }
   | { id: number; ok: true; kind: 'slideOutline'; slide: SlideOutline }
   | {

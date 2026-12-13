@@ -316,6 +316,14 @@ impl Presentation {
         }
         let target = rels.resolve(r);
         let Some(target) = self.pkg.canonical_name(&target).map(str::to_owned) else {
+            // Unhydrated shared `opcAssets` (such as video/audio) stay out of
+            // the clipboard payload bytes but keep their relationship target so
+            // same-deck copy/paste preserves playback without loading media.
+            if super::parts::shares_target(&r.rel_type)
+                && let Some(canonical) = self.offloaded_asset_name(&target)
+            {
+                return Ok(Some(clip(canonical, false)));
+            }
             return Ok(None);
         };
         if !is_slide_link(&r.rel_type) {

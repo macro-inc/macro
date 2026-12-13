@@ -1,326 +1,176 @@
-//! Pure, zero-I/O [`loro::LoroDoc`] → `.pptx` export pipeline with `RawGuard` passthrough.
+//! Pure, zero-I/O [`loro::LoroDoc`] → `.pptx` export pipeline delegating OOXML assembly to
+//! [`pptx_engine::collab`] Format 3 + `opcAssets` with lossless `RawGuard` passthrough for
+//! untouched XML parts.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::BTreeMap;
 
 use loro::LoroDoc;
 use opc_core::{
-    AssetDescriptor, AssetStore, ContentType, IdSource, OpcPackage, PartPath, RawGuard, RelId,
-    RelSource, Relationship, RelationshipTarget, Relationships, Sha256Hex, XmlFragment,
-    materialize_binary_part,
+    AssetDescriptor, AssetError, AssetStore, BlobRef, ContentType, OpcError, OpcPackage, PartPath,
+    RelSource, Sha256Hex,
 };
+use pptx_engine::collab::{assets as pptx_assets, container};
 
 use crate::error::SlidesError;
 use crate::schema::{
-    FIELD_BODY_HEAD, FIELD_BODY_OPEN_TAG, FIELD_BODY_TAG, FIELD_CANONICAL_HASH, FIELD_CONTENT_TYPE,
-    FIELD_DML_PREFIX, FIELD_OOXML_ID, FIELD_PARA_TEMPLATES, FIELD_PARAGRAPHS, FIELD_PART_PATH,
-    FIELD_PRESENTATION_CONTENT_TYPE, FIELD_PRESENTATION_ORDER_HASH, FIELD_PRESENTATION_RAW,
-    FIELD_RAW, FIELD_RAW_TX_BODY, FIELD_RAW_XML, FIELD_REL_ID, FIELD_SHAPE_IDS, META_CONTAINER,
-    OPC_ASSETS_CONTAINER, OPC_PARTS_CONTAINER, OPC_RELS_CONTAINER, OPC_TYPES_CONTAINER,
-    SHAPE_TEXTS_CONTAINER, SLIDES_CONTAINER, canonical_paragraphs_bytes,
-    canonical_presentation_order_bytes, canonical_rels_bytes, canonical_slide_shapes_bytes,
-    derive_id_seed, live_slide_ids, read_i64, read_main_part, read_map, read_movable_list,
-    read_opt_map, read_opt_string, read_paragraphs, read_rels_entries, read_string,
-};
-use crate::types::{MAX_OOXML_SLIDE_ID, MIN_OOXML_SLIDE_ID, ShapeId};
-use crate::xml_ops::{
-    ParagraphTemplate, parse_slide_shapes, rewrite_presentation_slides, serialize_tx_body,
-    splice_tx_bodies,
+    FIELD_HASH, FIELD_RAW, GUARD_KEY_MAIN, GUARD_KEY_TYPES, GUARD_PREFIX_RELS, GUARD_PREFIX_SLIDE,
+    GUARDS_CONTAINER, find_main_part, map_pptx_error, presentation_canonical_hash, read_opt_map,
+    read_opt_string, rels_canonical_hash, slide_canonical_hash, types_canonical_hash,
 };
 
-/// Exports a [`LoroDoc`] back into valid `.pptx` archive bytes.
+/// Exports a canonical Format 3 [`LoroDoc`] back into valid `.pptx` archive bytes.
 ///
-/// Untouched slides, untouched shapes on edited slides, untouched `.rels` parts, untouched
-/// `presentation.xml`, and untouched `[Content_Types].xml` are emitted byte-identically via
-/// [`RawGuard`]. All offloaded binary assets are fetched from `assets` and verified against
-/// their recorded SHA-256 digest and byte length.
+/// Materializes every offloaded binary part from `opcAssets` via [`AssetStore`] with SHA-256 and
+/// byte-length verification, delegates full OOXML assembly to `pptx_engine`, and restores
+/// unmodified guarded XML parts (`[Content_Types].xml`, `.rels`, `presentation.xml`, and
+/// untouched slide XML) byte-for-byte via `slidesGuards`.
 pub fn export_pptx(doc: &LoroDoc, assets: &dyn AssetStore) -> Result<Vec<u8>, SlidesError> {
-    let mut package = OpcPackage::new();
-
-    // 1. Seed [Content_Types].xml first so unmodified parts never mark it dirty.
-    let types_map = doc.get_map(OPC_TYPES_CONTAINER);
-    let raw_ct = read_string(&types_map, FIELD_RAW)?;
-    package.write_part(PartPath::content_types(), raw_ct.into_bytes(), None)?;
-
-    let meta_map = doc.get_map(META_CONTAINER);
-    let main_part = read_main_part(doc)?;
-    let main_ct = ContentType::parse(&read_string(&meta_map, FIELD_PRESENTATION_CONTENT_TYPE)?)?;
-    let pres_raw = read_string(&meta_map, FIELD_PRESENTATION_RAW)?;
-    let pres_order_hash =
-        Sha256Hex::parse(&read_string(&meta_map, FIELD_PRESENTATION_ORDER_HASH)?)?;
-
-    // 2. Export live slides in CRDT order, using slide-level and shape-level RawGuards,
-    // and deterministically resolving any colliding OOXML slide ids after concurrent merges.
-    let slides_map = doc.get_map(SLIDES_CONTAINER);
-    let shape_texts_map = doc.get_map(SHAPE_TEXTS_CONTAINER);
-    let live_ids = live_slide_ids(doc)?;
-    let mut live_pres_order: Vec<(u32, RelId)> = Vec::with_capacity(live_ids.len());
-    let mut used_ooxml_ids: HashSet<u32> = HashSet::with_capacity(live_ids.len());
-
-    for slide_id in &live_ids {
-        let slide_entry = read_map(&slides_map, slide_id.as_str())?;
-        let ooxml_id_raw = read_i64(&slide_entry, FIELD_OOXML_ID)?;
-        let raw_ooxml_id = u32::try_from(ooxml_id_raw)
-            .map_err(|_| SlidesError::CorruptState(format!("invalid ooxml_id {ooxml_id_raw}")))?;
-        let ooxml_id = if (MIN_OOXML_SLIDE_ID..=MAX_OOXML_SLIDE_ID).contains(&raw_ooxml_id)
-            && !used_ooxml_ids.contains(&raw_ooxml_id)
-        {
-            raw_ooxml_id
-        } else {
-            let id_source = IdSource::new(derive_id_seed(0, slide_id.as_str()));
-            loop {
-                let candidate = id_source
-                    .next_in(u64::from(MIN_OOXML_SLIDE_ID)..u64::from(MAX_OOXML_SLIDE_ID))
-                    as u32;
-                if !used_ooxml_ids.contains(&candidate) {
-                    break candidate;
-                }
-            }
-        };
-        used_ooxml_ids.insert(ooxml_id);
-
-        let rel_id = RelId::parse(&read_string(&slide_entry, FIELD_REL_ID)?)?;
-        let slide_path = PartPath::parse(&read_string(&slide_entry, FIELD_PART_PATH)?)?;
-        let slide_ct = ContentType::parse(&read_string(&slide_entry, FIELD_CONTENT_TYPE)?)?;
-
-        let slide_xml_bytes = export_slide_xml(
-            &slide_entry,
-            read_opt_map(&shape_texts_map, slide_id.as_str()).as_ref(),
-            slide_path.as_str(),
-        )?;
-
-        let override_ct =
-            (package.content_type_of(&slide_path) != Some(&slide_ct)).then_some(slide_ct);
-        package.write_part(slide_path, slide_xml_bytes, override_ct)?;
-        live_pres_order.push((ooxml_id, rel_id));
+    let entries = pptx_engine::collab::loro::read_entries(doc).map_err(map_pptx_error)?;
+    if !entries.is_seeded() {
+        return Err(SlidesError::CorruptState(
+            "missing pptxMeta.format in slides room".to_owned(),
+        ));
     }
 
-    // 3. Export presentation.xml (verbatim if slide list unchanged, surgically rewritten otherwise).
-    let pres_guard = RawGuard::from_parts(XmlFragment::new(pres_raw), pres_order_hash);
-    let pres_emitted = pres_guard.try_emit(
-        &canonical_presentation_order_bytes(&live_pres_order),
-        || {
-            let rewritten = rewrite_presentation_slides(
-                pres_guard.raw().as_str(),
-                &live_pres_order,
-                main_part.as_str(),
-            )?;
-            Ok::<XmlFragment, SlidesError>(XmlFragment::new(rewritten))
-        },
-    )?;
-    let main_override = (package.content_type_of(&main_part) != Some(&main_ct)).then_some(main_ct);
-    package.write_part(main_part, pres_emitted.into_bytes(), main_override)?;
-
-    // 4. Export non-slide XML parts in deterministic sorted key order.
-    let parts_map = doc.get_map(OPC_PARTS_CONTAINER);
-    let mut part_keys: Vec<String> = parts_map.keys().map(|k| k.to_string()).collect();
-    part_keys.sort();
-    for key in part_keys {
-        let Some(entry) = read_opt_map(&parts_map, &key) else {
-            continue;
-        };
-        let path = PartPath::parse(&key)?;
-        let raw = read_string(&entry, FIELD_RAW)?;
-        let ct = ContentType::parse(&read_string(&entry, FIELD_CONTENT_TYPE)?)?;
-        let override_ct = (package.content_type_of(&path) != Some(&ct)).then_some(ct);
-        package.write_part(path, raw.into_bytes(), override_ct)?;
-    }
-
-    // 5. Materialize offloaded binary assets via AssetStore (verifies SHA-256 + byte_len).
-    let assets_map = doc.get_map(OPC_ASSETS_CONTAINER);
-    let mut asset_keys: Vec<String> = assets_map.keys().map(|k| k.to_string()).collect();
-    asset_keys.sort();
-    for key in asset_keys {
-        let path = PartPath::parse(&key)?;
-        let desc_json = read_string(&assets_map, &key)?;
-        let desc: AssetDescriptor = serde_json::from_str(&desc_json).map_err(|err| {
-            SlidesError::CorruptState(format!("invalid asset descriptor for `{key}`: {err}"))
-        })?;
-        materialize_binary_part(&mut package, path, &desc, assets)?;
-    }
-
-    // 6. Export .rels parts (grouped case-insensitively per ECMA-376, verbatim if clean,
-    // re-serialized if modified; prune dangling internal targets).
-    let rels_map = doc.get_map(OPC_RELS_CONTAINER);
-    let mut rels_keys: Vec<String> = rels_map.keys().map(|k| k.to_string()).collect();
-    rels_keys.sort();
-    let mut rels_groups: BTreeMap<String, Vec<(PartPath, String)>> = BTreeMap::new();
-    for key in rels_keys {
-        let path = PartPath::parse(&key)?;
-        rels_groups
-            .entry(path.opc_key())
-            .or_default()
-            .push((path, key));
-    }
-    let rels_ct = ContentType::relationships();
-
-    for (_, group) in rels_groups {
-        let (rels_path, primary_key) = &group[0];
-        let Some(source) = rels_path.rels_source() else {
+    // Pre-resolve and verify every offloaded asset once so typed `AssetError` variants
+    // (`NotFound`, `HashMismatch`, `LengthMismatch`) surface cleanly without stringification.
+    let mut cached_blobs: BTreeMap<BlobRef, Vec<u8>> = BTreeMap::new();
+    for (part_name, value) in entries.map(container::OPC_ASSETS) {
+        if pptx_assets::is_pending(value) {
             return Err(SlidesError::CorruptState(format!(
-                "invalid rels path `{primary_key}`"
+                "unflushed pending asset in opcAssets for `{part_name}`"
             )));
-        };
-        if let RelSource::Part(ref owner) = source
-            && !package.has_part(owner)
-        {
-            continue;
         }
+        let desc: AssetDescriptor = serde_json::from_str(value).map_err(|err| {
+            SlidesError::CorruptState(format!("invalid asset descriptor for `{part_name}`: {err}"))
+        })?;
+        let bytes = assets
+            .get_asset(&desc.blob_ref, &desc.sha256)
+            .map_err(OpcError::Asset)?;
+        if bytes.len() as u64 != desc.byte_len {
+            return Err(SlidesError::Opc(OpcError::Asset(
+                AssetError::LengthMismatch {
+                    blob_ref: desc.blob_ref,
+                    expected: desc.byte_len,
+                    actual: bytes.len() as u64,
+                },
+            )));
+        }
+        cached_blobs.insert(desc.blob_ref, bytes);
+    }
 
-        let mut merged_by_id: BTreeMap<RelId, Relationship> = BTreeMap::new();
-        let mut raw_guard_candidate: Option<(String, String)> = None;
-        for (_, key) in &group {
-            let Some(entry) = read_opt_map(&rels_map, key) else {
+    let cached_store = CachedAssetStore {
+        blobs: cached_blobs,
+    };
+    let saved = pptx_assets::export_package(&entries, &cached_store).map_err(map_pptx_error)?;
+
+    let guards = doc.get_map(GUARDS_CONTAINER);
+    if guards.is_empty() {
+        return Ok(saved);
+    }
+
+    let mut pkg = OpcPackage::open(&saved)?;
+    let mut restored_any = false;
+
+    // 1. Restore [Content_Types].xml verbatim if pptxTypes is untouched.
+    if let Some(raw_ct) = clean_guard(
+        &guards,
+        GUARD_KEY_TYPES,
+        types_canonical_hash(&entries).as_str(),
+    ) {
+        pkg.write_part(PartPath::content_types(), raw_ct.into_bytes(), None)?;
+        restored_any = true;
+    }
+
+    // 2. Restore main presentation part verbatim if frame + slides + order + main rels are untouched.
+    if let Ok(main_part) = find_main_part(&entries)
+        && pkg.has_part(&main_part)
+        && let Some(raw_main) = clean_guard(
+            &guards,
+            GUARD_KEY_MAIN,
+            presentation_canonical_hash(&entries, main_part.as_str()).as_str(),
+        )
+    {
+        pkg.write_part(main_part, raw_main.into_bytes(), None)?;
+        restored_any = true;
+    }
+
+    // 3. Restore unmodified .rels parts and slide parts verbatim.
+    let mut guard_keys: Vec<String> = guards.keys().map(|k| k.to_string()).collect();
+    guard_keys.sort();
+    for key in guard_keys {
+        if let Some(rels_part) = key.strip_prefix(GUARD_PREFIX_RELS) {
+            let Ok(path) = PartPath::parse(rels_part) else {
                 continue;
             };
-            if group.len() == 1
-                && let (Some(raw), Some(hash_str)) = (
-                    read_opt_string(&entry, FIELD_RAW),
-                    read_opt_string(&entry, FIELD_CANONICAL_HASH),
-                )
-            {
-                raw_guard_candidate = Some((raw, hash_str));
+            let owner_exists = match path.rels_source() {
+                Some(RelSource::Package) => true,
+                Some(RelSource::Part(owner)) => pkg.has_part(&owner),
+                None => false,
+            };
+            if !owner_exists {
+                continue;
             }
-            for rel in read_rels_entries(&entry)? {
-                merged_by_id.insert(rel.id.clone(), rel);
+            let expected = rels_canonical_hash(&entries, rels_part);
+            if let Some(raw) = clean_guard(&guards, &key, expected.as_str()) {
+                pkg.write_part(path, raw.into_bytes(), None)?;
+                restored_any = true;
+            }
+        } else if let Some(slide_part) = key.strip_prefix(GUARD_PREFIX_SLIDE) {
+            let Ok(path) = PartPath::parse(slide_part) else {
+                continue;
+            };
+            if !pkg.has_part(&path) {
+                continue;
+            }
+            let expected = slide_canonical_hash(&entries, slide_part);
+            if let Some(raw) = clean_guard(&guards, &key, expected.as_str()) {
+                pkg.write_part(path, raw.into_bytes(), None)?;
+                restored_any = true;
             }
         }
-
-        let live_entries: Vec<Relationship> = merged_by_id
-            .into_values()
-            .filter(|rel| match &rel.target {
-                RelationshipTarget::External(_) => true,
-                RelationshipTarget::Internal(target) => source
-                    .resolve_target(target)
-                    .is_ok_and(|resolved| package.has_part(&resolved)),
-            })
-            .collect();
-
-        let bytes = match raw_guard_candidate {
-            Some((raw, hash_str)) => {
-                let guard =
-                    RawGuard::from_parts(XmlFragment::new(raw), Sha256Hex::parse(&hash_str)?);
-                guard
-                    .emit(&canonical_rels_bytes(&live_entries), || {
-                        serialize_relationships(source.clone(), &live_entries)
-                    })
-                    .into_bytes()
-            }
-            None => serialize_relationships(source, &live_entries).into_bytes(),
-        };
-
-        let override_ct =
-            (package.content_type_of(rels_path) != Some(&rels_ct)).then_some(rels_ct.clone());
-        package.write_part(rels_path.clone(), bytes, override_ct)?;
     }
 
-    // 7. Remove any [Content_Types].xml overrides whose parts were deleted (e.g. DeleteSlide).
-    let dangling_overrides: Vec<PartPath> = package
-        .content_types()
-        .overrides()
-        .filter(|(part, _)| !package.has_part(part))
-        .map(|(part, _)| part.clone())
-        .collect();
-    for part in dangling_overrides {
-        package.content_types_mut().remove_override(&part);
+    if !restored_any {
+        return Ok(saved);
     }
 
-    Ok(package.save()?)
+    Ok(pkg.save()?)
 }
 
-fn serialize_relationships(source: RelSource, entries: &[opc_core::Relationship]) -> XmlFragment {
-    let mut rels = Relationships::empty(source);
-    for rel in entries {
-        let _ = rels.insert(rel.clone());
+fn clean_guard(guards: &loro::LoroMap, key: &str, current_hash: &str) -> Option<String> {
+    let entry = read_opt_map(guards, key)?;
+    let stored_hash = read_opt_string(&entry, FIELD_HASH)?;
+    if stored_hash != current_hash {
+        return None;
     }
-    XmlFragment::from_utf8(rels.to_bytes()).expect("Relationships::to_bytes is always valid UTF-8")
+    read_opt_string(&entry, FIELD_RAW)
 }
 
-fn export_slide_xml(
-    slide_entry: &loro::LoroMap,
-    slide_shapes_map: Option<&loro::LoroMap>,
-    part_label: &str,
-) -> Result<Vec<u8>, SlidesError> {
-    let raw_xml = read_string(slide_entry, FIELD_RAW_XML)?;
-    let slide_hash = Sha256Hex::parse(&read_string(slide_entry, FIELD_CANONICAL_HASH)?)?;
-    let shape_ids_json = read_string(slide_entry, FIELD_SHAPE_IDS)?;
-    let shape_id_strs: Vec<String> = serde_json::from_str(&shape_ids_json)
-        .map_err(|err| SlidesError::CorruptState(format!("invalid shape_ids JSON: {err}")))?;
+/// Read-only in-memory cache of pre-verified blobs for `pptx_engine::collab::assets::export_package`.
+struct CachedAssetStore {
+    blobs: BTreeMap<BlobRef, Vec<u8>>,
+}
 
-    let mut current_shapes: Vec<(ShapeId, Vec<String>)> = Vec::with_capacity(shape_id_strs.len());
-    for raw_shape_id in &shape_id_strs {
-        let shape_id = ShapeId::parse(raw_shape_id)?;
-        let paragraphs = if let Some(shapes_map) = slide_shapes_map
-            && let Some(shape_entry) = read_opt_map(shapes_map, shape_id.as_str())
-        {
-            let para_list = read_movable_list(&shape_entry, FIELD_PARAGRAPHS)?;
-            read_paragraphs(&para_list)?
-        } else {
-            Vec::new()
-        };
-        current_shapes.push((shape_id, paragraphs));
+impl AssetStore for CachedAssetStore {
+    fn put_asset(
+        &mut self,
+        _bytes: &[u8],
+        _content_type: &ContentType,
+    ) -> Result<AssetDescriptor, AssetError> {
+        Err(AssetError::Storage(
+            "CachedAssetStore is read-only during export".to_owned(),
+        ))
     }
 
-    let canon_refs: Vec<(&ShapeId, &[String])> = current_shapes
-        .iter()
-        .map(|(id, paras)| (id, paras.as_slice()))
-        .collect();
-    let slide_guard = RawGuard::from_parts(XmlFragment::new(raw_xml), slide_hash);
-
-    let emitted = slide_guard.try_emit(&canonical_slide_shapes_bytes(&canon_refs), || {
-        let raw = slide_guard.raw().as_str();
-        let parsed = parse_slide_shapes(raw, part_label)?;
-        let current_by_id: HashMap<&str, &[String]> = current_shapes
-            .iter()
-            .map(|(id, paras)| (id.as_str(), paras.as_slice()))
-            .collect();
-
-        let mut replacements = Vec::new();
-        for parsed_shape in &parsed {
-            let Some(shapes_map) = slide_shapes_map else {
-                continue;
-            };
-            let Some(shape_entry) = read_opt_map(shapes_map, parsed_shape.shape_id.as_str()) else {
-                continue;
-            };
-            let paragraphs = current_by_id
-                .get(parsed_shape.shape_id.as_str())
-                .copied()
-                .unwrap_or(&[]);
-
-            let raw_tx_body = read_string(&shape_entry, FIELD_RAW_TX_BODY)?;
-            let shape_hash = Sha256Hex::parse(&read_string(&shape_entry, FIELD_CANONICAL_HASH)?)?;
-            let shape_guard = RawGuard::from_parts(XmlFragment::new(raw_tx_body), shape_hash);
-            if !shape_guard.is_dirty(&canonical_paragraphs_bytes(paragraphs)) {
-                continue;
-            }
-
-            let body_tag = read_string(&shape_entry, FIELD_BODY_TAG)?;
-            let body_open_tag = read_string(&shape_entry, FIELD_BODY_OPEN_TAG)?;
-            let body_head = read_string(&shape_entry, FIELD_BODY_HEAD)?;
-            let dml_prefix = read_string(&shape_entry, FIELD_DML_PREFIX)?;
-            let templates_json = read_string(&shape_entry, FIELD_PARA_TEMPLATES)?;
-            let templates: Vec<ParagraphTemplate> =
-                serde_json::from_str(&templates_json).map_err(|err| {
-                    SlidesError::CorruptState(format!("invalid para_templates JSON: {err}"))
-                })?;
-
-            let rebuilt = serialize_tx_body(
-                &body_tag,
-                &body_open_tag,
-                &body_head,
-                &dml_prefix,
-                paragraphs,
-                &templates,
-            );
-            replacements.push((
-                parsed_shape.tx_body_span.0,
-                parsed_shape.tx_body_span.1,
-                rebuilt.as_str().to_owned(),
-            ));
-        }
-
-        Ok::<XmlFragment, SlidesError>(XmlFragment::new(splice_tx_bodies(raw, &replacements)))
-    })?;
-
-    Ok(emitted.into_bytes())
+    fn get_asset(
+        &self,
+        blob_ref: &BlobRef,
+        _expected_sha256: &Sha256Hex,
+    ) -> Result<Vec<u8>, AssetError> {
+        self.blobs
+            .get(blob_ref)
+            .cloned()
+            .ok_or_else(|| AssetError::NotFound(blob_ref.clone()))
+    }
 }

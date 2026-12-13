@@ -65,8 +65,8 @@ pub struct ExportDocumentResponse {
             (status = 304, body=GenericErrorResponse),
             (status = 401, body=GenericErrorResponse),
             (status = 404, body=GenericErrorResponse),
-            (status = 409, description = "DOCX upload is still processing, or its live export is waiting to be built; retry the export.", body=ErrorResponse),
-            (status = 413, description = "The Word document is too large to export.", body=ErrorResponse),
+            (status = 409, description = "DOCX or PPTX upload is still processing, or its live export is waiting to be built; retry the export.", body=ErrorResponse),
+            (status = 413, description = "The Office document is too large to export.", body=ErrorResponse),
             (status = 500, body=GenericErrorResponse),
         )
     )]
@@ -91,8 +91,8 @@ pub async fn handler(
                 .into_response()
         })?;
 
-        if file_type == FileType::Docx {
-            match export_docx_via_office_runtime(
+        if matches!(file_type, FileType::Docx | FileType::Pptx) {
+            match export_live_office_via_runtime(
                 &state,
                 &access.entity_access_receipt,
                 &document_context.document_id,
@@ -136,7 +136,7 @@ pub async fn handler(
                         .into_response());
                 }
                 Err(UnifiedOfficeExportError::Internal(err)) => {
-                    tracing::error!(error = ?err, "unable to export unified docx document");
+                    tracing::error!(error = ?err, "unable to export live office document");
                     return Err((
                         StatusCode::INTERNAL_SERVER_ERROR,
                         Json(ErrorResponse {
@@ -148,7 +148,7 @@ pub async fn handler(
             }
         }
 
-        if matches!(file_type, FileType::Pptx | FileType::Xlsx | FileType::Xlsm) {
+        if matches!(file_type, FileType::Xlsx | FileType::Xlsm) {
             match try_export_unified_office(
                 &state,
                 &access.entity_access_receipt,
@@ -291,15 +291,15 @@ fn sign_office_export_key(ctx: &ApiContext, key: &str) -> anyhow::Result<String>
 }
 
 #[tracing::instrument(skip_all, fields(document_id = %document_id, cache_hit))]
-async fn export_docx_via_office_runtime(
+async fn export_live_office_via_runtime(
     ctx: &ApiContext,
     access: &EntityAccessReceipt<ViewAccessLevel>,
     document_id: &str,
 ) -> Result<UnifiedOfficeExport, UnifiedOfficeExportError> {
-    // Only route through `office_runtime` when a collaborative room exists (migrating legacy
-    // v1/v2 -> v3 in-place if needed). Untouched uploads and password-protected / unparseable
-    // `.docx` files fall through cleanly to `export_basic_document` so the immutable v0 S3
-    // archive downloads without forcing room creation or failing with 500.
+    // Only route a `.docx` or `.pptx` through `office_runtime` when a collaborative room exists
+    // (migrating legacy rooms to the current schema in-place if needed). Untouched uploads and
+    // password-protected / unparseable files fall through cleanly to `export_basic_document` so
+    // the immutable v0 S3 archive downloads without forcing room creation or failing with 500.
     let room_exists = ctx
         .office_runtime
         .sync()

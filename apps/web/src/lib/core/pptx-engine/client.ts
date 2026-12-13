@@ -165,18 +165,21 @@ export async function openPresentation(
 }
 
 /**
- * Opens the presentation that shared collaborative entries describe. `seed`
- * (unique per peer) keeps the names and ids of new parts from colliding.
+ * Opens the presentation that shared Format 3 entries describe, with the
+ * bytes of the `opcAssets` parts that were fetched (copied, not transferred:
+ * callers keep them cached). `seed` (unique per peer) keeps the names and ids
+ * of new parts from colliding.
  */
 export async function openPresentationEntries(
   docKey: string,
   entries: CollabEntries,
   seed: number,
+  assets: Record<string, Uint8Array>,
   parent?: Span
 ): Promise<{ slideCount: number; size: [number, number] }> {
   const json = JSON.stringify(entries);
   const r = await request(
-    { kind: 'openEntries', docKey, entries: json, seed },
+    { kind: 'openEntries', docKey, entries: json, seed, assets },
     'open',
     [],
     {
@@ -187,10 +190,31 @@ export async function openPresentationEntries(
         'pptx.doc_key': docKey,
         'pptx.open.source': 'entries',
         'pptx.bytes': json.length,
+        'pptx.open.assets': Object.keys(assets).length,
       },
     }
   );
   return { slideCount: r.slideCount, size: r.size };
+}
+
+/**
+ * Hydrates or replaces the bytes of an `opcAssets` part (copied); the engine
+ * does not report it back as a local change.
+ */
+export async function registerPresentationAsset(
+  docKey: string,
+  part: string,
+  bytes: Uint8Array
+): Promise<void> {
+  await request({ kind: 'registerAsset', docKey, part, bytes }, 'asset');
+}
+
+/** Drops the bytes of an `opcAssets` part, not reported as a local change. */
+export async function removePresentationAsset(
+  docKey: string,
+  part: string
+): Promise<void> {
+  await request({ kind: 'removeAsset', docKey, part }, 'asset');
 }
 
 /**

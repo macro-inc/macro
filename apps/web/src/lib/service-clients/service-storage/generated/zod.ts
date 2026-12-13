@@ -42669,8 +42669,8 @@ export const CopyPresentationResponse = zod
 
 /**
  * @summary Apply a batch of edit operations to a PowerPoint deck atomically with the
-caller's edit access, saved as a new version. If any operation fails,
-nothing is saved.
+caller's edit access, written to its live collaborative copy (open editors
+see the change). If any operation fails, nothing is saved.
  */
 export const EditPresentationParams = zod.object({
   document_id: zod.string().describe('Document identity'),
@@ -47098,31 +47098,6 @@ export const EditPresentationResponse = zod
       ),
   })
   .describe('What an edit did.');
-
-/**
- * @summary Store a whole `.pptx` (the request body) as the deck's newest version, as
-the browser editor saves it, if `expectedVersion` is still the latest
-version. Otherwise nothing is stored and `409` names the latest version:
-the caller brings in the changes made since and saves again, so an AI
-edit or another editor's save is never overwritten.
- */
-export const SavePresentationFileParams = zod.object({
-  document_id: zod.string().describe('Document identity'),
-});
-
-export const SavePresentationFileQueryParams = zod.object({
-  expectedVersion: zod
-    .int()
-    .describe(
-      'The document version the saved deck was based on: the one the editor\nopened, or its last save.'
-    ),
-});
-
-export const SavePresentationFileResponse = zod
-  .object({
-    version: zod.int().describe("The new version's id."),
-  })
-  .describe('The version a save was stored as.');
 
 /**
  * @summary Render slides of a PowerPoint deck as PNGs with the caller's view access,

@@ -165,8 +165,10 @@ impl<'a> Paster<'a> {
                     target: r.target.clone(),
                     mode: TargetMode::External,
                 });
-            } else if !is_slide_link(&r.rel_type) && !not_carried(&r.rel_type) {
-                let target = self.part(pres, &r.target)?;
+            } else if !is_slide_link(&r.rel_type)
+                && !not_carried(&r.rel_type)
+                && let Some(target) = self.resolve_carried_target(pres, r)?
+            {
                 rels.push(Relationship {
                     id: r.id.clone(),
                     rel_type: r.rel_type.clone(),
@@ -179,6 +181,24 @@ impl<'a> Paster<'a> {
             pres.put_rels(rels);
         }
         Ok(dest)
+    }
+
+    /// Resolves a carried internal relationship target: copies the part from
+    /// the clipboard payload when present, or reuses an existing offloaded
+    /// shared `opcAssets` entry in `pres` (returning `None` if an unhydrated
+    /// shared asset is absent from the destination deck).
+    fn resolve_carried_target(
+        &mut self,
+        pres: &mut Presentation,
+        r: &ClipRel,
+    ) -> Result<Option<String>> {
+        if self.payload.parts.iter().any(|p| p.name == r.target) {
+            return self.part(pres, &r.target).map(Some);
+        }
+        if crate::edit::parts::shares_target(&r.rel_type) {
+            return Ok(pres.offloaded_asset_name(&r.target));
+        }
+        self.part(pres, &r.target).map(Some)
     }
 
     /// Relationships of a new part from payload relationships: carried
@@ -203,8 +223,8 @@ impl<'a> Paster<'a> {
             } else if not_carried(&r.rel_type) {
                 None
             } else {
-                let t = self.part(pres, &r.target)?;
-                Some((relative_target(&from, &t), TargetMode::Internal))
+                self.resolve_carried_target(pres, r)?
+                    .map(|t| (relative_target(&from, &t), TargetMode::Internal))
             };
             match target {
                 Some((target, mode)) => rels.push(Relationship {

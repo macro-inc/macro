@@ -7,6 +7,7 @@ use model_error_response::ErrorResponse;
 use office_assets_core::OfficeAssetError;
 use office_runtime_core::OfficeRuntimeError;
 use opc_core::OpcError;
+use slides_core::SlidesError;
 use word_core::WordError;
 
 /// Thin transport wrapper turning [`OfficeRuntimeError`] into a consistent HTTP response.
@@ -45,6 +46,10 @@ impl IntoResponse for OfficeRuntimeRejection {
             | OfficeRuntimeError::Word(
                 WordError::NotWordDocument { .. }
                 | WordError::Opc(OpcError::Zip(_) | OpcError::MissingPart(_)),
+            )
+            | OfficeRuntimeError::Slides(
+                SlidesError::NotPresentation { .. }
+                | SlidesError::Opc(OpcError::Zip(_) | OpcError::MissingPart(_)),
             )
             | OfficeRuntimeError::Asset(OfficeAssetError::Opc(
                 OpcError::Zip(_) | OpcError::MissingPart(_),

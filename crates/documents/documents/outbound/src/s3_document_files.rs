@@ -1,24 +1,18 @@
 //! Files of single-file documents kept as document versions: the newest
-//! version's bytes in the document storage bucket, and new versions written
-//! the way the storage service's `simple_save` writes them. Presentations
-//! are read and written; designs, Photoshop documents, and Illustrator
-//! documents are read. Word documents are stored as extracted parts and read
-//! back as the archive the storage service exports.
+//! version's bytes in the document storage bucket, read-only. Presentations
+//! without a live room, designs, Photoshop documents, and Illustrator
+//! documents are read here; edited presentations live in their room.
 
 use anyhow::Context;
-use aws_sdk_s3::primitives::ByteStream;
 use documents_core::design::DesignFiles;
 use documents_core::illustrator::IllustratorFiles;
 use documents_core::photoshop::PhotoshopFiles;
-use documents_core::presentation::{PresentationFiles, PresentationWrite, StoredPresentation};
-use macro_db_client::document::ConditionalSave;
+use documents_core::presentation::{PresentationFiles, StoredPresentation};
 use s3_key::build_cloud_storage_bucket_document_key;
 use shared_types::document::FileType;
 use sqlx::PgPool;
 
-const PPTX_MIME: &str = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
-
-/// Reads and writes document versions through Postgres and S3.
+/// Reads document versions through Postgres and S3.
 #[derive(Clone)]
 pub struct S3DocumentFiles {
     db: PgPool,
@@ -104,56 +98,6 @@ impl PresentationFiles for S3DocumentFiles {
             .await?;
         tracing::Span::current().record("version", version);
         Ok(StoredPresentation { bytes, version })
-    }
-
-    #[tracing::instrument(err, skip(self, bytes), fields(bytes = bytes.len(), outcome = tracing::field::Empty))]
-    async fn write(
-        &self,
-        document_id: &str,
-        bytes: Vec<u8>,
-        expected: i64,
-    ) -> anyhow::Result<PresentationWrite> {
-        let saved =
-            macro_db_client::document::save_document_if_latest(&self.db, document_id, expected)
-                .await
-                .context("recording the new version")?;
-        let (version, owner) = match saved {
-            ConditionalSave::Saved {
-                document_version_id,
-                owner,
-            } => (document_version_id, owner),
-            ConditionalSave::Conflict { latest } => {
-                tracing::Span::current().record("outcome", "conflict");
-                return Ok(PresentationWrite::Conflict { latest });
-            }
-        };
-        let key = build_cloud_storage_bucket_document_key(&owner, document_id, version);
-        let upload = self
-            .s3
-            .put_object()
-            .bucket(&self.bucket)
-            .key(&key)
-            .content_type(PPTX_MIME)
-            .body(ByteStream::from(bytes))
-            .send()
-            .await;
-        if let Err(error) = upload {
-            // Never leave a version that has no file behind.
-            if let Err(cleanup) = macro_db_client::document::delete_document_version(
-                &self.db,
-                document_id,
-                version,
-                FileType::Pptx.as_str(),
-            )
-            .await
-            {
-                tracing::error!(error = ?cleanup, "unable to remove the version whose upload failed");
-            }
-            tracing::Span::current().record("outcome", "upload_failed");
-            return Err(anyhow::Error::new(error).context("uploading the presentation file"));
-        }
-        tracing::Span::current().record("outcome", "saved");
-        Ok(PresentationWrite::Saved { version })
     }
 }
 

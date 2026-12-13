@@ -5,6 +5,7 @@ use http_body_util::BodyExt;
 use office_assets_core::OfficeAssetError;
 use office_runtime_core::OfficeRuntimeError;
 use opc_core::{BlobRef, OpcError, PartPath, Sha256Hex, ValidationError};
+use slides_core::SlidesError;
 use word_core::WordError;
 
 use super::OfficeRuntimeRejection;
@@ -56,6 +57,31 @@ async fn maps_every_office_runtime_error_to_expected_http_status_and_headers() {
         (
             OfficeRuntimeError::Word(WordError::Opc(OpcError::MissingPart(
                 "/word/document.xml".to_owned(),
+            ))),
+            StatusCode::BAD_REQUEST,
+            false,
+        ),
+        (
+            OfficeRuntimeError::Slides(SlidesError::NotPresentation {
+                part: PartPath::parse("/word/document.xml").expect("part"),
+                content_type: Some(
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                        .to_owned(),
+                ),
+            }),
+            StatusCode::BAD_REQUEST,
+            false,
+        ),
+        (
+            OfficeRuntimeError::Slides(SlidesError::Opc(OpcError::Zip(
+                "invalid zip header".to_owned(),
+            ))),
+            StatusCode::BAD_REQUEST,
+            false,
+        ),
+        (
+            OfficeRuntimeError::Slides(SlidesError::Opc(OpcError::MissingPart(
+                "/ppt/presentation.xml".to_owned(),
             ))),
             StatusCode::BAD_REQUEST,
             false,
