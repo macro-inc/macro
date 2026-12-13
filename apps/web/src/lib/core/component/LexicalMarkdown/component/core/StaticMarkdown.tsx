@@ -8,7 +8,7 @@ import {
   messageCardRoute,
 } from '@app/features/agent-cards/core/message-card-route';
 import { displayImageUrl } from '@core/util/imageProxy';
-import CaretRight from '@icon/system/regular/caret-right.svg';
+import CaretDown from '@icon/system/regular/caret-down.svg';
 import type { CodeNode } from '@lexical/code';
 import { PrismTokenizer } from '@lexical/code';
 import { $isAutoLinkNode, $isLinkNode, type LinkNode } from '@lexical/link';
@@ -37,6 +37,7 @@ import {
   type DatabaseQueryNode,
   type DateMentionNode,
   DEFAULT_LANGUAGE,
+  DETAILS_CHEVRON_CLASS,
   type DetailsNode,
   type DetailsSummaryNode,
   type DocumentCardNode,
@@ -947,9 +948,12 @@ const Details: TypedRenderableElement<DetailsNode> = {
   render: (props) => {
     const [summary, ...body] = [props.children].flat();
     return (
-      <details class="group my-2" open={props.node.__open}>
+      <details
+        class={props.theme.details ?? 'md-toggle'}
+        open={props.node.__open}
+      >
         {summary}
-        <div class="pl-5">{body}</div>
+        {body}
       </details>
     );
   },
@@ -959,12 +963,11 @@ const DetailsSummary: TypedRenderableElement<DetailsSummaryNode> = {
   guard: (node: LexicalNode): node is DetailsSummaryNode =>
     node.__type === 'details-summary',
   render: (props) => (
-    <summary class="flex items-baseline gap-1 list-none select-none touch:min-h-[44px] touch:items-center [&::-webkit-details-marker]:hidden">
-      <CaretRight
-        aria-hidden="true"
-        class="size-4 shrink-0 self-center text-ink-muted transition-transform group-open:rotate-90"
-      />
-      <span class="min-w-0">{props.children}</span>
+    <summary class="md-toggle-summary flex items-center list-none select-none [&::-webkit-details-marker]:hidden">
+      <span class={DETAILS_CHEVRON_CLASS} aria-hidden="true">
+        <CaretDown class="size-4 text-ink-extra-muted transition-transform duration-150 motion-reduce:transition-none" />
+      </span>
+      <span>{props.children}</span>
     </summary>
   ),
 };

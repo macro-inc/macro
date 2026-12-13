@@ -1,6 +1,16 @@
-import { registerMarkdownShortcuts, type Transformer } from '@lexical/markdown';
+import {
+  type ElementTransformer,
+  registerMarkdownShortcuts,
+  type Transformer,
+} from '@lexical/markdown';
 import { mergeRegister } from '@lexical/utils';
-import { isConversionOnlyTransformer } from '@macro-inc/lexical-core';
+import {
+  $createDetailsNode,
+  $createDetailsSummaryNode,
+  DetailsNode,
+  DetailsSummaryNode,
+  isConversionOnlyTransformer,
+} from '@macro-inc/lexical-core';
 import {
   $getSelection,
   $isParagraphNode,
@@ -9,6 +19,22 @@ import {
   KEY_ENTER_COMMAND,
   type LexicalEditor,
 } from 'lexical';
+import { $isPageBlock } from '../toggle/toggleSelection';
+
+const TOGGLE_SHORTCUT: ElementTransformer = {
+  type: 'element',
+  dependencies: [DetailsNode, DetailsSummaryNode],
+  regExp: /^>> /,
+  export: () => null,
+  replace: (parent, children) => {
+    if (!$isParagraphNode(parent) || !$isPageBlock(parent)) return false;
+    const details = $createDetailsNode(true);
+    const summary = $createDetailsSummaryNode().append(...children);
+    parent.replace(details);
+    details.append(summary);
+    summary.selectStart();
+  },
+};
 
 function getRegExp(transformer: Transformer) {
   const { type } = transformer;
@@ -34,17 +60,19 @@ function registerMarkdownShortcutsPlugins(
 ) {
   // Not all editor flavors support all nodes. Filter the available markdown shortcuts
   // to only those with all dependencies available.
-  const transformers = props.transformers.filter((transformer) => {
-    if (isConversionOnlyTransformer(transformer)) return false;
-    if (
-      transformer.type === 'element' ||
-      transformer.type === 'multiline-element'
-    ) {
-      const deps = transformer.dependencies;
-      return deps.every((dep) => editor.hasNode(dep));
+  const transformers = [TOGGLE_SHORTCUT, ...props.transformers].filter(
+    (transformer) => {
+      if (isConversionOnlyTransformer(transformer)) return false;
+      if (
+        transformer.type === 'element' ||
+        transformer.type === 'multiline-element'
+      ) {
+        const deps = transformer.dependencies;
+        return deps.every((dep) => editor.hasNode(dep));
+      }
+      return true;
     }
-    return true;
-  });
+  );
 
   return mergeRegister(
     registerMarkdownShortcuts(editor, transformers),

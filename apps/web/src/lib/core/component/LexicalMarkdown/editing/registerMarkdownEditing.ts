@@ -66,6 +66,7 @@ import { snippetsPlugin } from '../plugins/snippets';
 import { tableFocusedCellPlugin } from '../plugins/tables/tableFocusedCellPlugin';
 import { tableHeaderRowPlugin } from '../plugins/tables/tableHeaderRowPlugin';
 import type { MentionLinkResolver } from '../plugins/text-paste/textPastePlugin';
+import { togglePlugin } from '../plugins/toggle/togglePlugin';
 import { createMenuOperations } from '../shared/inlineMenu';
 import {
   createFilesReadyHandler,
@@ -257,6 +258,13 @@ export function registerMarkdownEditing(options: MarkdownEditingOptions) {
     )
     .use(
       calloutPlugin({
+        accessories: accessoryStore,
+        setAccessories: setAccessoryStore,
+        isEditable: options.isContentEditable,
+      })
+    )
+    .use(
+      togglePlugin({
         accessories: accessoryStore,
         setAccessories: setAccessoryStore,
         isEditable: options.isContentEditable,

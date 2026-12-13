@@ -4,6 +4,7 @@ import {
   DO_SEARCH_COMMAND,
 } from '@core/component/LexicalMarkdown/plugins';
 import { REVEAL_NODE_COMMAND } from '@core/component/LexicalMarkdown/plugins/heading-folds';
+import { revealToggleForFind } from '@core/component/LexicalMarkdown/plugins/toggle/revealToggleForFind';
 import { OfficeFindReplaceBar } from '@core/component/OfficeFindReplaceBar';
 import { registerHotkey } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
@@ -27,6 +28,18 @@ export function FindAndReplace(props: { hotkeyScope?: string } = {}) {
   const [focusTrigger, setFocusTrigger] = createSignal(0);
 
   onCleanup(() => clearTimeout(performSearchTimeout));
+  let clearRevealedMatch: (() => void) | undefined;
+  const clearLocalReveal = () => {
+    clearRevealedMatch?.();
+    clearRevealedMatch = undefined;
+  };
+  createEffect(
+    on(
+      [editor, canEdit, () => findAndReplaceStore.searchIsOpen],
+      clearLocalReveal
+    )
+  );
+  onCleanup(clearLocalReveal);
 
   const closeSearch = () => {
     clearTimeout(performSearchTimeout);
@@ -48,7 +61,10 @@ export function FindAndReplace(props: { hotkeyScope?: string } = {}) {
     );
   };
 
-  const getMatchDocumentElement = (matchIndex: number) => {
+  const getMatchDocumentElement = (
+    matchIndex: number,
+    revealToggle = false
+  ) => {
     const editorInstance = editor();
     if (!editorInstance) return;
 
@@ -59,12 +75,20 @@ export function FindAndReplace(props: { hotkeyScope?: string } = {}) {
 
     // A match inside a folded section unfolds it before we scroll to it.
     editorInstance.dispatchCommand(REVEAL_NODE_COMMAND, offset.key);
+    if (revealToggle) {
+      clearLocalReveal();
+      clearRevealedMatch = revealToggleForFind(
+        editorInstance,
+        offset.key,
+        canEdit()
+      );
+    }
     const element = editorInstance.getElementByKey(offset.key);
     return element?.parentElement ?? element ?? undefined;
   };
 
   const scrollToCurrentHighlight = (matchIndex: number) => {
-    const matchElement = getMatchDocumentElement(matchIndex);
+    const matchElement = getMatchDocumentElement(matchIndex, true);
     if (!matchElement) return;
 
     matchElement.scrollIntoView({
@@ -163,6 +187,7 @@ export function FindAndReplace(props: { hotkeyScope?: string } = {}) {
 
   const performSearch = (newQuery: boolean, debounced = true, jump = false) => {
     if (newQuery) {
+      clearLocalReveal();
       setFindAndReplaceStore('currentQuery', '');
       setFindAndReplaceStore('currentMatch', -1);
       setFindAndReplaceStore(

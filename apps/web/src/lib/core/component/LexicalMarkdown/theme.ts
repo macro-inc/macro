@@ -75,6 +75,7 @@ export const theme: EditorThemeClasses = {
   // Tone tints come from data-tone (info matches the 15% warning and success
   // tints); styles.css places the icon and spaces children.
   callout: `md-callout relative rounded-lg py-3 pr-3.5 pl-11 data-[tone=info]:bg-accent/15 data-[tone=warning]:bg-warning-bg data-[tone=success]:bg-success-bg ${VERTICAL_GAP}`,
+  details: `md-toggle ${VERTICAL_GAP}`,
   code: 'bg-code-buffer font-mono p-3 rounded block md-code-box before:text-ink-extra-muted/70 whitespace-pre mb-4',
   static: {
     'code-container': 'bg-code-buffer rounded',
