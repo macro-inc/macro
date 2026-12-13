@@ -1,8 +1,9 @@
 //! The public event stream service: consumes the public Kafka topics, fans
 //! each event out to the live streams (`GET /events/stream`, its
 //! `/webhook/events/stream` alias, `/events/catalog`) held open here, and
-//! ingests the same events for persisted webhooks, which the document storage
-//! service delivers from its SQS queue.
+//! ingests the same events for persisted webhooks and MCP Events
+//! subscriptions, which the document storage service delivers from its SQS
+//! queue.
 //!
 //! Clients reach it under the document storage service's `/dss` prefix: the
 //! gateway (and the local proxy) route those paths here, and the router is
@@ -13,6 +14,7 @@
 #![recursion_limit = "256"]
 
 mod config;
+mod mcp_live_subscribers;
 mod outbound;
 
 use anyhow::Context as _;
@@ -246,18 +248,28 @@ async fn run() -> anyhow::Result<()> {
         cancellation.clone(),
     ));
 
-    // Webhook ingestion: decides which persisted webhooks each public event
-    // reaches and queues the deliveries for the document storage service.
+    // Webhook ingestion: decides which persisted webhooks and MCP Events
+    // subscriptions each public event reaches and queues the deliveries for
+    // the document storage service.
     let webhook_repository = webhook_outbound::PgRepository::new(db.clone());
+    let webhook_queue = webhook_outbound::SqsWebhookQueue::new(
+        Arc::new(sqs_client::SQS::new(aws_sdk_sqs::Client::new(&aws_config))),
+        macro_queues::WebhookEventQueue::new().to_string(),
+        WEBHOOK_QUEUE_MAX_MESSAGES,
+        WEBHOOK_QUEUE_WAIT_TIME_SECONDS,
+    );
+    let mcp_subscription_repository =
+        webhook_outbound::PgMcpSubscriptionRepository::new(db.clone());
+    let mcp_live_subscribers = webhook_core::mcp::live_subscribers::McpLiveSubscribers::default();
+    consumers.spawn(mcp_live_subscribers::run(
+        mcp_live_subscribers.clone(),
+        mcp_subscription_repository.clone(),
+        cancellation.clone(),
+    ));
     let webhook_ingestion = webhook_core::ingestion::WebhookEventIngestionServiceImpl::new(
         entity_access,
         webhook_repository.clone(),
-        webhook_outbound::SqsWebhookQueue::new(
-            Arc::new(sqs_client::SQS::new(aws_sdk_sqs::Client::new(&aws_config))),
-            macro_queues::WebhookEventQueue::new().to_string(),
-            WEBHOOK_QUEUE_MAX_MESSAGES,
-            WEBHOOK_QUEUE_WAIT_TIME_SECONDS,
-        ),
+        webhook_queue.clone(),
     )
     .with_interest(Arc::new(webhook_core::interest::CachedInterest::new(
         webhook_repository,
@@ -267,7 +279,12 @@ async fn run() -> anyhow::Result<()> {
             db.clone(),
         )),
         Arc::new(installation_claims()),
-    );
+    )
+    .with_mcp_fanout(webhook_core::mcp::service::McpEventFanoutImpl::new(
+        mcp_subscription_repository,
+        webhook_queue,
+        mcp_live_subscribers,
+    ));
     consumers.spawn(run_webhook_ingestion_consumer(
         config.kafka_brokers.as_ref().to_owned(),
         webhook_ingestion,

@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT asked.name AS \"name!\"\n            FROM unnest($1::text[]) AS asked(name)\n            WHERE EXISTS (\n                SELECT 1\n                FROM mcp_event_subscription_event e\n                WHERE e.event_name = asked.name\n                  AND e.expires_at > now()\n            )\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "16b5cf7451079ddb13a1621f7565010ec739a2ca65518dd8e6bff9589d5b4c87"
+}

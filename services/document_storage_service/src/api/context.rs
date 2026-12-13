@@ -1141,6 +1141,21 @@ pub(crate) type DssWebhookRateLimiter = rate_limit_core::RateLimitServiceImpl<
 pub(crate) type DssWebhookState =
     MacroWebhookRouterState<DssWebhookService, DssWebhookRateLimiter, AuthorizationService>;
 
+/// Type alias for the internal MCP Events subscription service.
+pub(crate) type DssMcpSubscriptionService =
+    webhook_core::mcp::service::McpEventSubscriptionServiceImpl<
+        webhook_outbound::PgMcpSubscriptionRepository,
+        ReqwestWebhookValidationClient,
+        webhook_outbound::RateLimitedMcpVerifications<DssWebhookRateLimiter>,
+        webhook_outbound::FlaggedMcpEvents<FeatureFlagsClient>,
+    >;
+
+/// Type alias for the internal MCP Events subscription router state.
+pub(crate) type DssMcpSubscriptionState = webhook_inbound::mcp_router::McpSubscriptionRouterState<
+    DssMcpSubscriptionService,
+    AuthorizationService,
+>;
+
 /// Type alias for the dictation router state; shares the webhook Redis limiter.
 pub(crate) type DssDictationState = dictation_inbound::axum_router::DictationRouterState<
     dictation_core::DictationServiceImpl<
@@ -1326,6 +1341,7 @@ pub(crate) struct ApiContext {
         crate::api::graphql_soup::stream::switch::SyncStreamSwitch<FeatureFlagsClient>,
     >,
     pub webhook_state: DssWebhookState,
+    pub mcp_subscription_state: DssMcpSubscriptionState,
     pub call_internal_state: DssCallInternalState,
     pub cal_webhook_state: DssCalWebhookState,
     pub entity_access_management_service: EntityAccessManagementService,

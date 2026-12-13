@@ -1,4 +1,5 @@
 use super::*;
+use crate::mcp::ports::McpSubscriptionError;
 use crate::{
     events::{
         WebhookCreatedMetadata, WebhookDeletedMetadata, WebhookTopicEvent, WebhookUpdatedMetadata,
@@ -2453,6 +2454,7 @@ async fn an_access_floor_audience_reaches_only_accessors_at_that_level() {
                 entity_id: "0193b3a0-0000-7000-8000-0000000f0f00".to_string(),
                 min_level: macro_event_broker_core::access::MinAccessLevel::Edit,
             },
+            Reach::WebhooksAndMcp,
         )
         .await
         .unwrap();
@@ -2568,7 +2570,11 @@ mod team_and_installation_audiences {
         )
         .with_audience_directories(directories.clone(), directories.clone());
         service
-            .resolve_audience_and_enqueue(event("team.invite_created"), &audience)
+            .resolve_audience_and_enqueue(
+                event("team.invite_created"),
+                &audience,
+                Reach::WebhooksAndMcp,
+            )
             .await
             .unwrap();
         let mut workspaces = lock(&repository.state)
@@ -2665,6 +2671,7 @@ mod team_and_installation_audiences {
                 &Audience::GithubInstallation {
                     installation_id: INSTALLATION.to_string(),
                 },
+                Reach::WebhooksAndMcp,
             )
             .await
             .unwrap();
@@ -2692,6 +2699,7 @@ mod team_and_installation_audiences {
                     team_id: TEAM,
                     min_role: MinTeamRole::Admin,
                 },
+                Reach::WebhooksAndMcp,
             )
             .await;
 
@@ -2722,6 +2730,7 @@ mod team_and_installation_audiences {
                     team_id: TEAM,
                     min_role: MinTeamRole::Member,
                 },
+                Reach::WebhooksAndMcp,
             )
             .await
             .unwrap();
@@ -2804,6 +2813,79 @@ async fn an_event_no_webhook_names_resolves_no_audience() {
 
     assert!(lock(&access.calls).is_empty(), "no accessor lookup");
     assert!(lock(&repository.state).match_calls.is_empty());
+}
+
+/// An event no webhook names is still matched when an MCP Events
+/// subscription may want it, and fans out to the audience.
+#[tokio::test]
+async fn an_event_no_webhook_names_still_fans_out_to_mcp_events() {
+    struct NobodyWants;
+    impl crate::ports::WebhookInterest for NobodyWants {
+        type Err = std::convert::Infallible;
+        async fn any_webhook_names(&self, _event_name: &str) -> Result<bool, Self::Err> {
+            Ok(false)
+        }
+    }
+    let TestBrokerEvent::Document(document_event) = document_event_cases().remove(3).event else {
+        panic!("a document case");
+    };
+    let access = MockAccessService::with_users(vec![user_id(PERSONAL_WORKSPACE_ID)])
+        .with_teams(vec![Uuid::parse_str(TEAM_WORKSPACE_ID).unwrap()]);
+    let repository = MockRepository::new(Vec::new());
+    let mcp = RecordingMcpFanout {
+        wanted: Some(&["document.copied"]),
+        ..RecordingMcpFanout::default()
+    };
+    let service = service(access.clone(), repository.clone(), MockEnqueuer::default())
+        .with_interest(Arc::new(NobodyWants))
+        .with_mcp_fanout(mcp.clone());
+
+    service.ingest_document_event(document_event).await.unwrap();
+
+    let calls = lock(&mcp.calls);
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].0, "document.copied");
+    assert!(calls[0].1.contains(&PERSONAL_WORKSPACE_ID.to_string()));
+    assert!(
+        lock(&access.team_calls).is_empty(),
+        "team workspaces hold only webhooks"
+    );
+    assert!(
+        lock(&repository.state).match_calls.is_empty(),
+        "no webhook names it, so none is read"
+    );
+}
+
+/// An event no webhook and no live MCP Events subscription names costs no
+/// access lookup, whatever other events MCP Events subscriptions name.
+#[tokio::test]
+async fn an_event_only_other_mcp_subscriptions_name_resolves_no_audience() {
+    struct NobodyWants;
+    impl crate::ports::WebhookInterest for NobodyWants {
+        type Err = std::convert::Infallible;
+        async fn any_webhook_names(&self, _event_name: &str) -> Result<bool, Self::Err> {
+            Ok(false)
+        }
+    }
+    let TestBrokerEvent::Document(document_event) = document_event_cases().remove(3).event else {
+        panic!("a document case");
+    };
+    let access = MockAccessService::with_users(vec![user_id(PERSONAL_WORKSPACE_ID)]);
+    let repository = MockRepository::new(Vec::new());
+    let mcp = RecordingMcpFanout {
+        wanted: Some(&["call.ended"]),
+        ..RecordingMcpFanout::default()
+    };
+    let service = service(access.clone(), repository.clone(), MockEnqueuer::default())
+        .with_interest(Arc::new(NobodyWants))
+        .with_mcp_fanout(mcp.clone());
+
+    service.ingest_document_event(document_event).await.unwrap();
+
+    assert!(lock(&access.calls).is_empty(), "no accessor lookup");
+    assert!(lock(&access.team_calls).is_empty());
+    assert!(lock(&repository.state).match_calls.is_empty());
+    assert!(lock(&mcp.calls).is_empty());
 }
 
 /// A team workspace receives an entity's events only while the team itself
@@ -2996,7 +3078,11 @@ mod team_workspaces {
         };
 
         service
-            .resolve_audience_and_enqueue(event, &Audience::Owner { user_id: owner })
+            .resolve_audience_and_enqueue(
+                event,
+                &Audience::Owner { user_id: owner },
+                Reach::WebhooksAndMcp,
+            )
             .await
             .unwrap();
 
@@ -3058,6 +3144,125 @@ async fn a_resolved_password_request_reaches_only_the_requesting_agent() {
             "status": "approved",
         }),
     );
+}
+
+/// Each fan-out call: the event id and the audience.
+type FanoutCalls = Arc<Mutex<Vec<(String, Vec<String>)>>>;
+
+#[derive(Clone, Default)]
+struct RecordingMcpFanout {
+    calls: FanoutCalls,
+    fail: bool,
+    /// The event names a live subscription names; every event when unset.
+    wanted: Option<&'static [&'static str]>,
+}
+
+impl McpEventFanout for RecordingMcpFanout {
+    async fn fan_out(
+        &self,
+        event: &NormalizedWebhookEvent,
+        audience: &[String],
+    ) -> Result<usize, McpSubscriptionError> {
+        lock(&self.calls).push((event.event_name.clone(), audience.to_vec()));
+        if self.fail {
+            return Err(McpSubscriptionError::NotFound);
+        }
+        Ok(audience.len())
+    }
+
+    fn may_want(&self, event_name: &str) -> bool {
+        self.wanted
+            .is_none_or(|wanted| wanted.contains(&event_name))
+    }
+}
+
+#[tokio::test]
+async fn mcp_fan_out_gets_the_webhook_audience_after_webhooks_are_queued() {
+    let event = document_event_cases().remove(3).event;
+    let TestBrokerEvent::Document(document_event) = event else {
+        panic!("a document case");
+    };
+    let access = MockAccessService::with_users(vec![user_id(PERSONAL_WORKSPACE_ID)]);
+    let repository = MockRepository::new(vec![webhook("wh_personal", PERSONAL_WORKSPACE_ID)]);
+    let enqueuer = MockEnqueuer::default();
+    let mcp = RecordingMcpFanout::default();
+    let service =
+        service(access, repository.clone(), enqueuer.clone()).with_mcp_fanout(mcp.clone());
+
+    service
+        .ingest_document_event(document_event)
+        .await
+        .expect("fan-out succeeds");
+
+    assert_eq!(lock(&enqueuer.state).attempted_messages.len(), 1);
+    let webhook_audience = lock(&repository.state).match_calls[0].workspace_ids.clone();
+    assert_eq!(
+        *lock(&mcp.calls),
+        vec![("document.copied".to_owned(), webhook_audience)]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failing_mcp_fan_out_is_retried_then_dropped_without_failing_ingestion() {
+    let TestBrokerEvent::Document(document_event) = document_event_cases().remove(3).event else {
+        panic!("a document case");
+    };
+    let access = MockAccessService::with_users(vec![user_id(PERSONAL_WORKSPACE_ID)]);
+    let repository = MockRepository::new(vec![webhook("wh_personal", PERSONAL_WORKSPACE_ID)]);
+    let enqueuer = MockEnqueuer::default();
+    let mcp = RecordingMcpFanout {
+        fail: true,
+        ..RecordingMcpFanout::default()
+    };
+    let service = service(access, repository, enqueuer.clone()).with_mcp_fanout(mcp.clone());
+
+    service
+        .ingest_document_event(document_event)
+        .await
+        .expect("an MCP Events failure does not fail ingestion");
+
+    assert_eq!(lock(&mcp.calls).len(), 3, "tried three times");
+    assert_eq!(
+        lock(&enqueuer.state).attempted_messages.len(),
+        1,
+        "the webhook was queued once"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_fan_out_past_its_budget_is_dropped_without_failing_ingestion() {
+    let TestBrokerEvent::Document(document_event) = document_event_cases().remove(3).event else {
+        panic!("a document case");
+    };
+    let access = MockAccessService::with_users(vec![user_id(PERSONAL_WORKSPACE_ID)]);
+    let repository = MockRepository::new(vec![webhook("wh_personal", PERSONAL_WORKSPACE_ID)]);
+    let enqueuer = MockEnqueuer::default();
+    let service = service(access, repository, enqueuer.clone()).with_mcp_fanout(StalledMcpFanout);
+
+    service
+        .ingest_document_event(document_event)
+        .await
+        .expect("a stalled MCP Events fan-out does not fail ingestion");
+
+    assert_eq!(lock(&enqueuer.state).attempted_messages.len(), 1);
+}
+
+/// A fan-out that never finishes.
+#[derive(Clone)]
+struct StalledMcpFanout;
+
+impl McpEventFanout for StalledMcpFanout {
+    async fn fan_out(
+        &self,
+        _event: &NormalizedWebhookEvent,
+        _audience: &[String],
+    ) -> Result<usize, McpSubscriptionError> {
+        std::future::pending().await
+    }
+
+    fn may_want(&self, _event_name: &str) -> bool {
+        true
+    }
 }
 
 /// Received agent mail is a private wake-up for the addressed agent: durable
@@ -3191,4 +3396,34 @@ async fn a_topic_without_registered_public_events_is_always_wanted() {
             .await
             .unwrap()
     );
+}
+
+/// A topic no webhook names an event of is still wanted while an MCP Events
+/// subscription may want one of its events, so its records are not skipped;
+/// a topic none of whose events it may want is still skipped.
+#[tokio::test]
+async fn a_public_topic_an_mcp_subscription_may_want_is_wanted_without_a_webhook() {
+    #[derive(Clone)]
+    struct MayWant(&'static str);
+    impl McpEventFanout for MayWant {
+        async fn fan_out(
+            &self,
+            _event: &NormalizedWebhookEvent,
+            _audience: &[String],
+        ) -> Result<usize, McpSubscriptionError> {
+            Ok(0)
+        }
+        fn may_want(&self, event_name: &str) -> bool {
+            event_name == self.0
+        }
+    }
+    let service = service(
+        MockAccessService::with_users(Vec::new()),
+        MockRepository::new(Vec::new()),
+        MockEnqueuer::default(),
+    )
+    .with_interest(Arc::new(Names(&[])))
+    .with_mcp_fanout(MayWant("passwords.access_request.resolved"));
+    assert!(service.wants_public_topic("macro.passwords").await.unwrap());
+    assert!(!service.wants_public_topic("macro.email").await.unwrap());
 }

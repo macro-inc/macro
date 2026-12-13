@@ -9,6 +9,7 @@ mod config;
 mod db_pools;
 mod external_chat;
 mod imported_channel_updates;
+mod mcp_subscription_sweep;
 pub mod model;
 mod outbound;
 mod passwords_cleanup;

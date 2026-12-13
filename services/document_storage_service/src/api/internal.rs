@@ -39,6 +39,9 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
             "/crm",
             crm_inbound::axum_router::crm_internal_router(state.crm_state.clone()),
         )
+        .merge(webhook_inbound::mcp_router::mcp_subscription_router(
+            state.mcp_subscription_state.clone(),
+        ))
         // Document routes
         .route(
             "/documents/{document_id}",

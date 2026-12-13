@@ -5,6 +5,9 @@
 
 pub mod axum_router;
 
+/// Internal routes the MCP server subscribes and unsubscribes through.
+pub mod mcp_router;
+
 #[cfg(feature = "consumer")]
 pub mod kafka_consumer;
 

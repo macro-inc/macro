@@ -136,6 +136,7 @@ macro_db_client = { workspace = true, default-features = true }
 macro_entrypoint = { workspace = true }
 macro_env = { workspace = true }
 macro_env_var = { workspace = true }
+macro_kms = { workspace = true }
 macro_middleware = { workspace = true, features = [
   "cloud_storage",
 ] }
@@ -377,7 +378,7 @@ user_api_key_inbound = {workspace = true, default-features = false}
 user_api_key_outbound = {workspace = true, features = ["postgres"], default-features = false}
 webhook_core = {workspace = true, features = ["schema"], default-features = false}
 webhook_inbound = {workspace = true, features = ["worker"], default-features = false}
-webhook_outbound = {workspace = true,  default-features = false}
+webhook_outbound = {workspace = true,  default-features = false, features = ["flags", "kms"]}
 work_feed_core = {workspace = true, default-features = false}
 agent_session_core = {workspace = true, features = ["admission", "schema"], default-features = true}
 agent_session_outbound = {workspace = true, features = ["schema"], default-features = true}

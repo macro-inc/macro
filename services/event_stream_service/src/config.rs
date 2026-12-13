@@ -22,7 +22,8 @@ pub struct Config {
     /// The environment this process runs in.
     #[macro_config_default(Environment::new_or_prod())]
     pub environment: Environment,
-    /// MacroDB connection URL (audiences, webhooks, bots, GitHub claims).
+    /// MacroDB connection URL (audiences, webhooks, MCP Events subscriptions,
+    /// bots, GitHub claims).
     pub database_url: DatabaseUrl,
     /// Redis URI for the per-user stream limit.
     pub redis_uri: RedisUri,

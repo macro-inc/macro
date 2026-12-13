@@ -1467,6 +1467,39 @@ async fn run_server() -> anyhow::Result<()> {
         contact_lists.clone(),
         contacts_core::list_reads::ContactListReads::new(flags.clone()).with_refresh(flag_refresh),
     ));
+    // MCP Events subscriptions: AHS compiles the filter and encrypts the
+    // signing secret; this service verifies endpoints and delivers,
+    // decrypting with the key id the ciphertext names. The event stream
+    // service matches events and queues the deliveries.
+    let mcp_subscription_repository =
+        webhook_outbound::PgMcpSubscriptionRepository::new(db.clone());
+    // `enable-mcp-events` gates subscribing and every delivery, so turning a
+    // user off also stops their existing subscriptions.
+    let mcp_events_rollout =
+        webhook_outbound::FlaggedMcpEvents::new(flags.clone()).with_refresh(flag_refresh);
+    let mcp_subscription_state = webhook_inbound::mcp_router::McpSubscriptionRouterState::new(
+        webhook_core::mcp::service::McpEventSubscriptionServiceImpl::new(
+            mcp_subscription_repository.clone(),
+            webhook_http_client.clone(),
+            webhook_outbound::RateLimitedMcpVerifications(RateLimitServiceImpl {
+                repo: RedisRateLimitAdapter {
+                    redis: redis_client.clone(),
+                },
+            }),
+            mcp_events_rollout.clone(),
+        ),
+        authorization_state.clone(),
+    );
+    let mcp_event_delivery_service = webhook_core::mcp::service::McpEventDeliveryServiceImpl::new(
+        mcp_subscription_repository.clone(),
+        webhook_outbound::KmsMcpSecretCipher::reader(macro_kms::AwsKms::new(&aws_config)),
+        webhook_http_client.clone(),
+        mcp_events_rollout,
+    );
+    consumer_tracker.spawn(crate::mcp_subscription_sweep::run(
+        webhook_core::mcp::service::McpSubscriptionSweeper::new(mcp_subscription_repository),
+        consumer_cancellation_token.clone(),
+    ));
     let webhook_delivery_repository =
         webhook_outbound::PgWebhookDeliveryRepository::new(db.clone());
     let webhook_delivery_service = webhook_core::delivery::WebhookEventDeliveryServiceImpl::new(
@@ -1476,7 +1509,8 @@ async fn run_server() -> anyhow::Result<()> {
     let webhook_worker = webhook_inbound::worker::WebhookEventWorker::new(
         webhook_event_queue,
         webhook_delivery_service,
-    );
+    )
+    .with_mcp_delivery(mcp_event_delivery_service);
     let webhook_worker_task = tokio::spawn(async move {
         tracing::info!("starting webhook event worker");
         webhook_worker.run().await;
@@ -3609,6 +3643,7 @@ async fn run_server() -> anyhow::Result<()> {
         sync_stream_budget,
         sync_stream_switch,
         webhook_state,
+        mcp_subscription_state,
         call_internal_state,
         cal_webhook_state,
         entity_access_management_service,
