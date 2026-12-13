@@ -1,27 +1,7 @@
-import {
-  validImageKey,
-  validImageUrl,
-} from '@macro-inc/spreadsheet/sheet-drawings';
-import type { SheetTable } from '@macro-inc/spreadsheet/sheet-tables';
-import {
-  readSpreadsheetSheets,
-  type SpreadsheetSheet,
-} from '@macro-inc/spreadsheet/spreadsheet-sheet-registry';
-import {
-  type SheetChanges,
-  tableEditChanges,
-} from '@macro-inc/spreadsheet/table-edits';
-import {
-  readSheetMetadata,
-  readSpreadsheetTables,
-  writeSheetMetadata,
-} from '@macro-inc/spreadsheet/table-storage';
-import {
-  parseWorkbookMetadata,
-  type WorkbookSheetMetadata,
-} from '@macro-inc/spreadsheet/workbook-metadata';
+import type { SheetChanges } from '@macro-inc/spreadsheet/table-edits';
+import type { WorkbookSheetMetadata } from '@macro-inc/spreadsheet/workbook-metadata';
 import { leadingAndTrailing, throttle } from '@solid-primitives/scheduled';
-import type { LoroDoc, LoroEventBatch } from 'loro-crdt';
+import type { LoroDoc } from 'loro-crdt';
 import {
   type Accessor,
   batch,
@@ -32,53 +12,35 @@ import {
 } from 'solid-js';
 import type { SpreadsheetDocumentSource } from '../context/spreadsheet-source';
 import {
-  appendSpreadsheetAxis,
-  appendSpreadsheetRows,
-  applySpreadsheetCellEntry,
-  createSpreadsheetEntryReader,
-  DEFAULT_COLUMN_WIDTH,
   DEFAULT_SHEET_ID,
   freshSpreadsheetCells,
-  MAX_COLUMN_WIDTH,
-  MIN_COLUMN_WIDTH,
-  parseCellAddress,
-  readSpreadsheetCells,
-  resizeSpreadsheetColumn,
-  SPREADSHEET_CELL_MAPS,
   SPREADSHEET_COLUMNS,
-  SPREADSHEET_DEFAULT_STYLE,
-  SPREADSHEET_MAX_COLUMNS,
-  SPREADSHEET_MAX_ROWS,
   SPREADSHEET_ROWS,
   type SpreadsheetCellEdits,
   type SpreadsheetCells,
-  type SpreadsheetEntryReader,
-  type SpreadsheetLayout,
   type SpreadsheetSelection,
-  splitSpreadsheetSheetKey,
-  spreadsheetSheetKey,
-  validateSpreadsheetCellEdits,
-  writeSpreadsheetCells,
 } from '../core/spreadsheet-document';
-import { createSpreadsheetHistory } from '../core/spreadsheet-history';
 import {
-  addSpreadsheetSheet,
-  deleteSpreadsheetSheet,
-  duplicateSpreadsheetSheet,
-  moveSpreadsheetSheet,
+  type deleteSpreadsheetSheet,
   prepareSpreadsheetImport,
-  readSpreadsheetImages,
-  readSpreadsheetWorkbook,
   registerSpreadsheetImport,
-  renameSpreadsheetSheet,
   SPREADSHEET_IMPORT_CHUNK_CELLS,
   type SpreadsheetSheetInput,
   type SpreadsheetWorkbookSheet,
   writeSpreadsheetImportCells,
 } from '../core/workbook-document';
 import { yieldToPage } from '../core/yield-to-page';
+import {
+  createNativeSpreadsheetBackend,
+  createSpreadsheetStorageBackend,
+  type OfficeImageInsertInput,
+  type SheetsCoreBackendOptions,
+  type SpreadsheetChanges,
+  type SpreadsheetHistoryHandle,
+  type SpreadsheetStorageBackend,
+} from './spreadsheet-storage-backend';
 
-const CELL_MAPS = new Set(SPREADSHEET_CELL_MAPS);
+export type { SpreadsheetChanges } from './spreadsheet-storage-backend';
 
 export type SpreadsheetImportOptions = {
   /** Called with the fraction of cells written. */
@@ -93,102 +55,6 @@ function remoteChangeCount(doc: LoroDoc) {
   for (const [peer, counter] of doc.oplogVersion().toJSON())
     if (peer !== doc.peerIdStr) count += counter;
   return count;
-}
-const LAYOUT_MAPS = new Set([
-  'spreadsheetColumnWidths',
-  'spreadsheetRowAdditions',
-  'spreadsheetColumnAdditions',
-]);
-const REGISTRY_MAPS = new Set([
-  'spreadsheetSheetNames',
-  'spreadsheetSheetOrder',
-  'spreadsheetDeletedSheets',
-  'spreadsheetSheetRevivals',
-  'spreadsheetSheetRetentions',
-]);
-
-/** Changes received since the last refresh, keyed by root map. */
-type PendingChanges = {
-  full: boolean;
-  registry: boolean;
-  cells: Map<string, Map<string, unknown>>;
-  layout: Set<string>;
-  metadata: Set<string>;
-  /** Any table changed; tables are read together, as names span sheets. */
-  tables: boolean;
-};
-const nothingPending = (): PendingChanges => ({
-  full: false,
-  registry: false,
-  cells: new Map(),
-  layout: new Set(),
-  metadata: new Set(),
-  tables: false,
-});
-
-/** Changed cell addresses per sheet; `undefined` means every cell. */
-export type SpreadsheetChanges = Map<string, Set<string> | undefined>;
-
-/** Layout from the small layout maps plus the extent of the in-memory cells,
- * matching `readSpreadsheetLayout` without scanning every document map. */
-function sheetLayout(
-  doc: LoroDoc,
-  sheetId: string,
-  cells: SpreadsheetCells
-): SpreadsheetLayout {
-  const prefix = sheetId === DEFAULT_SHEET_ID ? undefined : `${sheetId}!`;
-  const entries = (name: string) =>
-    Object.entries(doc.getMap(name).toJSON()).flatMap(([key, value]) => {
-      if (prefix)
-        return key.startsWith(prefix)
-          ? [[key.slice(prefix.length), value] as const]
-          : [];
-      return key.includes('!') ? [] : [[key, value] as const];
-    });
-  const allocated = (name: string, initial: number, limit: number) =>
-    entries(name).reduce(
-      (count, [, value]) =>
-        typeof value === 'number' && Number.isInteger(value) && value > 0
-          ? count + Math.min(value, limit)
-          : count,
-      initial
-    );
-  let rowCount = allocated(
-    'spreadsheetRowAdditions',
-    SPREADSHEET_ROWS,
-    SPREADSHEET_MAX_ROWS
-  );
-  let columnCount = allocated(
-    'spreadsheetColumnAdditions',
-    SPREADSHEET_COLUMNS,
-    SPREADSHEET_MAX_COLUMNS
-  );
-  for (const address in cells) {
-    const position = parseCellAddress(address);
-    if (!position) continue;
-    if (position.row >= rowCount) rowCount = position.row + 1;
-    if (position.column >= columnCount) columnCount = position.column + 1;
-  }
-  const columnWidths: Record<number, number> = {};
-  for (const [key, value] of entries('spreadsheetColumnWidths')) {
-    const column = Number(key);
-    if (
-      Number.isInteger(column) &&
-      column >= 0 &&
-      column < SPREADSHEET_MAX_COLUMNS &&
-      typeof value === 'number' &&
-      Number.isFinite(value)
-    )
-      columnWidths[column] = Math.max(
-        MIN_COLUMN_WIDTH,
-        Math.min(MAX_COLUMN_WIDTH, value)
-      );
-  }
-  return {
-    rowCount: Math.min(rowCount, SPREADSHEET_MAX_ROWS),
-    columnCount: Math.min(columnCount, SPREADSHEET_MAX_COLUMNS),
-    columnWidths,
-  };
 }
 
 /**
@@ -215,8 +81,10 @@ function sheetLayoutChanged(
 }
 
 export function createSpreadsheetStore(options: {
+  documentId?: string;
   source: SpreadsheetDocumentSource;
   canEdit: Accessor<boolean>;
+  fetchAssetObjectUrl?: SheetsCoreBackendOptions['fetchAssetObjectUrl'];
 }) {
   const [workbook, setWorkbook] = createSignal<SpreadsheetWorkbookSheet[]>([
     {
@@ -246,11 +114,12 @@ export function createSpreadsheetStore(options: {
   const [canRedo, setCanRedo] = createSignal(false);
   const [historyError, setHistoryError] = createSignal<string>();
   const [revision, setRevision] = createSignal(0);
-  let history: ReturnType<typeof createSpreadsheetHistory> | undefined;
-  const imageCache = new Map<string, string>();
-  // Cells are patched in place: copying a large sheet's cell record on every
-  // edit costs more than the edit. `revision` identifies each change instead.
-  let pending = { ...nothingPending(), full: true };
+  const [isOfficeWorkbook, setIsOfficeWorkbook] = createSignal(false);
+  const [assetVersion, setAssetVersion] = createSignal(0);
+
+  let backend: SpreadsheetStorageBackend = createNativeSpreadsheetBackend();
+  let history: SpreadsheetHistoryHandle | undefined;
+  let imported: Map<string, SpreadsheetCells> | undefined;
   const journal: {
     revision: number;
     changes: SpreadsheetChanges | undefined;
@@ -258,186 +127,12 @@ export function createSpreadsheetStore(options: {
 
   let listen: (() => () => void) | undefined;
   let unsubscribe: (() => void) | undefined;
-  const record = (batch: LoroEventBatch) => {
-    for (const event of batch.events) {
-      const root = event.path[0];
-      if (
-        event.path.length !== 1 ||
-        typeof root !== 'string' ||
-        event.diff.type !== 'map'
-      ) {
-        pending.full = true;
-        continue;
-      }
-      const updated = event.diff.updated;
-      if (CELL_MAPS.has(root)) {
-        let entries = pending.cells.get(root);
-        if (!entries) {
-          entries = new Map();
-          pending.cells.set(root, entries);
-        }
-        // A sheet this store has not read yet is read whole when the registry
-        // change that adds it applies, so skip an import's cell-by-cell diff.
-        let sheetId: string | undefined;
-        let known = true;
-        for (const key of Object.keys(updated)) {
-          const separator = key.indexOf('!');
-          const id =
-            separator === -1 ? DEFAULT_SHEET_ID : key.slice(0, separator);
-          if (id !== sheetId) {
-            sheetId = id;
-            known = workbook().some((sheet) => sheet.id === id);
-          }
-          if (known) entries.set(key, updated[key]);
-        }
-      } else if (LAYOUT_MAPS.has(root)) {
-        for (const key of Object.keys(updated))
-          pending.layout.add(splitSpreadsheetSheetKey(key).sheetId);
-      } else if (root === 'spreadsheetSheetMetadata') {
-        for (const key of Object.keys(updated)) pending.metadata.add(key);
-      } else if (root === 'spreadsheetTables') pending.tables = true;
-      else if (REGISTRY_MAPS.has(root)) pending.registry = true;
-    }
-  };
-
-  // Cells of sheets this store just imported, which the import validated and
-  // wrote unchanged; decoding them back out of Loro takes seconds when large.
-  let imported: Map<string, SpreadsheetCells> | undefined;
-  const readSheet = (
-    doc: LoroDoc,
-    sheet: SpreadsheetSheet,
-    readEntries: SpreadsheetEntryReader,
-    tables: SheetTable[] | undefined
-  ): SpreadsheetWorkbookSheet => {
-    const cells =
-      imported?.get(sheet.id) ??
-      readSpreadsheetCells(doc, sheet.id, readEntries);
-    return {
-      ...sheet,
-      metadata: readSheetMetadata(doc, sheet.id, tables),
-      cells,
-      layout: sheetLayout(doc, sheet.id, cells),
-    };
-  };
-
-  const apply = (doc: LoroDoc): SpreadsheetChanges | undefined => {
-    const changes = pending;
-    pending = nothingPending();
-    if (changes.full) {
-      const next = readSpreadsheetWorkbook(doc);
-      setWorkbook(next);
-      return undefined;
-    }
-    const sheets = new Map(workbook().map((sheet) => [sheet.id, sheet]));
-    const changed: SpreadsheetChanges = new Map();
-    const touched = new Set<string>();
-    let order = workbook().map((sheet) => sheet.id);
-    let tables: Map<string, SheetTable[]> | undefined;
-    if (changes.registry) {
-      const registry = readSpreadsheetSheets(doc);
-      order = registry.map((sheet) => sheet.id);
-      tables = readSpreadsheetTables(doc, order);
-      // Each new sheet reads from one decoding of the cell maps.
-      let readEntries: SpreadsheetEntryReader | undefined;
-      for (const sheet of registry) {
-        const current = sheets.get(sheet.id);
-        if (!current) {
-          readEntries ??= createSpreadsheetEntryReader(doc);
-          sheets.set(
-            sheet.id,
-            readSheet(doc, sheet, readEntries, tables.get(sheet.id))
-          );
-          changed.set(sheet.id, undefined);
-        } else if (current.name !== sheet.name) {
-          sheets.set(sheet.id, { ...current, name: sheet.name });
-          touched.add(sheet.id);
-        }
-      }
-    }
-    const extents = new Map<string, { rows: number; columns: number }>();
-    for (const [map, entries] of changes.cells) {
-      for (const [key, value] of entries) {
-        const { sheetId, field } = splitSpreadsheetSheetKey(key);
-        const sheet = sheets.get(sheetId);
-        const position = parseCellAddress(field);
-        if (
-          !sheet ||
-          !position ||
-          (changed.has(sheetId) && !changed.get(sheetId))
-        )
-          continue;
-        const next = applySpreadsheetCellEntry(sheet.cells[field], map, value);
-        if (next) sheet.cells[field] = next;
-        else delete sheet.cells[field];
-        let addresses = changed.get(sheetId);
-        if (!addresses) {
-          addresses = new Set();
-          changed.set(sheetId, addresses);
-        }
-        addresses.add(field);
-        touched.add(sheetId);
-        const extent = extents.get(sheetId) ?? { rows: 0, columns: 0 };
-        extent.rows = Math.max(extent.rows, position.row + 1);
-        extent.columns = Math.max(extent.columns, position.column + 1);
-        extents.set(sheetId, extent);
-        // A deleted edge cell may shrink an occupied extent; recompute it.
-        if (
-          !next &&
-          (position.row + 1 >= sheet.layout.rowCount ||
-            position.column + 1 >= sheet.layout.columnCount)
-        )
-          changes.layout.add(sheetId);
-      }
-    }
-    for (const id of changes.layout) {
-      const sheet = sheets.get(id);
-      if (!sheet) continue;
-      sheets.set(id, { ...sheet, layout: sheetLayout(doc, id, sheet.cells) });
-      touched.add(id);
-    }
-    for (const [id, extent] of extents) {
-      const sheet = sheets.get(id);
-      if (!sheet || changes.layout.has(id)) continue;
-      if (
-        extent.rows > sheet.layout.rowCount ||
-        extent.columns > sheet.layout.columnCount
-      )
-        sheets.set(id, {
-          ...sheet,
-          layout: {
-            ...sheet.layout,
-            rowCount: Math.max(sheet.layout.rowCount, extent.rows),
-            columnCount: Math.max(sheet.layout.columnCount, extent.columns),
-          },
-        });
-    }
-    if (changes.tables) tables ??= readSpreadsheetTables(doc, order);
-    for (const id of order) {
-      const sheet = sheets.get(id);
-      if (!sheet || (!changes.metadata.has(id) && !tables)) continue;
-      const sheetTables = tables ? tables.get(id) : sheet.metadata?.tables;
-      if (
-        !changes.metadata.has(id) &&
-        JSON.stringify(sheetTables ?? []) ===
-          JSON.stringify(sheet.metadata?.tables ?? [])
-      )
-        continue;
-      sheets.set(id, {
-        ...sheet,
-        metadata: readSheetMetadata(doc, id, sheetTables),
-      });
-      touched.add(id);
-    }
-    if (!changes.registry && !touched.size) return changed;
-    setWorkbook(order.flatMap((id) => sheets.get(id) ?? []));
-    return changed;
-  };
 
   const refresh = () => {
     const doc = options.source.doc();
     if (doc) {
       batch(() => {
-        const changes = apply(doc);
+        const changes = backend.apply(doc, workbook(), setWorkbook, imported);
         if (!changes || changes.size) {
           const next = revision() + 1;
           journal.push({ revision: next, changes });
@@ -480,19 +175,27 @@ export function createSpreadsheetStore(options: {
   };
 
   // Loro is an external imperative system; subscribe only once hydration has
-  // supplied its document. Resetting a sync session also replaces its history.
+  // supplied its document. Resetting a sync session also replaces its backend and history.
   createEffect(
     on(options.source.doc, (doc) => {
       if (!doc) return;
       setHistoryError(undefined);
-      const undo = createSpreadsheetHistory(doc, () =>
+      const nextBackend = createSpreadsheetStorageBackend(doc, {
+        documentId: options.documentId,
+        onAssetUrlReady: () => setAssetVersion((version) => version + 1),
+        fetchAssetObjectUrl: options.fetchAssetObjectUrl,
+      });
+      backend = nextBackend;
+      setIsOfficeWorkbook(nextBackend.kind === 'sheets-core');
+
+      const undo = nextBackend.createHistory(doc, () =>
         setHistoryError(undefined)
       );
       history = undo;
-      pending = { ...nothingPending(), full: true };
+      nextBackend.markFullRefresh();
       listen = () =>
-        doc.subscribe((batch) => {
-          record(batch);
+        doc.subscribe((eventBatch) => {
+          nextBackend.record(eventBatch, workbook());
           refresh();
         });
       unsubscribe = listen();
@@ -502,6 +205,7 @@ export function createSpreadsheetStore(options: {
         unsubscribe = listen = undefined;
         undo.free();
         if (history === undo) history = undefined;
+        nextBackend.dispose();
       });
     })
   );
@@ -512,38 +216,6 @@ export function createSpreadsheetStore(options: {
   const canShiftCoordinates = () =>
     options.source.status() === 'local' ||
     options.source.status() === 'connected';
-
-  /** Write sheet changes as one change, after validating all of them. */
-  function writeSheets(doc: LoroDoc, changes: SheetChanges, origin: string) {
-    for (const change of changes) {
-      if (!workbook().some((sheet) => sheet.id === change.sheetId))
-        throw new Error('This sheet no longer exists.');
-      validateSpreadsheetCellEdits(change.edits);
-      if (
-        change.metadata &&
-        !parseWorkbookMetadata(JSON.stringify(change.metadata))
-      )
-        throw new Error('Invalid sheet layout.');
-    }
-    for (const change of changes) {
-      writeSpreadsheetCells(doc, change.edits, change.sheetId, false);
-      if (change.metadata)
-        writeSheetMetadata(doc, change.sheetId, change.metadata);
-    }
-    doc.commit({ origin });
-  }
-
-  /** Write a sheet's cells as one change, with what they do to its tables:
-   * growing one, filling a calculated column or renaming a column. */
-  function writeCells(
-    doc: LoroDoc,
-    sheetId: string,
-    edits: SpreadsheetCellEdits
-  ) {
-    const changes = tableEditChanges(workbook(), sheetId, edits);
-    if (changes) writeSheets(doc, changes, 'spreadsheet-edit');
-    else writeSpreadsheetCells(doc, edits, sheetId);
-  }
 
   function setActiveSheet(id: string) {
     if (!workbook().some((sheet) => sheet.id === id)) return;
@@ -567,6 +239,25 @@ export function createSpreadsheetStore(options: {
   ): Promise<string[]> {
     const doc = options.source.doc();
     if (!doc || !editable()) return [];
+    if (backend.kind === 'sheets-core') {
+      if (replace) {
+        throw new Error(
+          'Replacing an entire Excel workbook is not supported; append sheets instead.'
+        );
+      }
+      const createdIds: string[] = [];
+      for (const input of inputs) {
+        const id = backend.addSheet(doc, input.name);
+        if (Object.keys(input.cells).length) {
+          backend.writeCells(doc, workbook(), id, input.cells);
+        }
+        createdIds.push(id);
+      }
+      refresh();
+      if (createdIds[0]) setActiveSheet(createdIds[0]);
+      return createdIds;
+    }
+
     const plan = prepareSpreadsheetImport(doc, inputs, replace, images);
     const check = () => {
       if (options.source.doc() !== doc || !editable())
@@ -574,8 +265,6 @@ export function createSpreadsheetStore(options: {
     };
     const undo = history;
     const remote = remoteChangeCount(doc);
-    // Without a listener, Loro skips building change events that list every
-    // cell; the registration reads the new sheets whole.
     unsubscribe?.();
     unsubscribe = undefined;
     undo?.pause();
@@ -593,9 +282,8 @@ export function createSpreadsheetStore(options: {
     } finally {
       if (paused) undo?.resume();
       if (options.source.doc() === doc) {
-        pending.registry = true;
-        // Collaborator changes made meanwhile were not recorded.
-        if (remoteChangeCount(doc) !== remote) pending.full = true;
+        backend.markRegistryRefresh();
+        if (remoteChangeCount(doc) !== remote) backend.markFullRefresh();
         unsubscribe = listen?.();
       }
     }
@@ -621,6 +309,7 @@ export function createSpreadsheetStore(options: {
     workbook,
     revision,
     changesSince,
+    isOfficeWorkbook,
     sheets: () => workbook().map(({ id, name }) => ({ id, name })),
     activeSheetId,
     activeSheet,
@@ -629,7 +318,7 @@ export function createSpreadsheetStore(options: {
     addSheet(name?: string) {
       const doc = options.source.doc();
       if (!doc || !editable()) return;
-      const id = addSpreadsheetSheet(doc, name);
+      const id = backend.addSheet(doc, name);
       refresh();
       setActiveSheet(id);
       return id;
@@ -637,19 +326,19 @@ export function createSpreadsheetStore(options: {
     renameSheet(id: string, name: string) {
       const doc = options.source.doc();
       if (!doc || !editable()) return;
-      renameSpreadsheetSheet(doc, id, name);
+      backend.renameSheet(doc, id, name);
       refresh();
     },
     moveSheet(id: string, index: number) {
       const doc = options.source.doc();
       if (!doc || !editable()) return;
-      moveSpreadsheetSheet(doc, id, index);
+      backend.moveSheet(doc, id, index);
       refresh();
     },
     duplicateSheet(id: string) {
       const doc = options.source.doc();
       if (!doc || !editable()) return;
-      const created = duplicateSpreadsheetSheet(doc, id);
+      const created = backend.duplicateSheet(doc, id);
       refresh();
       setActiveSheet(created);
       return created;
@@ -661,7 +350,7 @@ export function createSpreadsheetStore(options: {
     ) {
       const doc = options.source.doc();
       if (!doc || !editable()) return;
-      deleteSpreadsheetSheet(doc, id, read);
+      backend.deleteSheet(doc, id, read);
       refresh();
     },
     appendSheets: (
@@ -675,31 +364,41 @@ export function createSpreadsheetStore(options: {
     /** The workbook's images by key, for export. */
     images: (keys: Iterable<string>) => {
       const doc = options.source.doc();
-      return doc ? readSpreadsheetImages(doc, new Set(keys)) : {};
+      return doc ? backend.images(doc, keys) : {};
     },
-    /** One image's data URL; images never change, so each is read once. */
+    /** One image's URL (native data URL or authenticated office objectURL). */
     image(key: string) {
+      // Read `assetVersion()` so Solid re-evaluates once an async office asset URL resolves.
+      assetVersion();
       const doc = options.source.doc();
       if (!doc) return;
-      let url = imageCache.get(key);
-      if (url === undefined) {
-        url = readSpreadsheetImages(doc, [key])[key];
-        if (url !== undefined) imageCache.set(key, url);
-      }
-      return url;
+      return backend.image(doc, key);
+    },
+    insertOfficeImage(input: Omit<OfficeImageInsertInput, 'sheetId'>) {
+      const doc = options.source.doc();
+      if (!doc || !editable() || !backend.insertOfficeImage) return;
+      const mediaPath = backend.insertOfficeImage(doc, {
+        ...input,
+        sheetId: activeSheetId(),
+      });
+      refresh();
+      return mediaPath;
+    },
+    officeAssetDescriptor(blobRef: string) {
+      return backend.officeAssetDescriptor?.(blobRef);
     },
     rowCount: () => layout().rowCount,
     columnCount: () => layout().columnCount,
     appendColumns(count: number) {
       const doc = options.source.doc();
       if (!doc || !editable()) return;
-      appendSpreadsheetAxis(doc, 'column', count, activeSheetId());
+      backend.appendColumns(doc, count, activeSheetId());
       refresh();
     },
     resizeColumn(column: number, width: number) {
       const doc = options.source.doc();
       if (!doc || !editable()) return;
-      resizeSpreadsheetColumn(doc, column, width, activeSheetId());
+      backend.resizeColumn(doc, column, width, activeSheetId());
       refresh();
     },
     /** `images` are stored with the change, as images it draws. */
@@ -709,16 +408,7 @@ export function createSpreadsheetStore(options: {
     ) {
       const doc = options.source.doc();
       if (!doc || !editable()) return;
-      if (!parseWorkbookMetadata(JSON.stringify(metadata)))
-        throw new Error('Invalid sheet layout.');
-      const stored = doc.getMap('spreadsheetImages');
-      for (const [key, url] of Object.entries(images)) {
-        if (!validImageKey(key) || !validImageUrl(url))
-          throw new Error('This image cannot be stored.');
-        if (stored.get(key) === undefined) stored.set(key, url);
-      }
-      writeSheetMetadata(doc, activeSheetId(), metadata);
-      doc.commit({ origin: 'spreadsheet-layout' });
+      backend.setMetadata(doc, workbook(), activeSheetId(), metadata, images);
       refresh();
     },
     canChangeStructure: () => editable() && canShiftCoordinates(),
@@ -739,77 +429,13 @@ export function createSpreadsheetStore(options: {
         throw new Error(
           'The workbook changed while moving cells. No changes were applied; try again.'
         );
-      for (const sheet of next) {
-        validateSpreadsheetCellEdits(sheet.cells);
-        if (
-          sheet.metadata &&
-          !parseWorkbookMetadata(JSON.stringify(sheet.metadata))
-        )
-          throw new Error(
-            'The changed layout would exceed the supported sheet size.'
-          );
-      }
-      for (const sheet of next) {
-        const previous = expected.find((item) => item.id === sheet.id)!;
-        const edits: SpreadsheetCellEdits = {};
-        for (const address of new Set([
-          ...Object.keys(previous.cells),
-          ...Object.keys(sheet.cells),
-        ])) {
-          if (
-            JSON.stringify(previous.cells[address]) !==
-            JSON.stringify(sheet.cells[address])
-          )
-            edits[address] = sheet.cells[address]
-              ? { ...SPREADSHEET_DEFAULT_STYLE, ...sheet.cells[address] }
-              : null;
-        }
-        writeSpreadsheetCells(doc, edits, sheet.id, false);
-        if (
-          JSON.stringify(previous.metadata) !== JSON.stringify(sheet.metadata)
-        )
-          writeSheetMetadata(doc, sheet.id, sheet.metadata);
-        for (const key of new Set([
-          ...Object.keys(previous.layout.columnWidths),
-          ...Object.keys(sheet.layout.columnWidths),
-        ])) {
-          if (
-            previous.layout.columnWidths[Number(key)] !==
-            sheet.layout.columnWidths[Number(key)]
-          )
-            resizeSpreadsheetColumn(
-              doc,
-              Number(key),
-              sheet.layout.columnWidths[Number(key)] ?? DEFAULT_COLUMN_WIDTH,
-              sheet.id,
-              false
-            );
-        }
-        for (const [map, addition] of [
-          [
-            'spreadsheetRowAdditions',
-            sheet.layout.rowCount - previous.layout.rowCount,
-          ],
-          [
-            'spreadsheetColumnAdditions',
-            sheet.layout.columnCount - previous.layout.columnCount,
-          ],
-        ] as const)
-          if (addition > 0)
-            doc
-              .getMap(map)
-              .set(
-                spreadsheetSheetKey(crypto.randomUUID(), sheet.id),
-                addition
-              );
-      }
-      doc.commit({ origin: 'spreadsheet-axis-change' });
+      backend.applyStructure(doc, expected, next);
       refresh();
     },
     appendRows(count: number) {
       const doc = options.source.doc();
       if (!doc || !editable()) return;
-      appendSpreadsheetRows(doc, count, activeSheetId());
+      backend.appendRows(doc, count, activeSheetId());
       refresh();
     },
     ready: options.source.ready,
@@ -838,13 +464,13 @@ export function createSpreadsheetStore(options: {
       const doc = options.source.doc();
       if (!doc || !editable() || !workbook().some((sheet) => sheet.id === id))
         return;
-      writeCells(doc, id, edits);
+      backend.writeCells(doc, workbook(), id, edits);
       refresh();
     },
     setCells(edits: SpreadsheetCellEdits) {
       const doc = options.source.doc();
       if (!doc || !editable()) return;
-      writeCells(doc, activeSheetId(), edits);
+      backend.writeCells(doc, workbook(), activeSheetId(), edits);
       refresh();
     },
     /** Write cells and metadata of several sheets as one change, such as a
@@ -852,7 +478,7 @@ export function createSpreadsheetStore(options: {
     editSheets(changes: SheetChanges) {
       const doc = options.source.doc();
       if (!doc || !editable() || !changes.length) return;
-      writeSheets(doc, changes, 'spreadsheet-table');
+      backend.writeSheets(doc, workbook(), changes, 'spreadsheet-table');
       refresh();
     },
     undo() {

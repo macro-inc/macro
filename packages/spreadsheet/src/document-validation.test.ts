@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { LoroCounter, LoroDoc, LoroMap, LoroText } from 'loro-crdt';
 import { afterEach, describe, expect, it } from 'vitest';
 import { validateSpreadsheetDocument } from './document-validation';
+import { isSpreadsheetSheetId } from './spreadsheet-sheet-registry';
 
 const docs: LoroDoc[] = [];
 function workbook() {
@@ -139,5 +140,16 @@ describe('spreadsheet document validation outside sync', () => {
     const doc = workbook();
     doc.getText('spreadsheetValues').insert(0, 'not a map');
     expect(() => validateSpreadsheetDocument(doc)).toThrow();
+  });
+
+  it('accepts sheets_core tilde-disambiguated sheet ids while rejecting delimiters', () => {
+    expect(isSpreadsheetSheetId('1')).toBe(true);
+    expect(isSpreadsheetSheetId('1~2')).toBe(true);
+    expect(isSpreadsheetSheetId('sheet_1~3-a')).toBe(true);
+    expect(isSpreadsheetSheetId('bad!id')).toBe(false);
+    expect(isSpreadsheetSheetId('bad/id')).toBe(false);
+    expect(isSpreadsheetSheetId('bad\\id')).toBe(false);
+    expect(isSpreadsheetSheetId('')).toBe(false);
+    expect(isSpreadsheetSheetId('a'.repeat(129))).toBe(false);
   });
 });

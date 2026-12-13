@@ -65,6 +65,7 @@ describe('download type gating', () => {
     'csv',
     'zip',
     'xlsx',
+    'xlsm',
     'pptx',
     'psd',
     'ai',
@@ -154,6 +155,19 @@ describe('download by id', () => {
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
     );
     expect(savedFile().size).toBe(3);
+  });
+
+  it("saves an Excel workbook's server export under its filename", async () => {
+    mocks.exportDocument.mockResolvedValue(new Uint8Array([4, 5, 6, 7]));
+
+    await makeDownloadAction().execute([documentRow('xlsx')]);
+
+    expect(mocks.exportDocument).toHaveBeenCalledWith({ documentId: 'doc-1' });
+    expect(savedFile().name).toBe('Plan.xlsx');
+    expect(savedFile().type).toBe(
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    expect(savedFile().size).toBe(4);
   });
 
   it('saves the latest stored version under its stored name', async () => {

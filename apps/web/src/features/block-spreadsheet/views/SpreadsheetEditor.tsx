@@ -126,6 +126,8 @@ export function SpreadsheetEditor(props: {
   ownsClipboard?: (event: ClipboardEvent) => boolean;
   onExport: (content: string) => void;
   onExportXlsx: (bytes: Uint8Array) => void;
+  /** Full-parity backend export for live `.xlsx`/`.xlsm` (`sheets_core`) workbooks. */
+  onExportOffice?: (signal: AbortSignal) => Promise<void>;
   /**
    * Hands the toolbar's downloads to actions outside it, such as the file
    * menu. The function returns false while the sheet can't be exported yet.
@@ -352,6 +354,7 @@ export function SpreadsheetEditor(props: {
     calculationReady: () => !calculation.busy() && !calculation.error(),
     commit: grid.commit,
     onExport: props.onExportXlsx,
+    onExportOffice: props.onExportOffice,
   });
   // A drawing to scroll to, select and focus; each request a new nonce.
   const [revealDrawing, setRevealDrawing] = createSignal<{
@@ -362,6 +365,7 @@ export function SpreadsheetEditor(props: {
     setRevealDrawing((current) => ({ id, nonce: (current?.nonce ?? 0) + 1 }));
   let insertedDrawing: string | undefined;
   const drawingActions = createDrawingActions({
+    documentId: props.documentId,
     store: props.store,
     canEdit: editable,
     selection: grid.selection,
@@ -558,14 +562,16 @@ export function SpreadsheetEditor(props: {
         editor.setSelectionRange(editor.value.length, editor.value.length);
     } else focusGrid();
   };
-  const canExport = () =>
+  const canExport = (format: SpreadsheetDownloadFormat = 'csv') =>
     props.store.ready() &&
-    !calculation.busy() &&
-    !calculation.error() &&
+    ((format === 'xlsx' &&
+      props.store.isOfficeWorkbook() &&
+      !!props.onExportOffice) ||
+      (!calculation.busy() && !calculation.error())) &&
     !grid.editing() &&
     !workbookActions.busy();
   props.onDownloadReady?.((format) => {
-    if (!canExport()) return false;
+    if (!canExport(format)) return false;
     command(format === 'xlsx' ? 'export-xlsx' : 'export-csv');
     return true;
   });

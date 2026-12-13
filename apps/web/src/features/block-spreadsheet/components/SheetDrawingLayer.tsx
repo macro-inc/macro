@@ -12,8 +12,8 @@ import { SpreadsheetShape, shapeText } from './SpreadsheetShape';
 
 /** A line is easier to press with this much room, in pixels. */
 const MIN_TARGET = 10;
-/** Images a browser shows itself. */
-const SHOWN_IMAGE = /^data:image\/(?:png|jpeg|gif|webp|bmp);/;
+/** Images a browser shows itself (native data URLs and authenticated office blob URLs). */
+const SHOWN_IMAGE = /^(?:data:image\/(?:png|jpeg|gif|webp|bmp);|blob:)/;
 
 export type DrawingRect = {
   left: number;

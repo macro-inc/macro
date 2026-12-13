@@ -6,10 +6,19 @@ import {
   type SyncSourceEvent,
 } from '@macro-inc/collaboration/collab/source';
 import { InMemoryWALStore } from '@macro-inc/collaboration/collab/wal';
-import { LoroDoc } from 'loro-crdt';
+import { LoroDoc, LoroMap } from 'loro-crdt';
 import { errAsync, okAsync } from 'neverthrow';
 import { createRoot } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
+import {
+  CELLS_CONTAINER,
+  EMPTY_CELLS_CANONICAL_HASH,
+  OPC_TYPES_CONTAINER,
+  SHEET_ORDER_CONTAINER,
+  SHEETS_CONTAINER,
+  SHEETS_CORE_SCHEMA_VERSION,
+  SHEETS_META_CONTAINER,
+} from '../core/sheets-core-backend';
 import {
   readSpreadsheetCells,
   writeSpreadsheetCells,
@@ -411,6 +420,95 @@ describe('spreadsheet session', () => {
     expect(readSpreadsheetCells(session.doc()!).A1.value).toBe('recovered');
     expect(session.error()).toBeUndefined();
     dispose();
+    remote.free();
+  });
+
+  it('opens a sheets_core schema_version 1 snapshot without corrupting nested maps and rejects newer versions', async () => {
+    const remote = new LoroDoc();
+    const meta = remote.getMap(SHEETS_META_CONTAINER);
+    meta.set('schema_version', SHEETS_CORE_SCHEMA_VERSION);
+    meta.set('main_part', '/xl/workbook.xml');
+    meta.set(
+      'workbook_content_type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml'
+    );
+    meta.set('workbook_raw', '<workbook><sheets/></workbook>');
+    meta.set('workbook_sheets_hash', '0'.repeat(64));
+    remote.getMap(OPC_TYPES_CONTAINER).set('raw', '<Types/>');
+    const sheet = remote
+      .getMap(SHEETS_CONTAINER)
+      .setContainer('1~2', new LoroMap());
+    sheet.set('sheet_id', '1~2');
+    sheet.set('ooxml_id', 1);
+    sheet.set('name', 'Sheet1');
+    sheet.set('rel_id', 'rId1');
+    sheet.set('part_path', '/xl/worksheets/sheet1.xml');
+    sheet.set(
+      'content_type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml'
+    );
+    sheet.set('state', '');
+    sheet.set('is_worksheet', true);
+    sheet.set('raw_xml', '<worksheet><sheetData/></worksheet>');
+    sheet.set('canonical_hash', EMPTY_CELLS_CANONICAL_HASH);
+    const cells = remote
+      .getMap(CELLS_CONTAINER)
+      .setContainer('1~2', new LoroMap());
+    cells.set('A1', JSON.stringify({ value: { Number: 7 } }));
+    remote.getMovableList(SHEET_ORDER_CONTAINER).push('1~2');
+    remote.commit();
+
+    const transport = fakeLiveSource();
+    let dispose = () => {};
+    const session = createRoot((cleanup) => {
+      dispose = cleanup;
+      return createSpreadsheetSession(
+        {
+          documentId: transport.live.documentId,
+          canEdit: () => true,
+          syncSource: transport.live,
+          doInitialSync: () =>
+            okAsync({
+              snapshot: remote.export({ mode: 'snapshot' }),
+              awareness: new Uint8Array(),
+            }),
+        },
+        memoryPersistence()
+      );
+    });
+    await vi.waitFor(() => expect(session.ready()).toBe(true));
+    expect(session.error()).toBeUndefined();
+    expect(
+      session.doc()!.getMovableList(SHEET_ORDER_CONTAINER).toArray()
+    ).toEqual(['1~2']);
+    dispose();
+
+    // Newer sheets_core schema_version must be rejected safely.
+    meta.set('schema_version', 99);
+    remote.commit();
+    const newerTransport = fakeLiveSource();
+    let disposeNewer = () => {};
+    const newerSession = createRoot((cleanup) => {
+      disposeNewer = cleanup;
+      return createSpreadsheetSession(
+        {
+          documentId: newerTransport.live.documentId,
+          canEdit: () => true,
+          syncSource: newerTransport.live,
+          doInitialSync: () =>
+            okAsync({
+              snapshot: remote.export({ mode: 'snapshot' }),
+              awareness: new Uint8Array(),
+            }),
+        },
+        memoryPersistence()
+      );
+    });
+    await vi.waitFor(() =>
+      expect(newerSession.error()).toContain('newer format')
+    );
+    expect(newerSession.ready()).toBe(false);
+    disposeNewer();
     remote.free();
   });
 });

@@ -617,6 +617,8 @@ export function readSheetDrawings(options: {
   theme: (string | undefined)[];
   warnings: Set<string>;
   state: DrawingImports;
+  /** Optional resolver for offloaded binary image parts (e.g. `sheets_core` `opcAssets`). */
+  resolveImage?: (partPath: string) => string | undefined;
   locate: (x: number, y: number) => DrawingPoint | undefined;
   /** A drawing's size in EMU, from its anchor. */
   extent: (placement: {
@@ -766,12 +768,9 @@ export function readSheetDrawings(options: {
       return;
     }
     if (content.type === 'pic') {
-      const image = importImage(
-        archive,
-        target.target,
-        options.state,
-        warnings
-      );
+      const image = options.resolveImage
+        ? options.resolveImage(target.target)
+        : importImage(archive, target.target, options.state, warnings);
       if (!image) return;
       drawings.push({
         ...placement,

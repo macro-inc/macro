@@ -8,13 +8,19 @@ import { getFileDocumentBlob, loadFileDocumentData } from './file-document';
 
 const DOCX_MIME =
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const XLSX_MIME =
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const XLSM_MIME = 'application/vnd.ms-excel.sheet.macroEnabled.12';
 
-// Storage answers 409 while a newly uploaded Word document's parts are still
-// being extracted; the Word editor waits as long for its first open.
+// Storage answers 409 while a newly uploaded Office document's parts are still
+// being extracted; the editor waits as long for its first open.
 const EXPORT_PROCESSING_WAIT_MS = 30_000;
 const EXPORT_PROCESSING_RETRY_MS = 1_000;
 
-async function downloadExportedDocx(documentId: string, signal: AbortSignal) {
+async function downloadExportedOfficeDocument(
+  documentId: string,
+  signal: AbortSignal
+) {
   const deadline = Date.now() + EXPORT_PROCESSING_WAIT_MS;
   for (;;) {
     const bytes = await ResultAsync.fromPromise(
@@ -79,8 +85,31 @@ export function exportedDocxDownloadSource(
     }),
     load: ({ signal }) =>
       catchToResult(async () => {
-        const bytes = await downloadExportedDocx(documentId, signal);
+        const bytes = await downloadExportedOfficeDocument(documentId, signal);
         return { blob: new Blob([bytes.slice().buffer], { type: DOCX_MIME }) };
+      }),
+  };
+}
+
+/**
+ * An Excel workbook (`.xlsx` or `.xlsm`) as document storage exports it from
+ * the live sync room (or original upload), named under its own extension.
+ */
+export function exportedSpreadsheetDownloadSource(
+  documentId: string,
+  documentName: string,
+  fileType: 'xlsx' | 'xlsm'
+): DownloadSource {
+  const mime = fileType === 'xlsm' ? XLSM_MIME : XLSX_MIME;
+  return {
+    id: documentId,
+    name: formatDocumentName(documentName || 'Spreadsheet', fileType, {
+      caseInsensitiveSuffix: true,
+    }),
+    load: ({ signal }) =>
+      catchToResult(async () => {
+        const bytes = await downloadExportedOfficeDocument(documentId, signal);
+        return { blob: new Blob([bytes.slice().buffer], { type: mime }) };
       }),
   };
 }

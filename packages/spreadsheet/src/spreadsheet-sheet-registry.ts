@@ -5,7 +5,7 @@ export const DEFAULT_SHEET_ID = 'sheet1';
 export type SpreadsheetSheet = { id: string; name: string };
 
 export function isSpreadsheetSheetId(value: unknown): value is string {
-  return typeof value === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(value);
+  return typeof value === 'string' && /^[a-zA-Z0-9_~-]{1,128}$/.test(value);
 }
 
 export function validateSpreadsheetSheetName(name: string): string {

@@ -30,6 +30,7 @@ import { useCanEdit, useGetPermissions } from '@core/signal/permissions';
 import { getDisplayName, tryMacroId } from '@core/user';
 import { useBlockDocumentName } from '@core/util/currentBlockDocumentName';
 import { downloadFile } from '@filesystem/download';
+import { downloadOfficeExport } from '@queries/storage/office-runtime';
 import { createMediaQuery } from '@solid-primitives/media';
 import { createSignal, onCleanup, onMount, Show } from 'solid-js';
 import { SpreadsheetSkeleton } from './components/SpreadsheetSkeleton';
@@ -147,6 +148,7 @@ function SpreadsheetBlockContent(props: { share?: string }) {
               doInitialSync: data()!.doInitialSync,
             });
             const store = createSpreadsheetStore({
+              documentId,
               source: {
                 ...source,
                 peers: () =>
@@ -178,7 +180,9 @@ function SpreadsheetBlockContent(props: { share?: string }) {
                           type: 'document',
                           id: documentId,
                           name: name(),
-                          fileType: 'spreadsheet',
+                          fileType:
+                            blockMetadataSignal.get()?.fileType ??
+                            'spreadsheet',
                           blockParams: spreadsheetChatContext(
                             store.activeSheet(),
                             store.selection()
@@ -206,6 +210,22 @@ function SpreadsheetBlockContent(props: { share?: string }) {
                         store={store}
                         name={name()}
                         onDownloadReady={sheetDownload.register}
+                        onExportOffice={async (signal) => {
+                          const exported = await downloadOfficeExport(
+                            documentId,
+                            name(),
+                            {
+                              signal,
+                              fileType: blockMetadataSignal.get()?.fileType,
+                            }
+                          );
+                          await downloadFile(
+                            new Blob([exported.bytes.slice().buffer], {
+                              type: exported.mimeType,
+                            }),
+                            exported.filename
+                          );
+                        }}
                         onExportXlsx={(bytes) =>
                           downloadFile(
                             new Blob([bytes.slice().buffer], {

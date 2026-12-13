@@ -144,7 +144,7 @@ function forgetClientLocation(args: DocumentLocationArgs) {
   }
 }
 
-function invalidateDocumentLocation(args: DocumentLocationArgs) {
+export function invalidateDocumentLocation(args: DocumentLocationArgs) {
   forgetClientLocation(args);
 
   return queryClient.invalidateQueries({

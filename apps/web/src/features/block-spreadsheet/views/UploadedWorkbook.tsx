@@ -8,7 +8,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { downloadFile } from '@filesystem/download';
 import { createQuery } from '@tanstack/solid-query';
 import { Button } from '@ui';
-import { createSignal, For, onCleanup, Show } from 'solid-js';
+import { createSignal, onCleanup, Show } from 'solid-js';
 import { SpreadsheetSkeleton } from '../components/SpreadsheetSkeleton';
 import {
   prepareSpreadsheetImport,
@@ -21,25 +21,21 @@ import { yieldToPage } from '../core/yield-to-page';
 import { createDraftActions } from '../primitives/create-draft-actions';
 import { createLocalSpreadsheetSource } from '../primitives/create-local-spreadsheet-source';
 import { createSpreadsheetStore } from '../primitives/create-spreadsheet-store';
-import { importWorkbookFile } from '../primitives/workbook-file-client';
 import { createSpreadsheetDocument } from '../queries/create-spreadsheet';
 import { saveSpreadsheetDraft } from '../queries/save-spreadsheet-draft';
 import { uploadedWorkbookQuery } from '../queries/uploaded-workbook';
 import { spreadsheetMentions } from '../spreadsheet-mentions';
 import { SpreadsheetEditor } from './SpreadsheetEditor';
 
-/** Used by both the old /unknown URLs and CSV blocks, including channel splits. */
+/** Read-only preview and conversion for uploaded CSV files. */
 export default function UploadedWorkbook() {
   const id = useBlockId();
   const query = createQuery(() =>
-    uploadedWorkbookQuery(
-      {
-        id,
-        version: blockMetadataSignal.get()?.documentVersionId ?? 0,
-        fileType: blockMetadataSignal.get()?.fileType ?? '',
-      },
-      importWorkbookFile
-    )
+    uploadedWorkbookQuery({
+      id,
+      version: blockMetadataSignal.get()?.documentVersionId ?? 0,
+      fileType: blockMetadataSignal.get()?.fileType ?? '',
+    })
   );
   return (
     <Show
@@ -164,7 +160,7 @@ function UploadedWorkbookPreview(props: {
     <div class="flex size-full min-h-0 flex-col">
       <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-edge-muted px-3 py-2 text-xs text-ink-muted">
         <span>
-          Uploaded workbook · Convert to edit and collaborate. The original file
+          Uploaded CSV · Convert to edit and collaborate. The original file
           stays available.
         </span>
         <Button
@@ -175,16 +171,6 @@ function UploadedWorkbookPreview(props: {
         >
           {actions.pending() ? 'Saving…' : 'Edit in Macro'}
         </Button>
-        <Show when={props.workbook.warnings.length}>
-          <details class="w-full">
-            <summary>Import notes ({props.workbook.warnings.length})</summary>
-            <ul class="list-disc pl-5 pt-2">
-              <For each={props.workbook.warnings}>
-                {(warning) => <li>{warning}</li>}
-              </For>
-            </ul>
-          </details>
-        </Show>
       </div>
       <SpreadsheetEditor
         phone={isMobile()}

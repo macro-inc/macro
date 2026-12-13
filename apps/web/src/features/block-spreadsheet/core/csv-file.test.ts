@@ -3,15 +3,23 @@ import { encodeCsv } from './csv-export';
 import { csvImportEdits } from './sheet-operations';
 import { decodeCsv, isUploadedWorkbook } from './uploaded-workbook';
 
-describe('uploaded Excel/CSV detection', () => {
-  it.each(['xlsx', 'XLSX', 'xlsm', 'XLSM', 'csv', 'CSV'])(
-    'recognizes %s',
-    (type) => expect(isUploadedWorkbook(type)).toBe(true)
+describe('uploaded CSV detection', () => {
+  it.each(['csv', 'CSV'])('recognizes %s', (type) =>
+    expect(isUploadedWorkbook(type)).toBe(true)
   );
-  it.each(['xls', 'xltm', 'pdf', 'spreadsheet', '', null, undefined])(
-    'rejects %s',
-    (type) => expect(isUploadedWorkbook(type)).toBe(false)
-  );
+  it.each([
+    'xlsx',
+    'XLSX',
+    'xlsm',
+    'XLSM',
+    'xls',
+    'xltm',
+    'pdf',
+    'spreadsheet',
+    '',
+    null,
+    undefined,
+  ])('rejects %s', (type) => expect(isUploadedWorkbook(type)).toBe(false));
 });
 describe('CSV file import and export', () => {
   it('reads BOM, CRLF, embedded newlines, escaped quotes, Unicode, empty and trailing fields', () => {

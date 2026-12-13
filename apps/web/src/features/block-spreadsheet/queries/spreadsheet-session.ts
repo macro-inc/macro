@@ -27,6 +27,10 @@ import { type Accessor, createSignal, onCleanup } from 'solid-js';
 import { match } from 'ts-pattern';
 import type { SpreadsheetDocumentSource } from '../context/spreadsheet-source';
 import {
+  SHEETS_CORE_SCHEMA_VERSION,
+  SHEETS_META_CONTAINER,
+} from '../core/sheets-core-backend';
+import {
   DEFAULT_SHEET_ID,
   parseCellAddress,
   SPREADSHEET_FORMAT_VERSION,
@@ -81,6 +85,7 @@ export function createSpreadsheetSession(
 ): SpreadsheetDocumentSource {
   const manager = new LoroManager(SPREADSHEET_LORO_SCHEMA, {
     documentId: options.documentId,
+    mirror: false,
   });
   const snapshotStore =
     persistence?.snapshots ??
@@ -188,12 +193,26 @@ export function createSpreadsheetSession(
   }
 
   async function startEditor(): Promise<void> {
-    const version = manager.doc.getMap('spreadsheetMeta').get('formatVersion');
-    if (version !== undefined && version !== SPREADSHEET_FORMAT_VERSION) {
-      setError(
-        'This spreadsheet uses a newer format. Update Macro to open it.'
-      );
-      return;
+    const sheetsVersion = manager.doc
+      .getMap(SHEETS_META_CONTAINER)
+      .get('schema_version');
+    if (sheetsVersion !== undefined) {
+      if (sheetsVersion !== SHEETS_CORE_SCHEMA_VERSION) {
+        setError(
+          'This spreadsheet uses a newer format. Update Macro to open it.'
+        );
+        return;
+      }
+    } else {
+      const version = manager.doc
+        .getMap('spreadsheetMeta')
+        .get('formatVersion');
+      if (version !== undefined && version !== SPREADSHEET_FORMAT_VERSION) {
+        setError(
+          'This spreadsheet uses a newer format. Update Macro to open it.'
+        );
+        return;
+      }
     }
     // Persist the base before accepting edits so a crash can always replay
     // WAL entries against a valid snapshot on the next load.
