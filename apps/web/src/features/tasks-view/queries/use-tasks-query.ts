@@ -106,8 +106,11 @@ export type UseTasksDataSourceOptions = {
   wholeDayZone?: Accessor<string | undefined>;
   /** Order each group's rows as a tree: a subtask right after its parent. */
   tree?: Accessor<boolean>;
-  /** With `tree`, whether the rows nested under this task are hidden. */
-  isTaskCollapsed?: (taskId: string) => boolean;
+  /**
+   * With `tree`, whether the rows nested under this task are hidden; `depth`
+   * is the task's level, 0 at the top.
+   */
+  isTaskCollapsed?: (taskId: string, depth: number) => boolean;
 };
 
 export type TasksDataSourceItem = SoupRow<TaskEntityWithProperties>;

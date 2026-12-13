@@ -8,12 +8,14 @@
   --task-col-initiative: 8rem;
 }
 
-/* Tree layout: one indent step, the toggle's width (1.5rem) plus the gap
-   after it (0.25rem), so a subtask's toggle sits under its parent's
-   Priority. */
+/* Tree layout: one indent step. The toggle (1.5rem) and the gap after it
+   (0.25rem) are wider than a step, so the toggle reaches back over the step
+   before it (`--task-tree-toggle-reach`): a subtask's toggle sits under its
+   parent's Priority, and the subtask's Priority stays on its step. */
 .task-grid-row,
 .task-tree-content-hits {
-  --task-tree-step: 1.75rem;
+  --task-tree-step: 1.25rem;
+  --task-tree-toggle-reach: 1.75rem;
 }
 
 /* Include spacing inside visible tracks so hidden columns leave no grid gaps.
@@ -84,6 +86,15 @@
 
 [data-fill='selected-highlighted'] .task-tree-caret {
   --task-row-fill: var(--color-list-selected-highlighted);
+}
+
+/* Tree layout: a first-level subtask's toggle reaches 0.5rem back past the
+   start of the content cell, into the gap after the checkbox. The content's
+   clip starts that much earlier, so the toggle isn't cut. */
+.task-grid-row .task-tree-clip {
+  width: calc(100% + 0.5rem);
+  margin-inline-start: -0.5rem;
+  padding-inline-start: 0.5rem;
 }
 
 /* Tree layout: a row's search matches start under its name, so the thread

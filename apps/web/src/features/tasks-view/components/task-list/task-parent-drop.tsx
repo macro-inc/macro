@@ -2,7 +2,6 @@ import {
   FAST_POINTER_START,
   fastPointerHold,
 } from '@app/components/drag-drop/fast-pointer-hold';
-import { removeValue } from '@app/lib/signals/store-array-updaters';
 import { createFlip } from '@app/util/flip';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
@@ -37,6 +36,7 @@ import {
   tasksToReparent,
 } from '../../core/task-reparent';
 import { taskParentId } from '../../core/task-tree';
+import { setTaskTreeExpanded } from '../../core/task-tree-expansion';
 import { createTaskReparent } from '../../primitives/create-task-reparent';
 import type { TasksDataSourceItem } from '../../queries/use-tasks-query';
 import { useTasksView } from '../../tasks-view-context';
@@ -335,7 +335,7 @@ function createTaskParentDrop(): TaskParentDrop | undefined {
       setLanding(dropped);
       setSaving((count) => count + 1);
       if (parentId !== undefined) {
-        setState('collapsedTaskIds', removeValue(parentId));
+        setTaskTreeExpanded(setState, parentId, true);
       }
     });
     const clearSelection = draggedSelectionClearer(data);

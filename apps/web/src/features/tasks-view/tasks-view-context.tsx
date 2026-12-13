@@ -26,7 +26,6 @@ import {
 } from '@app/lib/core/constant/featureFlags';
 import { t } from '@app/lib/i18n';
 import { makePersistedState } from '@app/lib/persistence';
-import { removeValue } from '@app/lib/signals/store-array-updaters';
 import {
   createSearchParams,
   useNavigate,
@@ -78,6 +77,10 @@ import { toTaskBoardGrouping } from './core/task-board';
 import type { DateBucketBoundaries } from './core/task-due-date';
 import { displayedTaskLayout } from './core/task-layout';
 import { isProjectTab } from './core/task-navigation';
+import {
+  isTaskTreeCollapsed,
+  setTaskTreeExpanded,
+} from './core/task-tree-expansion';
 import type { TaskFacetContext } from './filters/task-facets';
 import { DEFAULT_TASK_FACET_SELECTION } from './filters/task-facets';
 import {
@@ -298,6 +301,8 @@ const [TasksViewStateProvider, useTasksView] = createAssertedContextProvider<
         startDate: initial.startDate,
         collapsedGroupIds: [...(initial.collapsedGroupIds ?? [])],
         collapsedTaskIds: [...(initial.collapsedTaskIds ?? [])],
+        expandedTaskIds: [...(initial.expandedTaskIds ?? [])],
+        treeDepth: initial.treeDepth,
         collapsedSidebarSectionIds: [
           ...(initial.collapsedSidebarSectionIds ?? []),
         ],
@@ -639,7 +644,8 @@ const [TasksViewStateProvider, useTasksView] = createAssertedContextProvider<
       },
       board: () => state.layout === 'board',
       tree: () => state.layout === 'tree',
-      isTaskCollapsed: (taskId) => state.collapsedTaskIds.includes(taskId),
+      isTaskCollapsed: (taskId, depth) =>
+        isTaskTreeCollapsed(state, taskId, depth),
       calendar,
       wholeDayZone,
     })
@@ -959,7 +965,7 @@ function TasksSubtaskHost(props: ParentProps) {
 
   const addSubtask = (parentId: string) => {
     // In the tree layout the subtask shows under its parent once saved.
-    tasksView.setState('collapsedTaskIds', removeValue(parentId));
+    setTaskTreeExpanded(tasksView.setState, parentId, true);
 
     if (tasksView.createTask) {
       tasksView.createTask({

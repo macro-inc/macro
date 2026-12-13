@@ -62,6 +62,10 @@ import {
   isTaskListColumn,
   taskPropertyColumnId,
 } from '../../core/task-columns';
+import {
+  TASK_TREE_DEPTH_ALL,
+  TASK_TREE_DEPTH_DEFAULT,
+} from '../../core/task-tree-expansion';
 import { TasksContent } from '../../tasks-content';
 import {
   type TasksViewContext,
@@ -351,7 +355,9 @@ async function mountTaskList(
     TasksViewProviderProps,
     'scopeKey' | 'onCreateTask' | 'hideTaskProject' | 'hideTaskAssignees'
   > = {},
-  collapsedGroupTasks: TaskEntityWithProperties[] = []
+  collapsedGroupTasks: TaskEntityWithProperties[] = [],
+  /** How many tree levels show open; the tests read every level unless set. */
+  treeDepth: number = TASK_TREE_DEPTH_ALL
 ) {
   const { router, dispose } = createRoot((dispose) => ({
     router: createSplitRouter({
@@ -446,7 +452,11 @@ async function mountTaskList(
                               <TagSetsProvider tagSets={() => []}>
                                 <TasksViewProvider
                                   {...host}
-                                  initialState={{ layout, groupBy: 'status' }}
+                                  initialState={{
+                                    layout,
+                                    groupBy: 'status',
+                                    treeDepth,
+                                  }}
                                   sourceFactory={(_state, options) =>
                                     groupSource(
                                       tasks,
@@ -791,6 +801,28 @@ it('nests subtasks one level deeper, with a caret only on a task that has subtas
   expect(list.caret('child')).not.toBeNull();
   expect(list.caret('grandchild')).toBeNull();
   expect(list.caret('other')).toBeNull();
+});
+
+it('opens only the top level by default, and a caret opens a deeper task', async () => {
+  const list = await mountTaskList(
+    FAMILY,
+    'tree',
+    {},
+    [],
+    TASK_TREE_DEPTH_DEFAULT
+  );
+
+  await vi.waitFor(() =>
+    expect(list.rowIds()).toEqual([
+      GROUP_ROW,
+      ...['parent', 'child', 'other'].map(rowOf),
+    ])
+  );
+  expect(list.caret('parent')?.getAttribute('aria-expanded')).toBe('true');
+  expect(list.caret('child')?.getAttribute('aria-expanded')).toBe('false');
+
+  await list.click(list.caret('child')!);
+  expect(list.rowIds()).toEqual(FAMILY_ROWS);
 });
 
 it('hides and shows the subtasks on a caret click, without opening the task', async () => {

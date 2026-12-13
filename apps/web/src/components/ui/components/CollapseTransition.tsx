@@ -10,7 +10,9 @@ import {
 } from 'solid-js';
 import { Transition } from 'solid-transition-group';
 
-const COLLAPSE_DURATION = 140;
+/** How long an open or a close takes, and its easing; shared by list rows. */
+export const COLLAPSE_DURATION = 140;
+export const COLLAPSE_EASING = 'ease-out';
 
 export type CollapseTransitionProps = {
   open: boolean;
@@ -144,7 +146,7 @@ export function CollapseTransition(props: CollapseTransitionProps) {
     };
     const options: KeyframeAnimationOptions = {
       duration: COLLAPSE_DURATION,
-      easing: 'ease-out',
+      easing: COLLAPSE_EASING,
       fill: 'both',
     };
     running = { target, content: element };

@@ -1,4 +1,5 @@
 import { type ListActivation, useListInteractions } from '@app/components/list';
+import { createRowPresence } from '@app/components/list/create-row-presence';
 import { ListViewport } from '@app/components/list/ListViewport';
 import {
   resolveEntityActionViewContext,
@@ -60,6 +61,10 @@ import {
 } from 'solid-js';
 import type { VirtualizerHandle } from 'virtua/solid';
 import { isTaskListColumn, type TaskListColumn } from '../../core/task-columns';
+import {
+  isTaskTreeCollapsed,
+  setTaskTreeExpanded,
+} from '../../core/task-tree-expansion';
 import {
   createTasksListEntryStorage,
   DEFAULT_TASKS_LIST_STATE,
@@ -208,29 +213,52 @@ export function TaskList(props: TaskListProps) {
   );
   const isGroupExpanded = (groupId: string) =>
     !state.collapsedGroupIds.includes(groupId);
-  const setGroupExpanded = (groupId: string, expanded: boolean) =>
+  const setGroupExpanded = (groupId: string, expanded: boolean) => {
+    presence.arm();
     setState(
       'collapsedGroupIds',
       expanded ? removeValue(groupId) : addUnique(groupId)
     );
-  const toggleGroup = (groupId: string) =>
+  };
+  const toggleGroup = (groupId: string) => {
+    presence.arm();
     setState('collapsedGroupIds', toggleValue(groupId));
-  const isTaskExpanded = (taskId: string) =>
-    !state.collapsedTaskIds.includes(taskId);
-  const setTaskExpanded = (taskId: string, expanded: boolean) =>
-    setState(
-      'collapsedTaskIds',
-      expanded ? removeValue(taskId) : addUnique(taskId)
-    );
+  };
   /** A task row's place in the tree layout; none in the other layouts. */
   const treeMeta = (rowId: string) => source.treeMeta?.(rowId);
+  /** Each task's depth in the tree, for the tasks whose rows show. */
+  const taskDepths = createMemo(() => {
+    const depths = new Map<string, number>();
+    for (const row of source.items()) {
+      if (row.kind !== 'entity') continue;
+      const depth = treeMeta(row.id)?.depth;
+      if (depth !== undefined) depths.set(row.entity.id, depth);
+    }
+    return depths;
+  });
+  const isTaskExpanded = (taskId: string) =>
+    !isTaskTreeCollapsed(state, taskId, taskDepths().get(taskId) ?? 0);
+  const setTaskExpanded = (taskId: string, expanded: boolean) => {
+    presence.arm();
+    setTaskTreeExpanded(setState, taskId, expanded);
+  };
   // Only the tree layout provides this.
   const parentDrop = useTaskParentDrop();
   /**
-   * The rows the list draws. While a task is dragged in the tree layout,
+   * The rows that show. While a task is dragged in the tree layout,
    * they hold a ghost row where each task that a drop moves will show.
    */
   const shownRows = () => parentDrop?.rows() ?? source.items();
+  /**
+   * The rows the list draws: `shownRows` and the rows a close is taking
+   * away, which shrink before they leave. Opening and closing a group or a
+   * task moves its rows as `CollapseTransition` moves a section.
+   */
+  const presence = createRowPresence({
+    items: shownRows,
+    key: (row) => row.id,
+  });
+  const drawnRows = presence.rows;
   const treeDepth = (rowId: string) =>
     parentDrop?.ghost(rowId)?.depth ?? treeMeta(rowId)?.depth;
   /** Whether the task's subtasks show; undefined for a task without any. */
@@ -240,7 +268,7 @@ export function TaskList(props: TaskListProps) {
       : undefined;
   /** In the tree layout, the thread lines of each task row that shows, by row ID. */
   const treeRailsByRowId = createMemo(() => {
-    const taskRows = shownRows().flatMap((row) => {
+    const taskRows = drawnRows().flatMap((row) => {
       const depth = treeDepth(row.id);
       return depth === undefined ? [] : [{ id: row.id, depth }];
     });
@@ -652,7 +680,7 @@ export function TaskList(props: TaskListProps) {
       return;
     }
     const index = handle.findItemIndex(handle.scrollOffset);
-    const row = shownRows()[index];
+    const row = drawnRows()[index];
     scrollAnchor = row && {
       id: row.id,
       offset: handle.scrollOffset - handle.getItemOffset(index),
@@ -660,7 +688,7 @@ export function TaskList(props: TaskListProps) {
   }
   createEffect(
     on(
-      shownRows,
+      drawnRows,
       (rows) => {
         const handle = virtualizer();
         const anchor = scrollAnchor;
@@ -838,7 +866,8 @@ export function TaskList(props: TaskListProps) {
                   <ListViewport
                     ref={registerVirtualizer}
                     viewportRef={setViewport}
-                    items={shownRows()}
+                    items={drawnRows()}
+                    rowRef={(element, row) => presence.ref(element, row.id)}
                     isSticky={(row) => row.kind === 'group-header'}
                     focusedIndex={list.focus.index()}
                     scrollContainer={props.scrollContainer}

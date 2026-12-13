@@ -201,7 +201,7 @@ function TaskTreeCaret(props: {
   return (
     <span
       class={cn(
-        'task-tree-caret -ms-(--task-tree-step) flex size-6 shrink-0 items-center justify-center opacity-0 group-hover/task-row:opacity-100 has-focus-visible:opacity-100',
+        'task-tree-caret -ms-(--task-tree-toggle-reach) flex size-6 shrink-0 items-center justify-center opacity-0 group-hover/task-row:opacity-100 has-focus-visible:opacity-100',
         props.rowFocused && 'opacity-100'
       )}
     >
@@ -381,7 +381,10 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                 <PriorityCollapseOverflowSensor
                   controller={collapseController}
                   truncateAsLastResort
-                  class="w-full min-w-0 overflow-hidden"
+                  class={cn(
+                    'w-full min-w-0 overflow-hidden',
+                    props.treeIndent !== undefined && 'task-tree-clip'
+                  )}
                   contentClass="flex min-w-full items-center gap-2"
                 >
                   {/* The tree layout indents the row's content from Priority

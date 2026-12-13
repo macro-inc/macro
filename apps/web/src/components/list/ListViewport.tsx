@@ -27,6 +27,8 @@ export function ListViewport<T>(props: {
   start?: JSX.Element;
   /** Reserve floating touch chrome inside this list's own scroller. */
   touchInset?: boolean;
+  /** Gets each drawn row's element, as when a host animates rows. */
+  rowRef?: (element: HTMLDivElement, item: T) => void;
   children: (item: T) => JSX.Element;
 }) {
   const [viewport, setViewport] = createSignal<HTMLDivElement>();
@@ -87,7 +89,11 @@ export function ListViewport<T>(props: {
           }
           onScroll={props.onScroll}
         >
-          {(row) => <div>{props.children(row)}</div>}
+          {(row) => (
+            <div ref={(element) => props.rowRef?.(element, row)}>
+              {props.children(row)}
+            </div>
+          )}
         </StickyVirtualizer>
       </Suspense>
       {props.touchInset && !props.scrollContainer && (

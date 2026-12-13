@@ -111,6 +111,8 @@ const tasksEntryStateSchemaWithDefaults = z.object({
   startDate: taskStartDateFilterSchema.optional().catch(undefined),
   collapsedGroupIds: z.array(z.string()).default([]),
   collapsedTaskIds: z.array(z.string()).default([]),
+  expandedTaskIds: z.array(z.string()).default([]),
+  treeDepth: z.number().int().min(1).max(99).optional().catch(undefined),
 });
 
 type TasksEntryState = z.infer<typeof tasksEntryStateSchemaWithDefaults>;
@@ -125,6 +127,8 @@ const DEFAULT_TASKS_ENTRY_STATE = {
   facets: normalizeFacetSelection(DEFAULT_TASK_FACET_SELECTION),
   collapsedGroupIds: [],
   collapsedTaskIds: [],
+  expandedTaskIds: [],
+  treeDepth: undefined,
   dueDate: undefined,
   startDate: undefined,
 } satisfies TasksEntryState;
@@ -160,6 +164,8 @@ function selectEntryState(state: TasksViewState): TasksEntryState {
     ),
     collapsedGroupIds: [...state.collapsedGroupIds],
     collapsedTaskIds: [...state.collapsedTaskIds],
+    expandedTaskIds: [...(state.expandedTaskIds ?? [])],
+    treeDepth: state.treeDepth,
     dueDate:
       !state.savedViewActive && state.dueDate
         ? { ...state.dueDate }
@@ -198,6 +204,8 @@ function createTasksEntryStorage(options: {
         startDate: restored.startDate,
         collapsedGroupIds: [...restored.collapsedGroupIds],
         collapsedTaskIds: [...restored.collapsedTaskIds],
+        expandedTaskIds: [...restored.expandedTaskIds],
+        treeDepth: restored.treeDepth,
       };
     },
     select: selectEntryState,
