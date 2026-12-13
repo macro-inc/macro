@@ -42,6 +42,16 @@ const fixture = vi.hoisted(() => ({
     companyName?: string | null;
     teamId?: string;
   }[],
+  /** Who else holds the first person's addresses, as the server answers. */
+  sharing: [] as {
+    id: string;
+    name: string;
+    email?: string | null;
+    sharedAddresses: string[];
+    companyName?: string | null;
+  }[],
+  /** The person each same-address read was for. */
+  sharingFor: [] as (string | undefined)[],
   /** What the server finds for a typed search, beyond Quick Access. */
   searched: [] as {
     id: string;
@@ -114,6 +124,13 @@ vi.mock('../context/crm-context', () => ({
     createContactSuggestions: () => ({
       contacts: () => inTeam(fixture.people),
       query: { isLoading: false },
+    }),
+    createContactsSharingAddresses: (contactId: () => string | undefined) => ({
+      contacts: () => {
+        fixture.sharingFor.push(contactId());
+        return fixture.sharing;
+      },
+      isLoading: () => false,
     }),
     createContactSearch: (search: () => string) => ({
       contacts: () => {
@@ -324,6 +341,8 @@ beforeEach(() => {
   onClosedMergeFailed = vi.fn();
   fixture.suggestions = [];
   fixture.people = [];
+  fixture.sharing = [];
+  fixture.sharingFor = [];
   fixture.searched = [];
   fixture.companiesSearched = [];
   fixture.searches = [];
@@ -1313,6 +1332,34 @@ it('says who a merge of people takes from another company, and offers the merge'
   expect(screen.getByRole('button', { name: 'Merge 2 people' })).toBeTruthy();
 });
 
+it('names a person leaving a company by what tells them apart, never by that company', async () => {
+  fixture.commands = {
+    review: vi.fn(async () => ({
+      ok: true as const,
+      value: peopleReview({
+        survivor: { id: 'pat', name: 'Pat Lee', label: 'Pat Lee (Acme)' },
+        sources: [{ id: 'pat-l', name: 'Pat Lee', label: 'Pat Lee (Beta)' }],
+        leavingPeople: [
+          {
+            contactId: 'pat-l',
+            name: 'Pat Lee',
+            companyId: 'beta',
+            companyName: 'Beta',
+            label: 'Pat Lee',
+          },
+        ],
+      }),
+    })),
+    commit: vi.fn(),
+  };
+  open([PAT, PAT_L], 'contact');
+  await reviewKeeping('Pat Lee');
+
+  const text = document.body.textContent ?? '';
+  expect(text).toContain('Pat Lee leaves Beta');
+  expect(text).not.toContain('Pat Lee (Beta) leaves Beta');
+});
+
 it('lists the people a merge would add back to their company, and offers no merge', async () => {
   fixture.commands = {
     review: vi.fn(async () => ({
@@ -1430,6 +1477,75 @@ it('starting from one person, finds the others by name, address or company', asy
   expect(fixture.commands.review).toHaveBeenCalledWith({
     survivorId: 'pat',
     sourceIds: ['pat-l'],
+  });
+});
+
+it('starting from one person, lists first the others who hold their address, which searches list once', async () => {
+  // Quick Access and the search list one person per address: the first one.
+  fixture.people = [
+    {
+      id: 'pat',
+      name: 'Pat Lee',
+      email: 'pat@acme.example.com',
+      companyName: 'Acme',
+    },
+    {
+      id: 'sam',
+      name: 'Sam Doe',
+      email: 'sam@globex.example.com',
+      companyName: 'Initech',
+    },
+  ];
+  fixture.searched = [
+    { id: 'pat', name: 'Pat Lee', email: 'pat@acme.example.com' },
+  ];
+  fixture.sharing = [
+    {
+      id: 'pat-beta',
+      name: 'Pat Lee',
+      email: 'pat@acme.example.com',
+      sharedAddresses: ['pat@acme.example.com'],
+      companyName: 'Beta',
+    },
+    // Holds it as a further address: found by it all the same.
+    {
+      id: 'patrick',
+      name: 'Patrick Lee',
+      email: 'patrick@else.example.com',
+      sharedAddresses: ['pat@acme.example.com'],
+    },
+  ];
+  fixture.commands = {
+    review: vi.fn(async () => ({ ok: true as const, value: peopleReview() })),
+    commit: vi.fn(),
+  };
+  open([PAT], 'contact');
+
+  expect(new Set(fixture.sharingFor)).toEqual(new Set(['pat']));
+  const rows = () =>
+    screen
+      .getAllByRole('checkbox')
+      .map((row) => row.closest('label')?.textContent ?? '');
+  expect(rows()[0]).toContain('pat@acme.example.com · Beta');
+  expect(rows()).toHaveLength(3);
+  const search = screen.getByLabelText('Search people');
+  fireEvent.input(search, { target: { value: 'pat@acme' } });
+  expect(rows()).toHaveLength(2);
+  expect(rows()[0]).toContain('Beta');
+  expect(rows()[1]).toContain('Patrick Lee');
+  fireEvent.input(search, { target: { value: 'sam' } });
+  expect(screen.queryByText(/· Beta/)).toBeNull();
+  fireEvent.input(search, { target: { value: 'beta' } });
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+  // Both are Pat Lee; keep the one the merge started from.
+  fireEvent.click(screen.getAllByRole('radio', { name: /Pat Lee/ })[0]!);
+  fireEvent.click(screen.getByRole('button', { name: 'Review merge' }));
+  await screen.findByText(/This can’t be undone/);
+  expect(fixture.commands.review).toHaveBeenCalledWith({
+    survivorId: 'pat',
+    sourceIds: ['pat-beta'],
   });
 });
 

@@ -59,6 +59,7 @@ export const crmKeys = createQueryKeys('crm', {
   // Read only by the open Team / Just me control.
   recordPrivacy: (kind: 'company' | 'contact', id: string) => [kind, id],
   contactByEmail: (teamId: string, email: string) => [teamId, email],
+  contactsSharingAddresses: (contactId: string) => [contactId],
   quickAccessContacts: null,
   sharedMailboxes: (teamId: string | undefined) => [teamId],
   trash: (teamId: string | undefined, userId: string | undefined) => [

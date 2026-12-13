@@ -91,6 +91,43 @@ export function useCrmContactByEmailQuery(
   );
 }
 
+function contactsSharingAddressesQueryOptions(
+  deps: CrmRecordDependencies,
+  contactId: string
+) {
+  return queryOptions({
+    queryKey: crmKeys.contactsSharingAddresses(contactId).queryKey,
+    queryFn: async ({ signal }) => {
+      const { contacts } = await throwOnErr(() =>
+        deps.storage.listContactsSharingAddresses({ contactId, signal })
+      );
+      return contacts;
+    },
+  });
+}
+
+/**
+ * The people who hold one of a person's addresses, read again each time a
+ * merge opens: people listings keep one person per primary address, so this
+ * is how a merge reaches the others.
+ */
+export function useCrmContactsSharingAddressesQuery(
+  deps: CrmRecordDependencies,
+  contactId: Accessor<string | undefined>,
+  enabled: Accessor<boolean>
+) {
+  return useQuery(
+    () => ({
+      ...contactsSharingAddressesQueryOptions(deps, contactId() ?? ''),
+      enabled: enabled() && !!contactId(),
+      // Forgotten once the dialog closes, so a reopened merge never lists,
+      // even briefly, someone just merged away.
+      gcTime: 0,
+    }),
+    () => deps.client
+  );
+}
+
 function contactQueryOptions(deps: CrmRecordDependencies, contactId: string) {
   return queryOptions({
     queryKey: crmKeys.contact(contactId).queryKey,

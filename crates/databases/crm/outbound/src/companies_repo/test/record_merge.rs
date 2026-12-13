@@ -4594,6 +4594,7 @@ async fn a_person_merged_from_another_company_leaves_it_and_their_mail_finds_the
             name: Some("Pat".into()),
             company_id: acme,
             company_name: "Acme".into(),
+            label: Some("Pat (pat@acme.example.com)".into()),
         }]
     );
     assert_eq!(
@@ -4614,6 +4615,33 @@ async fn a_person_merged_from_another_company_leaves_it_and_their_mail_finds_the
         )
         .await;
     assert_eq!(sources, 1);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_leaving_person_with_no_address_is_never_told_apart_by_the_company_they_leave(
+    pool: PgPool,
+) {
+    let world = World::new(pool.clone()).await;
+    let acme = world.company("Acme", true, &["acme.example.com"]).await;
+    let beta = world.company("Beta", true, &["beta.example.com"]).await;
+    let kept = world
+        .contact(Some(acme), Some("Lee"), &["lee@acme.example.com"], 1)
+        .await;
+    let leaving = world.contact(Some(beta), Some("Lee"), &[], 1).await;
+
+    let preview = world
+        .merges
+        .preview(&world.scope(), &contact_targets(kept, &[leaving]), &[])
+        .await
+        .unwrap();
+    assert_eq!(preview.blocked, None);
+    assert_eq!(preview.sources[0].label.as_deref(), Some("Lee (Beta)"));
+    let labels: Vec<(Option<&str>, &str)> = preview
+        .leaving_people
+        .iter()
+        .map(|person| (person.label.as_deref(), person.company_name.as_str()))
+        .collect();
+    assert_eq!(labels, vec![(Some("Lee"), "Beta")]);
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

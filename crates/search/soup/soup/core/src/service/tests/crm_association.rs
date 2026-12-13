@@ -460,6 +460,13 @@ impl CrmService for FakeCrm {
         unimplemented!("FakeCrm.search_contacts")
     }
 
+    async fn list_contacts_sharing_addresses(
+        &self,
+        _access: &CrmContactReceipt<ViewAccessLevel>,
+    ) -> Result<Vec<crm_core::model::SharedAddressContact>, CrmError> {
+        unimplemented!("FakeCrm.list_contacts_sharing_addresses")
+    }
+
     async fn get_contact_by_email(
         &self,
         _access: &CrmTeamReceipt<MemberTeamRole>,

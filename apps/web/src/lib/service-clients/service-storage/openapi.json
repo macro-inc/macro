@@ -13136,6 +13136,67 @@
         }
       }
     },
+    "/crm/contacts/{contact_id}/same-address": {
+      "get": {
+        "tags": ["crm::inbound::axum_router::list_contacts_sharing_addresses"],
+        "summary": "List the caller's team's other people who hold one of this person's\naddresses, primary or further, that the caller may see: at most 50, most\nrecently interacted first, archived people and people under archived\ncompanies left out. The team's people listings show one person per\nprimary address, so a merge of people who share one starts from these.\nAccess to the person is enforced by [`CrmContactAccessLevelExtractor`].",
+        "operationId": "list_contacts_sharing_addresses",
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "description": "The CRM contact whose addresses to match",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactsSharingAddressesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/crm/contacts/{contact_id}/visibility": {
       "get": {
         "tags": ["crm::inbound::axum_router::record_visibility"],
@@ -49049,6 +49110,56 @@
           }
         }
       },
+      "ContactSharingAddressResponse": {
+        "type": "object",
+        "description": "A person who holds one of another person's addresses.",
+        "required": ["id", "sharedAddresses"],
+        "properties": {
+          "companyId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The company they are filed under, if any."
+          },
+          "companyName": {
+            "type": ["string", "null"],
+            "description": "That company's name as listings show it."
+          },
+          "email": {
+            "type": ["string", "null"],
+            "description": "Their primary address."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The person."
+          },
+          "name": {
+            "type": ["string", "null"],
+            "description": "Their name, when they have one."
+          },
+          "sharedAddresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The addresses they hold that the person asked about holds too."
+          }
+        }
+      },
+      "ContactsSharingAddressesResponse": {
+        "type": "object",
+        "description": "Response from listing the people who share a person's addresses.",
+        "required": ["contacts"],
+        "properties": {
+          "contacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactSharingAddressResponse"
+            },
+            "description": "The people, most recently interacted first."
+          }
+        }
+      },
       "ConversationId": {
         "type": "string",
         "description": "Source Slack conversation ID (C, G or D prefix); unique only within a source."
@@ -70060,6 +70171,10 @@
             "type": "string",
             "format": "uuid",
             "description": "Contact id."
+          },
+          "label": {
+            "type": ["string", "null"],
+            "description": "In a review's leaving people, what the line that says they leave\n`company_name` calls them: their name and, in parentheses, what tells\nthem from a namesake in the merge, never that company, which the line\nnames already; their name alone when nothing else does. Older servers\nomit it."
           },
           "name": {
             "type": ["string", "null"],

@@ -542,6 +542,7 @@ pub(crate) const CATALOG: &[(&str, &str, Requirement)] = &[
     ("PUT", "/crm/contacts/{contact_id}/linkedin", NEVER),
     ("PUT", "/crm/contacts/{contact_id}/name", NEVER),
     ("GET", "/crm/contacts/{contact_id}/phones", NEVER),
+    ("GET", "/crm/contacts/{contact_id}/same-address", NEVER),
     ("PUT", "/crm/contacts/{contact_id}/phones", NEVER),
     ("DELETE", "/crm/contacts/{contact_id}/role", NEVER),
     ("PUT", "/crm/contacts/{contact_id}/role", NEVER),

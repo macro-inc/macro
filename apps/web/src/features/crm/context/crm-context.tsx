@@ -335,8 +335,25 @@ export type CrmContext = {
     query: { readonly isLoading: boolean };
   };
   /**
+   * The other people in a person's team who hold one of their addresses,
+   * primary or further, which the searches list one person per address for.
+   */
+  createContactsSharingAddresses(contactId: Accessor<string | undefined>): {
+    contacts: Accessor<
+      readonly {
+        id: string;
+        name: string;
+        email?: string | null;
+        /** The addresses they hold that this person holds too. */
+        sharedAddresses: readonly string[];
+        companyName?: string | null;
+      }[]
+    >;
+    isLoading: () => boolean;
+  };
+  /**
    * Every person the server matches for a typed query, across the viewer's
-   * CRM teams, page by page; two people holding one address stay two.
+   * CRM teams, page by page, one person per primary address.
    */
   createContactSearch(search: Accessor<string>): {
     contacts: Accessor<

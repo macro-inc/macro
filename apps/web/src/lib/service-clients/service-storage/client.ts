@@ -77,6 +77,7 @@ import {
 } from './generated/schemas/cloudStorageItemType';
 import type { CompanyContactsPageResponse } from './generated/schemas/companyContactsPageResponse';
 import type { ContactEmailRequest } from './generated/schemas/contactEmailRequest';
+import type { ContactsSharingAddressesResponse } from './generated/schemas/contactsSharingAddressesResponse';
 import type { CreateAgentRequest } from './generated/schemas/createAgentRequest';
 import type { CreateCanvasDocumentRequest } from './generated/schemas/createCanvasDocumentRequest';
 import type { CreateCanvasDocumentResponse } from './generated/schemas/createCanvasDocumentResponse';
@@ -2988,6 +2989,18 @@ export const storageServiceClient = {
     if (limit) params.set('limit', String(limit));
     return await dssFetch<SearchContactsResponse>(
       `/crm/contacts?${params.toString()}`,
+      { method: 'GET', signal }
+    );
+  },
+  async listContactsSharingAddresses({
+    contactId,
+    signal,
+  }: {
+    contactId: string;
+    signal?: AbortSignal;
+  }) {
+    return await dssFetch<ContactsSharingAddressesResponse>(
+      `/crm/contacts/${contactId}/same-address`,
       { method: 'GET', signal }
     );
   },

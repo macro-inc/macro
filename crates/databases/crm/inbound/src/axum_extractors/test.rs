@@ -654,6 +654,13 @@ impl CrmService for FakeCrmService {
         panic!("unexpected search_contacts call")
     }
 
+    async fn list_contacts_sharing_addresses(
+        &self,
+        _access: &CrmContactReceipt<ViewAccessLevel>,
+    ) -> Result<Vec<crm_core::model::SharedAddressContact>, CrmError> {
+        panic!("unexpected list_contacts_sharing_addresses call")
+    }
+
     async fn get_contact_by_email(
         &self,
         _access: &CrmTeamReceipt<MemberTeamRole>,

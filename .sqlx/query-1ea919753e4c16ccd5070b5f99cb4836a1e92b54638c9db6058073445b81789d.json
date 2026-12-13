@@ -1,0 +1,55 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                held.id AS \"id!\",\n                held.name,\n                held.email,\n                held.company_id,\n                COALESCE(held.custom_name, primary_domain.name, primary_domain.domain) AS company_name,\n                ARRAY(\n                    SELECT theirs.email\n                    FROM crm_contact_emails theirs\n                    JOIN crm_contact_emails mine\n                      ON mine.team_id = theirs.team_id AND mine.email = theirs.email\n                    WHERE theirs.contact_id = held.id AND mine.contact_id = $2\n                    ORDER BY theirs.email\n                ) AS \"shared_addresses!\"\n            FROM (\n                SELECT ct.id, ct.name, ct.email, ct.company_id, ct.last_interaction, co.custom_name\n                FROM crm_contacts ct\n                LEFT JOIN crm_companies co ON co.id = ct.company_id\n                WHERE ct.team_id = $1\n                  AND ct.id <> $2\n                  AND ct.id IN (\n                      SELECT other.contact_id\n                      FROM crm_contact_emails mine\n                      JOIN crm_contact_emails other\n                        ON other.team_id = mine.team_id AND other.email = mine.email\n                      WHERE mine.contact_id = $2 AND mine.team_id = $1\n                  )\n                  AND ct.hidden = FALSE\n                  AND co.hidden IS NOT TRUE\n                  AND (ct.visibility = 'team' OR ct.user_id = $4)\n                  AND (ct.company_id IS NULL OR (co.team_id = $1 AND (co.visibility = 'team' OR co.user_id = $4)))\n                ORDER BY ct.last_interaction DESC, ct.id DESC\n                LIMIT $3\n            ) held\n            -- Named after the cut, so the directory is read for the rows\n            -- returned only.\n            LEFT JOIN LATERAL (\n                SELECT d.domain, dd.name\n                FROM (\n                    SELECT d.domain\n                    FROM crm_domains d\n                    WHERE d.company_id = held.company_id\n                    ORDER BY d.created_at ASC NULLS LAST, d.id\n                    LIMIT 1\n                ) d\n                LEFT JOIN crm_domain_directory dd\n                    ON LOWER(dd.domain) = LOWER(d.domain)\n            ) primary_domain ON TRUE\n            ORDER BY held.last_interaction DESC, held.id DESC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "email",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "company_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "company_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "shared_addresses!",
+        "type_info": "TextArray"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "1ea919753e4c16ccd5070b5f99cb4836a1e92b54638c9db6058073445b81789d"
+}

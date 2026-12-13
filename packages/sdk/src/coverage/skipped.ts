@@ -439,6 +439,9 @@ export const storageExcluded = [
   // The company Team tab's paging; SDK callers read a company's whole contact
   // list with listCompanyContacts.
   'listCompanyContactsPage',
+  // The person-merge picker's list of people who share an address; SDK
+  // callers find them with crm.searchContacts, which lists each person.
+  'listContactsSharingAddresses',
   // Whether a person's calls are recorded is their own app setting; programs
   // are refused, so it has no SDK surface.
   'getCallRecordingSettings',

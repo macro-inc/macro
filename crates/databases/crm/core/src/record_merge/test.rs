@@ -6,8 +6,8 @@ use uuid::Uuid;
 use super::plan::{
     FiledPerson, LinkedinPlan, MergedName, MergingContact, RecordValue, RolePlan, SameAddressGroup,
     ValueVisibility, different_companies_block, group_block, group_keep, kept_record_name,
-    leaving_people, merged_record_names, people_merges_match, plan_linkedin, plan_role,
-    plan_values, request_fingerprint, rewrite_sharing_rules, same_address_block,
+    leaving_people, leaving_person_name, merged_record_names, people_merges_match, plan_linkedin,
+    plan_role, plan_values, request_fingerprint, rewrite_sharing_rules, same_address_block,
     same_address_groups,
 };
 use super::*;
@@ -685,6 +685,38 @@ fn the_kept_record_is_told_apart_from_namesakes_merged_into_it() {
         ),
         "Robin Okafor",
         "nothing of its own to tell it apart"
+    );
+}
+
+#[test]
+fn a_leaving_person_is_never_told_apart_by_the_company_they_leave() {
+    let person = |n: u128, name: &'static str, details: &[&'static str]| MergedName {
+        id: id(n),
+        name,
+        details: details.to_vec(),
+    };
+    let kept = person(1, "Lee Park", &["lee@a.example.com", "Harbor B"]);
+    assert_eq!(
+        leaving_person_name(
+            &person(2, "Lee Park", &["Harbor C"]),
+            "Harbor C",
+            &kept,
+            &[person(2, "Lee Park", &["Harbor C"])],
+        ),
+        "Lee Park",
+        "the line names the company already"
+    );
+    let leaving = person(2, "Lee Park", &["park@a.example.com", "Harbor C"]);
+    assert_eq!(
+        leaving_person_name(&leaving, "Harbor C", &kept, std::slice::from_ref(&leaving)),
+        "Lee Park (park@a.example.com)",
+        "an address of their own still tells them apart"
+    );
+    let shared = person(2, "Lee Park", &["lee@a.example.com", "Harbor C"]);
+    assert_eq!(
+        leaving_person_name(&shared, "Harbor C", &kept, std::slice::from_ref(&shared)),
+        "Lee Park",
+        "an address the kept person shares tells nothing apart"
     );
 }
 

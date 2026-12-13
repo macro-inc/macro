@@ -33,6 +33,7 @@ mod list_companies_for_soup_plan;
 mod list_company_contacts_page;
 mod list_contacts_for_company;
 mod list_contacts_for_soup;
+mod list_contacts_sharing_addresses;
 mod mailbox_removal;
 mod member_departure;
 #[cfg(feature = "trash_purge")]

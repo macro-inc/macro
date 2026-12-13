@@ -364,12 +364,22 @@ Verify with two throwaway companies on desktop and at phone width.
 Duplicate people merge the same way from a People list: Merge in the selection
 toolbar, Merge people (several selected) or Merge with… (one) in a row's menu,
 or a long-press on a phone. Merge with… searches the current team's people by
-name, address or company. The review lists the person's addresses after the merge (its primary
+name, address or company. People lists, Quick Access and that search keep one
+person per primary address, so Merge with… lists first the other people who
+hold any of the first person's addresses, primary or further
+(`GET /crm/contacts/{contact_id}/same-address`: team-scoped, the caller's
+visibility, archives left out, at most 50, with the addresses they share), and
+keeps those that match while a search is typed, the shared address included;
+each row shows the address and company that tell them apart. A failed lookup
+lists nobody more and leaves the search as it was.
+The review lists the person's addresses after the merge (its primary
 first), what moves, pipelines, values that differ, email sync and teammates'
 sharing, as for companies; a teammate's notice and Sharing history then say
 people were merged. The person kept keeps their company, and anyone merged
 from another company leaves it: the review's Companies section says
-"<name> leaves <company>", naming people as the review does. A person kept
+"<name> leaves <company>", naming people as the review does but never by that
+company (`leavingPeople[].label`; a person without an address is then just
+their name). A person kept
 under a company can't take, as their primary address, a work address of
 someone leaving another company that isn't on their own company's domain
 (they have none of their own, or it is their primary and the person leaving

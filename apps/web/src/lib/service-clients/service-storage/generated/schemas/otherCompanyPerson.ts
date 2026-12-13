@@ -17,6 +17,15 @@ export interface OtherCompanyPerson {
   /** Contact id. */
   contactId: string;
   /**
+   * In a review's leaving people, what the line that says they leave
+   * `company_name` calls them: their name and, in parentheses, what tells
+   * them from a namesake in the merge, never that company, which the line
+   * names already; their name alone when nothing else does. Older servers
+   * omit it.
+   * @nullable
+   */
+  label?: string | null;
+  /**
    * Contact name, when it has one.
    * @nullable
    */

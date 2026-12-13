@@ -55,6 +55,9 @@ pub mod get_company_by_domain;
 /// Search the caller's team's CRM contacts by email or name.
 pub mod search_contacts;
 
+/// List the people who share a CRM contact's addresses, for merging them.
+pub mod list_contacts_sharing_addresses;
+
 /// Fetch a single CRM company by id, hydrated with domains and contacts.
 pub mod get_company;
 
@@ -274,6 +277,10 @@ where
         .route(
             "/contacts/{contact_id}",
             get(get_contact::handler::<C, St, Eas, Auth>),
+        )
+        .route(
+            "/contacts/{contact_id}/same-address",
+            get(list_contacts_sharing_addresses::handler::<C, St, Eas, Auth>),
         )
         .route(
             "/contacts/{contact_id}/hidden",

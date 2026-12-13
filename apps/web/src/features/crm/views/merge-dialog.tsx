@@ -954,12 +954,17 @@ function quickAccessMatches(
 type PickRecord = { id: string; teamId?: string | null };
 
 /**
- * Quick Access matches, then the server's beyond them while a search is
- * typed, each listed once. A merge stays within one team, so the viewer's
- * other teams' records are left out.
+ * The records a merge should offer first, then Quick Access matches, then the
+ * server's beyond them while a search is typed, each listed once. A merge
+ * stays within one team, so the viewer's other teams' records are left out.
  */
 function combinedSource<T extends PickRecord>(options: {
   search: Accessor<string>;
+  /** Records of the merge's team to list ahead of the rest while they match. */
+  first?: {
+    records: () => readonly MergeCandidate[];
+    loading: () => boolean;
+  };
   team: {
     id: () => string | undefined;
     pending: () => boolean;
@@ -984,12 +989,20 @@ function combinedSource<T extends PickRecord>(options: {
     options.team.id() !== undefined && record.teamId === options.team.id();
   return {
     matches: () => {
-      const local = quickAccessMatches(
-        options.suggestions().filter(ours).map(options.candidate),
+      const first = quickAccessMatches(
+        [...(options.first?.records() ?? [])],
         options.search()
       );
+      const seen = new Set(first.map((record) => record.id));
+      const local = [
+        ...first,
+        ...quickAccessMatches(
+          options.suggestions().filter(ours).map(options.candidate),
+          options.search()
+        ).filter((record) => !seen.has(record.id)),
+      ];
       if (!searching()) return local;
-      const seen = new Set(local.map((record) => record.id));
+      for (const record of local) seen.add(record.id);
       return [
         ...local,
         ...options.server
@@ -1001,6 +1014,7 @@ function combinedSource<T extends PickRecord>(options: {
     loading: () =>
       options.team.pending() ||
       options.suggestionsLoading() ||
+      (options.first?.loading() ?? false) ||
       (searching() && options.server.isLoading()),
     hasMore: () => searching() && options.server.hasMore(),
     loadingMore: () => options.server.isLoadingMore(),
@@ -1014,14 +1028,31 @@ function combinedSource<T extends PickRecord>(options: {
   };
 }
 
+type PickContact = {
+  id: string;
+  name: string;
+  email?: string | null;
+  companyName?: string | null;
+};
+
+const contactCandidate = (contact: PickContact): MergeCandidate => ({
+  id: contact.id,
+  name: contact.name,
+  identifiers: contact.email ? [contact.email] : [],
+  company: contact.companyName ?? null,
+});
+
 /**
  * The records a merge can pick from: the current team's, from Quick Access
  * and, while a search is typed, the server's matches beyond it, since a team
- * can hold far more records than Quick Access keeps.
+ * can hold far more records than Quick Access keeps. Both list one person per
+ * primary address, so a merge of people starts with everyone else who holds
+ * one of the first person's addresses.
  */
 function usePickSource(
   recordType: MergeRecordType,
-  search: Accessor<string>
+  search: Accessor<string>,
+  start: Accessor<MergeCandidate | undefined>
 ): PickSource {
   const context = useCrmContext();
   const teamSource = context.createTeamSource();
@@ -1054,18 +1085,32 @@ function usePickSource(
     .with('contact', (): PickSource => {
       const suggestions = context.createContactSuggestions();
       const server = context.createContactSearch(search);
+      const sharing = context.createContactsSharingAddresses(() => start()?.id);
       return combinedSource({
         search,
         team,
+        first: {
+          // The address they share is also one to find them by, when it
+          // isn't their primary one.
+          records: () =>
+            sharing.contacts().map((contact) => {
+              const candidate = contactCandidate(contact);
+              return {
+                ...candidate,
+                identifiers: [
+                  ...new Set([
+                    ...candidate.identifiers,
+                    ...contact.sharedAddresses,
+                  ]),
+                ],
+              };
+            }),
+          loading: sharing.isLoading,
+        },
         suggestions: suggestions.contacts,
         suggestionsLoading: () => suggestions.query.isLoading,
         server: { ...server, results: server.contacts },
-        candidate: (contact) => ({
-          id: contact.id,
-          name: contact.name,
-          identifiers: contact.email ? [contact.email] : [],
-          company: contact.companyName ?? null,
-        }),
+        candidate: contactCandidate,
       });
     })
     .exhaustive();
@@ -1084,7 +1129,7 @@ function PickStep(props: {
   const [search, setSearch] = createSignal('');
   const settle = (work: Promise<void>) =>
     fireAndForget(work.finally(props.onListSettled), 'crm');
-  const source = usePickSource(props.recordType, search);
+  const source = usePickSource(props.recordType, search, () => props.start);
   const matches = createMemo(() =>
     source.matches().filter((record) => record.id !== props.start?.id)
   );
@@ -1197,6 +1242,7 @@ function ReviewBody(props: {
   people?: JSX.Element;
 }) {
   const leavingName = (person: MergeOtherCompanyPerson) => {
+    if (person.label) return person.label;
     const source = props.review.sources.find(
       (source) => source.id === person.contactId
     );

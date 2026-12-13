@@ -755,7 +755,23 @@ fn contact_review(targets: &MergeTargets, facts: &ContactFacts) -> Review {
             MergeRecordType::Contact,
             &state.source_addresses(),
         ),
-        leaving_people: plan::leaving_people(&survivor, &sources),
+        leaving_people: plan::leaving_people(&survivor, &sources)
+            .into_iter()
+            .map(|mut person| {
+                person.label = source_names
+                    .iter()
+                    .find(|name| name.id == person.contact_id)
+                    .map(|name| {
+                        plan::leaving_person_name(
+                            name,
+                            &person.company_name,
+                            &contact_name(&state.survivor),
+                            &source_names,
+                        )
+                    });
+                person
+            })
+            .collect(),
         blocked: plan::different_companies_block(&survivor, &sources),
         people_merges: None,
         pipeline_moves: pipelines.moves,

@@ -990,6 +990,7 @@ impl Modify for StableTags {
         crm_inbound::axum_router::get_contact_by_email::handler,
         crm_inbound::axum_router::get_company_by_domain::handler,
         crm_inbound::axum_router::search_contacts::handler,
+        crm_inbound::axum_router::list_contacts_sharing_addresses::handler,
         crm_inbound::axum_router::get_company::handler,
         crm_inbound::axum_router::previews::handler,
         crm_inbound::axum_router::create_company::handler,

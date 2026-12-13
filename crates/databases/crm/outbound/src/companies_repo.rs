@@ -42,7 +42,8 @@ use crm_core::{
         CrmAddressStatus, CrmBlockedDomain, CrmCompany, CrmCompanyContactsPage,
         CrmCompanyContactsQuery, CrmCompanyForSoup, CrmCompanySummary, CrmCompanyWithContacts,
         CrmContact, CrmContactDetail, CrmDomain, CrmDomainStatus, CrmError, CrmScopePrecheck,
-        CrmTeamSettings, CrmTeamSettingsPatch, DepopulateContactOutcome, DomainMetadata, TeamStage,
+        CrmTeamSettings, CrmTeamSettingsPatch, DepopulateContactOutcome, DomainMetadata,
+        SharedAddressContact, TeamStage,
     },
     stages::{DefaultStageStore, TeamSettingsStore},
 };
@@ -4933,6 +4934,102 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 updated_at: row.updated_at,
                 emails: row.emails,
                 company_domain_emails: row.company_domain_emails,
+            })
+            .collect())
+    }
+
+    #[tracing::instrument(skip_all, fields(%team_id, %contact_id), err)]
+    async fn list_contacts_sharing_addresses_for_viewer(
+        &self,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        limit: i64,
+        actor: Option<&str>,
+    ) -> Result<Vec<SharedAddressContact>, CrmError> {
+        // How many people hold one address is the team's data, not the
+        // request's, so the read is capped in time as well as in rows.
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        let rows = sqlx::query!(
+            r#"
+            SELECT
+                held.id AS "id!",
+                held.name,
+                held.email,
+                held.company_id,
+                COALESCE(held.custom_name, primary_domain.name, primary_domain.domain) AS company_name,
+                ARRAY(
+                    SELECT theirs.email
+                    FROM crm_contact_emails theirs
+                    JOIN crm_contact_emails mine
+                      ON mine.team_id = theirs.team_id AND mine.email = theirs.email
+                    WHERE theirs.contact_id = held.id AND mine.contact_id = $2
+                    ORDER BY theirs.email
+                ) AS "shared_addresses!"
+            FROM (
+                SELECT ct.id, ct.name, ct.email, ct.company_id, ct.last_interaction, co.custom_name
+                FROM crm_contacts ct
+                LEFT JOIN crm_companies co ON co.id = ct.company_id
+                WHERE ct.team_id = $1
+                  AND ct.id <> $2
+                  AND ct.id IN (
+                      SELECT other.contact_id
+                      FROM crm_contact_emails mine
+                      JOIN crm_contact_emails other
+                        ON other.team_id = mine.team_id AND other.email = mine.email
+                      WHERE mine.contact_id = $2 AND mine.team_id = $1
+                  )
+                  AND ct.hidden = FALSE
+                  AND co.hidden IS NOT TRUE
+                  AND (ct.visibility = 'team' OR ct.user_id = $4)
+                  AND (ct.company_id IS NULL OR (co.team_id = $1 AND (co.visibility = 'team' OR co.user_id = $4)))
+                ORDER BY ct.last_interaction DESC, ct.id DESC
+                LIMIT $3
+            ) held
+            -- Named after the cut, so the directory is read for the rows
+            -- returned only.
+            LEFT JOIN LATERAL (
+                SELECT d.domain, dd.name
+                FROM (
+                    SELECT d.domain
+                    FROM crm_domains d
+                    WHERE d.company_id = held.company_id
+                    ORDER BY d.created_at ASC NULLS LAST, d.id
+                    LIMIT 1
+                ) d
+                LEFT JOIN crm_domain_directory dd
+                    ON LOWER(dd.domain) = LOWER(d.domain)
+            ) primary_domain ON TRUE
+            ORDER BY held.last_interaction DESC, held.id DESC
+            "#,
+            team_id,
+            contact_id,
+            limit,
+            actor,
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        tx.commit()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
+        Ok(rows
+            .into_iter()
+            .map(|row| SharedAddressContact {
+                id: row.id,
+                name: row.name,
+                email: row.email,
+                company_id: row.company_id,
+                company_name: row.company_name,
+                shared_addresses: row.shared_addresses,
             })
             .collect())
     }

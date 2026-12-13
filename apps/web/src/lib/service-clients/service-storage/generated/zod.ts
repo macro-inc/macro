@@ -14475,6 +14475,50 @@ export const RemoveCrmContactRoleResponse = zod
   );
 
 /**
+ * @summary List the caller's team's other people who hold one of this person's
+addresses, primary or further, that the caller may see: at most 50, most
+recently interacted first, archived people and people under archived
+companies left out. The team's people listings show one person per
+primary address, so a merge of people who share one starts from these.
+Access to the person is enforced by [`CrmContactAccessLevelExtractor`].
+ */
+export const ListContactsSharingAddressesParams = zod.object({
+  contact_id: zod.uuid().describe('The CRM contact whose addresses to match'),
+});
+
+export const ListContactsSharingAddressesResponse = zod
+  .object({
+    contacts: zod
+      .array(
+        zod
+          .object({
+            companyId: zod
+              .uuid()
+              .nullish()
+              .describe('The company they are filed under, if any.'),
+            companyName: zod
+              .string()
+              .nullish()
+              .describe("That company's name as listings show it."),
+            email: zod.string().nullish().describe('Their primary address.'),
+            id: zod.uuid().describe('The person.'),
+            name: zod
+              .string()
+              .nullish()
+              .describe('Their name, when they have one.'),
+            sharedAddresses: zod
+              .array(zod.string())
+              .describe(
+                'The addresses they hold that the person asked about holds too.'
+              ),
+          })
+          .describe("A person who holds one of another person's addresses.")
+      )
+      .describe('The people, most recently interacted first.'),
+  })
+  .describe("Response from listing the people who share a person's addresses.");
+
+/**
  * @summary Read whether a person is private, and whether the caller could make them so.
  */
 export const GetCrmContactVisibilityParams = zod.object({
@@ -16619,6 +16663,12 @@ export const PreviewCrmMergeResponse = zod
                             "That company's name, as listings show it."
                           ),
                         contactId: zod.uuid().describe('Contact id.'),
+                        label: zod
+                          .string()
+                          .nullish()
+                          .describe(
+                            "In a review's leaving people, what the line that says they leave\n`company_name` calls them: their name and, in parentheses, what tells\nthem from a namesake in the merge, never that company, which the line\nnames already; their name alone when nothing else does. Older servers\nomit it."
+                          ),
                         name: zod
                           .string()
                           .nullish()
@@ -16686,6 +16736,12 @@ export const PreviewCrmMergeResponse = zod
               .string()
               .describe("That company's name, as listings show it."),
             contactId: zod.uuid().describe('Contact id.'),
+            label: zod
+              .string()
+              .nullish()
+              .describe(
+                "In a review's leaving people, what the line that says they leave\n`company_name` calls them: their name and, in parentheses, what tells\nthem from a namesake in the merge, never that company, which the line\nnames already; their name alone when nothing else does. Older servers\nomit it."
+              ),
             name: zod
               .string()
               .nullish()

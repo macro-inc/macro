@@ -6572,6 +6572,46 @@ export type ContactPhonesErrorResponse = {
 };
 
 /**
+ * A person who holds one of another person's addresses.
+ */
+export type ContactSharingAddressResponse = {
+    /**
+     * The company they are filed under, if any.
+     */
+    companyId?: string | null;
+    /**
+     * That company's name as listings show it.
+     */
+    companyName?: string | null;
+    /**
+     * Their primary address.
+     */
+    email?: string | null;
+    /**
+     * The person.
+     */
+    id: string;
+    /**
+     * Their name, when they have one.
+     */
+    name?: string | null;
+    /**
+     * The addresses they hold that the person asked about holds too.
+     */
+    sharedAddresses: Array<string>;
+};
+
+/**
+ * Response from listing the people who share a person's addresses.
+ */
+export type ContactsSharingAddressesResponse = {
+    /**
+     * The people, most recently interacted first.
+     */
+    contacts: Array<ContactSharingAddressResponse>;
+};
+
+/**
  * Source Slack conversation ID (C, G or D prefix); unique only within a source.
  */
 export type ConversationId = string;
@@ -19972,6 +20012,14 @@ export type OtherCompanyPerson = {
      * Contact id.
      */
     contactId: string;
+    /**
+     * In a review's leaving people, what the line that says they leave
+     * `company_name` calls them: their name and, in parentheses, what tells
+     * them from a namesake in the merge, never that company, which the line
+     * names already; their name alone when nothing else does. Older servers
+     * omit it.
+     */
+    label?: string | null;
     /**
      * Contact name, when it has one.
      */
@@ -37552,6 +37600,32 @@ export type SetCrmContactRoleResponses = {
 };
 
 export type SetCrmContactRoleResponse = SetCrmContactRoleResponses[keyof SetCrmContactRoleResponses];
+
+export type ListContactsSharingAddressesData = {
+    body?: never;
+    path: {
+        /**
+         * The CRM contact whose addresses to match
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/crm/contacts/{contact_id}/same-address';
+};
+
+export type ListContactsSharingAddressesErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ListContactsSharingAddressesError = ListContactsSharingAddressesErrors[keyof ListContactsSharingAddressesErrors];
+
+export type ListContactsSharingAddressesResponses = {
+    200: ContactsSharingAddressesResponse;
+};
+
+export type ListContactsSharingAddressesResponse = ListContactsSharingAddressesResponses[keyof ListContactsSharingAddressesResponses];
 
 export type GetCrmContactVisibilityData = {
     body?: never;

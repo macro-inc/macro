@@ -331,6 +331,8 @@ export * from './conjunction.ts';
 export * from './contactEmailRequest.ts';
 export * from './contactPhoneResponse.ts';
 export * from './contactPhonesErrorResponse.ts';
+export * from './contactSharingAddressResponse.ts';
+export * from './contactsSharingAddressesResponse.ts';
 export * from './conversationId.ts';
 export * from './conversationKind.ts';
 export * from './conversationMetadata.ts';

@@ -790,6 +790,15 @@ impl CompaniesRepository for InMemoryCompaniesRepo {
     ) -> Result<Vec<CrmContact>, CrmError> {
         unimplemented!()
     }
+    async fn list_contacts_sharing_addresses_for_viewer(
+        &self,
+        _: &Uuid,
+        _: &Uuid,
+        _: i64,
+        _: Option<&str>,
+    ) -> Result<Vec<crm_core::model::SharedAddressContact>, CrmError> {
+        unimplemented!()
+    }
     async fn get_contact_by_email_for_team(
         &self,
         _: &Uuid,

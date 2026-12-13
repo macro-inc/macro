@@ -24,7 +24,7 @@ use crate::{
     model::{
         CrmBlockedDomain, CrmCompanyContactsPage, CrmCompanyContactsQuery, CrmCompanyForSoup,
         CrmCompanyWithContacts, CrmContact, CrmContactDetail, CrmError, CrmScopePrecheck,
-        CrmTeamSettings, CrmTeamSettingsPatch, DepopulateContactOutcome,
+        CrmTeamSettings, CrmTeamSettingsPatch, DepopulateContactOutcome, SharedAddressContact,
     },
     record_changes::ChangedRecord,
 };
@@ -581,6 +581,17 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         limit: u16,
     ) -> impl Future<Output = Result<Vec<CrmContact>, CrmError>> + Send;
 
+    /// The caller's team's other people the caller may see who hold one of
+    /// this person's addresses, primary or further, most recently interacted
+    /// first, at most [`MAX_SHARED_ADDRESS_CONTACTS`]. The team's people
+    /// listings show one person per primary address, so merging people who
+    /// share one starts from these. Archived people, and people under archived
+    /// companies, are left out.
+    fn list_contacts_sharing_addresses(
+        &self,
+        access: &CrmContactReceipt<ViewAccessLevel>,
+    ) -> impl Future<Output = Result<Vec<SharedAddressContact>, CrmError>> + Send;
+
     /// Fetch the CRM contact matching `email` in the caller's team. The team
     /// receipt keeps the lookup scoped to an authorized team; the caller's
     /// role decides whether hidden contacts and hidden parent companies are
@@ -830,6 +841,9 @@ const MAX_EMAIL_CHARS: usize = 320;
 /// Most contacts one [`CrmService::search_contacts`] call returns. Large
 /// enough for the Quick Access feed of a team's recent contacts.
 pub const MAX_CONTACT_SEARCH_LIMIT: u16 = 500;
+
+/// The most people [`CrmService::list_contacts_sharing_addresses`] returns.
+pub const MAX_SHARED_ADDRESS_CONTACTS: i64 = 50;
 
 /// The most contacts one page of a company's Team list holds.
 pub const MAX_COMPANY_CONTACTS_PAGE: i64 = 200;
@@ -2213,6 +2227,22 @@ where
             .await
     }
 
+    #[tracing::instrument(skip_all, err)]
+    async fn list_contacts_sharing_addresses(
+        &self,
+        access: &CrmContactReceipt<ViewAccessLevel>,
+    ) -> Result<Vec<SharedAddressContact>, CrmError> {
+        let contact_id = access.contact_id()?;
+        self.companies_repository
+            .list_contacts_sharing_addresses_for_viewer(
+                &access.team_id(),
+                &contact_id,
+                MAX_SHARED_ADDRESS_CONTACTS,
+                access.member_user(),
+            )
+            .await
+    }
+
     /// Logs by cause rather than with `err`: callers look up whatever address
     /// they were given, so an invalid or ambiguous address is theirs to fix,
     /// while a storage failure stays at ERROR.
@@ -2873,6 +2903,13 @@ impl CrmService for NoOpCrmService {
         _query: &str,
         _limit: u16,
     ) -> Result<Vec<CrmContact>, CrmError> {
+        Ok(Vec::new())
+    }
+
+    async fn list_contacts_sharing_addresses(
+        &self,
+        _access: &CrmContactReceipt<ViewAccessLevel>,
+    ) -> Result<Vec<SharedAddressContact>, CrmError> {
         Ok(Vec::new())
     }
 

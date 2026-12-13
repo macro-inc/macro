@@ -70,6 +70,11 @@ export type MergeOtherCompanyPerson = {
   name?: string | null;
   companyId: string;
   companyName: string;
+  /**
+   * What the line saying they leave `companyName` calls them, never told
+   * apart by that company. Older servers omit it.
+   */
+  label?: string | null;
 };
 
 /**

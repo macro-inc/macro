@@ -45,6 +45,7 @@ import {
   contactArchivedWithCompany,
   useCrmContactByEmailQuery as createContactByEmailQuery,
   useSetContactHiddenMutation as createContactHiddenMutation,
+  useCrmContactsSharingAddressesQuery,
 } from './queries/contacts';
 import { toCrmContactEntity } from './queries/graphql';
 import { createMailboxRemovalSource } from './queries/mailbox-removal';
@@ -291,9 +292,39 @@ export function useCrmContactMentionSource(
 const CONTACT_SEARCH_DEBOUNCE_MS = 250;
 
 /**
- * Every CRM contact the server matches for a typed query, page by page, with
- * no address deduplication: a merge has to reach each record, even two that
- * hold one address.
+ * The other people in a person's team who hold one of their addresses. The
+ * search below lists one person per primary address, so a merge reaches the
+ * rest through this. It only adds to the search: when it fails, for one on a
+ * server without it, nobody more is listed and the search works as before.
+ */
+export function useCrmContactsSharingAddresses(
+  contactId: Accessor<string | undefined>
+) {
+  const allowed = () => crmAccessAuthority.allowed();
+  const query = useCrmContactsSharingAddressesQuery(
+    { storage: storageServiceClient, client: useQueryClient() },
+    contactId,
+    allowed
+  );
+  return {
+    contacts: () =>
+      allowed() && queryReadyGate(query)
+        ? query.data.map((contact) => ({
+            id: contact.id,
+            name: contact.name?.trim() || contact.email || '',
+            email: contact.email,
+            sharedAddresses: contact.sharedAddresses,
+            companyName: contact.companyName,
+          }))
+        : [],
+    isLoading: () => allowed() && query.isLoading,
+  };
+}
+
+/**
+ * Every CRM contact the server matches for a typed query, page by page. Like
+ * the People list, it lists one person per primary address; a merge finds
+ * the others through {@link useCrmContactsSharingAddresses}.
  */
 export function useCrmContactSearch(search: Accessor<string>) {
   const contactSearchDisabled = useFeatureFlag(disableCrmContactSearch);

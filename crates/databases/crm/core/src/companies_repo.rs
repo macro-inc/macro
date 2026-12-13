@@ -5,6 +5,7 @@ use crate::model::{
     CrmBlockedDomain, CrmCompanyContactsPage, CrmCompanyContactsQuery, CrmCompanyForSoup,
     CrmCompanyWithContacts, CrmContact, CrmContactDetail, CrmError, CrmScopePrecheck,
     CrmTeamSettings, CrmTeamSettingsPatch, DepopulateContactOutcome, DomainMetadata,
+    SharedAddressContact,
 };
 use chrono::{DateTime, Utc};
 
@@ -1144,6 +1145,18 @@ pub trait CompaniesRepository:
         include_hidden: bool,
         actor: Option<&str>,
     ) -> impl Future<Output = Result<Vec<CrmContact>, CrmError>> + Send;
+
+    /// The team's other contacts visible to `actor` that hold one of
+    /// `contact_id`'s addresses, primary or further, most recently interacted
+    /// first, at most `limit` rows. Hidden contacts and contacts under hidden
+    /// companies are excluded, as merge pickers list neither.
+    fn list_contacts_sharing_addresses_for_viewer(
+        &self,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        limit: i64,
+        actor: Option<&str>,
+    ) -> impl Future<Output = Result<Vec<SharedAddressContact>, CrmError>> + Send;
 
     /// Fetches a single CRM contact by email, scoped to `team_id` via the
     /// contact's company. Email matching is case-insensitive. Returns

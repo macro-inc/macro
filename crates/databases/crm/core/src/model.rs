@@ -319,6 +319,25 @@ pub struct CrmCompanySummary {
     pub private: bool,
 }
 
+/// A person listed for merging because they hold one of another person's
+/// addresses.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SharedAddressContact {
+    /// The person.
+    pub id: uuid::Uuid,
+    /// Their name, when they have one.
+    pub name: Option<String>,
+    /// Their primary address.
+    pub email: Option<String>,
+    /// The company they are filed under, if any.
+    pub company_id: Option<uuid::Uuid>,
+    /// That company's name as listings show it: its own, the directory's for
+    /// its first domain, or that domain.
+    pub company_name: Option<String>,
+    /// The addresses they hold that the other person holds too.
+    pub shared_addresses: Vec<String>,
+}
+
 /// A contact with a summary of its company.
 #[derive(Debug, Clone)]
 pub struct CrmContactDetail {

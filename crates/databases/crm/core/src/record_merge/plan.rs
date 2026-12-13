@@ -536,6 +536,7 @@ pub fn leaving_people(
                 name: source.name.clone(),
                 company_id: *company_id,
                 company_name: company_name.clone(),
+                label: None,
             })
         })
         .collect()
@@ -620,6 +621,28 @@ pub fn merged_record_names(
         .iter()
         .map(|record| (record.id, told_apart(record, &records)))
         .collect()
+}
+
+/// How the review's line saying a merged-in person leaves `company` names
+/// them, by the same rule as the records merged in, except that the company
+/// never tells them apart: the line names it already.
+pub fn leaving_person_name(
+    person: &MergedName<'_>,
+    company: &str,
+    survivor: &MergedName<'_>,
+    sources: &[MergedName<'_>],
+) -> String {
+    let records: Vec<&MergedName<'_>> = std::iter::once(survivor).chain(sources).collect();
+    let without_company = MergedName {
+        details: person
+            .details
+            .iter()
+            .copied()
+            .filter(|detail| *detail != company)
+            .collect(),
+        ..person.clone()
+    };
+    told_apart(&without_company, &records)
 }
 
 /// How a merge's review names the record that stays, by the same rule as the

@@ -336,6 +336,14 @@ pub struct OtherCompanyPerson {
     pub company_id: Uuid,
     /// That company's name, as listings show it.
     pub company_name: String,
+    /// In a review's leaving people, what the line that says they leave
+    /// `company_name` calls them: their name and, in parentheses, what tells
+    /// them from a namesake in the merge, never that company, which the line
+    /// names already; their name alone when nothing else does. Older servers
+    /// omit it.
+    #[schema(required = false)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 
 /// Why a merge can't go ahead until someone changes the records.

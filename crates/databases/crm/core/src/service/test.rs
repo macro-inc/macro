@@ -741,6 +741,16 @@ impl CompaniesRepository for StubRepo {
         unimplemented!()
     }
 
+    async fn list_contacts_sharing_addresses_for_viewer(
+        &self,
+        _team_id: &uuid::Uuid,
+        _contact_id: &uuid::Uuid,
+        _limit: i64,
+        _actor: Option<&str>,
+    ) -> Result<Vec<crate::model::SharedAddressContact>, CrmError> {
+        unimplemented!()
+    }
+
     async fn get_contact_by_email_for_team(
         &self,
         _team_id: &uuid::Uuid,

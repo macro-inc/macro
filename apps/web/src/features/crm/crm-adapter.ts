@@ -152,7 +152,10 @@ import {
   useResetCrmStagesMutation,
 } from './queries/stages';
 import { useTeamCrmConfig } from './queries/team-config';
-import { useCrmContactSearch } from './record-adapter';
+import {
+  useCrmContactSearch,
+  useCrmContactsSharingAddresses,
+} from './record-adapter';
 import { ShareCrmRecord } from './share-record-adapter';
 import { crmTaskComposerContext } from './task-composer';
 
@@ -513,6 +516,7 @@ export function createAppCrmContext(): CrmContext {
     createCompanySearch: useCrmCompanyPickerSearch,
     createContactSuggestions: useQuickAccessCrmContactsQuery,
     createContactSearch: useCrmContactSearch,
+    createContactsSharingAddresses: useCrmContactsSharingAddresses,
     createExportDefinitions(enabled) {
       const query = useListPropertiesQuery(
         () => ({
