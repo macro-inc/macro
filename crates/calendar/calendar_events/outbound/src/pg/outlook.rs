@@ -454,10 +454,14 @@ impl OutlookCalendarRepository for PgCalendarRepository {
             email_address: row.email_address,
             provider: CalendarProvider::Outlook,
         };
-        let (target, is_primary, near_window, system_calendar) = if let Some(id) = row.calendar_id {
+        let (target, is_primary, near_window, system, size) = if let Some(id) = row.calendar_id {
             let c = sqlx::query!(
-                r#"SELECT provider_calendar_id,access_role,is_primary,system_calendar,synced_at IS NULL AS "unsynced!" FROM calendars WHERE id=$1"#,
-                id
+                r#"SELECT c.provider_calendar_id,c.access_role,c.is_primary,c.system_calendar,
+                          c.synced_at IS NULL AS "unsynced!",w.view_page_size
+                   FROM calendars c JOIN calendar_outlook_work w ON w.calendar_id=c.id
+                   WHERE c.id=$1 AND w.id=$2"#,
+                id,
+                row.id
             )
             .fetch_one(&mut *tx)
             .await
@@ -486,9 +490,10 @@ impl OutlookCalendarRepository for PgCalendarRepository {
                 // that has not listed them yet.
                 c.unsynced && row.near_window_pending,
                 c.system_calendar,
+                c.view_page_size,
             )
         } else {
-            (None, false, false, false)
+            (None, false, false, false, 1000)
         };
         // Writes only when the status changes: every claim runs it, and eight
         // loops claim several times a second.
@@ -507,9 +512,10 @@ impl OutlookCalendarRepository for PgCalendarRepository {
             pending_ids: row.pending_ids,
             page_loaded: row.page_loaded,
             page_cursor: row.page_cursor,
+            view_page_size: size,
             near_window,
             reader_revision,
-            system_calendar,
+            system_calendar: system,
         }))
     }
     async fn renew_outlook_calendar(&self, lease: &OutlookCalendarLease) -> Result<(), Report> {
@@ -649,6 +655,8 @@ impl OutlookCalendarRepository for PgCalendarRepository {
             http.response.status_code = error.http_status().map(i64::from),
             graph.error_code = error.graph_error_code(),
             attempts = tracing::field::Empty,
+            timeout = error.is_timeout(),
+            retry_view_page_size = tracing::field::Empty,
         ),
     )]
     async fn fail_outlook_calendar(
@@ -679,6 +687,26 @@ impl OutlookCalendarRepository for PgCalendarRepository {
         .await
         .map_err(report)?;
         tracing::Span::current().record("attempts", i64::from(attempts));
+        if let Some(size) = lease.retry_view_page_size(error) {
+            // A continuation belongs to the original request. Restart this
+            // view under a fresh membership scan, keeping the near/whole
+            // phase. Only a completed whole scan may retire absent events.
+            let scan_id = Uuid::now_v7();
+            sqlx::query!(
+                r#"UPDATE calendar_outlook_work SET view_page_size=$2,scan_id=$3,
+                   whole_window_scan_id=$4,page_cursor=NULL,visited_pages='{}',
+                   next_page=NULL,terminal_cursor=NULL
+                   WHERE id=$1"#,
+                lease.id,
+                size,
+                scan_id,
+                (!lease.near_window).then_some(scan_id),
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(report)?;
+            tracing::Span::current().record("retry_view_page_size", i64::from(size));
+        }
         let mut badge_changed = false;
         if let Some(target) = &lease.target {
             let shown_before = visible_calendar_sync_error_tx(&mut tx, target.calendar_id).await?;

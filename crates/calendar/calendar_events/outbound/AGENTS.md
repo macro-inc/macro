@@ -18,3 +18,6 @@ The outbound adapters behind the core's ports: storage, queues and external clie
   in a row show a retry badge. Log and refresh both badge transitions.
 - Keep HTTP status and bounded Graph code in `calendars.last_sync_http_status`
   and `last_sync_graph_error_code`. Keep provider messages out of stored errors.
+- On a bounded view timeout, halve the calendar's page size down to 50 and
+  restart the same window with a fresh scan ID. Keep continuations opaque.
+  Retire absent events only after the whole window finishes.

@@ -35,6 +35,8 @@ pub struct OutlookCalendarLease {
     pub pending_ids: Vec<String>,
     /// Whether the current page is durable and awaiting completion.
     pub page_loaded: bool,
+    /// Persisted maximum members per non-delta listing page.
+    pub view_page_size: i16,
     /// Opaque current-page URL.
     pub page_cursor: Option<String>,
     /// Whether the current page chain lists only this month and next
@@ -49,6 +51,46 @@ pub struct OutlookCalendarLease {
     /// ([`OutlookCalendar::is_system`]), whose next round is due a day after
     /// one finishes rather than two minutes.
     pub system_calendar: bool,
+}
+
+/// The primary calendar supports delta. Bounded views use a per-calendar limit.
+#[derive(Clone, Copy)]
+pub enum OutlookListing {
+    /// Follow the primary calendar's change feed.
+    Delta,
+    /// Enumerate the target range, then refresh each event separately.
+    View {
+        /// Maximum members requested when starting this view.
+        page_size: i16,
+    },
+}
+
+impl OutlookCalendarLease {
+    fn listing(&self) -> OutlookListing {
+        if self.is_primary && !self.near_window {
+            OutlookListing::Delta
+        } else {
+            OutlookListing::View {
+                page_size: self.view_page_size,
+            }
+        }
+    }
+
+    /// Only a timeout listing a bounded view can benefit from smaller pages.
+    /// At the floor, keep the last checkpoint and retry it normally.
+    pub fn retry_view_page_size(&self, error: &CalendarProviderError) -> Option<i16> {
+        const MIN_PAGE_SIZE: i16 = 50;
+        self.target.as_ref()?;
+        if self.page_loaded || !self.pending_ids.is_empty() || !error.is_timeout() {
+            return None;
+        }
+        match self.listing() {
+            OutlookListing::View { page_size } if page_size > MIN_PAGE_SIZE => {
+                Some((page_size / 2).max(MIN_PAGE_SIZE))
+            }
+            _ => None,
+        }
+    }
 }
 
 /// Complete discovery result for a provider calendar.
@@ -271,14 +313,13 @@ pub trait OutlookCalendarReader: Send + Sync + 'static {
         token: &str,
         binding: CalendarGrantBinding,
     ) -> impl Future<Output = Result<OutlookDiscovery, CalendarProviderError>> + Send;
-    /// Fetch one provider page without advancing any checkpoint. A `delta`
-    /// round reads the primary calendar's changes; any other lists every event
-    /// in the target's range.
+    /// Fetch one page without advancing the checkpoint. A continuation
+    /// already carries the original request's listing parameters.
     fn calendar_page(
         &self,
         token: &str,
         target: &ProviderCalendarTarget,
-        delta: bool,
+        listing: OutlookListing,
         cursor: Option<&str>,
     ) -> impl Future<Output = Result<OutlookCalendarPage, CalendarProviderError>> + Send;
     /// Refresh one event or complete recurring series, bounded to the target window.
@@ -441,6 +482,7 @@ impl<
             calendar_id = lease.target.as_ref().map(|target| tracing::field::display(target.calendar_id)),
             step = tracing::field::Empty,
             near_window = tracing::field::Empty,
+            view_page_size = tracing::field::Empty,
             untimed_members = tracing::field::Empty,
             milestone = tracing::field::Empty,
             provider_event_id = tracing::field::Empty,
@@ -590,18 +632,22 @@ impl<
                     span.record("step", "page");
                     span.record("near_window", lease.near_window);
                     let near;
-                    let (listed, delta) = if lease.near_window {
+                    let listed = if lease.near_window {
                         near = ProviderCalendarTarget {
                             range: OccurrenceRange::near_window(chrono::Utc::now()),
                             ..target.clone()
                         };
-                        (&near, false)
+                        &near
                     } else {
-                        (target, lease.is_primary)
+                        target
                     };
+                    let listing = lease.listing();
+                    if let OutlookListing::View { page_size } = listing {
+                        span.record("view_page_size", i64::from(page_size));
+                    }
                     match self
                         .provider
-                        .calendar_page(&token, listed, delta, lease.page_cursor.as_deref())
+                        .calendar_page(&token, listed, listing, lease.page_cursor.as_deref())
                         .await
                     {
                         Ok(page) => {

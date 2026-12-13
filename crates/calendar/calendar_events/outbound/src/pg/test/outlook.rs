@@ -3324,3 +3324,49 @@ async fn the_release_backfill_logs_each_visible_subscription_calendar(pool: PgPo
     );
     assert_eq!(counter(&pool, google).await, google_before + 1);
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn only_view_timeouts_shrink_pages_and_the_floor_stops_restarts(pool: PgPool) {
+    let (repo, _, _) = mailbox(&pool).await;
+    let mut lease = calendar(&repo).await;
+    let http = |status| {
+        CalendarProviderError::new(CalendarProviderErrorKind::Transient, "retry")
+            .with_graph_response(status, None)
+    };
+    assert_eq!(lease.view_page_size, 1000);
+    assert_eq!(lease.retry_view_page_size(&http(429)), None);
+    assert_eq!(lease.retry_view_page_size(&http(503)), None);
+    assert_eq!(
+        lease.retry_view_page_size(&CalendarProviderError::client_timeout()),
+        Some(500)
+    );
+    let mut event = lease.clone();
+    event.page_loaded = true;
+    event.pending_ids.push("event".into());
+    assert_eq!(event.retry_view_page_size(&http(504)), None);
+    event.pending_ids.clear();
+    assert_eq!(event.retry_view_page_size(&http(504)), None);
+    for size in [500, 250, 125, 62, 50] {
+        repo.fail_outlook_calendar(&lease, &http(408))
+            .await
+            .unwrap();
+        lease = reclaim(&pool, &repo, lease.id).await;
+        assert!(lease.near_window);
+        assert_eq!(lease.view_page_size, size);
+    }
+    assert_eq!(lease.retry_view_page_size(&http(504)), None);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn delta_timeouts_keep_the_primary_calendar_checkpoint(pool: PgPool) {
+    let (repo, _, _) = mailbox(&pool).await;
+    let lease = calendar(&repo).await;
+    clean_round(&repo, &lease).await;
+    let delta = reclaim(&pool, &repo, lease.id).await;
+    repo.fail_outlook_calendar(&delta, &CalendarProviderError::client_timeout())
+        .await
+        .unwrap();
+    let retry = reclaim(&pool, &repo, lease.id).await;
+    assert_eq!(retry.view_page_size, 1000);
+    assert_eq!(retry.page_cursor.as_deref(), Some("terminal"));
+}

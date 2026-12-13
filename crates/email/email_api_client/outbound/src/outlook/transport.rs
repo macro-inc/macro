@@ -17,6 +17,7 @@ const GRAPH_REQUEST: &str = "outlook.graph_request";
 /// A failed Graph request with the response details a caller may branch on.
 pub(super) struct GraphFailure {
     pub(super) error: EmailApiError,
+    pub(super) client_timeout: bool,
     pub(super) status: Option<StatusCode>,
     pub(super) code: Option<String>,
     pub(super) request_id: Option<String>,
@@ -42,6 +43,7 @@ impl From<EmailApiError> for GraphFailure {
     fn from(error: EmailApiError) -> Self {
         Self {
             error,
+            client_timeout: false,
             status: None,
             code: None,
             request_id: None,
@@ -324,8 +326,11 @@ impl OutlookApiClientRepository {
     }
 
     async fn send_request(request: RequestBuilder) -> Result<Response, GraphFailure> {
-        let transport_failed = |_| EmailApiError::Transient {
-            message: "Microsoft Graph transport failed".into(),
+        let transport_failed = |err: reqwest::Error| GraphFailure {
+            client_timeout: err.is_timeout(),
+            ..GraphFailure::from(EmailApiError::Transient {
+                message: "Microsoft Graph transport failed".into(),
+            })
         };
         let (client, request) = request.build_split();
         let request = request.map_err(transport_failed)?;
@@ -413,6 +418,7 @@ impl OutlookApiClientRepository {
         };
         Err(GraphFailure {
             error,
+            client_timeout: false,
             status: Some(status),
             code: code.map(str::to_owned),
             request_id,

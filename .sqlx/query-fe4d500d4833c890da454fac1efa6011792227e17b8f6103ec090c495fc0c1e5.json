@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE calendar_outlook_work SET view_page_size=$2,scan_id=$3,\n                   whole_window_scan_id=$4,page_cursor=NULL,visited_pages='{}',\n                   next_page=NULL,terminal_cursor=NULL\n                   WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int2",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fe4d500d4833c890da454fac1efa6011792227e17b8f6103ec090c495fc0c1e5"
+}

@@ -1,4 +1,5 @@
 use calendar_events_core::outlook::OutlookCalendarReader;
+use calendar_events_core::outlook::OutlookListing;
 use {
     calendar_events_core::outlook::automatic_decline::AutomaticDeclineProvider,
     calendar_events_core::outlook::automatic_decline::AwaySubmissionOutcome,
@@ -34,17 +35,17 @@ async fn throttling_and_outages_are_transient_and_the_next_request_succeeds() {
     emulator.inject_fault(fault(Route::CalendarViewDelta, FaultError::Unavailable));
 
     let throttled = api
-        .calendar_page(&token, &target, true, None)
+        .calendar_page(&token, &target, OutlookListing::Delta, None)
         .await
         .err()
         .unwrap();
     let unavailable = api
-        .calendar_page(&token, &target, true, None)
+        .calendar_page(&token, &target, OutlookListing::Delta, None)
         .await
         .err()
         .unwrap();
     let page = api
-        .calendar_page(&token, &target, true, None)
+        .calendar_page(&token, &target, OutlookListing::Delta, None)
         .await
         .unwrap();
 
@@ -85,7 +86,7 @@ async fn a_refused_token_asks_for_reauthorization_and_a_refused_write_is_permane
     // A revoked grant refuses every request the same way.
     emulator.revoke_grant(ADA).unwrap();
     let revoked = api
-        .calendar_page(&token, &target, true, None)
+        .calendar_page(&token, &target, OutlookListing::Delta, None)
         .await
         .err()
         .unwrap();
@@ -103,9 +104,15 @@ async fn a_mailbox_over_its_request_limit_is_throttled_until_the_window_passes()
     let token = access_token(&emulator);
     let target = target(&emulator, ADA, "Calendar");
 
-    let first = api.calendar_page(&token, &target, true, None).await;
-    let second = api.calendar_page(&token, &target, true, None).await;
-    let third = api.calendar_page(&token, &target, true, None).await;
+    let first = api
+        .calendar_page(&token, &target, OutlookListing::Delta, None)
+        .await;
+    let second = api
+        .calendar_page(&token, &target, OutlookListing::Delta, None)
+        .await;
+    let third = api
+        .calendar_page(&token, &target, OutlookListing::Delta, None)
+        .await;
 
     assert!(first.is_ok() && second.is_ok());
     assert_eq!(
@@ -113,7 +120,7 @@ async fn a_mailbox_over_its_request_limit_is_throttled_until_the_window_passes()
         CalendarProviderErrorKind::Transient
     );
     emulator.advance_clock(std::time::Duration::from_secs(601));
-    api.calendar_page(&token, &target, true, None)
+    api.calendar_page(&token, &target, OutlookListing::Delta, None)
         .await
         .unwrap();
 }

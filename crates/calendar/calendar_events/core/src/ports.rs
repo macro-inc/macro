@@ -64,6 +64,7 @@ pub struct CalendarProviderError {
     message: String,
     retry_after: Option<std::time::Duration>,
     refused: bool,
+    client_timeout: bool,
     http_status: Option<u16>,
     graph_error_code: Option<String>,
 }
@@ -76,6 +77,7 @@ impl CalendarProviderError {
             message: message.into(),
             retry_after: None,
             refused: false,
+            client_timeout: false,
             http_status: None,
             graph_error_code: None,
         }
@@ -99,6 +101,22 @@ impl CalendarProviderError {
             refused: true,
             ..Self::new(CalendarProviderErrorKind::Permanent, message)
         }
+    }
+
+    /// A client deadline elapsed without a provider error response.
+    pub fn client_timeout() -> Self {
+        Self {
+            client_timeout: true,
+            ..Self::new(
+                CalendarProviderErrorKind::Transient,
+                "Calendar request timed out",
+            )
+        }
+    }
+
+    /// The client or the server ran out of time processing the request.
+    pub fn is_timeout(&self) -> bool {
+        self.client_timeout || matches!(self.http_status, Some(408 | 504))
     }
 
     /// Attach only the response status and a bounded machine code. Graph

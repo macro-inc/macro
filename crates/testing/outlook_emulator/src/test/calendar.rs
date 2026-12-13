@@ -7,6 +7,7 @@ mod occurrences;
 mod sync;
 mod write;
 
+use calendar_events_core::outlook::OutlookListing;
 use chrono::{DateTime, TimeZone, Utc};
 use email_api_client_outbound::OutlookApiClientRepository;
 use serde_json::Value;
@@ -144,7 +145,7 @@ async fn round(
     let mut cursor = cursor;
     loop {
         let page = api
-            .calendar_page(token, target, true, cursor.as_deref())
+            .calendar_page(token, target, OutlookListing::Delta, cursor.as_deref())
             .await
             .unwrap();
         members.extend(

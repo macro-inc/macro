@@ -1115,3 +1115,110 @@ async fn viewers_hear_when_a_sync_error_badge_shows_and_when_it_clears(pool: PgP
         "finishing the round does not refresh them again"
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn page_four_timeout_restarts_the_same_view_and_keeps_smaller_pages(pool: PgPool) {
+    let (server, api) = setup().await;
+    let repo = connected_mailbox(
+        &pool,
+        &server,
+        &api,
+        json!([{"id":"AAMkCalendar","name":"Calendar","canEdit":true,"isDefaultCalendar":false}]),
+    )
+    .await;
+    let sync = OutlookCalendarSync::new(repo, api, IssuedToken, NoOpenClients);
+    serve_near_window(&server, &[]).await;
+    assert!(sync.run_once().await.unwrap());
+    assert!(sync.run_once().await.unwrap());
+    server.reset().await;
+
+    let state = || async {
+        sqlx::query!(
+            "SELECT scan_id, whole_window_scan_id, view_page_size, page_cursor, visited_pages, attempts
+             FROM calendar_outlook_work WHERE calendar_id IS NOT NULL"
+        ).fetch_one(&pool).await.unwrap()
+    };
+    let original = state().await;
+    assert_eq!(original.whole_window_scan_id, Some(original.scan_id));
+    let path_view = "/v1.0/me/calendars/AAMkCalendar/calendarView";
+    let start = |size: &str| {
+        Mock::given(method("GET"))
+            .and(path(path_view))
+            .and(query_param("$top", size))
+            .and(query_param("$select", "id,seriesMasterId,start,end"))
+            .and(query_param_is_missing("$skip"))
+    };
+    let continuation = |skip: usize| {
+        Mock::given(method("GET"))
+            .and(path(path_view))
+            .and(query_param("$skip", skip.to_string()))
+    };
+    let next = |skip: usize| format!("{}{path_view}?$skip={skip}", server.uri());
+    for (i, id) in ["one", "two", "three"].into_iter().enumerate() {
+        serve_event(&server, upcoming(id)).await;
+        let page = if i == 0 {
+            start("1000")
+        } else {
+            continuation(i * 1000)
+        };
+        page.respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "value":[single(id)], "@odata.nextLink":next((i+1)*1000)
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+        for _ in 0..3 {
+            assert!(sync.run_once().await.unwrap(), "page, event, finish");
+        }
+    }
+    continuation(3000)
+        .respond_with(ResponseTemplate::new(504).set_body_json(json!({
+            "error":{"code":"UnknownError"}
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    assert!(sync.run_once().await.is_err());
+    let retry = state().await;
+    assert_eq!(retry.attempts, 1);
+    assert_eq!(retry.view_page_size, 500);
+    assert_ne!(retry.scan_id, original.scan_id);
+    assert_eq!(retry.whole_window_scan_id, Some(retry.scan_id));
+    assert!(retry.page_cursor.is_none() && retry.visited_pages.is_empty());
+    assert_eq!(imported(&pool).await, ["one", "three", "two"]);
+
+    // The new page boundary moves two previously seen events to the last
+    // page. Neither may disappear while the first page is processed.
+    serve_event(&server, upcoming("four")).await;
+    start("500")
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "value":[single("one")],"@odata.nextLink":next(500)
+        })))
+        .expect(2)
+        .mount(&server)
+        .await;
+    continuation(500)
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "value":[single("two"),single("three"),single("four")]
+        })))
+        .expect(2)
+        .mount(&server)
+        .await;
+    for round in 0..2 {
+        next_round(&pool).await;
+        for _ in 0..3 {
+            assert!(sync.run_once().await.unwrap());
+        }
+        if round == 0 {
+            assert_eq!(imported(&pool).await, ["one", "three", "two"]);
+        }
+        for _ in 0..5 {
+            assert!(sync.run_once().await.unwrap(), "page, three events, finish");
+        }
+        assert!(!sync.run_once().await.unwrap());
+        assert_synced(&pool).await;
+        assert_eq!(imported(&pool).await, ["four", "one", "three", "two"]);
+        assert_eq!(state().await.view_page_size, 500);
+    }
+    server.verify().await;
+}

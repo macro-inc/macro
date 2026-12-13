@@ -1,3 +1,4 @@
+use calendar_events_core::outlook::OutlookListing;
 use calendar_events_core::ports::CalendarProviderErrorKind;
 use serde_json::json;
 use {
@@ -229,7 +230,7 @@ async fn an_expired_sync_state_asks_for_a_full_round() {
 
     emulator.expire_delta_tokens(ADA).unwrap();
     let expired = api
-        .calendar_page(&token, &target, true, Some(&delta))
+        .calendar_page(&token, &target, OutlookListing::Delta, Some(&delta))
         .await
         .err()
         .unwrap();
@@ -247,7 +248,12 @@ async fn a_secondary_calendar_is_read_as_a_view_of_its_occurrences() {
     let target = target(&emulator, ADA, "Birthdays");
 
     let page = api
-        .calendar_page(&token, &target, false, None)
+        .calendar_page(
+            &token,
+            &target,
+            OutlookListing::View { page_size: 1000 },
+            None,
+        )
         .await
         .unwrap();
 
