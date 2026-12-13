@@ -86,6 +86,12 @@ use crate::{
 const FLAG_TIMEOUT: Duration = Duration::from_secs(10);
 /// The longest window of mail the worker classifies, as the Focus list reads.
 const MAX_WINDOW_DAYS: u16 = 90;
+/// MacroDB connections the worker holds at most. New mail (16 threads at
+/// once), backfills (16 threads), the rollout look (16 inboxes) and the
+/// hourly sweep share them; 5 timed out when a sweep ran during a backfill.
+/// The worker runs as one task, so this costs MacroDB at most 15 connections
+/// (30 while a deploy overlaps two).
+const DB_MAX_CONNECTIONS: u32 = 15;
 
 #[tokio::main]
 async fn main() -> Result<(), Report> {
@@ -131,7 +137,7 @@ async fn main() -> Result<(), Report> {
 
     let db = PgPoolOptions::new()
         .min_connections(1)
-        .max_connections(5)
+        .max_connections(DB_MAX_CONNECTIONS)
         .connect(config.macro_db_url.as_ref())
         .await?;
     let shutdown = CancellationToken::new();

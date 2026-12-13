@@ -124,6 +124,21 @@ it runs again; silence it.
 - Until the worker catches up, new mail waits to be classified, and the
   waiting check rises with it once the worker reads it.
 
+## Database pool timeouts
+
+"pool timed out while waiting for an open connection" in the worker's logs
+means a query got no connection within 30 seconds. Most often the worker's own
+MacroDB pool (`DB_MAX_CONNECTIONS` in
+`services/email_focus_service/src/main.rs`) stayed full; a slow or refused new
+connection to MacroDB counts against the same 30 seconds, so compare MacroDB's
+connection count and errors at that time. New mail, backfills, the rollout
+look and the hourly sweep share the pool. From 01:51 to 01:55 UTC
+Dec 11 2026 a pool of 5 ran out when the sweep started during a backfill: 77
+backfill threads failed and the sweep left out 3 inboxes, and the worker
+recovered without a restart. Before raising the pool again, check MacroDB's
+connection count against its `max_connections` and the connection alert in
+`infra/stacks/monitoring/monitors/macrodb.ts`.
+
 ## Stopping the rollout
 
 Lower the `enable-email-focus` rollout percentage in PostHog; the same flag
