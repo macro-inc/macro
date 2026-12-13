@@ -297,7 +297,12 @@ everyone since 2026-12-11). Select two or more companies in a Companies list
 and press Merge in the selection toolbar, or choose Merge companies (several selected) or Merge
 with… (one) from a row's menu; on a phone, long-press a row for Merge with….
 Merge with… first asks for the other companies of the current team (search by
-name or domain, which reaches past the recent companies; tick them). Then choose the company to keep and review: its domains, what moves to
+name or domain, which reaches past the recent companies; tick them). Outside a
+phone sheet the search is a combobox over a listbox of the rows, as in the
+entity pickers: the arrow keys move the highlight from the search, Enter ticks
+it, and rows aren't Tab stops; a sheet keeps tappable checkboxes. Escape goes
+back a step like Back (review, then the record to keep, then the list) and
+closes only from the first step. Then choose the company to keep and review: its domains, what moves to
 it, pipelines where it ends up with several entries (kept separate), values
 that differ (the kept company's win), what email sync does, and, when a
 teammate's email sharing names a merged company, Keep sharing the same mail or
@@ -370,8 +375,11 @@ hold any of the first person's addresses, primary or further
 (`GET /crm/contacts/{contact_id}/same-address`: team-scoped, the caller's
 visibility, archives left out, at most 50, with the addresses they share), and
 keeps those that match while a search is typed, the shared address included;
-each row shows the address and company that tell them apart. A failed lookup
-lists nobody more and leaves the search as it was.
+each row shows the shared address, then the company that tells them apart, and
+their other addresses still match a search. The list waits up to 1.5 s for that
+lookup before listing anyone, and rows on screen never move: whoever a later
+answer brings goes below them, until a new search. A failed lookup lists
+nobody more and leaves the search as it was.
 The review lists the person's addresses after the merge (its primary
 first), what moves, pipelines, values that differ, email sync and teammates'
 sharing, as for companies; a teammate's notice and Sharing history then say

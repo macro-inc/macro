@@ -8,6 +8,7 @@ import {
 } from '@core/util/connectivity';
 import { deferredGate } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { createSelectionAnchor } from '@core/util/selection-anchor';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg';
 import GlobeIcon from '@icon/system/regular/globe.svg';
 import WarningIcon from '@icon/system/regular/warning.svg';
@@ -17,8 +18,10 @@ import {
   Card,
   Checkbox,
   Dialog,
+  InlineCheckbox,
   Input,
   RadioGroup,
+  Skeleton,
   Spinner,
 } from '@ui';
 import { ActionDialogShell } from '@ui/components/ActionDialogShell';
@@ -28,6 +31,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  createUniqueId,
   For,
   type JSX,
   Match,
@@ -39,7 +43,9 @@ import { match } from 'ts-pattern';
 import { useCrmContext } from '../context/crm-context';
 import { linkedinLinkLabel } from '../core/contact';
 import {
+  candidateDetail,
   chooseKept,
+  keepListedOrder,
   keptChoices,
   MAX_MERGE_SOURCES,
   type MergeBlock,
@@ -58,6 +64,8 @@ import {
   peopleChoices,
   peopleGroupKey,
   resolvingPeopleMerges,
+  sameCandidate,
+  sharedAddressFirst,
   sharingChoices,
 } from '../core/merge';
 
@@ -550,6 +558,17 @@ export function MergeDialog(props: MergeDialogProps) {
     }
     props.onOpenChange(false);
   };
+  // Escape goes back a step as Back does, and closes only from the first step
+  // or while a held confirm offers Close; a confirm running online stays.
+  const escapeTo = (): Step | 'stay' | undefined =>
+    match(step())
+      .with('review', () => {
+        if (waiting()) return undefined;
+        return pending() ? 'stay' : 'keep';
+      })
+      .with('keep', () => (startsFromOne ? 'pick' : undefined))
+      .with('pick', () => undefined)
+      .exhaustive();
   const retryableReview = () => {
     const current = review();
     return (
@@ -584,6 +603,18 @@ export function MergeDialog(props: MergeDialogProps) {
     <Dialog
       open={props.open}
       onOpenChange={(open) => !open && close()}
+      onEscapeKeyDown={(event) => {
+        if (event.defaultPrevented) return;
+        // A held Escape steps back once, never on through the steps.
+        if (event.repeat) {
+          event.preventDefault();
+          return;
+        }
+        const to = escapeTo();
+        if (to === undefined) return;
+        event.preventDefault();
+        if (to !== 'stay') toStep(to);
+      }}
       // A modal dialog returns focus only to its trigger, and a merge opens
       // from a menu item or a toolbar button: without this, focus falls to the
       // page.
@@ -891,17 +922,7 @@ function CandidateLine(props: {
   recordType: MergeRecordType;
   candidate: MergeCandidate;
 }) {
-  // A record without a name is listed by its address or domain; don't say it
-  // twice.
-  const detail = () =>
-    [
-      props.candidate.identifiers
-        .filter((identifier) => identifier !== props.candidate.name)
-        .join(', '),
-      props.candidate.company,
-    ]
-      .filter((part) => !!part)
-      .join(' · ');
+  const detail = () => candidateDetail(props.recordType, props.candidate);
   return (
     <span class="flex min-w-0 flex-1 flex-col gap-0.5">
       <span class="flex min-w-0 items-center gap-1.5 text-sm font-medium text-ink">
@@ -913,8 +934,10 @@ function CandidateLine(props: {
         />
         <span class="min-w-0 truncate">{props.candidate.name}</span>
       </span>
+      {/* It wraps rather than cutting off the company that tells namesakes
+        apart on a narrow screen. */}
       <Show when={detail()}>
-        <span class="truncate text-xs text-ink-muted">{detail()}</span>
+        <span class="break-words text-xs text-ink-muted">{detail()}</span>
       </Show>
     </span>
   );
@@ -924,6 +947,8 @@ type PickSource = {
   /** The records that match `search`; the most recent ones while it's empty. */
   matches: Accessor<MergeCandidate[]>;
   loading: () => boolean;
+  /** The records to list first are still on their way. */
+  firstLoading: () => boolean;
   hasMore: () => boolean;
   loadingMore: () => boolean;
   loadMore: () => Promise<void>;
@@ -1016,6 +1041,7 @@ function combinedSource<T extends PickRecord>(options: {
       options.suggestionsLoading() ||
       (options.first?.loading() ?? false) ||
       (searching() && options.server.isLoading()),
+    firstLoading: () => options.first?.loading() ?? false,
     hasMore: () => searching() && options.server.hasMore(),
     loadingMore: () => options.server.isLoadingMore(),
     loadMore: options.server.loadMore,
@@ -1093,18 +1119,13 @@ function usePickSource(
           // The address they share is also one to find them by, when it
           // isn't their primary one.
           records: () =>
-            sharing.contacts().map((contact) => {
-              const candidate = contactCandidate(contact);
-              return {
-                ...candidate,
-                identifiers: [
-                  ...new Set([
-                    ...candidate.identifiers,
-                    ...contact.sharedAddresses,
-                  ]),
-                ],
-              };
-            }),
+            sharing.contacts().map((contact) => ({
+              ...contactCandidate(contact),
+              identifiers: sharedAddressFirst(
+                contact.email,
+                contact.sharedAddresses
+              ),
+            })),
           loading: sharing.isLoading,
         },
         suggestions: suggestions.contacts,
@@ -1115,6 +1136,12 @@ function usePickSource(
     })
     .exhaustive();
 }
+
+/**
+ * How long the list waits for the records it lists first before showing the
+ * others; whoever they bring later goes below the rows already shown.
+ */
+const FIRST_RECORDS_WAIT_MS = 1500;
 
 function PickStep(props: {
   recordType: MergeRecordType;
@@ -1130,9 +1157,89 @@ function PickStep(props: {
   const settle = (work: Promise<void>) =>
     fireAndForget(work.finally(props.onListSettled), 'crm');
   const source = usePickSource(props.recordType, search, () => props.start);
-  const matches = createMemo(() =>
-    source.matches().filter((record) => record.id !== props.start?.id)
+  // A row never moves once shown, so a click or Enter takes the record the
+  // person meant: the list waits a moment for the records it lists first, and
+  // a later answer adds rows below. A new search lists afresh.
+  const waitedOut = deferredGate(source.firstLoading, FIRST_RECORDS_WAIT_MS);
+  const holding = () => source.firstLoading() && !waitedOut();
+  const listed = createMemo<{ search: string; rows: MergeCandidate[] }>(
+    (previous) => {
+      const query = search();
+      if (holding()) return { search: query, rows: [] };
+      const ranked = source
+        .matches()
+        .filter((record) => record.id !== props.start?.id);
+      return {
+        search: query,
+        rows: keepListedOrder(
+          previous.search === query ? previous.rows : [],
+          ranked,
+          sameCandidate
+        ),
+      };
+    },
+    { search: '', rows: [] }
   );
+  const matches = () => listed().rows;
+  const picked = (record: MergeCandidate) =>
+    props.picked.some((current) => current.id === record.id);
+  const toggle = (record: MergeCandidate) =>
+    props.onToggle(record, !picked(record));
+
+  // Outside a sheet the search is a combobox over a listbox of the rows, as in
+  // the app's entity pickers: arrows move the highlight and Enter ticks it. A
+  // sheet's rows stay checkboxes the person taps.
+  const asList = () => !isMobile();
+  const listId = createUniqueId();
+  const optionId = (index: number) => `${listId}-option-${index}`;
+  const [active, setActive] = createSignal(0);
+  const highlight = createSelectionAnchor({
+    items: matches,
+    key: (record) => record.id,
+    scope: search,
+    selectedIndex: active,
+    setSelectedIndex: setActive,
+  });
+  const highlightRow = (index: number) => {
+    setActive(index);
+    highlight.hold();
+  };
+  const activeIndex = () => {
+    const total = matches().length;
+    return total === 0 ? undefined : Math.min(active(), total - 1);
+  };
+  createEffect(on(search, () => setActive(0), { defer: true }));
+  const onSearchKeyDown = (event: KeyboardEvent) => {
+    if (
+      !asList() ||
+      event.defaultPrevented ||
+      event.isComposing ||
+      event.keyCode === 229
+    )
+      return;
+    const total = matches().length;
+    const current = activeIndex();
+    if (current === undefined) return;
+    const down =
+      event.key === 'ArrowDown' || (event.ctrlKey && event.key === 'j');
+    const up = event.key === 'ArrowUp' || (event.ctrlKey && event.key === 'k');
+    if (down || up) {
+      event.preventDefault();
+      const next = (current + (down ? 1 : -1) + total) % total;
+      highlightRow(next);
+      document
+        .getElementById(optionId(next))
+        ?.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      const record = matches()[current];
+      if (record) toggle(record);
+    }
+  };
+  // Picking a row keeps focus in the search, where the keys work.
+  const keepSearchFocus = (event: Event) => event.preventDefault();
   return (
     <>
       <ActionDialogShell.Header>
@@ -1148,7 +1255,18 @@ function PickStep(props: {
         data-merge-focus="primary"
         placeholder={props.copy.searchPlaceholder()}
         value={search()}
+        role={asList() ? 'combobox' : undefined}
+        aria-autocomplete={asList() ? 'list' : undefined}
+        aria-expanded={asList() ? matches().length > 0 : undefined}
+        aria-controls={asList() && matches().length > 0 ? listId : undefined}
+        aria-activedescendant={(() => {
+          const current = activeIndex();
+          return asList() && current !== undefined
+            ? optionId(current)
+            : undefined;
+        })()}
         onInput={(event) => setSearch(event.currentTarget.value)}
+        onKeyDown={onSearchKeyDown}
       />
       <Show when={props.tooMany}>
         <p class="text-sm text-failure" role="status">
@@ -1156,39 +1274,80 @@ function PickStep(props: {
         </p>
       </Show>
       <Show
-        // More pages may hold this team's matches even when this one held
-        // only other teams' records: offer them, never "no matches".
-        when={
-          matches().length > 0 ||
-          source.loading() ||
-          source.failed() ||
-          source.hasMore()
-        }
+        when={!holding()}
         fallback={
-          <p class="text-sm text-ink-muted">{props.copy.noMatches()}</p>
+          // Enough rows to reach the dialog's height cap, as a full list
+          // does, so the dialog doesn't grow and move the search when the
+          // rows arrive.
+          <Skeleton.List
+            variant="entity"
+            count={15}
+            label={t('common.loadingOptions')}
+          />
         }
       >
-        <div class="flex flex-col gap-1">
-          <For each={matches()}>
-            {(record) => (
-              <Checkbox
-                class="flex min-h-11 items-center gap-3 rounded-lg px-2"
-                checked={props.picked.some(
-                  (current) => current.id === record.id
-                )}
-                onChange={(checked) => props.onToggle(record, checked)}
-              >
-                <Checkbox.Control />
-                <Checkbox.Label class="min-w-0 flex-1">
-                  <CandidateLine
+        <Show
+          // More pages may hold this team's matches even when this one held
+          // only other teams' records: offer them, never "no matches".
+          when={
+            matches().length > 0 ||
+            source.loading() ||
+            source.failed() ||
+            source.hasMore()
+          }
+          fallback={
+            <p class="text-sm text-ink-muted">{props.copy.noMatches()}</p>
+          }
+        >
+          <Show
+            when={asList()}
+            fallback={
+              <div class="flex flex-col gap-1">
+                <For each={matches()}>
+                  {(record) => (
+                    <Checkbox
+                      class="flex min-h-11 items-center gap-3 rounded-lg px-2"
+                      checked={picked(record)}
+                      onChange={(checked) => props.onToggle(record, checked)}
+                    >
+                      <Checkbox.Control />
+                      <Checkbox.Label class="min-w-0 flex-1">
+                        <CandidateLine
+                          recordType={props.recordType}
+                          candidate={record}
+                        />
+                      </Checkbox.Label>
+                    </Checkbox>
+                  )}
+                </For>
+              </div>
+            }
+          >
+            <div
+              id={listId}
+              role="listbox"
+              aria-label={props.copy.pickTitle()}
+              aria-multiselectable="true"
+              class="flex flex-col gap-1"
+              onPointerDown={keepSearchFocus}
+              onMouseDown={keepSearchFocus}
+            >
+              <For each={matches()}>
+                {(record, index) => (
+                  <PickOption
+                    id={optionId(index())}
                     recordType={props.recordType}
                     candidate={record}
+                    picked={picked(record)}
+                    highlighted={index() === activeIndex()}
+                    onToggle={() => toggle(record)}
+                    onPoint={() => highlightRow(index())}
                   />
-                </Checkbox.Label>
-              </Checkbox>
-            )}
-          </For>
-        </div>
+                )}
+              </For>
+            </div>
+          </Show>
+        </Show>
       </Show>
       <Show when={source.failed()}>
         <div
@@ -1216,6 +1375,37 @@ function PickStep(props: {
         </Button>
       </Show>
     </>
+  );
+}
+
+/** A row of the pick list outside a sheet: an option the search highlights. */
+function PickOption(props: {
+  id: string;
+  recordType: MergeRecordType;
+  candidate: MergeCandidate;
+  picked: boolean;
+  highlighted: boolean;
+  onToggle: () => void;
+  onPoint: () => void;
+}) {
+  return (
+    <div
+      id={props.id}
+      role="option"
+      aria-selected={props.picked}
+      class="flex min-h-11 cursor-default items-center gap-3 rounded-lg px-2"
+      classList={{ 'bg-hover': props.highlighted }}
+      onClick={() => props.onToggle()}
+      // A move, not an enter: rows scrolling under a resting pointer keep the
+      // highlight where the keys left it.
+      onMouseMove={() => props.onPoint()}
+    >
+      <InlineCheckbox checked={props.picked} size="md" />
+      <CandidateLine
+        recordType={props.recordType}
+        candidate={props.candidate}
+      />
+    </div>
   );
 }
 

@@ -52,6 +52,18 @@ const fixture = vi.hoisted(() => ({
   }[],
   /** The person each same-address read was for. */
   sharingFor: [] as (string | undefined)[],
+  /** A same-address read still on its way, until this says otherwise. */
+  sharingLoading: undefined as (() => boolean) | undefined,
+  /** Quick Access as it changes, in place of `people`. */
+  livePeople: undefined as
+    | (() => {
+        id: string;
+        name: string;
+        email?: string | null;
+        teamId?: string;
+      }[])
+    | undefined,
+  mobile: false,
   /** What the server finds for a typed search, beyond Quick Access. */
   searched: [] as {
     id: string;
@@ -122,15 +134,15 @@ vi.mock('../context/crm-context', () => ({
       query: { isLoading: false },
     }),
     createContactSuggestions: () => ({
-      contacts: () => inTeam(fixture.people),
+      contacts: () => inTeam(fixture.livePeople?.() ?? fixture.people),
       query: { isLoading: false },
     }),
     createContactsSharingAddresses: (contactId: () => string | undefined) => ({
       contacts: () => {
         fixture.sharingFor.push(contactId());
-        return fixture.sharing;
+        return fixture.sharingLoading?.() ? [] : fixture.sharing;
       },
-      isLoading: () => false,
+      isLoading: () => fixture.sharingLoading?.() ?? false,
     }),
     createContactSearch: (search: () => string) => ({
       contacts: () => {
@@ -147,7 +159,7 @@ vi.mock('../context/crm-context', () => ({
   }),
 }));
 vi.mock('@core/component/EntityIcon', () => ({ EntityIcon: () => null }));
-vi.mock('@core/mobile/isMobile', () => ({ isMobile: () => false }));
+vi.mock('@core/mobile/isMobile', () => ({ isMobile: () => fixture.mobile }));
 vi.mock('@core/mobile/isTouchDevice', () => ({ isTouchDevice: () => false }));
 vi.mock('@ui/components/ActionDialogShell', () => {
   const Part = (props: ParentProps) => <div>{props.children}</div>;
@@ -254,6 +266,8 @@ vi.mock('@ui', async () => {
     Dialog: (
       props: ParentProps<{
         open: boolean;
+        onOpenChange?: (open: boolean) => void;
+        onEscapeKeyDown?: (event: KeyboardEvent) => void;
         onCloseAutoFocus?: (event: Event) => void;
       }>
     ) => {
@@ -270,12 +284,30 @@ vi.mock('@ui', async () => {
           }
         )
       );
-      return <div role="dialog">{props.open && props.children}</div>;
+      // As Kobalte does: an Escape its handler doesn't cancel closes it.
+      return (
+        <div
+          role="dialog"
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape') return;
+            props.onEscapeKeyDown?.(event);
+            if (!event.defaultPrevented) props.onOpenChange?.(false);
+          }}
+        >
+          {props.open && props.children}
+        </div>
+      );
     },
+    InlineCheckbox: () => null,
     Input: (props: JSX.InputHTMLAttributes<HTMLInputElement>) => (
       <input {...props} />
     ),
     RadioGroup,
+    Skeleton: {
+      List: (props: { label: string }) => (
+        <div role="status" aria-label={props.label} />
+      ),
+    },
     Spinner: () => <span data-spinner />,
   };
 });
@@ -343,6 +375,11 @@ beforeEach(() => {
   fixture.people = [];
   fixture.sharing = [];
   fixture.sharingFor = [];
+  fixture.sharingLoading = undefined;
+  fixture.livePeople = undefined;
+  fixture.mobile = false;
+  // jsdom doesn't scroll; a row the keys highlight asks to.
+  Element.prototype.scrollIntoView = () => {};
   fixture.searched = [];
   fixture.companiesSearched = [];
   fixture.searches = [];
@@ -938,7 +975,7 @@ it('starting from one company, picks the others first', async () => {
     target: { value: 'kept' },
   });
   expect(screen.queryByText('Other Co')).toBeNull();
-  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByRole('option'));
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
 
   await reviewKeeping('Kept Co');
@@ -1470,7 +1507,7 @@ it('starting from one person, finds the others by name, address or company', asy
   expect(screen.getByText('Sam Doe')).toBeTruthy();
   fireEvent.input(search, { target: { value: 'pat@acme' } });
   expect(screen.queryByText('Sam Doe')).toBeNull();
-  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByRole('option'));
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
 
   await reviewKeeping('Pat Lee');
@@ -1523,9 +1560,7 @@ it('starting from one person, lists first the others who hold their address, whi
 
   expect(new Set(fixture.sharingFor)).toEqual(new Set(['pat']));
   const rows = () =>
-    screen
-      .getAllByRole('checkbox')
-      .map((row) => row.closest('label')?.textContent ?? '');
+    screen.getAllByRole('option').map((row) => row.textContent ?? '');
   expect(rows()[0]).toContain('pat@acme.example.com · Beta');
   expect(rows()).toHaveLength(3);
   const search = screen.getByLabelText('Search people');
@@ -1536,7 +1571,7 @@ it('starting from one person, lists first the others who hold their address, whi
   fireEvent.input(search, { target: { value: 'sam' } });
   expect(screen.queryByText(/· Beta/)).toBeNull();
   fireEvent.input(search, { target: { value: 'beta' } });
-  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByRole('option'));
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
 
   // Both are Pat Lee; keep the one the merge started from.
@@ -1547,6 +1582,214 @@ it('starting from one person, lists first the others who hold their address, whi
     survivorId: 'pat',
     sourceIds: ['pat-beta'],
   });
+});
+
+it('shows the address a person shares, then their company, and still finds them by their others', async () => {
+  fixture.sharing = [
+    {
+      id: 'pat-beta',
+      name: 'Pat Lee',
+      email: 'pat@beta.example.com',
+      sharedAddresses: ['pat@acme.example.com'],
+      companyName: 'Beta Partners',
+    },
+  ];
+  fixture.commands = { review: vi.fn(), commit: vi.fn() };
+  open([PAT], 'contact');
+
+  const row = () => screen.getByRole('option', { name: /Pat Lee/ });
+  expect(row().textContent).toContain('pat@acme.example.com · Beta Partners');
+  expect(row().textContent).not.toContain('pat@beta.example.com');
+  fireEvent.input(screen.getByLabelText('Search people'), {
+    target: { value: 'pat@beta' },
+  });
+  expect(row().textContent).toContain('Beta Partners');
+});
+
+/** The people the same-address read finds answer after Quick Access does. */
+function lateSharing() {
+  const [loading, setLoading] = createSignal(true);
+  fixture.sharingLoading = loading;
+  fixture.people = [
+    { id: 'sam', name: 'Sam Doe', email: 'sam@globex.example.com' },
+  ];
+  fixture.sharing = [
+    {
+      id: 'pat-beta',
+      name: 'Pat Lee',
+      email: 'pat@acme.example.com',
+      sharedAddresses: ['pat@acme.example.com'],
+      companyName: 'Beta',
+    },
+  ];
+  fixture.commands = { review: vi.fn(), commit: vi.fn() };
+  return () => setLoading(false);
+}
+const optionNames = () =>
+  screen.getAllByRole('option').map((row) => row.textContent ?? '');
+
+it('lists the people who share an address first even when they answer after Quick Access', () => {
+  const answer = lateSharing();
+  open([PAT], 'contact');
+
+  expect(
+    screen.queryAllByRole('option'),
+    'no one is listed while the list could still move'
+  ).toHaveLength(0);
+  expect(screen.getByRole('status', { name: 'Loading options…' })).toBeTruthy();
+  answer();
+  expect(optionNames()).toEqual([
+    expect.stringContaining('Beta'),
+    expect.stringContaining('Sam Doe'),
+  ]);
+});
+
+it('after waiting out a slow same-address read, adds the people it finds below the rows shown', () => {
+  vi.useFakeTimers();
+  const answer = lateSharing();
+  open([PAT], 'contact');
+
+  vi.advanceTimersByTime(1500);
+  expect(optionNames()).toEqual([expect.stringContaining('Sam Doe')]);
+  answer();
+  expect(optionNames()).toEqual([
+    expect.stringContaining('Sam Doe'),
+    expect.stringContaining('Beta'),
+  ]);
+});
+
+it('moves through the list with the arrow keys from the search, and Enter ticks the highlighted person', () => {
+  fixture.people = [
+    { id: 'pat', name: 'Pat Lee', email: 'pat@acme.example.com' },
+    { id: 'sam', name: 'Sam Doe', email: 'sam@globex.example.com' },
+  ];
+  fixture.commands = { review: vi.fn(), commit: vi.fn() };
+  open([PAT_L], 'contact');
+
+  const search = screen.getByRole('combobox', { name: 'Search people' });
+  const options = screen.getAllByRole('option');
+  const highlighted = () => search.getAttribute('aria-activedescendant');
+  expect(search.getAttribute('aria-expanded')).toBe('true');
+  expect(search.getAttribute('aria-controls')).toBe(
+    screen.getByRole('listbox').id
+  );
+  expect(highlighted()).toBe(options[0]!.id);
+  fireEvent.keyDown(search, { key: 'j', ctrlKey: true });
+  expect(highlighted()).toBe(options[1]!.id);
+  fireEvent.keyDown(search, { key: 'ArrowUp' });
+  expect(highlighted()).toBe(options[0]!.id);
+  fireEvent.keyDown(search, { key: 'Enter', isComposing: true });
+  expect(
+    options[0]!.getAttribute('aria-selected'),
+    'Enter that ends an IME composition ticks no one'
+  ).toBe('false');
+  fireEvent.keyDown(search, { key: 'ArrowDown' });
+  expect(highlighted()).toBe(options[1]!.id);
+  fireEvent.keyDown(search, { key: 'ArrowDown' });
+  expect(highlighted(), 'past the last row it wraps to the first').toBe(
+    options[0]!.id
+  );
+  fireEvent.keyDown(search, { key: 'ArrowUp' });
+  expect(highlighted()).toBe(options[1]!.id);
+  fireEvent.keyDown(search, { key: 'Enter' });
+  expect(options[1]!.getAttribute('aria-selected')).toBe('true');
+  expect(options[0]!.getAttribute('aria-selected')).toBe('false');
+  expect(
+    screen.getByRole('button', { name: 'Continue' }).hasAttribute('disabled')
+  ).toBe(false);
+  fireEvent.keyDown(search, { key: 'Enter' });
+  expect(options[1]!.getAttribute('aria-selected')).toBe('false');
+});
+
+it('keeps the highlight on the person it was on when someone above leaves the list', () => {
+  const [people, setPeople] = createSignal([
+    { id: 'pat', name: 'Pat Lee', email: 'pat@acme.example.com' },
+    { id: 'sam', name: 'Sam Doe', email: 'sam@globex.example.com' },
+    { id: 'lee', name: 'Lee Roe', email: 'lee@initech.example.com' },
+  ]);
+  fixture.livePeople = people;
+  fixture.commands = { review: vi.fn(), commit: vi.fn() };
+  open([PAT_L], 'contact');
+
+  const search = screen.getByRole('combobox');
+  fireEvent.keyDown(search, { key: 'ArrowDown' });
+  setPeople((current) => current.filter((person) => person.id !== 'pat'));
+  fireEvent.keyDown(search, { key: 'Enter' });
+  expect(
+    screen
+      .getByRole('option', { name: /Sam Doe/ })
+      .getAttribute('aria-selected')
+  ).toBe('true');
+  expect(
+    screen
+      .getByRole('option', { name: /Lee Roe/ })
+      .getAttribute('aria-selected')
+  ).toBe('false');
+});
+
+it('on a phone, lists people as checkboxes to tap', () => {
+  fixture.mobile = true;
+  fixture.people = [
+    { id: 'pat', name: 'Pat Lee', email: 'pat@acme.example.com' },
+  ];
+  fixture.commands = { review: vi.fn(), commit: vi.fn() };
+  open([PAT_L], 'contact');
+
+  expect(screen.queryByRole('combobox')).toBeNull();
+  expect(screen.queryByRole('option')).toBeNull();
+  fireEvent.click(screen.getByRole('checkbox'));
+  expect(
+    screen.getByRole('button', { name: 'Continue' }).hasAttribute('disabled')
+  ).toBe(false);
+});
+
+it('goes back a step with Escape, as Back does, and closes only from the first', async () => {
+  fixture.people = [
+    { id: 'pat', name: 'Pat Lee', email: 'pat@acme.example.com' },
+  ];
+  fixture.commands = {
+    review: vi.fn(async () => ({ ok: true as const, value: peopleReview() })),
+    commit: vi.fn(),
+  };
+  open([PAT_L], 'contact');
+  const pressEscape = () =>
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+
+  fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' });
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  fireEvent.keyDown(screen.getByRole('dialog'), {
+    key: 'Escape',
+    repeat: true,
+  });
+  expect(
+    screen.getByRole('radiogroup'),
+    'a held Escape doesn’t run on through the steps'
+  ).toBeTruthy();
+  pressEscape();
+  expect(
+    screen
+      .getByRole('option', { name: /Pat Lee/ })
+      .getAttribute('aria-selected'),
+    'back on the list, with the person still ticked'
+  ).toBe('true');
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  await reviewKeeping('Pat Lee');
+  pressEscape();
+  expect(screen.getByRole('radiogroup')).toBeTruthy();
+  pressEscape();
+  expect(screen.getByRole('combobox')).toBeTruthy();
+  expect(onOpenChange).not.toHaveBeenCalled();
+  pressEscape();
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+  cleanup();
+
+  onOpenChange.mockClear();
+  open();
+  pressEscape();
+  expect(
+    onOpenChange,
+    'a merge of two records starts at the record to keep'
+  ).toHaveBeenCalledWith(false);
 });
 
 it('finds a person beyond Quick Access through the server, and reads more pages', async () => {
@@ -1740,7 +1983,7 @@ it('moves keyboard focus to each step’s main control as the steps change', asy
     commit: vi.fn(),
   };
   open([OLD]);
-  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByRole('option'));
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
   await settled();
   // The record to keep: the first, while none is chosen.
@@ -1856,7 +2099,8 @@ it('while a confirm waits for the connection, says so and closes; the merge stil
     'You’re offline. The merge finishes when you’re back online, and you can close this.'
   );
   expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  // Escape closes as Close does while the held merge offers it.
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
   expect(onOpenChange).toHaveBeenCalledWith(false);
   expect(onClosedWhileHeld).toHaveBeenCalledOnce();
 
@@ -1881,6 +2125,9 @@ it('blocks closing while a confirm runs online, as before', async () => {
   expect(
     screen.getByRole('button', { name: 'Back' }).hasAttribute('disabled')
   ).toBe(true);
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+  expect(onOpenChange).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Merging…' })).toBeTruthy();
 });
 
 it('tells the person when a merge they closed while offline doesn’t finish', async () => {
