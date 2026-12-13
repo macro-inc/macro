@@ -8584,6 +8584,35 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "790eea4361631c5e7d22598ecd5723ff611904e3344ce8720784c93e3d83d40b"
 
 [[package]]
+name = "crm_cli"
+version = "0.1.0"
+dependencies = [
+ "aws-sdk-secretsmanager",
+ "clap",
+ "crm_core",
+ "crm_outbound",
+ "futures",
+ "html-escape",
+ "macro_db_migrator",
+ "macro_db_operator",
+ "rand 0.9.4",
+ "rootcause",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "strum 0.27.2",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "unfurl_core",
+ "unfurl_outbound",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "crm_core"
 version = "0.1.0"
 dependencies = [

@@ -288,7 +288,7 @@ pub(super) fn collapse_repeated_phrase(text: &str, stem: &str) -> Option<String>
     })
 }
 
-fn is_subdomain(domain: &str) -> bool {
+pub(super) fn is_subdomain(domain: &str) -> bool {
     let host = domain.trim().trim_matches('.').to_lowercase();
     let host = host.strip_prefix("www.").unwrap_or(&host);
     psl::domain_str(host).is_some_and(|registrable| registrable != host)

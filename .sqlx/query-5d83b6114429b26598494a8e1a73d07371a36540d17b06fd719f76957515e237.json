@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "-- One keyset page of resolved directory names that a company with no custom\n-- name shows: the directory row of the company's primary (earliest) domain.\n-- Names an Apollo enrichment curated are not page titles and stay out. Both\n-- domain columns are stored lower-cased, as the enrichment claim assumes, so\n-- plain equality uses crm_domains_domain_idx.\nSELECT dd.id, dd.domain, dd.name AS \"name!\"\nFROM crm_domain_directory dd\nWHERE dd.id > $1\n  AND dd.enriched_at IS NOT NULL\n  AND dd.name IS NOT NULL\n  AND dd.apollo_organization_id IS NULL\n  AND EXISTS (\n      SELECT 1\n      FROM crm_domains d\n      JOIN crm_companies c ON c.id = d.company_id\n      WHERE d.domain = dd.domain\n        AND c.custom_name IS NULL\n        AND NOT EXISTS (\n            SELECT 1\n            FROM crm_domains earlier\n            WHERE earlier.company_id = d.company_id\n              AND (earlier.created_at, earlier.id) < (d.created_at, d.id)\n        )\n  )\nORDER BY dd.id\nLIMIT $2\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "domain",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "name!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "5d83b6114429b26598494a8e1a73d07371a36540d17b06fd719f76957515e237"
+}

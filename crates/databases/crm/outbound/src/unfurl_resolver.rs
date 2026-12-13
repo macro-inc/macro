@@ -40,7 +40,8 @@ mod not_company_names;
 mod test;
 
 use not_company_names::{
-    collapse_repeated_phrase, is_gambling_spam, is_hosting_placeholder_page, names_something_else,
+    collapse_repeated_phrase, is_gambling_spam, is_hosting_placeholder_page, is_subdomain,
+    names_something_else,
 };
 
 const SITE_NAME_TAGS: &[&str] = &[
@@ -247,6 +248,18 @@ where
             }
         }
     }
+}
+
+/// Whether today's rules refuse `name` as the company name of `domain`, read
+/// the way a site's own name is. A re-resolve clears such a stored name when
+/// the site gives no other. A name that spells the domain's brand ("Portal" on
+/// `portal.example`) is never refused, whatever list it is on; on a
+/// subdomain the brand is the parent's, such as a platform hosting the site.
+pub fn refuses_company_name(domain: &str, name: &str) -> bool {
+    let url = format!("https://{domain}");
+    let stem = domain_stem(domain);
+    let spells_the_domain = !is_subdomain(domain) && domain_match_tier(name, &stem) >= 3;
+    !spells_the_domain && extract_brand_from_text(name, domain, &url, &stem, true).is_none()
 }
 
 /// `raw` with HTML character references decoded and whitespace collapsed, or

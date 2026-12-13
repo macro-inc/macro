@@ -969,3 +969,37 @@ async fn logo_file_lookup_retries_transient_404_and_accepts_unconfirmed_metadata
     assert_eq!(file.owner_id, "macro|user@example.com");
     assert_eq!(file.content_type, "image/png");
 }
+
+#[test]
+fn stored_names_are_refused_only_when_no_part_is_a_company_name() {
+    for refused in [
+        "Index of /",
+        "Default",
+        "Home",
+        "Accueil",
+        "Welcome to nginx!",
+        "Squarespace",
+    ] {
+        assert!(
+            refuses_company_name("northwind.example", refused),
+            "{refused}"
+        );
+    }
+    assert!(refuses_company_name(
+        "northwind.squarespace.com",
+        "Squarespace"
+    ));
+    for (domain, kept) in [
+        ("northwind.example", "Northwind Dental"),
+        ("northwind.example", "Northwind Dental | Home"),
+        ("northwind.example", "Welcome to Northwind"),
+        ("northwind.example", "Default Ltd"),
+        ("default.example", "Default"),
+        ("squarespace.example", "Squarespace"),
+        ("portal.example", "Portal"),
+        ("portal.example", "Portal Inc"),
+        ("justamoment.example", "Just a moment"),
+    ] {
+        assert!(!refuses_company_name(domain, kept), "{kept} on {domain}");
+    }
+}

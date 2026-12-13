@@ -1,0 +1,32 @@
+[package]
+name = "crm_cli"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[dependencies]
+aws-sdk-secretsmanager = { workspace = true }
+clap = { workspace = true, features = ["derive"] }
+crm_core = { workspace = true }
+crm_outbound = { workspace = true }
+futures = { workspace = true }
+html-escape = { workspace = true }
+macro_db_operator = { workspace = true }
+rand = { workspace = true }
+rootcause = { workspace = true }
+rustls = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true, features = ["postgres", "runtime-tokio-rustls", "uuid"] }
+strum = { workspace = true, features = ["derive"] }
+tokio = { workspace = true, features = ["macros", "net", "rt", "rt-multi-thread", "signal", "sync", "time"] }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+unfurl_core = { workspace = true }
+unfurl_outbound = { workspace = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+
+[dev-dependencies]
+macro_db_migrator = { workspace = true }
+tempfile = { workspace = true }

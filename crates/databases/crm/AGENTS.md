@@ -1,6 +1,6 @@
 # crm
 
-CRM records and pipelines. Use the narrowest `lookup`, `search` or `email_discovery` read slice. [Core](core/AGENTS.md), [inbound](inbound/AGENTS.md), [outbound](outbound/AGENTS.md).
+CRM records and pipelines. Use the narrowest `lookup`, `search` or `email_discovery` read slice. [Core](core/AGENTS.md), [inbound](inbound/AGENTS.md), [outbound](outbound/AGENTS.md), [CLI](cli/AGENTS.md).
 
 ## Checks
 
@@ -28,7 +28,7 @@ CRM records and pipelines. Use the narrowest `lookup`, `search` or `email_discov
   viewing; record reads recheck `CrmTeamReceipt::check_access`.
 - Import receipts never expire and are bound to the captured team
   (`ImportTeamChanged`). Import spans record only the error kind.
-- Keep custom logos on `crm_companies.custom_logo_file_id`; denied viewers receive no id/URL. Bytes follow channel pictures.
+- Keep custom logos on `crm_companies.custom_logo_file_id`; denied viewers get no id/URL. Bytes follow channel pictures.
 - Never store an empty `crm_domain_directory` entry: resolved entries are
   permanent, and only the email pubsub workers have a real resolver.
 - No `ON DELETE` actions touching the pipeline row: they wait on the write

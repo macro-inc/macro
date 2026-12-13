@@ -247,6 +247,7 @@ deny = [
     "contacts_inbound",          # Worker-round trace and no-email span tests only (dev-dependency)
     "contacts_outbound",         # Queue trace tests only (dev-dependency)
     "convert_service",           # process_message span status tests only (dev-dependency)
+    "crm_cli",                   # Company name re-resolve filters dependency logs and writes diagnostics to stderr
     "cursor_cloud_agents_cli",   # Standalone ACP binary logging; stdout is the protocol, so macro_entrypoint cannot own it
     "databases_cli",             # Formula backfill filters dependency logs and writes diagnostics to stderr
     "task_dedup_cli",            # Operator CLIs filter dependency logs and write diagnostics to stderr

@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "-- Store each planned name, or clear the name where the plan holds none, only\n-- where the directory row still holds the planned domain and old name, so a\n-- name that moved since the dry run stays as it is.\nUPDATE crm_domain_directory dd\nSET name = plan.new_name\nFROM unnest($1::uuid[], $2::text[], $3::text[], $4::text[]) AS plan(id, domain, old_name, new_name)\nWHERE dd.id = plan.id\n  AND dd.domain = plan.domain\n  AND dd.name = plan.old_name\nRETURNING plan.new_name IS NULL AS \"cleared!\"\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "cleared!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "524d1de4ecde823842c6a824f4068c010941c8e7afb5f5679d49bed028f6d0c4"
+}
