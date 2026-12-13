@@ -35,6 +35,7 @@ use tokio::sync::mpsc;
 use tokio::time::Instant;
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message as TungsteniteMessage;
+use tracing::Instrument as _;
 
 use agent_runtime_protocol_core::channel::{Channel, pump};
 use agent_runtime_protocol_core::ports::{Transport, TransportError, TransportSender};
@@ -389,6 +390,9 @@ where
 /// connections by something in the upgrade request (e.g. a query parameter):
 /// build a plain axum route with a [`WebSocketUpgrade`] extractor, do
 /// whatever routing the request needs, and hand the resulting socket here.
+///
+/// The pump runs in the caller's current span, so its logs (a socket closed
+/// for silence) carry whatever the caller keyed the connection by.
 pub fn connect_socket<Tx, Rx>(socket: WebSocket) -> Channel<Tx, Rx>
 where
     Tx: Serialize + Send + Sync + 'static,
@@ -396,7 +400,7 @@ where
 {
     let (outgoing_tx, outgoing_rx) = mpsc::unbounded_channel();
     let (incoming_tx, incoming_rx) = mpsc::unbounded_channel();
-    tokio::spawn(run_pump(socket, outgoing_rx, incoming_tx));
+    tokio::spawn(run_pump(socket, outgoing_rx, incoming_tx).in_current_span());
     wire_channel(outgoing_tx, incoming_rx)
 }
 

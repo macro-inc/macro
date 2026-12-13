@@ -1003,6 +1003,97 @@ async fn a_redial_restores_only_the_most_recent_sessions_up_to_its_cap() {
 }
 
 #[tokio::test]
+async fn a_harness_that_keeps_redialing_restores_fewer_sessions_each_dial() {
+    let (service, repo, _containers, _announcer, runtimes) = harness();
+    let bot_id = BotId::new_from_uuid(macro_uuid::generate_uuid_v7());
+    let [first_cap, second_cap, third_cap] = super::super::reattach::EAGER_AFTER_REDIALS;
+    let total = second_cap + 5;
+    assert!(total <= first_cap);
+    let mut sessions = Vec::new();
+    for _ in 0..total {
+        sessions.push(native_session(&service, &repo, bot_id).await);
+    }
+    let listed: Vec<ListedSession> = sessions
+        .iter()
+        .map(|session| ListedSession {
+            id: SessionId::new(session.to_string()),
+            updated_at: None,
+        })
+        .collect();
+    let runtime = ContainerMock::default();
+    runtimes.attach(harness_for_bot(bot_id), runtime.clone());
+
+    let drive = async {
+        initializes_loading(&runtime).await;
+        answer_loads(&runtime.agent(), total).await;
+    };
+    let (first, ()) = tokio::join!(
+        service.reattach_live_sessions(
+            harness_for_bot(bot_id),
+            listed.clone(),
+            tracing::Span::none()
+        ),
+        drive
+    );
+    assert_eq!((first.eager, first.capped), (total, 0), "{first:?}");
+
+    // Dialing again minutes later means the last connection dropped: a
+    // restore burst on a socket that keeps dropping only feeds the loop.
+    let second = service
+        .reattach_live_sessions(
+            harness_for_bot(bot_id),
+            listed.clone(),
+            tracing::Span::none(),
+        )
+        .await;
+    assert_eq!(
+        (second.eager, second.capped),
+        (second_cap, total - second_cap),
+        "{second:?}"
+    );
+    let third = service
+        .reattach_live_sessions(harness_for_bot(bot_id), listed, tracing::Span::none())
+        .await;
+    assert_eq!(
+        (third.eager, third.capped),
+        (third_cap, total - third_cap),
+        "{third:?}"
+    );
+}
+
+#[test]
+fn a_harness_eager_cap_recovers_once_its_dials_are_a_window_apart() {
+    use super::super::reattach::{EAGER_AFTER_REDIALS, REDIAL_WINDOW, RecentDials};
+    let dials = RecentDials::default();
+    let harness = harness_for_bot(BotId::new_from_uuid(macro_uuid::generate_uuid_v7()));
+    let other = harness_for_bot(BotId::new_from_uuid(macro_uuid::generate_uuid_v7()));
+    let start = tokio::time::Instant::now();
+    let minute = std::time::Duration::from_secs(60);
+
+    assert_eq!(dials.eager_cap(harness, start), EAGER_AFTER_REDIALS[0]);
+    assert_eq!(
+        dials.eager_cap(harness, start + minute),
+        EAGER_AFTER_REDIALS[1]
+    );
+    assert_eq!(
+        dials.eager_cap(harness, start + 2 * minute),
+        EAGER_AFTER_REDIALS[2]
+    );
+    assert_eq!(
+        dials.eager_cap(harness, start + 3 * minute),
+        EAGER_AFTER_REDIALS[2]
+    );
+    // Another harness's dials are its own.
+    assert_eq!(
+        dials.eager_cap(other, start + 3 * minute),
+        EAGER_AFTER_REDIALS[0]
+    );
+    // A dial a whole window after the last one is a fresh start.
+    let later = start + 3 * minute + REDIAL_WINDOW;
+    assert_eq!(dials.eager_cap(harness, later), EAGER_AFTER_REDIALS[0]);
+}
+
+#[tokio::test]
 async fn a_redial_restores_every_session_with_waiting_work_past_its_cap() {
     let (service, repo, _containers, _announcer, runtimes) = harness();
     let bot_id = BotId::new_from_uuid(macro_uuid::generate_uuid_v7());

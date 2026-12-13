@@ -7,7 +7,10 @@
 //! this replica shares [`REATTACH_CONCURRENCY`] permits, each held until the
 //! session's ACP restore finishes, and a harness dialing again stops its
 //! previous dial from starting more (restores already running finish under
-//! their permit).
+//! their permit). A harness that redials within [`REDIAL_WINDOW`] of an
+//! earlier dial lost that connection, so its eager restores shrink
+//! ([`EAGER_AFTER_REDIALS`]): a restore burst on a socket that keeps dropping
+//! only feeds the loop.
 
 use super::deliver::DialReattach;
 use super::*;
@@ -27,6 +30,11 @@ pub(crate) const REATTACH_CONCURRENCY: usize = 8;
 /// the most recently active sessions, and every other one binds on its next
 /// prompt or delivery.
 pub(crate) const MAX_EAGER_PER_DIAL: usize = 50;
+/// How long after one of its dials a harness's next dial counts as a redial.
+pub(crate) const REDIAL_WINDOW: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+/// How many sessions a dial restores now, indexed by how many earlier dials
+/// the harness made within [`REDIAL_WINDOW`] (the last entry for any more).
+pub(crate) const EAGER_AFTER_REDIALS: [usize; 3] = [MAX_EAGER_PER_DIAL, 10, 2];
 /// How many times a dial tries to restore one session.
 const REATTACH_ATTEMPTS: u32 = 3;
 /// The delay before the first retry, doubled for each later one, plus up to
@@ -42,6 +50,38 @@ pub(super) struct Dial {
     cancelled: CancellationToken,
 }
 
+/// Each harness's dials within the last [`REDIAL_WINDOW`] on this replica.
+/// A harness's dials land on one replica until it moves, so in memory is
+/// enough.
+#[derive(Default)]
+pub(crate) struct RecentDials {
+    dials: DashMap<harness_id::HarnessId, Vec<tokio::time::Instant>>,
+}
+
+impl RecentDials {
+    /// Record `harness` dialing at `now`, and say how many sessions this
+    /// dial restores eagerly.
+    pub(crate) fn eager_cap(
+        &self,
+        harness: harness_id::HarnessId,
+        now: tokio::time::Instant,
+    ) -> usize {
+        let recent = |at: &tokio::time::Instant| now.saturating_duration_since(*at) < REDIAL_WINDOW;
+        // Forget harnesses that have not dialed for a window, so the map
+        // holds only harnesses dialing now.
+        self.dials.retain(|_, dials| dials.iter().any(recent));
+        let mut dials = self.dials.entry(harness).or_default();
+        dials.retain(recent);
+        let earlier = dials.len();
+        // Only the count up to the last step matters.
+        if dials.len() >= EAGER_AFTER_REDIALS.len() {
+            dials.remove(0);
+        }
+        dials.push(now);
+        EAGER_AFTER_REDIALS[earlier.min(EAGER_AFTER_REDIALS.len() - 1)]
+    }
+}
+
 /// What one dial did with the sessions its runtime listed.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct ReattachReport {
@@ -50,7 +90,8 @@ pub struct ReattachReport {
     /// Left to bind on their next prompt or delivery, `capped` included.
     pub lazy: usize,
     /// Recently active, but left lazy because the dial had already
-    /// restored [`MAX_EAGER_PER_DIAL`].
+    /// restored its cap: [`MAX_EAGER_PER_DIAL`], less for a harness that
+    /// keeps redialing (see [`EAGER_AFTER_REDIALS`]).
     pub capped: usize,
     /// Restored however many others were, because work was in flight or
     /// waiting on them; counted in `eager`, `failed` or `abandoned`.
@@ -142,7 +183,8 @@ where
     /// own command worker, so a reattach waits behind whatever that session
     /// is already doing. `dial_reattach` classifies each session, reading its
     /// `updated_at` from the listing, and [`MAX_EAGER_PER_DIAL`] bounds how
-    /// many recent ones are restored now. A
+    /// many recent ones are restored now, fewer when the harness redialed
+    /// recently ([`RecentDials`]). A
     /// failed restore is retried with jittered backoff unless retrying cannot
     /// help. One session failing never stops the others.
     #[tracing::instrument(
@@ -152,6 +194,7 @@ where
             %harness,
             agent.runtime.live_sessions = acp_sessions.len(),
             agent.runtime.reattach_sessions = tracing::field::Empty,
+            agent.runtime.reattach_eager_cap = tracing::field::Empty,
             agent.runtime.reattach_eager = tracing::field::Empty,
             agent.runtime.reattach_lazy = tracing::field::Empty,
             agent.runtime.reattach_capped = tracing::field::Empty,
@@ -182,8 +225,13 @@ where
             previous.cancelled.cancel();
         }
 
+        let eager_cap = self
+            .inner
+            .recent_dials
+            .eager_cap(harness, tokio::time::Instant::now());
+        tracing::Span::current().record("agent.runtime.reattach_eager_cap", eager_cap);
         let report = self
-            .reattach_listed(harness, acp_sessions, &cancelled)
+            .reattach_listed(harness, acp_sessions, eager_cap, &cancelled)
             .await;
         self.inner
             .dials
@@ -206,6 +254,7 @@ where
         &self,
         harness: harness_id::HarnessId,
         acp_sessions: Vec<ListedSession>,
+        eager_cap: usize,
         cancelled: &CancellationToken,
     ) -> ReattachReport {
         let ids: Vec<SessionId> = acp_sessions
@@ -252,15 +301,16 @@ where
         drop(classified);
 
         report.required = required.len();
-        if required.len() > MAX_EAGER_PER_DIAL {
+        if required.len() > eager_cap {
             tracing::warn!(
+                %harness,
                 required = required.len(),
-                cap = MAX_EAGER_PER_DIAL,
+                cap = eager_cap,
                 "a dial restores more sessions with work in flight than its eager cap"
             );
         }
         recent.sort_unstable_by(|(left, _), (right, _)| right.cmp(left));
-        let slots = MAX_EAGER_PER_DIAL.saturating_sub(required.len());
+        let slots = eager_cap.saturating_sub(required.len());
         report.capped = recent.len().saturating_sub(slots);
         report.lazy += report.capped;
         let eager = required.into_iter().chain(
@@ -298,7 +348,7 @@ where
             .dial_reattach(session_id, runtime_activity)
             .await
             .map_err(|error| {
-                tracing::warn!(error = ?error, %session_id, "could not decide whether to reattach a live session");
+                tracing::warn!(error = ?error, %harness, %session_id, "could not decide whether to reattach a live session");
                 Outcome::Failed
             })
     }
@@ -332,7 +382,7 @@ where
             let Err(error) = attempt else {
                 return (Outcome::Restored, retries);
             };
-            tracing::warn!(error = ?error, %session_id, retries, "could not reattach a live session");
+            tracing::warn!(error = ?error, %harness, %session_id, retries, "could not reattach a live session");
             if is_permanent(&error) || retries + 1 == REATTACH_ATTEMPTS {
                 return (Outcome::Failed, retries);
             }

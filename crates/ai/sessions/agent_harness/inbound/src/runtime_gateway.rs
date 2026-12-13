@@ -186,7 +186,12 @@ where
     let adapt_socket = state.adapt_socket;
     ws.on_upgrade(move |socket| {
         async move {
-            let transport = adapt_socket(socket);
+            // The socket outlives the dial, so it gets its own root span,
+            // linked to the dial: its pump's logs (a socket closed for ping
+            // silence) then name the harness without holding the dial open.
+            let socket_span = tracing::info_span!(parent: None, "agent.runtime.socket", %harness);
+            socket_span.follows_from(tracing::Span::current());
+            let transport = socket_span.in_scope(|| adapt_socket(socket));
             let transport_kind = metadata.transport;
             let version = metadata.client_version.clone();
             // Last dial wins. A runtime that redials has lost its old socket

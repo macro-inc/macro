@@ -180,35 +180,68 @@ fn near(delay: Duration, expected: Duration) -> bool {
 #[test]
 fn a_healthy_connection_is_redialed_at_once_and_failures_back_off() {
     let mut backoff = reconnect_strategy();
+    let mut history = RedialHistory::default();
+    let mut now = Instant::now();
+    let mut redial = |lasted: Option<Duration>| {
+        now += lasted.unwrap_or_default() + FLAP_WINDOW;
+        redial_delay(lasted, now, &mut history, &mut backoff)
+    };
     let ms = Duration::from_millis;
-    let first = redial_delay(None, &mut backoff);
+    let first = redial(None);
     assert!(near(first, ms(250)), "first redial after {first:?}");
-    let second = redial_delay(None, &mut backoff);
+    let second = redial(None);
     assert!(near(second, ms(500)), "second redial after {second:?}");
     // A connection that dropped quickly is still a failure.
-    let third = redial_delay(Some(Duration::from_secs(1)), &mut backoff);
+    let third = redial(Some(Duration::from_secs(1)));
     assert!(near(third, ms(1_000)), "third redial after {third:?}");
     // So is one the gateway dropped for silence 20 s in, as a laptop waking
     // briefly from sleep makes: redialing those at once loops.
-    let fourth = redial_delay(Some(Duration::from_secs(20)), &mut backoff);
+    let fourth = redial(Some(Duration::from_secs(20)));
     assert!(near(fourth, ms(2_000)), "fourth redial after {fourth:?}");
     for _ in 0..10 {
-        redial_delay(None, &mut backoff);
+        redial(None);
     }
-    let capped = redial_delay(None, &mut backoff);
+    let capped = redial(None);
     assert!(
         near(capped, MAX_RECONNECT_DELAY),
         "capped redial after {capped:?}"
     );
-    assert_eq!(
-        redial_delay(Some(HEALTHY_CONNECTION), &mut backoff),
-        Duration::ZERO
-    );
-    let after_reset = redial_delay(None, &mut backoff);
+    assert_eq!(redial(Some(HEALTHY_CONNECTION)), Duration::ZERO);
+    let after_reset = redial(None);
     assert!(
         near(after_reset, ms(250)),
         "redial after a healthy connection: {after_reset:?}"
     );
+}
+
+#[test]
+fn healthy_connections_that_keep_ending_back_off_until_one_outlives_the_window() {
+    let mut backoff = reconnect_strategy();
+    let mut history = RedialHistory::default();
+    let mut now = Instant::now();
+    let mut connect_for = |lasted: Duration| {
+        now += lasted;
+        redial_delay(Some(lasted), now, &mut history, &mut backoff)
+    };
+    let ms = Duration::from_millis;
+    // Each lasts past HEALTHY_CONNECTION, as the sockets a service restore
+    // burst silenced did: the first two are redialed at once.
+    let eighty_seconds = Duration::from_secs(80);
+    assert_eq!(connect_for(eighty_seconds), Duration::ZERO);
+    assert_eq!(connect_for(eighty_seconds), Duration::ZERO);
+    // The third ending inside the window is a flap, and backs off, growing.
+    let third = connect_for(eighty_seconds);
+    assert!(
+        near(third, FIRST_RECONNECT_DELAY),
+        "third redial after {third:?}"
+    );
+    let fourth = connect_for(eighty_seconds);
+    assert!(near(fourth, ms(500)), "fourth redial after {fourth:?}");
+    let fifth = connect_for(eighty_seconds);
+    assert!(near(fifth, ms(1_000)), "fifth redial after {fifth:?}");
+    // A connection that outlives the window ends the flap.
+    assert_eq!(connect_for(Duration::from_secs(15 * 60)), Duration::ZERO);
+    assert_eq!(connect_for(eighty_seconds), Duration::ZERO);
 }
 
 #[tokio::test]

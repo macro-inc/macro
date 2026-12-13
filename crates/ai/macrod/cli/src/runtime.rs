@@ -47,6 +47,12 @@ const HEALTHY_CONNECTION: Duration = Duration::from_secs(60);
 /// a booting computer's first dial often races its network.
 const FIRST_RECONNECT_DELAY: Duration = Duration::from_millis(250);
 const MAX_RECONNECT_DELAY: Duration = Duration::from_secs(30);
+/// How far back [`RedialHistory`] looks for connections that ended.
+const FLAP_WINDOW: Duration = Duration::from_secs(10 * 60);
+/// How many connections ending within [`FLAP_WINDOW`] make the link flapping:
+/// even a healthy one's loss then backs off, since each dial makes the
+/// service restore this harness's sessions again.
+const FLAP_DISCONNECTS: usize = 3;
 
 /// Transport-agnostic seam for opening a persistent [`RuntimeChannel`] to the
 /// harness service. Wave 1A provides [`WebSocketDialer`]; Wave 1B plugs in a
@@ -193,6 +199,7 @@ async fn serve(
     adopted_sessions: Arc<AdoptedSessionManager>,
 ) {
     let mut backoff = reconnect_strategy();
+    let mut history = RedialHistory::default();
     let transport = dialer.transport_name();
     let client_version = crate::update::VERSION;
     loop {
@@ -301,7 +308,7 @@ async fn serve(
             }
         }
         let delay = retry_after
-            .unwrap_or_else(|| redial_delay(lasted, &mut backoff))
+            .unwrap_or_else(|| redial_delay(lasted, Instant::now(), &mut history, &mut backoff))
             .min(MAX_RECONNECT_DELAY);
         tokio::select! {
             () = tokio::time::sleep(delay) => {}
@@ -347,10 +354,52 @@ fn answer_between_bridges(
     match request {}
 }
 
+/// When this daemon's recent connections ended, to tell a link that keeps
+/// dropping after a minute or two from one that dropped once.
+#[derive(Debug, Default)]
+struct RedialHistory {
+    ended: std::collections::VecDeque<Instant>,
+}
+
+impl RedialHistory {
+    /// Record a connection ending at `now`, and say whether the link is
+    /// flapping: [`FLAP_DISCONNECTS`] connections ended within
+    /// [`FLAP_WINDOW`].
+    fn ended(&mut self, now: Instant) -> bool {
+        self.ended
+            .retain(|at| now.saturating_duration_since(*at) < FLAP_WINDOW);
+        if self.ended.len() >= FLAP_DISCONNECTS {
+            self.ended.pop_front();
+        }
+        self.ended.push_back(now);
+        self.ended.len() >= FLAP_DISCONNECTS
+    }
+
+    /// Forget every earlier loss: a connection outlived the window.
+    fn clear(&mut self) {
+        self.ended.clear();
+    }
+}
+
 /// How long to wait before the next dial, given how long the last
-/// connection lasted (`None` when the dial itself failed).
-fn redial_delay(lasted: Option<Duration>, backoff: &mut RetryDelays) -> Duration {
-    if lasted.is_some_and(|lasted| lasted >= HEALTHY_CONNECTION) {
+/// connection lasted (`None` when the dial itself failed) and when earlier
+/// ones ended. A healthy connection's loss is redialed at once, unless
+/// connections keep ending: then it backs off like a failure, until one
+/// outlives [`FLAP_WINDOW`].
+fn redial_delay(
+    lasted: Option<Duration>,
+    now: Instant,
+    history: &mut RedialHistory,
+    backoff: &mut RetryDelays,
+) -> Duration {
+    let Some(lasted) = lasted else {
+        return backoff.next_delay();
+    };
+    if lasted >= FLAP_WINDOW {
+        history.clear();
+    }
+    let flapping = history.ended(now);
+    if lasted >= HEALTHY_CONNECTION && !flapping {
         backoff.reset();
         return Duration::ZERO;
     }

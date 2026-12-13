@@ -10,9 +10,11 @@ in `reattach_live_sessions` (`crates/ai/sessions/agent_harness/core/src/service/
 under one `agent.runtime.reattach` span per dial. Sessions with no activity for
 seven days and nothing waiting on them are dormant: the dial only counts them.
 A dial restores at most `MAX_EAGER_PER_DIAL` (50) sessions now, most recently
-active first; the rest bind on their next prompt or delivery. Sessions with a
-turn unfinished, a command in flight or a queued prompt are always restored,
-even past the cap.
+active first; the rest bind on their next prompt or delivery. A harness that
+dialed this replica within the last 5 minutes lost that connection, so its
+next dials restore only 10, then 2 (`EAGER_AFTER_REDIALS`; the span's
+`.reattach_eager_cap`). Sessions with a turn unfinished, a command in flight
+or a queued prompt are always restored, even past the cap.
 
 | What | Search |
 | --- | --- |
@@ -34,8 +36,11 @@ reattach nothing.
 - Read its connect and disconnect logs: the disconnect reason, and whether the
   dials land on different replicas. A close right after `closing a WebSocket
   that stopped answering pings` on the same replica means the runtime went
-  silent (its machine slept, or its network dropped); macrod backs off its
-  redials when its connections keep dying within a minute.
+  silent (its machine slept, its network dropped, or the reattach burst
+  delayed its pongs); the warn carries `harness` from the
+  `agent.runtime.socket` span. macrod backs off its redials when its
+  connections keep dying within a minute, or when three end within 10
+  minutes.
 - A replica that drops it right after reattach is often starving under the
   reattach itself; check **Tokio runtime starving** below.
 - Lever: ask the runtime's owner to stop the daemon until the loop is fixed.

@@ -191,6 +191,9 @@ struct AgentHarnessInner<
     reattach_permits: tokio::sync::Semaphore,
     /// Each harness's latest dial, cancelled when the harness dials again.
     dials: DashMap<harness_id::HarnessId, reattach::Dial>,
+    /// Each harness's recent dials, which shrink a redialing harness's
+    /// eager restores.
+    recent_dials: reattach::RecentDials,
     /// The sessions with a command admitted and not yet resolved, and which
     /// turn it opened once dispatch names one. Marked the moment a
     /// turn-occupying action is admitted (queue.rs's `enqueue_then_dispatch`),
@@ -417,6 +420,7 @@ where
                 hydrated: DashSet::new(),
                 reattach_permits: tokio::sync::Semaphore::new(reattach::REATTACH_CONCURRENCY),
                 dials: DashMap::new(),
+                recent_dials: reattach::RecentDials::default(),
                 busy: pending,
                 lifecycle_publisher,
                 notifier,
