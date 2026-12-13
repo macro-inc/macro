@@ -541,14 +541,12 @@ fn add_localstack_service(
 /// The single-origin reverse proxy (Caddy). Added in every mode — it's how the
 /// frontend reaches the local service containers. Headless stacks also mount
 /// the staged app bundle so Caddy serves the frontend itself (see
-/// `proxy::FRONTEND_STATIC`). `local_infra` is `ModeSpec::runs_local_infra`,
-/// the same flag that routes `/oauth2/logout` to FusionAuth: the proxy joins
-/// `auth` only then, and publishes the preview listener.
+/// `proxy::FRONTEND_STATIC`).
 fn add_proxy_service(
     services: &mut IndexMap<String, Option<dct::Service>>,
     instance: &Instance,
     static_frontend: bool,
-    local_infra: bool,
+    previews: bool,
 ) {
     let proxy_port = instance.port(Port::Proxy);
     let mut volumes = vec![
@@ -570,16 +568,12 @@ fn add_proxy_service(
     let mut ports = vec![format!("{proxy_port}:{proxy_port}")];
     // Docker computers reach the gateway by the proxy's services-network name.
     let computer_gateway_port = instance.port(Port::ComputerGateway);
-    // FusionAuth is only on `auth`. Logout reverse-proxies to `fusionauth:9011`,
-    // so the local proxy has to join that network. Dev has no local FusionAuth.
-    let mut networks = vec!["services".to_string(), "databases".to_string()];
-    if local_infra {
+    if previews {
         ports.push(format!("{}:8443", instance.port(Port::PreviewHttps)));
         volumes.push(dct::Volumes::Simple(format!(
             "{}:/data",
             instance.artifact_dir().join("preview-caddy-data").display()
         )));
-        networks.push("auth".to_string());
     }
     services.insert(
         "proxy".to_string(),
@@ -593,7 +587,7 @@ fn add_proxy_service(
             extra_hosts: vec!["host.docker.internal:host-gateway".to_string()],
             ports: dct::Ports::Short(ports),
             volumes,
-            networks: dct::Networks::Simple(networks),
+            networks: dct::Networks::Simple(vec!["services".to_string(), "databases".to_string()]),
             ..Default::default()
         }),
     );

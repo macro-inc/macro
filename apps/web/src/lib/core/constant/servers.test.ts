@@ -124,40 +124,33 @@ it.each([
   }
 );
 
+// Behind the single-origin proxy the app is served from the proxy, so logout
+// must land back on that origin, not the fixed direct-port address.
 it.each([
   {
-    name: 'local stack',
-    servers: 'ALL',
-    backend: 'http://127.0.0.1:8090',
-    stack: 'true',
-    page: 'http://127.0.0.1:3000/app/login',
-    expected:
-      'http://127.0.0.1:8090/oauth2/logout?client_id=22222222-2222-4222-8222-222222222222&tenantId=11111111-1111-4111-8111-111111111111',
+    name: 'a configured proxy origin',
+    backend: 'https://localhost:27709',
+    page: 'https://localhost:3003',
+    expected: 'https://localhost:27709',
   },
   {
-    name: 'run_dev',
-    servers: 'ALL',
-    backend: 'http://127.0.0.1:8090',
-    stack: undefined,
-    page: 'http://127.0.0.1:3000/app/login',
+    name: 'a same-origin proxy',
+    backend: 'same-origin',
+    page: 'https://tunnel.example.com',
+    expected: 'https://tunnel.example.com',
+  },
+  {
+    name: 'direct local ports',
+    backend: undefined,
+    page: 'https://localhost:3003',
     expected: 'http://localhost:3000',
   },
-  {
-    name: 'hosted development',
-    servers: '',
-    backend: undefined,
-    stack: undefined,
-    page: 'https://localhost:3003/app/login',
-    expected:
-      'https://fusionauth-dev.macro.com/oauth2/logout?client_id=eb75fe7a-0ef1-4186-96d9-cc62cfb1d10c&tenantId=5e13f524-8d32-0454-81f8-061936256aa4',
-  },
 ])(
-  'chooses the auth-logout url for $name',
-  async ({ servers, backend, stack, page, expected }) => {
+  'resolves the logout target for $name',
+  async ({ backend, page, expected }) => {
     vi.stubEnv('MODE', 'development');
-    vi.stubEnv('VITE_LOCAL_SERVERS', servers);
+    vi.stubEnv('VITE_LOCAL_SERVERS', 'ALL');
     vi.stubEnv('VITE_LOCAL_BACKEND_ORIGIN', backend);
-    vi.stubEnv('VITE_LOCAL_STACK', stack);
     vi.stubGlobal('location', new URL(page));
     vi.resetModules();
     const { SERVER_HOSTS } = await import('./servers');
