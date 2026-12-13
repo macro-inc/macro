@@ -5009,7 +5009,7 @@ dependencies = [
  "aws-smithy-async",
  "aws-smithy-runtime-api",
  "aws-smithy-types",
- "h2 0.4.16",
+ "h2 0.4.20",
  "http 1.4.0",
  "hyper 1.9.0",
  "hyper-rustls",
@@ -15237,9 +15237,9 @@ dependencies = [
 
 [[package]]
 name = "h2"
-version = "0.4.16"
+version = "0.4.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a9f37a958b41b3b19ee2707c06439c0e9e547e847223eb791ecb0cb821c65e27"
+checksum = "7d29020232d6aa3fb1daca64c1127cf662cf97f254ae16c18c05b8ab635fc118"
 dependencies = [
  "atomic-waker",
  "bytes",
@@ -16072,7 +16072,7 @@ dependencies = [
  "bytes",
  "futures-channel",
  "futures-core",
- "h2 0.4.16",
+ "h2 0.4.20",
  "http 1.4.0",
  "http-body 1.0.1",
  "httparse",
@@ -21520,7 +21520,7 @@ dependencies = [
  "anyhow",
  "bytes",
  "chrono",
- "h2 0.4.16",
+ "h2 0.4.20",
  "hyper 1.9.0",
  "hyper-util",
  "opensearch",
@@ -24644,7 +24644,7 @@ dependencies = [
  "futures-channel",
  "futures-core",
  "futures-util",
- "h2 0.4.16",
+ "h2 0.4.20",
  "hickory-resolver",
  "http 1.4.0",
  "http-body 1.0.1",
@@ -30488,7 +30488,7 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "flate2",
- "h2 0.4.16",
+ "h2 0.4.20",
  "http 1.4.0",
  "http-body 1.0.1",
  "http-body-util",
