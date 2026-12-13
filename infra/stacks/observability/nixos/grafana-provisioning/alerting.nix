@@ -607,6 +607,11 @@ in
             # graphql-soup-dss-5xx's and ses-high-email-sends' warnings
             "dd-62f0debe358f-warn"
             "dd-2ac9f2f73291-warn"
+            # graphql-soup-db-cpu, a copy of macrodb-cpu, and
+            # graphql-soup-resolver-error-logs' warning
+            "dd-b927fd7a67ca-crit"
+            "dd-b927fd7a67ca-warn"
+            "dd-82fa3bf33c03-warn"
             # macrodb-free-storage-forecast, a free-bytes forecast that
             # autoscaling reset (datadog/macrodb.nix)
             "dd-b9093b523f81-crit"

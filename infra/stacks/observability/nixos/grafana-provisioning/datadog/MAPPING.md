@@ -33,7 +33,7 @@ runs every five or fifteen minutes is still replayed every minute, so live
 it can start up to its interval later. Live is the rule running in
 Grafana.
 
-Of 157 monitors, 116 are ported, 16 were Grafana rules already and 25 are not ported.
+Of 156 monitors, 115 are ported, 16 were Grafana rules already and 25 are not ported.
 
 | Monitor | Datadog | Route | Grafana |
 | --- | --- | --- | --- |
@@ -100,8 +100,7 @@ Of 157 monitors, 116 are ported, 16 were Grafana rules already and 25 are not po
 | `gateway-alb-rejected-connections` | not deployed | notify | ported, 1 rule |
 | `dss-cpu-at-capacity` | not deployed | notify | ported, 1 rule |
 | `graphql-soup-dss-memory` | [23404579](https://us5.datadoghq.com/monitors/23404579) | notify | ported, 2 rules |
-| `graphql-soup-db-cpu` | [23404585](https://us5.datadoghq.com/monitors/23404585) | notify | ported, 2 rules |
-| `graphql-soup-resolver-error-logs` | [23404573](https://us5.datadoghq.com/monitors/23404573) | notify | ported, 2 rules |
+| `graphql-soup-resolver-error-logs` | [23404573](https://us5.datadoghq.com/monitors/23404573) | notify | ported, 1 rule |
 | `graphql-soup-web-cache-logs` | [23404589](https://us5.datadoghq.com/monitors/23404589) | notify | ported, 2 rules |
 | `graphql-soup-latency-p50` | [23404569](https://us5.datadoghq.com/monitors/23404569) | notify | ported, 2 rules |
 | `graphql-soup-latency-p95` | [23404581](https://us5.datadoghq.com/monitors/23404581) | notify | ported, 2 rules |
@@ -945,27 +944,16 @@ Comparison: Not compared yet.
 - Value: `$memory`; no data keeps the last state, and a missing series keeps its state for a day.
 - Translation: The ECS service's memory utilization averaged over 15 minutes, for cloud-storage-service-a05d5e6.
 
-### `graphql-soup-db-cpu`
-
-[PROD] GraphQL soup: macro-db-prod CPU high · Datadog [23404585](https://us5.datadoghq.com/monitors/23404585) · notifies in Datadog
-
-Comparison: Not compared yet.
-
-- Rules: `dd-b927fd7a67ca-crit` (critical, > 70), `dd-b927fd7a67ca-warn` (warning, > 50)
-- `cpu`: mean over 15m. CloudWatch us-east-1: `AWS/RDS CPUUtilization {DBInstanceIdentifier=macro-db-prod} Average` per minute
-- Value: `$cpu`; no data keeps the last state, and a missing series keeps its state for a day.
-- Translation: macro-db-prod's CPU utilization averaged over 15 minutes.
-
 ### `graphql-soup-resolver-error-logs`
 
-[PROD] GraphQL soup: {{[@graphql.resource].name}} resolver error logs high · Datadog [23404573](https://us5.datadoghq.com/monitors/23404573) · notifies in Datadog
+[PROD] GraphQL soup: resolver error logs high · Datadog [23404573](https://us5.datadoghq.com/monitors/23404573) · notifies in Datadog
 
 Comparison: None yet: prod's cloud-storage-service logs aren't in Loki. Datadog triggered 57 times and warned 172 times in its last 15 days (2026-11-15 to 11-30).
 
-- Rules: `dd-82fa3bf33c03-crit` (critical, > 50), `dd-82fa3bf33c03-warn` (warning, > 20)
-- `errors`: instant query. Loki: `sum by (graphql_resource) (count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)graphql(?:[^a-z0-9_.]|[^a-z0-9_]{2,})resolver(?:[^a-z0-9_.]|[^a-z0-9_]{2,})error(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" | detected_level="error" [15m]))`
+- Rules: `dd-82fa3bf33c03-crit` (critical, > 100)
+- `errors`: instant query. Loki: `sum(count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)graphql(?:[^a-z0-9_.]|[^a-z0-9_]{2,})resolver(?:[^a-z0-9_.]|[^a-z0-9_]{2,})error(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" | detected_level="error" [15m]))`
 - Value: `$errors`.
-- Translation: Datadog's log query in Loki, per `graphql_resource` (Datadog's `@graphql.resource`). Validated on dev's logs, where the same query finds resolver errors by operation. Prod logs reach Loki when cloud-storage-service's prod sending is turned on; until then this rule has no data.
+- Translation: Datadog's log query in Loki, every operation together, as Datadog's is. Validated on dev's logs, where the same query grouped by `graphql_resource` finds resolver errors by operation. Prod logs reach Loki when cloud-storage-service's prod sending is turned on; until then this rule has no data.
 
 ### `graphql-soup-web-cache-logs`
 

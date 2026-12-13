@@ -301,10 +301,10 @@ not activate these alerts.
 
 ## GraphQL soup rollout coverage
 
-`monitors/graphql-soup.ts` declares 16 monitors for GraphQL soup, added for
+`monitors/graphql-soup.ts` declares 15 monitors for GraphQL soup, added for
 its rollout: GraphQL latency, errors and volume, per-operation errors and latency,
 unauthenticated mutations, websocket upgrades, cloud-storage-service memory,
-5xx and CPU at its task cap, macro-db-prod CPU, gateway ALB connection
+5xx and CPU at its task cap, gateway ALB connection
 rejections, and web-app cache logs.
 
 Resolver errors still return HTTP 200, so the endpoint error monitors are

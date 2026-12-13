@@ -166,47 +166,21 @@ in
     (
       service
       // {
-        monitor = "graphql-soup-db-cpu";
-        noData = "KeepLast";
-        datadogId = 23404585;
-        name = "[PROD] GraphQL soup: macro-db-prod CPU high";
-        service = "macro-db-prod";
-        inputs = [
-          {
-            id = "cpu";
-            reducer = "mean";
-            query = q.cloudwatch {
-              namespace = "AWS/RDS";
-              metricName = "CPUUtilization";
-              dimensions.DBInstanceIdentifier = [ "macro-db-prod" ];
-              statistic = "Average";
-            };
-          }
-        ];
-        critical = 70;
-        warning = 50;
-        translation = "macro-db-prod's CPU utilization averaged over 15 minutes.";
-      }
-    )
-    (
-      service
-      // {
         monitor = "graphql-soup-resolver-error-logs";
         duplicateDelivery = true;
         datadogId = 23404573;
-        name = "[PROD] GraphQL soup: {{[@graphql.resource].name}} resolver error logs high";
+        name = "[PROD] GraphQL soup: resolver error logs high";
         service = "cloud-storage-service";
         inputs = [
           {
             id = "errors";
-            query = q.loki ''sum by (graphql_resource) (count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} |~ "${
+            query = q.loki ''sum(count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} |~ "${
               q.words [ "graphql resolver error" ]
             }" | detected_level="error" [15m]))'';
           }
         ];
-        critical = 50;
-        warning = 20;
-        translation = "Datadog's log query in Loki, per `graphql_resource` (Datadog's `@graphql.resource`). Validated on dev's logs, where the same query finds resolver errors by operation. Prod logs reach Loki when cloud-storage-service's prod sending is turned on; until then this rule has no data.";
+        critical = 100;
+        translation = "Datadog's log query in Loki, every operation together, as Datadog's is. Validated on dev's logs, where the same query grouped by `graphql_resource` finds resolver errors by operation. Prod logs reach Loki when cloud-storage-service's prod sending is turned on; until then this rule has no data.";
         comparison = "None yet: prod's cloud-storage-service logs aren't in Loki. Datadog triggered 57 times and warned 172 times in its last 15 days (2026-11-15 to 11-30).";
       }
     )
