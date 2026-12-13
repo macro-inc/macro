@@ -23,7 +23,8 @@ use super::{
         ActorInboxes, AppliedGoogleGrant, CalendarBackfillClaim,
         CalendarBackfillFailureDisposition, CalendarBackfillFailureOutcome, CalendarBackfillJobKey,
         CalendarEventUpsert, CalendarGrantIntent, CalendarOccurrenceCursor, CalendarSyncFailure,
-        CalendarSyncHealth, GoogleBackfillRunReport, GoogleCalendarSyncSnapshot, GoogleScopeSet,
+        CalendarSyncHealth, GoogleBackfillCursor, GoogleBackfillRunReport,
+        GoogleCalendarSyncSnapshot, GoogleScopeSet, GoogleSeriesCheckpoint, GoogleSyncPlan,
         OccurrenceRange, OwnOrganizers,
     },
     ports::{
@@ -775,6 +776,10 @@ const DEFERRAL: std::time::Duration = std::time::Duration::from_secs(5);
 /// which the reaper would republish it as dead-lettered.
 const MAX_DEFERRAL: std::time::Duration = std::time::Duration::from_secs(5 * 60);
 
+/// Leave headroom below the queue's 20 receives for duplicates and retries.
+/// Count consecutive deferrals without progress across queue publications.
+const MAX_STALLED_GOOGLE_DELIVERIES: u32 = 10;
+
 /// Application service that owns Google backfill claim, lease, and terminal policy.
 pub struct GoogleCalendarBackfillCoordinator<R, G, L, B> {
     repository: R,
@@ -825,7 +830,7 @@ where
         range: OccurrenceRange,
         report: &mut GoogleBackfillRunReport,
     ) -> Result<GoogleBackfillOutcome, GoogleCalendarBackfillRunError> {
-        let (lease_token, account_id, round_started_at) = match self
+        let (lease_token, account_id, round_started_at, mut cursor) = match self
             .lifecycle
             .claim_google_backfill(key)
             .await
@@ -835,7 +840,8 @@ where
                 lease_token,
                 account_id,
                 round_started_at,
-            } => (lease_token, account_id, round_started_at),
+                cursor,
+            } => (lease_token, account_id, round_started_at, cursor),
             CalendarBackfillClaim::Complete => return Ok(GoogleBackfillOutcome::Complete),
             CalendarBackfillClaim::Busy => return Err(GoogleCalendarBackfillRunError::Busy),
             CalendarBackfillClaim::Failed => {
@@ -868,25 +874,28 @@ where
             self.macro_event_broker.clone(),
             self.watch.clone(),
         );
-        let work = backfill.backfill(
-            key,
-            lease_token,
-            account_id,
-            round_started_at,
-            owner_id,
-            access_token,
-            range,
-            report,
-        );
-        let lease = self
-            .lifecycle
-            .maintain_google_backfill_lease(key, lease_token);
-        futures::pin_mut!(work);
-        futures::pin_mut!(lease);
-        let result = match select(work, lease).await {
-            Either::Left((result, _lease)) => result,
-            Either::Right((_lease_result, _work)) => {
-                return Err(GoogleCalendarBackfillRunError::LeaseLost);
+        let result = {
+            let work = backfill.backfill(
+                key,
+                lease_token,
+                account_id,
+                round_started_at,
+                &mut cursor,
+                owner_id,
+                access_token,
+                range,
+                report,
+            );
+            let lease = self
+                .lifecycle
+                .maintain_google_backfill_lease(key, lease_token);
+            futures::pin_mut!(work);
+            futures::pin_mut!(lease);
+            match select(work, lease).await {
+                Either::Left((result, _lease)) => result,
+                Either::Right((_lease_result, _work)) => {
+                    return Err(GoogleCalendarBackfillRunError::LeaseLost);
+                }
             }
         };
 
@@ -899,8 +908,30 @@ where
                 Ok(GoogleBackfillOutcome::Complete)
             }
             Ok(deferred @ GoogleBackfillOutcome::Deferred { .. }) => {
+                if cursor.deferrals >= MAX_STALLED_GOOGLE_DELIVERIES {
+                    let message =
+                        "Google Calendar request limit reached. Sync will retry automatically.";
+                    let cooldown = if cursor.recovering {
+                        chrono::Duration::days(1)
+                    } else {
+                        chrono::Duration::hours(1)
+                    };
+                    let retry_at = Utc::now() + cooldown;
+                    self.persist_failure(
+                        key,
+                        lease_token,
+                        CalendarBackfillFailureDisposition::RequestLimitExceeded { retry_at },
+                        message,
+                    )
+                    .await?;
+                    report.team_ooo_changed = true;
+                    tracing::warn!(job_id = %key.job_id, %retry_at, deferrals = cursor.deferrals, "Google Calendar sync paused after repeated deferrals without progress");
+                    return Err(GoogleCalendarBackfillRunError::Permanent(
+                        message.to_owned(),
+                    ));
+                }
                 self.lifecycle
-                    .defer_google_backfill(key, lease_token)
+                    .defer_google_backfill(key, lease_token, &cursor)
                     .await
                     .map_err(|_| GoogleCalendarBackfillRunError::LeaseLost)?;
                 Ok(deferred)
@@ -930,13 +961,15 @@ where
                     .await?;
                 Err(match disposition {
                     CalendarBackfillFailureDisposition::ReauthRequired
+                    | CalendarBackfillFailureDisposition::InboxNeedsReauth
                     | CalendarBackfillFailureDisposition::CalendarPermissionRequired => {
                         GoogleCalendarBackfillRunError::ReauthRequired {
                             message,
                             link_reauth_transitioned: outcome.link_reauth_transitioned,
                         }
                     }
-                    CalendarBackfillFailureDisposition::Permanent => {
+                    CalendarBackfillFailureDisposition::RequestLimitExceeded { .. }
+                    | CalendarBackfillFailureDisposition::Permanent => {
                         GoogleCalendarBackfillRunError::Permanent(message)
                     }
                     CalendarBackfillFailureDisposition::Retry => {
@@ -1119,7 +1152,7 @@ where
     /// one window admits still reaches all of them.
     #[allow(clippy::too_many_arguments)]
     #[tracing::instrument(
-        skip(self, owner_id, access_token, range, report),
+        skip(self, owner_id, access_token, range, report, cursor),
         fields(
             calendars = tracing::field::Empty,
             calendars_reached = tracing::field::Empty,
@@ -1136,6 +1169,7 @@ where
         lease_token: Uuid,
         account_id: Uuid,
         round_started_at: chrono::DateTime<Utc>,
+        cursor: &mut GoogleBackfillCursor,
         owner_id: &str,
         access_token: &str,
         range: OccurrenceRange,
@@ -1144,17 +1178,29 @@ where
         if !range.is_valid_for_backfill() {
             return Err(rootcause::report!(CalendarValidationError::InvalidRange).into());
         }
-        let calendars = match self
+        // Only a deferral saves this cursor. Charge it provisionally so even
+        // a refused list counts, then reset it at each durable advance below.
+        cursor.deferrals = cursor.deferrals.saturating_add(1);
+        let mut calendars = match self
             .provider
             .list_calendars(access_token, key.email_link_id)
             .await
         {
             Ok(calendars) => calendars,
             Err(error) if error.kind() == CalendarProviderErrorKind::Deferred => {
-                return Ok(defer_round(&error, None));
+                return Ok(defer_round(error.retry_after(), None));
             }
             Err(error) => return Err(rootcause::report!(error).into()),
         };
+        // Calendar list order can change between deliveries. Spend the new
+        // window on the unfinished feed before starting another one.
+        if let Some(checkpoint) = &cursor.series
+            && let Some(index) = calendars.iter().position(|calendar| {
+                calendar.provider_calendar_id == checkpoint.provider_calendar_id
+            })
+        {
+            calendars.swap(0, index);
+        }
         let mut walk = Walk {
             calendars: calendars.len(),
             reached: 0,
@@ -1164,6 +1210,7 @@ where
         // One calendar's provider failure is recorded and skipped rather than
         // failing the account. The run fails only when no calendar is healthy,
         // so the coordinator can still classify a wholesale outage.
+        let mut deferred = None;
         let mut any_calendar_healthy = false;
         let mut isolated_failures: Vec<(Uuid, CalendarSyncFailure, String)> = Vec::new();
         let mut last_isolated_error: Option<CalendarProviderError> = None;
@@ -1198,7 +1245,20 @@ where
                 any_calendar_healthy = true;
                 continue;
             }
-            let plan = stored_calendar.sync_plan(&range);
+            let mut plan = stored_calendar.sync_plan(&range);
+            let mut written = 0;
+            let mut target_range = range.clone();
+            if plan != GoogleSyncPlan::FullSnapshot
+                && let Some(checkpoint) = &cursor.series
+                && checkpoint.calendar_id == calendar_id
+                && Some(&checkpoint.sync_token) == stored_calendar.sync_token.as_ref()
+            {
+                written = checkpoint.written;
+                if let Some(extended) = &checkpoint.materialized_range {
+                    target_range = extended.clone();
+                }
+                plan = GoogleSyncPlan::Resume(checkpoint.clone());
+            }
             let batch = match self
                 .provider
                 .sync_events(
@@ -1214,7 +1274,7 @@ where
                             provider_calendar_id,
                             observed_access_role,
                             is_read_only,
-                            range: range.clone(),
+                            range: target_range,
                         },
                         sync_token: stored_calendar.sync_token.clone(),
                         plan,
@@ -1257,19 +1317,8 @@ where
                     // Calendars that failed earlier in the walk did fail, so
                     // they are recorded now rather than when the round ends.
                     if error.kind() == CalendarProviderErrorKind::Deferred {
-                        for (calendar_id, kind, message) in isolated_failures {
-                            self.repository
-                                .record_google_calendar_sync_error(
-                                    key,
-                                    lease_token,
-                                    account_id,
-                                    calendar_id,
-                                    kind,
-                                    &message,
-                                )
-                                .await?;
-                        }
-                        return Ok(defer_round(&error, Some(&walk)));
+                        deferred = Some(defer_round(error.retry_after(), Some(&walk)));
+                        break;
                     }
                     tracing::warn!(
                         error=?error,
@@ -1319,6 +1368,28 @@ where
             // The upserts above committed individually, so they count even
             // if this calendar's snapshot commit below fails.
             report.events_upserted += calendar_count;
+            if let Some(partial) = batch.deferred {
+                if calendar_count > 0 || partial.advanced {
+                    cursor.deferrals = 0;
+                }
+                // All upserts above are durable. Advance neither coverage nor
+                // the feed token until the last master has been reconciled.
+                let sync_token = stored_calendar.sync_token.ok_or_else(|| {
+                    rootcause::report!("series checkpoint requires an incremental feed")
+                })?;
+                cursor.series = Some(Box::new(GoogleSeriesCheckpoint {
+                    calendar_id,
+                    provider_calendar_id: watch_provider_calendar_id,
+                    written: written + calendar_count,
+                    sync_token,
+                    next_sync_token: batch.next_sync_token,
+                    cancelled: batch.cancelled_provider_event_ids,
+                    materialized_range: batch.materialized_range,
+                    remaining: partial.remaining,
+                }));
+                deferred = Some(defer_round(partial.retry_after, Some(&walk)));
+                break;
+            }
             let cancellation_count = batch.cancelled_provider_event_ids.len();
             // Committing per calendar keeps earlier calendars' sync tokens
             // durable when a later calendar's poll fails, so the retry only
@@ -1336,9 +1407,20 @@ where
                         materialized_range: batch.materialized_range,
                         cancelled_provider_event_ids: batch.cancelled_provider_event_ids,
                     },
-                    calendar_count,
+                    written + calendar_count,
                 )
                 .await?;
+            // Even an empty calendar advanced its token. Refresh viewers
+            // when a quiet recovery cleared a badge without changing events.
+            cursor.deferrals = 0;
+            report.team_ooo_changed |= cursor.recovering;
+            if cursor
+                .series
+                .as_ref()
+                .is_some_and(|checkpoint| checkpoint.calendar_id == calendar_id)
+            {
+                cursor.series = None;
+            }
             // A provider-side deletion reaches search only here: the row is
             // gone once the commit lands, so nothing downstream can rediscover
             // it by re-reading Postgres.
@@ -1413,6 +1495,22 @@ where
                     }
                 }
             }
+        }
+
+        if let Some(outcome) = deferred {
+            for (calendar_id, kind, message) in isolated_failures {
+                self.repository
+                    .record_google_calendar_sync_error(
+                        key,
+                        lease_token,
+                        account_id,
+                        calendar_id,
+                        kind,
+                        &message,
+                    )
+                    .await?;
+            }
+            return Ok(outcome);
         }
 
         // No calendar is healthy: a wholesale outage the coordinator classifies
@@ -1493,9 +1591,11 @@ impl Walk {
 /// End a round at Macro's per-inbox request limit, recording how far its walk
 /// got (`None` when the calendar list itself was refused) and when the next
 /// delivery may resume it.
-fn defer_round(error: &CalendarProviderError, walk: Option<&Walk>) -> GoogleBackfillOutcome {
-    let retry_after = error
-        .retry_after()
+fn defer_round(
+    retry_after: Option<std::time::Duration>,
+    walk: Option<&Walk>,
+) -> GoogleBackfillOutcome {
+    let retry_after = retry_after
         .unwrap_or(DEFERRAL)
         .clamp(std::time::Duration::from_secs(1), MAX_DEFERRAL);
     let deferred_until = chrono::TimeDelta::from_std(retry_after)

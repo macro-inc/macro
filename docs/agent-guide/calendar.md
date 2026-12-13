@@ -1470,9 +1470,15 @@ warning icon whose tooltip shows `Sync failed: <provider error>`, Settings → C
 wording. Phones and tablets use the phone navigation drawer instead of this sidebar;
 touch has no hover, so its calendar rows show the same warning icon with
 `Sync failed: <provider error>` written under the name (the row grows to fit). The
-account keeps syncing its other calendars. Outlook shows a retry warning after
-three consecutive failures and clears it on the next successful step, even during
-a long import. A temporary failure leaves the account status alone.
+account keeps syncing its other calendars when the error affects only one.
+Outlook shows a retry warning after three consecutive failures and clears it
+on the next successful step, even during a long import. A temporary failure
+leaves the account status alone.
+After ten Google request-limit deferrals without progress, unfinished calendars
+show **Sync failed** in Settings. Macro retries after an hour, then daily if sync stalls again.
+A successful sync clears the warning. An inbox that needs
+authorization offers **Reconnect** even if its calendar permissions still
+look valid.
 A calendar's color dot is its own button beside the checkbox and opens the same
 color picker as Settings → Calendar (`Color for <name> (<address>)`); the checkbox
 and the name still show or hide the calendar. The choice recolors the calendar's

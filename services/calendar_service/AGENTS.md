@@ -19,8 +19,13 @@ round's rules) and `crates/calendar/calendar_scheduling`. Without a Google accou
   the gateway forwards the path unchanged.
 - A calendar whose sync fails is isolated: it keeps its error and waits for the
   next push or five-minute poll, whatever `Retry-After` Google sent.
-- The per-inbox Google gate answers `Deferred` and hides the backfill delivery
-  for that window (`Disposition::Defer`); it is not a calendar failure.
+- Reap unclaimed Google jobs one hour after publication. Started jobs and
+  expired leases have a 15-minute stall bound. Preserve a deferred round's
+  start and cursor across recovery.
+- A completed calendar or series resets the stall count. After ten gate
+  refusals without progress, badge unfinished calendars and acknowledge the
+  failed delivery. Resume after an hour, then daily until the round finishes.
+- If the inbox needs reconnect, set `reauth_required` before fetching a token.
 - The API and every worker share one tokio runtime on a small task, each round
   in its own root span. On a starvation warning read `cpu_wait_ms` first: near
   `delay_ms`, the task ran out of CPU and `spawn_blocking` won't help.

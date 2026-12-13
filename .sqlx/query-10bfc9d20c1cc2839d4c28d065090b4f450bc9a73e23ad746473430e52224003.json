@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                UPDATE calendar_backfill_jobs\n                SET status = $4,\n                    cursor = CASE WHEN $8::bigint IS NULL THEN cursor\n                        ELSE cursor || jsonb_build_object('request_limit_retry_at', $8::bigint) END,\n                    lease_expires_at = NULL,\n                    lease_token = NULL,\n                    last_error = $2,\n                    completed_at = $5,\n                    updated_at = now()\n                WHERE id = $1\n                  AND email_link_id = $3\n                  AND kind = 'google_calendar'\n                  AND status = 'running'\n                  AND lease_token = $6\n                  AND lease_expires_at > now()\n                  AND EXISTS (\n                        SELECT 1\n                        FROM email_link_google_scopes scopes\n                        WHERE scopes.link_id = calendar_backfill_jobs.email_link_id\n                          AND scopes.grant_version = calendar_backfill_jobs.grant_version\n                          AND scopes.granted_scopes @> $7::text[]\n                  )\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text",
+        "Timestamptz",
+        "Uuid",
+        "TextArray",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "10bfc9d20c1cc2839d4c28d065090b4f450bc9a73e23ad746473430e52224003"
+}

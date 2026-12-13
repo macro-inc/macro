@@ -830,3 +830,390 @@ async fn replaying_the_log_reproduces_what_the_viewer_reads(pool: PgPool) {
     assert_replay_matches_reads(&repo, owner_id, &[link_id, other_link]).await;
     assert_replay_matches_reads(&repo, delegate_id, &[link_id]).await;
 }
+
+#[cfg(feature = "google")]
+mod gate {
+    use super::*;
+    use crate::google::{GoogleCalendarClient, GoogleRequestGate};
+    use calendar_events_core::{
+        models::GoogleBackfillRunReport,
+        mutations::NoopMacroEventBroker,
+        ports::CalendarProviderError,
+        service::{
+            GoogleBackfillOutcome, GoogleCalendarBackfillCoordinator,
+            GoogleCalendarBackfillRunError,
+        },
+    };
+    use std::sync::{
+        Arc,
+        atomic::{AtomicU32, Ordering},
+    };
+    use wiremock::{Mock, MockServer, Request, ResponseTemplate, matchers::method};
+
+    #[derive(Clone, Default)]
+    struct Budget(Arc<AtomicU32>);
+
+    impl GoogleRequestGate for Budget {
+        async fn acquire(&self, _: Uuid) -> Result<(), CalendarProviderError> {
+            self.0
+                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1))
+                .map(|_| ())
+                .map_err(|_| CalendarProviderError::deferred(None, "limited"))
+        }
+    }
+
+    #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+    async fn changed_masters_resume_across_three_deliveries(pool: PgPool) {
+        sync_changed_masters(pool, &[(300, 149), (300, 248), (300, 260)]).await;
+    }
+
+    #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+    async fn advancing_series_do_not_exhaust_the_stall_bound(pool: PgPool) {
+        // Nine empty windows put the next delivery at the failure boundary.
+        // Then allow ten series per delivery for more than ten deliveries.
+        let mut deliveries = vec![(0, 0); 9];
+        deliveries.push((300, 149));
+        deliveries.extend((159..260).step_by(10).map(|written| (31, written)));
+        deliveries.push((300, 260));
+        sync_changed_masters(pool, &deliveries).await;
+    }
+
+    async fn sync_changed_masters(pool: PgPool, deliveries: &[(u32, i64)]) {
+        let owner = "macro|series@example.com";
+        let link_id = insert_link(&pool, owner).await;
+        let repo = PgCalendarRepository::new(pool.clone());
+        let (key, lease, account) = claimed_job(&repo, link_id).await;
+        let calendar = repo
+            .upsert_google_calendar(key, lease, account, primary_calendar("primary", "Primary"))
+            .await
+            .unwrap();
+        let range = OccurrenceRange::maintenance_horizon(Utc::now());
+        repo.commit_google_calendar_sync(
+            key,
+            lease,
+            account,
+            GoogleCalendarSyncSnapshot {
+                calendar_id: calendar.id,
+                next_sync_token: "before".into(),
+                observed_provider_event_ids: Some(vec![]),
+                materialized_range: Some(range.clone()),
+                cancelled_provider_event_ids: vec![],
+            },
+            0,
+        )
+        .await
+        .unwrap();
+        repo.complete_google_backfill(key, lease).await.unwrap();
+        assert!(repo.schedule_google_sync_for_link(link_id).await.unwrap());
+
+        let server = MockServer::start().await;
+        let master = |id: &str| {
+            serde_json::json!({
+                "id": id, "iCalUID": format!("{id}@example.com"),
+                "start": {"date": "2026-12-01"}, "end": {"date": "2026-12-02"},
+                "recurrence": ["RRULE:FREQ=WEEKLY"]
+            })
+        };
+        Mock::given(method("GET")).respond_with(move |req: &Request| {
+            let body = match req.url.path() {
+                "/users/me/calendarList" => serde_json::json!({"items":[{"id":"primary", "summary":"Primary","primary":true,"selected":true,"accessRole":"owner","timeZone":"UTC"}]}),
+                "/calendars/primary/events" if req.url.query_pairs().any(|(k,v)| k == "syncToken" && v == "before") => {
+                    let mut items = (0..260).map(|n| master(&format!("master{n:03}"))).collect::<Vec<_>>();
+                    items.push(serde_json::json!({"id":"deleted", "status":"cancelled"}));
+                    serde_json::json!({"items":items, "nextSyncToken":"after"})
+                }
+                "/calendars/primary/events" => serde_json::json!({"items":[]}),
+                path if path.ends_with("/instances") => serde_json::json!({"items":[]}),
+                path => master(path.rsplit('/').next().unwrap()),
+            };
+            ResponseTemplate::new(200).set_body_json(body)
+        }).mount(&server).await;
+        let gate = Budget::default();
+        let coordinator = GoogleCalendarBackfillCoordinator::new(
+            repo.clone(),
+            GoogleCalendarClient::gated_fixture(server.uri(), gate.clone()),
+            repo.clone(),
+            NoopMacroEventBroker,
+            None,
+        );
+        // First delivery spends two requests on discovery and the feed. Later
+        // deliveries re-read only unfinished masters, at three calls apiece.
+        for &(budget, written) in deliveries {
+            let expected = if written == 260 { "after" } else { "before" };
+            gate.0.store(budget, Ordering::Relaxed);
+            let mut report = GoogleBackfillRunReport::default();
+            let outcome = coordinator
+                .run(key, owner, "test", range.clone(), &mut report)
+                .await
+                .unwrap();
+            assert_eq!(outcome == GoogleBackfillOutcome::Complete, written == 260);
+            assert_eq!(report.cancellations_observed, usize::from(written == 260));
+            assert_eq!(
+                sqlx::query_scalar!("SELECT sync_token FROM calendars WHERE id=$1", calendar.id)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap()
+                    .as_deref(),
+                Some(expected)
+            );
+            assert_eq!(
+                sqlx::query_scalar!(
+                    r#"SELECT count(*) AS "n!" FROM calendar_event_sources WHERE calendar_id=$1"#,
+                    calendar.id
+                )
+                .fetch_one(&pool)
+                .await
+                .unwrap(),
+                written
+            );
+        }
+        assert_eq!(
+            sqlx::query_scalar!(
+                r#"SELECT extracted_count FROM calendar_backfill_jobs WHERE id = $1"#,
+                key.job_id,
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+            260
+        );
+        let requests = server.received_requests().await.unwrap();
+        assert_eq!(
+            requests
+                .iter()
+                .filter(|req| req.url.query_pairs().any(|(k, _)| k == "syncToken"))
+                .count(),
+            1
+        );
+        assert_eq!(
+            requests
+                .iter()
+                .filter(|req| req.url.path().ends_with("/instances"))
+                .count(),
+            260
+        );
+    }
+
+    #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+    async fn stalled_deliveries_badge_then_retry_after_cooldown(pool: PgPool) {
+        let owner = "macro|limited@example.com";
+        let link = insert_link(&pool, owner).await;
+        let repo = PgCalendarRepository::new(pool.clone());
+        let (key, lease, account) = claimed_job(&repo, link).await;
+        let calendar = repo
+            .upsert_google_calendar(key, lease, account, primary_calendar("primary", "Primary"))
+            .await
+            .unwrap();
+        repo.complete_google_backfill(key, lease).await.unwrap();
+        assert!(repo.schedule_google_sync_for_link(link).await.unwrap());
+        let before = counter(&pool, link).await;
+        let gate = Budget::default();
+        let server = MockServer::start().await;
+        Mock::given(method("GET")).respond_with(|req: &Request| {
+            let body = match req.url.path() {
+                "/users/me/calendarList" => serde_json::json!({"items":[
+                    {"id":"primary", "summary":"Primary","primary":true,"selected":true,"accessRole":"owner","timeZone":"UTC"}
+                ]}),
+                _ => serde_json::json!({"items":[], "nextSyncToken":"caught-up"}),
+            };
+            ResponseTemplate::new(200).set_body_json(body)
+        }).mount(&server).await;
+        let coordinator = GoogleCalendarBackfillCoordinator::new(
+            repo.clone(),
+            GoogleCalendarClient::gated_fixture(server.uri(), gate.clone()),
+            repo.clone(),
+            NoopMacroEventBroker,
+            None,
+        );
+        let deliver = || async {
+            coordinator
+                .run(
+                    key,
+                    owner,
+                    "test",
+                    OccurrenceRange::maintenance_horizon(Utc::now()),
+                    &mut GoogleBackfillRunReport::default(),
+                )
+                .await
+        };
+        for attempt in 1..10 {
+            assert!(matches!(
+                deliver().await.unwrap(),
+                GoogleBackfillOutcome::Deferred { .. }
+            ));
+            if attempt == 5 {
+                sqlx::query!("UPDATE calendar_sync_outbox SET published_at = now() - interval '40 minutes' WHERE backfill_job_id = $1", key.job_id).execute(&pool).await.unwrap();
+                sqlx::query!("UPDATE calendar_backfill_jobs SET updated_at = now() - interval '20 minutes' WHERE id = $1", key.job_id).execute(&pool).await.unwrap();
+                assert_eq!(
+                    repo.reap_wedged_google_syncs(Utc::now() - Duration::minutes(15))
+                        .await
+                        .unwrap(),
+                    1
+                );
+                sqlx::query!("UPDATE calendar_sync_outbox SET published_at = now() WHERE backfill_job_id = $1", key.job_id)
+                    .execute(&pool).await.unwrap();
+            }
+        }
+        assert!(
+            repo.list_visible_calendars(owner).await.unwrap()[0]
+                .sync_error
+                .is_none()
+        );
+        assert!(matches!(
+            deliver().await,
+            Err(GoogleCalendarBackfillRunError::Permanent(_))
+        ));
+        assert!(
+            repo.list_visible_calendars(owner).await.unwrap()[0]
+                .sync_error
+                .is_some()
+        );
+        assert_eq!(
+            ops_after(&pool, link, before).await,
+            vec![CalendarChangeOp::UpsertCalendar(calendar.id)]
+        );
+        assert_eq!(
+            sqlx::query_scalar!(
+                "SELECT sync_status FROM calendar_accounts WHERE id=$1",
+                account
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+            "error"
+        );
+        assert_eq!(
+            repo.reap_wedged_google_syncs(Utc::now() + Duration::days(7))
+                .await
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            repo.schedule_due_google_syncs(Utc::now() + Duration::days(7))
+                .await
+                .unwrap(),
+            0
+        );
+        assert!(!repo.schedule_google_sync_for_link(link).await.unwrap());
+        assert!(matches!(
+            deliver().await,
+            Err(GoogleCalendarBackfillRunError::AlreadyFailed)
+        ));
+
+        let db = &pool;
+        let advance_minutes = |minutes: i64| async move {
+            sqlx::query!(
+                r#"
+                UPDATE calendar_backfill_jobs
+                SET cursor = jsonb_set(cursor, '{request_limit_retry_at}',
+                    to_jsonb((cursor ->> 'request_limit_retry_at')::bigint - $2::bigint * 60))
+                WHERE id = $1 AND cursor ? 'request_limit_retry_at'
+                "#,
+                key.job_id,
+                minutes
+            )
+            .execute(db)
+            .await
+            .unwrap();
+        };
+        let publication = || async {
+            sqlx::query_scalar!(
+                "SELECT published_at FROM calendar_sync_outbox WHERE backfill_job_id = $1",
+                key.job_id
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        };
+        advance_minutes(59).await;
+        assert_eq!(repo.schedule_due_google_syncs(Utc::now()).await.unwrap(), 0);
+        assert!(publication().await.is_some());
+        advance_minutes(2).await;
+        let (left, right) = tokio::join!(
+            repo.schedule_due_google_syncs(Utc::now()),
+            repo.schedule_due_google_syncs(Utc::now()),
+        );
+        assert_eq!(left.unwrap() + right.unwrap(), 1);
+        assert!(publication().await.is_none());
+        // Another ten stalls after recovery must wait a day, preserving
+        // the badge through both cooldowns.
+        let stall_again = || async {
+            for _ in 1..10 {
+                assert!(matches!(
+                    deliver().await,
+                    Ok(GoogleBackfillOutcome::Deferred { .. })
+                ));
+            }
+            assert!(matches!(
+                deliver().await,
+                Err(GoogleCalendarBackfillRunError::Permanent(_))
+            ));
+        };
+        stall_again().await;
+        advance_minutes(24 * 60 - 1).await;
+        assert_eq!(repo.schedule_due_google_syncs(Utc::now()).await.unwrap(), 0);
+        advance_minutes(2).await;
+        assert_eq!(repo.schedule_due_google_syncs(Utc::now()).await.unwrap(), 1);
+        assert!(
+            repo.list_visible_calendars(owner).await.unwrap()[0]
+                .sync_error
+                .is_some()
+        );
+
+        // A quiet commit still clears the visible error and notifies viewers.
+        let failed_at = counter(&pool, link).await;
+        gate.0.store(300, Ordering::Relaxed);
+        let mut report = GoogleBackfillRunReport::default();
+        assert_eq!(
+            coordinator
+                .run(
+                    key,
+                    owner,
+                    "test",
+                    OccurrenceRange::maintenance_horizon(Utc::now()),
+                    &mut report
+                )
+                .await
+                .unwrap(),
+            GoogleBackfillOutcome::Complete
+        );
+        assert!(report.changed());
+        assert!(
+            repo.list_visible_calendars(owner).await.unwrap()[0]
+                .sync_error
+                .is_none()
+        );
+        assert!(
+            ops_after(&pool, link, failed_at)
+                .await
+                .contains(&CalendarChangeOp::UpsertCalendar(calendar.id))
+        );
+        assert_eq!(
+            sqlx::query_scalar!(
+                "SELECT sync_status FROM calendar_accounts WHERE id=$1",
+                account
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+            "ready"
+        );
+
+        // Successful completion resets the backoff. Only the next rate-limit
+        // failure qualifies for a retry, not an unrelated permanent failure.
+        assert!(repo.schedule_google_sync_for_link(link).await.unwrap());
+        gate.0.store(0, Ordering::Relaxed);
+        stall_again().await;
+        advance_minutes(61).await;
+        assert_eq!(repo.schedule_due_google_syncs(Utc::now()).await.unwrap(), 1);
+        repo.fail_unclaimed_google_backfill(
+            key,
+            CalendarBackfillFailureDisposition::Permanent,
+            "permanent",
+        )
+        .await
+        .unwrap();
+        advance_minutes(2 * 24 * 60).await;
+        assert_eq!(repo.schedule_due_google_syncs(Utc::now()).await.unwrap(), 0);
+    }
+}

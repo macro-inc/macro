@@ -36,8 +36,8 @@ occurrences, mutations, reminders and team availability. Scheduling lives in
 - Custom colors live in `calendar_color_preferences` (sync overwrites `calendars.color`).
 - `upsert_event` strips U+0000 first: one failing Outlook event blocks its
   calendar. Unreadable Outlook events are skipped, not errors.
-- A gate refusal (`CalendarProviderErrorKind::Deferred`) is not a failure:
-  release the lease, record no attempt or badge.
+- Checkpoint Google series on deferral. Commit the token, coverage and
+  deletions only when the last series finishes.
 - Re-arming a `calendar_sync_outbox` row must set `armed_at` and `routine`.
 - `claim_outlook_calendar` runs every poll: index probes only, and pre-filter
   `ON CONFLICT DO UPDATE ... WHERE` (it locks rows even when false).

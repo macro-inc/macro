@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                UPDATE calendars\n                SET last_sync_error = $2,\n                    last_sync_error_kind = 'permanent',\n                    last_sync_error_at = now(),\n                    consecutive_sync_failures = GREATEST(consecutive_sync_failures, $3),\n                    updated_at = now()\n                WHERE account_id = $1 AND NOT is_deleted\n                  AND (synced_at IS NULL OR (\n                      synced_at < (SELECT started_at FROM calendar_backfill_jobs WHERE id = $4)\n                      AND NOT (right(provider_calendar_id, length($5::text)) = $5 AND synced_at > $6)\n                  ))\n                RETURNING id\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int4",
+        "Uuid",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "556b0dd3411ed4f9a1daff94c068c75ffb342c2a627ee46a27d983b50fa50c68"
+}

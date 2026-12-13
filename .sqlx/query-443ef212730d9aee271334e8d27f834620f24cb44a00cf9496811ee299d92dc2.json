@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH wedged AS (\n                UPDATE calendar_backfill_jobs job\n                SET status = 'pending',\n                    last_error = NULL,\n                    started_at = CASE WHEN job.cursor ? 'deferrals' THEN job.started_at END,\n                    completed_at = NULL,\n                    lease_token = NULL,\n                    lease_expires_at = NULL,\n                    updated_at = now()\n                FROM calendar_sync_outbox outbox,\n                     calendar_accounts account,\n                     email_link_google_scopes scopes\n                WHERE outbox.backfill_job_id = job.id\n                  AND account.id = job.account_id\n                  AND account.email_link_id = job.email_link_id\n                  AND scopes.link_id = job.email_link_id\n                  AND job.kind = 'google_calendar'\n                  AND job.grant_version = scopes.grant_version\n                  AND scopes.granted_scopes @> $2::text[]\n                  AND account.sync_status <> 'disabled'\n                  AND (\n                        -- Give the queue an hour from publication. If the old\n                        -- message also arrives, the atomic claim sees a busy\n                        -- lease or a completed job and cannot repeat the work.\n                        (job.status = 'pending'\n                         AND job.updated_at <= $1\n                         AND outbox.published_at <= $1\n                         AND (job.started_at IS NOT NULL\n                              OR outbox.published_at <= now() - interval '1 hour'))\n                        -- Abandoned: a worker claimed the job and died without\n                        -- releasing or renewing the lease.\n                        OR (job.status = 'running'\n                            AND job.lease_expires_at IS NOT NULL\n                            AND job.lease_expires_at <= $1)\n                  )\n                RETURNING job.id\n            ),\n            republished AS (\n                UPDATE calendar_sync_outbox outbox\n                SET published_at = NULL,\n                    armed_at = now()\n                FROM wedged\n                WHERE outbox.backfill_job_id = wedged.id\n            )\n            SELECT count(*) AS \"reaped!\" FROM wedged\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "reaped!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "443ef212730d9aee271334e8d27f834620f24cb44a00cf9496811ee299d92dc2"
+}

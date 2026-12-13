@@ -521,8 +521,8 @@ fn duplicate_instances_collapse_to_one_live_occurrence() {
     );
 }
 
-#[tokio::test]
-async fn malformed_master_rejects_snapshot_and_incremental_batch_until_repaired() {
+#[test]
+fn malformed_master_rejects_snapshot_and_incremental_batch_until_repaired() {
     let valid: GoogleEvent = serde_json::from_value(serde_json::json!({
         "id": "valid-provider-event",
         "iCalUID": "valid@example.com",
@@ -561,10 +561,7 @@ async fn malformed_master_rejects_snapshot_and_incremental_batch_until_repaired(
     };
 
     assert!(map_snapshot(&target, vec![valid.clone(), malformed.clone()], Vec::new()).is_err());
-    let client = GoogleCalendarClient::new(Client::new());
-    let result = client
-        .apply_change_feed("unused", &target, vec![valid.clone(), malformed.clone()])
-        .await;
+    let result = prepare_change_feed(&target, vec![valid.clone(), malformed.clone()]);
     assert!(matches!(result, Err(error) if error.kind() == CalendarProviderErrorKind::Transient));
 
     let mut repaired = malformed;
@@ -586,10 +583,7 @@ async fn malformed_master_rejects_snapshot_and_incremental_batch_until_repaired(
         "an exception moved outside the window needs no in-window occurrence"
     );
 
-    let applied = client
-        .apply_change_feed("unused", &target, vec![valid, repaired])
-        .await
-        .unwrap();
+    let applied = prepare_change_feed(&target, vec![valid, repaired]).unwrap();
     assert_eq!(applied.upserts.len(), 2);
 }
 
@@ -907,7 +901,9 @@ fn tail_planning_skips_series_and_singles_the_feed_already_handled() {
     .unwrap();
 
     let mut applied = AppliedChangeFeed::default();
-    applied.refreshed_series.insert("refreshed".to_string());
+    applied
+        .series
+        .insert("refreshed".to_string(), SeriesLead::default());
     applied.cancelled.insert("gone".to_string());
     applied.upserted_singles.insert("known-single".to_string());
 
@@ -1877,4 +1873,15 @@ fn a_negative_or_oversized_sequence_does_not_fail_the_listing() {
         serde_json::to_value(&listing.items[0]).unwrap()["sequence"],
         -1_125_232_019
     );
+}
+
+#[cfg(feature = "postgres")]
+impl<G: GoogleRequestGate> GoogleCalendarClient<G> {
+    pub(crate) fn gated_fixture(api_base: String, gate: G) -> Self {
+        Self {
+            client: Client::new(),
+            gate,
+            api_base,
+        }
+    }
 }

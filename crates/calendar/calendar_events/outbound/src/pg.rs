@@ -42,11 +42,11 @@ use calendar_events_core::{
         CalendarSyncStatus, CalendarWatchRelease, ConferenceProvider, DisconnectedCalendar,
         DueCalendarReminder, EventDetails, EventReminderOverride, EventReminders, EventStart,
         EventStatus, EventTime, EventTransparency, EventType, EventVisibility,
-        GOOGLE_CALENDAR_SCOPES, GoogleCalendarSyncSnapshot, GoogleScopeSet, GoogleWatchChannel,
-        GuestPolicy, InboxOwnership, MeetingCopy, OccurrenceException, OccurrenceListing,
-        OccurrenceRange, OwnedInbox, ProviderCalendar, ProviderEventSource, StoredGoogleCalendar,
-        TeamOutOfOffice, ViewerCapabilities, VisibleCalendar, is_google_subscription,
-        is_system_calendar,
+        GOOGLE_CALENDAR_SCOPES, GoogleBackfillCursor, GoogleCalendarSyncSnapshot, GoogleScopeSet,
+        GoogleWatchChannel, GuestPolicy, InboxOwnership, MeetingCopy, OccurrenceException,
+        OccurrenceListing, OccurrenceRange, OwnedInbox, ProviderCalendar, ProviderEventSource,
+        StoredGoogleCalendar, TeamOutOfOffice, ViewerCapabilities, VisibleCalendar,
+        is_google_subscription, is_system_calendar,
     },
     ports::{
         CalendarBackfillRepository, CalendarEventChange, CalendarEventWrite,
@@ -77,23 +77,32 @@ impl PgCalendarRepository {
     ) -> Result<CalendarBackfillFailureOutcome, Report> {
         let (job_status, account_status, completed_at, link_needs_reauth) = match disposition {
             CalendarBackfillFailureDisposition::Retry => ("pending", "pending", None, false),
-            CalendarBackfillFailureDisposition::Permanent => {
+            CalendarBackfillFailureDisposition::RequestLimitExceeded { .. }
+            | CalendarBackfillFailureDisposition::Permanent => {
                 ("failed", "error", Some(Utc::now()), false)
             }
             CalendarBackfillFailureDisposition::ReauthRequired => {
                 ("failed", "reauth_required", Some(Utc::now()), true)
             }
-            CalendarBackfillFailureDisposition::CalendarPermissionRequired => {
+            CalendarBackfillFailureDisposition::InboxNeedsReauth
+            | CalendarBackfillFailureDisposition::CalendarPermissionRequired => {
                 ("failed", "reauth_required", Some(Utc::now()), false)
             }
         };
         let required_scopes = GOOGLE_CALENDAR_SCOPES.map(str::to_owned);
+        let retry_at = match disposition {
+            CalendarBackfillFailureDisposition::RequestLimitExceeded { retry_at } => {
+                Some(retry_at.timestamp())
+            }
+            _ => None,
+        };
         let mut tx = self.pool.begin().await.map_err(report)?;
 
         // Incremental grant application locks the inbox before its jobs. Keep
         // the same order for reauth failure so concurrent consent and worker
         // deliveries cannot deadlock.
-        let previous_link_reauth = if link_needs_reauth {
+        let already_flagged = disposition == CalendarBackfillFailureDisposition::InboxNeedsReauth;
+        let previous_link_reauth = if link_needs_reauth || already_flagged {
             Some(
                 sqlx::query_scalar!(
                     r#"
@@ -112,11 +121,21 @@ impl PgCalendarRepository {
             None
         };
 
+        if already_flagged && previous_link_reauth == Some(false) {
+            // A reconnect won the race with the worker's link read. Retry
+            // with the new grant instead of failing or acking its pending job.
+            return Err(rootcause::report!(
+                "inbox reconnected during calendar delivery"
+            ));
+        }
+
         let updated = if let Some(lease_token) = lease_token {
             sqlx::query!(
                 r#"
                 UPDATE calendar_backfill_jobs
                 SET status = $4,
+                    cursor = CASE WHEN $8::bigint IS NULL THEN cursor
+                        ELSE cursor || jsonb_build_object('request_limit_retry_at', $8::bigint) END,
                     lease_expires_at = NULL,
                     lease_token = NULL,
                     last_error = $2,
@@ -143,6 +162,7 @@ impl PgCalendarRepository {
                 completed_at,
                 lease_token,
                 &required_scopes,
+                retry_at,
             )
             .execute(&mut *tx)
             .await
@@ -194,19 +214,20 @@ impl PgCalendarRepository {
             });
         }
 
-        sqlx::query!(
+        let account_id = sqlx::query_scalar!(
             r#"
             UPDATE calendar_accounts
             SET sync_status = $2,
                 last_sync_error = $3,
                 updated_at = now()
             WHERE email_link_id = $1
+            RETURNING id
             "#,
             key.email_link_id,
             account_status,
             message,
         )
-        .execute(&mut *tx)
+        .fetch_one(&mut *tx)
         .await
         .map_err(report)?;
         if link_needs_reauth {
@@ -225,7 +246,47 @@ impl PgCalendarRepository {
             .map_err(report)?;
         }
 
-        tx.commit().await.map_err(report)?;
+        let mut log = ChangeLogBatch::default();
+        if retry_at.is_some() {
+            // The account row alone isn't part of calendar deltas. Badge the
+            // calendars the exhausted round did not finish in this transaction.
+            sqlx::query!("SET LOCAL statement_timeout = '5s'")
+                .execute(&mut *tx)
+                .await
+                .map_err(report)?;
+            let calendars = sqlx::query_scalar!(
+                r#"
+                UPDATE calendars
+                SET last_sync_error = $2,
+                    last_sync_error_kind = 'permanent',
+                    last_sync_error_at = now(),
+                    consecutive_sync_failures = GREATEST(consecutive_sync_failures, $3),
+                    updated_at = now()
+                WHERE account_id = $1 AND NOT is_deleted
+                  AND (synced_at IS NULL OR (
+                      synced_at < (SELECT started_at FROM calendar_backfill_jobs WHERE id = $4)
+                      AND NOT (right(provider_calendar_id, length($5::text)) = $5 AND synced_at > $6)
+                  ))
+                RETURNING id
+                "#,
+                account_id,
+                message,
+                CALENDAR_SYNC_FAILURE_BADGE_THRESHOLD,
+                key.job_id,
+                calendar_events_core::models::GOOGLE_SYSTEM_CALENDAR_SUFFIX,
+                Utc::now() - calendar_events_core::models::SYSTEM_CALENDAR_SYNC_INTERVAL,
+            )
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(report)?;
+            for calendar_id in calendars {
+                log.record(
+                    key.email_link_id,
+                    CalendarChangeOp::UpsertCalendar(calendar_id),
+                );
+            }
+        }
+        log.commit(tx).await?;
         Ok(CalendarBackfillFailureOutcome {
             job_transitioned: true,
             link_reauth_transitioned: previous_link_reauth == Some(false),
@@ -3145,7 +3206,62 @@ impl GoogleCalendarSyncRepository for PgCalendarRepository {
         .fetch_one(&self.pool)
         .await
         .map_err(report)?;
-        Ok(due_count as usize)
+
+        // Only request-limit failures resume on a timer. Lock each job
+        // before consuming its marker so concurrent polls cannot publish
+        // twice and a later, unrelated failure cannot inherit the retry.
+        let mut tx = self.pool.begin().await.map_err(report)?;
+        sqlx::query!("SET LOCAL statement_timeout = '5s'")
+            .execute(&mut *tx)
+            .await
+            .map_err(report)?;
+        let resumed = sqlx::query!(
+            r#"
+            WITH cooled AS (
+                SELECT job.id
+                FROM calendar_backfill_jobs job
+                JOIN calendar_accounts account
+                  ON account.id = job.account_id AND account.email_link_id = job.email_link_id
+                JOIN email_link_google_scopes scopes
+                  ON scopes.link_id = job.email_link_id AND scopes.grant_version = job.grant_version
+                WHERE job.kind = 'google_calendar' AND job.status = 'failed'
+                  AND job.cursor ? 'request_limit_retry_at'
+                  AND (job.cursor ->> 'request_limit_retry_at')::bigint <= extract(epoch FROM now())::bigint
+                  AND account.sync_status = 'error'
+                  AND scopes.granted_scopes @> $1::text[]
+                ORDER BY (job.cursor ->> 'request_limit_retry_at')::bigint, job.id
+                LIMIT 100
+                FOR UPDATE OF job SKIP LOCKED
+            ), resumed AS (
+                UPDATE calendar_backfill_jobs job
+                SET status = 'pending',
+                    cursor = (job.cursor - 'request_limit_retry_at') || '{"deferrals":0,"recovering":true}'::jsonb,
+                    last_error = NULL,
+                    completed_at = NULL,
+                    updated_at = now()
+                FROM cooled
+                WHERE job.id = cooled.id
+                RETURNING job.id
+            )
+            UPDATE calendar_sync_outbox outbox
+            SET published_at = NULL, armed_at = now(), routine = true
+            FROM resumed
+            WHERE outbox.backfill_job_id = resumed.id
+            "#,
+            &required_scopes,
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(report)?
+        .rows_affected() as usize;
+        tx.commit().await.map_err(report)?;
+        if resumed > 0 {
+            tracing::info!(
+                resumed,
+                "resumed Google Calendar jobs after request-limit cooldown"
+            );
+        }
+        Ok(due_count as usize + resumed)
     }
 
     #[tracing::instrument(skip(self), err)]
@@ -3154,13 +3270,18 @@ impl GoogleCalendarSyncRepository for PgCalendarRepository {
         stalled_before: DateTime<Utc>,
     ) -> Result<usize, Report> {
         let required_scopes = GOOGLE_CALENDAR_SCOPES.map(str::to_owned);
+        let mut tx = self.pool.begin().await.map_err(report)?;
+        sqlx::query!("SET LOCAL statement_timeout = '5s'")
+            .execute(&mut *tx)
+            .await
+            .map_err(report)?;
         let reaped = sqlx::query_scalar!(
             r#"
             WITH wedged AS (
                 UPDATE calendar_backfill_jobs job
                 SET status = 'pending',
                     last_error = NULL,
-                    started_at = NULL,
+                    started_at = CASE WHEN job.cursor ? 'deferrals' THEN job.started_at END,
                     completed_at = NULL,
                     lease_token = NULL,
                     lease_expires_at = NULL,
@@ -3177,17 +3298,14 @@ impl GoogleCalendarSyncRepository for PgCalendarRepository {
                   AND scopes.granted_scopes @> $2::text[]
                   AND account.sync_status <> 'disabled'
                   AND (
-                        -- Dead-lettered: a delivery reached a worker at least
-                        -- once (started_at is set) and failed back to pending,
-                        -- and nothing has touched the job since. started_at
-                        -- separates this from a job merely waiting its turn in a
-                        -- backed-up queue — the drain publishes that one without
-                        -- ever claiming it, so republishing would only duplicate
-                        -- the message still in flight.
+                        -- Give the queue an hour from publication. If the old
+                        -- message also arrives, the atomic claim sees a busy
+                        -- lease or a completed job and cannot repeat the work.
                         (job.status = 'pending'
-                         AND job.started_at IS NOT NULL
-                         AND outbox.published_at IS NOT NULL
-                         AND job.updated_at <= $1)
+                         AND job.updated_at <= $1
+                         AND outbox.published_at <= $1
+                         AND (job.started_at IS NOT NULL
+                              OR outbox.published_at <= now() - interval '1 hour'))
                         -- Abandoned: a worker claimed the job and died without
                         -- releasing or renewing the lease.
                         OR (job.status = 'running'
@@ -3208,9 +3326,13 @@ impl GoogleCalendarSyncRepository for PgCalendarRepository {
             stalled_before,
             &required_scopes,
         )
-        .fetch_one(&self.pool)
+        .fetch_one(&mut *tx)
         .await
         .map_err(report)?;
+        tx.commit().await.map_err(report)?;
+        if reaped > 0 {
+            tracing::info!(reaped, "re-armed stalled Google Calendar jobs");
+        }
         Ok(reaped as usize)
     }
 
@@ -3614,7 +3736,7 @@ impl CalendarBackfillRepository for PgCalendarRepository {
                       AND lease_expires_at < now()
                   )
               )
-            RETURNING account_id, started_at AS "started_at!"
+            RETURNING account_id, started_at AS "started_at!", cursor AS "cursor!: sqlx::types::Json<GoogleBackfillCursor>"
             "#,
             key.job_id,
             key.email_link_id,
@@ -3636,6 +3758,7 @@ impl CalendarBackfillRepository for PgCalendarRepository {
                 lease_token,
                 account_id,
                 round_started_at: claimed.started_at,
+                cursor: claimed.cursor.0,
             });
         }
 
@@ -3758,6 +3881,7 @@ impl CalendarBackfillRepository for PgCalendarRepository {
             r#"
             UPDATE calendar_backfill_jobs
             SET status = 'complete',
+                cursor = '{}',
                 completed_at = now(),
                 lease_token = NULL,
                 lease_expires_at = NULL,
@@ -3819,11 +3943,12 @@ impl CalendarBackfillRepository for PgCalendarRepository {
             .await
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, lease_token, cursor), fields(deferrals = cursor.deferrals), err)]
     async fn defer_google_backfill(
         &self,
         key: CalendarBackfillJobKey,
         lease_token: Uuid,
+        cursor: &GoogleBackfillCursor,
     ) -> Result<(), Report> {
         let required_scopes = GOOGLE_CALENDAR_SCOPES.map(str::to_owned);
         // started_at stays, so the round's next delivery skips what this one
@@ -3832,6 +3957,7 @@ impl CalendarBackfillRepository for PgCalendarRepository {
             r#"
             UPDATE calendar_backfill_jobs
             SET status = 'pending',
+                cursor = $5,
                 lease_token = NULL,
                 lease_expires_at = NULL,
                 updated_at = now()
@@ -3853,6 +3979,7 @@ impl CalendarBackfillRepository for PgCalendarRepository {
             key.email_link_id,
             lease_token,
             &required_scopes,
+            sqlx::types::Json(cursor) as _,
         )
         .execute(&self.pool)
         .await

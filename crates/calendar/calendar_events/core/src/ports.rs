@@ -29,10 +29,11 @@ use super::models::{
     CalendarMentionRequestItem, CalendarOccurrenceCursor, CalendarReminderDeliveryOutcome,
     CalendarReminderDispatchMessage, CalendarReminderFiring, CalendarReminderSweepSummary,
     CalendarSyncFailure, CalendarSyncHealth, CalendarSyncStatus, DisconnectedCalendar,
-    DueCalendarReminder, EventDetails, GoogleCalendarSyncSnapshot, GoogleEventSyncBatch,
-    GoogleScopeSet, GoogleSyncPlan, GoogleWatchChannel, GoogleWatchConfig, GuestPolicy,
-    MeetingCopy, OccurrenceListing, OccurrenceRange, OwnOrganizers, OwnedInbox, ProviderCalendar,
-    ProviderCalendarTarget, StoredGoogleCalendar, TeamOutOfOffice, VisibleCalendar,
+    DueCalendarReminder, EventDetails, GoogleBackfillCursor, GoogleCalendarSyncSnapshot,
+    GoogleEventSyncBatch, GoogleScopeSet, GoogleSyncPlan, GoogleWatchChannel, GoogleWatchConfig,
+    GuestPolicy, MeetingCopy, OccurrenceListing, OccurrenceRange, OwnOrganizers, OwnedInbox,
+    ProviderCalendar, ProviderCalendarTarget, StoredGoogleCalendar, TeamOutOfOffice,
+    VisibleCalendar,
 };
 use super::time_zone::{ResolvedTimeZone, TimeZoneFacts, TimeZoneSettings, TimeZoneSettingsChange};
 
@@ -1521,15 +1522,15 @@ pub trait GoogleCalendarProvider: Send + Sync + 'static {
 
 /// Durable scheduling operations for periodic provider maintenance.
 pub trait GoogleCalendarSyncRepository: Send + Sync + 'static {
-    /// Reset completed current-grant jobs that are due for another incremental poll.
+    /// Schedule due current-grant polls and resume rate-limited jobs after cooldown.
     fn schedule_due_google_syncs(
         &self,
         due_before: DateTime<Utc>,
     ) -> impl Future<Output = Result<usize, Report>> + Send;
 
     /// Re-arm current-grant jobs stranded off the queue: `pending` jobs whose
-    /// outbox row is already published yet went untouched since `stalled_before`
-    /// (a deterministic delivery that dead-lettered), and `running` jobs whose
+    /// delivery went unclaimed for an hour or stalled after
+    /// a claim, and `running` jobs whose
     /// lease expired before `stalled_before` (a worker that died mid-run).
     /// Republishing the outbox row lets the drain redeliver them.
     fn reap_wedged_google_syncs(
@@ -1595,12 +1596,12 @@ pub trait CalendarBackfillRepository: Send + Sync + 'static {
     ) -> impl Future<Output = Result<CalendarBackfillFailureOutcome, Report>> + Send;
 
     /// Release the lease of a round Macro's own request admission stopped,
-    /// returning the job to pending with its round start kept and recording
-    /// no failure on the job or the account: nothing reached Google.
+    /// atomically saving its progress without recording a provider failure.
     fn defer_google_backfill(
         &self,
         key: CalendarBackfillJobKey,
         lease_token: Uuid,
+        cursor: &GoogleBackfillCursor,
     ) -> impl Future<Output = Result<(), Report>> + Send;
 }
 

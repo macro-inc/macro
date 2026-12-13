@@ -162,21 +162,14 @@ fn moved_exception_can_change_between_duration_and_point_without_changing_identi
     }
 }
 
-#[tokio::test]
-async fn a_duration_becoming_a_point_is_an_upsert_with_the_same_provider_identity() {
+#[test]
+fn a_duration_becoming_a_point_is_an_upsert_with_the_same_provider_identity() {
     let target = target();
-    let client = GoogleCalendarClient::new(Client::new());
     let mut event = timed_event("same-event", "2026-07-24T14:00:00Z", "2026-07-24T15:00:00Z");
-    let before = client
-        .apply_change_feed("unused", &target, vec![event.clone()])
-        .await
-        .unwrap();
+    let before = prepare_change_feed(&target, vec![event.clone()]).unwrap();
     event.end = event.start.clone();
     event.updated = Some("2026-07-24T13:00:00Z".to_owned());
-    let after = client
-        .apply_change_feed("unused", &target, vec![event])
-        .await
-        .unwrap();
+    let after = prepare_change_feed(&target, vec![event]).unwrap();
     assert_eq!(before.upserts.len(), 1);
     assert_eq!(after.upserts.len(), 1);
     assert!(after.cancelled.is_empty());
@@ -206,10 +199,9 @@ async fn a_duration_becoming_a_point_is_an_upsert_with_the_same_provider_identit
     assert!(after.event.updated_at > before.event.updated_at);
 }
 
-#[tokio::test]
-async fn reversed_timed_and_all_day_events_still_reject_whole_batches() {
+#[test]
+fn reversed_timed_and_all_day_events_still_reject_whole_batches() {
     let target = target();
-    let client = GoogleCalendarClient::new(Client::new());
     let valid = timed_event(
         "valid-point",
         "2026-07-24T14:00:00Z",
@@ -233,9 +225,7 @@ async fn reversed_timed_and_all_day_events_still_reject_whole_batches() {
             )
             .is_err()
         );
-        let result = client
-            .apply_change_feed("unused", &target, vec![valid.clone(), invalid])
-            .await;
+        let result = prepare_change_feed(&target, vec![valid.clone(), invalid]);
         assert!(
             matches!(result, Err(error) if error.kind() == CalendarProviderErrorKind::Transient)
         );

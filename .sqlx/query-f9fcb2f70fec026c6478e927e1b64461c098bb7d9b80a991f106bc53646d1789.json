@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH cooled AS (\n                SELECT job.id\n                FROM calendar_backfill_jobs job\n                JOIN calendar_accounts account\n                  ON account.id = job.account_id AND account.email_link_id = job.email_link_id\n                JOIN email_link_google_scopes scopes\n                  ON scopes.link_id = job.email_link_id AND scopes.grant_version = job.grant_version\n                WHERE job.kind = 'google_calendar' AND job.status = 'failed'\n                  AND job.cursor ? 'request_limit_retry_at'\n                  AND (job.cursor ->> 'request_limit_retry_at')::bigint <= extract(epoch FROM now())::bigint\n                  AND account.sync_status = 'error'\n                  AND scopes.granted_scopes @> $1::text[]\n                ORDER BY (job.cursor ->> 'request_limit_retry_at')::bigint, job.id\n                LIMIT 100\n                FOR UPDATE OF job SKIP LOCKED\n            ), resumed AS (\n                UPDATE calendar_backfill_jobs job\n                SET status = 'pending',\n                    cursor = (job.cursor - 'request_limit_retry_at') || '{\"deferrals\":0,\"recovering\":true}'::jsonb,\n                    last_error = NULL,\n                    completed_at = NULL,\n                    updated_at = now()\n                FROM cooled\n                WHERE job.id = cooled.id\n                RETURNING job.id\n            )\n            UPDATE calendar_sync_outbox outbox\n            SET published_at = NULL, armed_at = now(), routine = true\n            FROM resumed\n            WHERE outbox.backfill_job_id = resumed.id\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f9fcb2f70fec026c6478e927e1b64461c098bb7d9b80a991f106bc53646d1789"
+}

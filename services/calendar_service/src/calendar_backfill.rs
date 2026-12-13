@@ -37,7 +37,7 @@ use {
 };
 
 use crate::backfill_queue::CalendarBackfillMessage;
-use crate::calendar_backfill_adapters::RedisCalendarRequestGate;
+use crate::calendar_backfill_adapters::{RedisCalendarRequestGate, count_google_calls};
 use crate::calendar_outbox::republish_calendar_job;
 use crate::calendar_ratelimit::CalendarRateLimiter;
 use crate::calendar_reauth::LinkManagerReauthNotifier;
@@ -240,7 +240,7 @@ async fn dispatch(ctx: &CalendarBackfillContext, data: &CalendarBackfillMessage)
     }
 }
 
-#[tracing::instrument(skip(ctx), fields(%calendar_job_id, %link_id))]
+#[tracing::instrument(skip(ctx), fields(%calendar_job_id, %link_id, google_calls = tracing::field::Empty))]
 async fn google_backfill(
     ctx: &CalendarBackfillContext,
     link_id: Uuid,
@@ -276,6 +276,17 @@ async fn google_backfill(
         }
     };
 
+    if link.needs_reauth {
+        return fail_unclaimed(
+            ctx,
+            link_id,
+            calendar_job_id,
+            CalendarBackfillFailureDisposition::InboxNeedsReauth,
+            "Reconnect your Google account to resume calendar sync",
+        )
+        .await;
+    }
+
     // Calendar jobs can be created immediately after an incremental Google scope
     // grant. Bypass the token cache so this job does not reuse a pre-consent
     // access token that lacks calendar scopes.
@@ -309,7 +320,10 @@ async fn google_backfill(
         }
     };
 
-    run_coordinator(ctx, &access_token, &link, calendar_job_id).await
+    let (disposition, calls) =
+        count_google_calls(run_coordinator(ctx, &access_token, &link, calendar_job_id)).await;
+    tracing::Span::current().record("google_calls", calls);
+    disposition
 }
 
 async fn run_coordinator(

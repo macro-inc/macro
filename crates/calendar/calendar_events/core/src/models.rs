@@ -1,6 +1,6 @@
 //! Calendar domain models.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -1924,6 +1924,42 @@ pub enum GoogleSyncPlan {
     },
     /// Apply the change feed; persisted coverage already spans the request.
     Incremental,
+    /// Finish expanding an already enumerated feed before advancing its token.
+    Resume(Box<GoogleSeriesCheckpoint>),
+}
+
+/// Durable work for one account round. A newly scheduled job starts with `{}`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GoogleBackfillCursor {
+    /// Consecutive deliveries stopped by the gate without durable progress.
+    pub deferrals: u32,
+    /// A successful calendar commit can clear a request-limit badge.
+    pub recovering: bool,
+    /// Unfinished change feed, if the gate interrupted series expansion.
+    pub series: Option<Box<GoogleSeriesCheckpoint>>,
+}
+
+/// Only identifiers and commit metadata survive a deferral. Event bodies
+/// already went through the normal fenced writes or will be read afresh.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GoogleSeriesCheckpoint {
+    /// Calendar whose feed was interrupted.
+    pub calendar_id: Uuid,
+    /// Provider list key for visiting the interrupted calendar first.
+    pub provider_calendar_id: String,
+    /// Upserts already written, counted once when this feed commits.
+    pub written: usize,
+    /// Token the feed started from, invalidated by a coverage or role reset.
+    pub sync_token: String,
+    /// Token to publish only after the remaining series and deletions land.
+    pub next_sync_token: String,
+    /// Master id to iCalUID, needed when only guest occurrences survive.
+    pub remaining: BTreeMap<String, Option<String>>,
+    /// Tombstones held until the whole feed commits.
+    pub cancelled: Vec<String>,
+    /// Coverage to publish if this feed extended the tail.
+    pub materialized_range: Option<OccurrenceRange>,
 }
 
 impl StoredGoogleCalendar {
@@ -1962,9 +1998,22 @@ impl StoredGoogleCalendar {
     }
 }
 
+/// Series that could not finish in this request window.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeferredGoogleSeries {
+    /// This delivery advanced past a master, including a deleted one.
+    pub advanced: bool,
+    /// Unfinished masters and their known iCalUIDs.
+    pub remaining: BTreeMap<String, Option<String>>,
+    /// Delay suggested by the request gate.
+    pub retry_after: Option<std::time::Duration>,
+}
+
 /// Normalized result of one provider calendar's incremental poll.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GoogleEventSyncBatch {
+    /// A partial batch may write its upserts, but cannot commit this calendar.
+    pub deferred: Option<DeferredGoogleSeries>,
     /// Valid events normalized from the current bounded snapshot.
     pub upserts: Vec<CalendarEventUpsert>,
     /// Provider master identifiers observed in a complete bounded snapshot.
@@ -2218,7 +2267,7 @@ pub struct CalendarBackfillJobKey {
 }
 
 /// Result of trying to fence a Google Calendar backfill delivery.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CalendarBackfillClaim {
     /// This delivery owns the returned fencing token.
     Claimed {
@@ -2230,12 +2279,14 @@ pub enum CalendarBackfillClaim {
         /// deferred at Macro's per-inbox request limit keeps it, so a later
         /// delivery skips the calendars the round already synced.
         round_started_at: DateTime<Utc>,
+        /// Work saved by earlier deliveries of this round.
+        cursor: GoogleBackfillCursor,
     },
     /// The durable job already completed.
     Complete,
     /// Another delivery currently owns the lease.
     Busy,
-    /// The durable job already failed permanently.
+    /// This delivery belongs to a failed job and must be acknowledged.
     Failed,
     /// No matching Google Calendar job exists.
     NotFound,
@@ -2246,6 +2297,13 @@ pub enum CalendarBackfillClaim {
 pub enum CalendarBackfillFailureDisposition {
     /// Release the lease and allow queue retry.
     Retry,
+    /// Pause a stalled round until the scheduler can resume it.
+    RequestLimitExceeded {
+        /// Earliest retry, with a longer cooldown after a failed recovery.
+        retry_at: DateTime<Utc>,
+    },
+    /// The inbox was already marked for reconnect before this delivery.
+    InboxNeedsReauth,
     /// Finish the job as a permanent provider failure.
     Permanent,
     /// Finish the job and mark the entire connected inbox for reauthorization.
