@@ -8,6 +8,7 @@ use std::{
     num::NonZeroU16,
     os::unix::fs::OpenOptionsExt as _,
     path::{Path, PathBuf},
+    time::Duration,
 };
 
 use rootcause::{Report, bail, report};
@@ -37,6 +38,9 @@ pub(crate) const DRY_RUN_SESSION: [(&str, &str); 2] = [
 ];
 /// A write batch waits on no row lock for long and never runs away.
 const EXECUTE_SESSION: [(&str, &str); 2] = [("lock_timeout", "2s"), ("statement_timeout", "60s")];
+/// How long a database call waits for a connection: room for a TLS
+/// handshake through a port forward, and a prompt stop on a dead one.
+const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(30);
 const PLAN_FILE_MODE: u32 = 0o600;
 /// The only log targets a run prints. The website fetcher logs URLs, which
 /// name domains, so its events and spans stay out.
@@ -124,11 +128,20 @@ pub(crate) fn with_session(options: PgConnectOptions, mode: Mode) -> PgConnectOp
     }
 }
 
+/// A run keeps its connections until it ends. A port forward may not open a
+/// new connection while a run goes on, so a pool that retires connections
+/// for their age or idleness (sqlx does after 30 and 10 minutes by default)
+/// stops a tunnelled run part way. A connection that fails a ping is still
+/// replaced, and the call that needs it fails when no replacement opens
+/// within [`ACQUIRE_TIMEOUT`].
 #[tracing::instrument(name = "crm_reresolve_company_names.connect", skip_all)]
 pub(crate) async fn connect(options: PgConnectOptions) -> Result<PgPool, Report> {
     PgPoolOptions::new()
         .min_connections(1)
         .max_connections(2)
+        .max_lifetime(None)
+        .idle_timeout(None)
+        .acquire_timeout(ACQUIRE_TIMEOUT)
         .connect_with(options)
         .await
         .map_err(|_| report!("could not connect to the selected database"))

@@ -10,8 +10,8 @@ and stores the reviewed result. A stored name today's rules refuse outright
 ("Index of /", "Default", a registrar's name) is cleared when the site gives
 no other, so the company shows its domain.
 
-It has not run on dev or prod. Start each environment with the 1,000-row pilot
-and read its numbers before the full dry run. Every `--execute` needs the
+Start each environment with the 1,000-row pilot and read its numbers before
+the full dry run. Every `--execute` needs the
 product owner's approval of the dry run's numbers and sample.
 
 ## Two steps
@@ -72,6 +72,13 @@ The fetches leave from the machine that runs the CLI, not from the email
 workers, and the resolver blocks private and loopback addresses as it does in
 the service.
 
+A run keeps its database connections from start to end, since a port forward
+may not open a new one while the run goes on. If a connection fails and no new
+one opens within 30 seconds, the run stops at that database call with exit 1:
+resume a dry run with `--after` the reported `nextAfter` and a new plan file,
+and run an execute again with the same plans (see below). A query on a port
+forward that stops answering waits until Ctrl-C.
+
 ## What it selects
 
 Directory rows that are resolved (`enriched_at` set), carry a name that no
@@ -129,8 +136,24 @@ not in the kinds.
 `--execute` writes `--batch-size` plan rows per transaction under
 `lock_timeout = 2s` and `statement_timeout = 60s`, after the operator types
 `yes` to a prompt that counts the renames and clears (or with `--yes` for an
-unattended run). Its summary counts `renamed`, `cleared` and `skipped` rows;
-rerunning the same plans is safe and applies nothing new.
+unattended run). Its summary counts `planned`, `renamed`, `cleared` and
+`skipped` rows, the `batches` stored, and whether the run is `complete`.
+Each batch makes about four round trips to the database, so the connection's
+round trip sets the time: 35,000 renames and 1,600 clears (183 batches of 200)
+took under a second on a local database of a million directory rows, and 75
+seconds through a link with 100 ms of round trip. A larger `--batch-size`
+makes fewer batches.
+
+An execute can stop part way: a failed batch, such as a row lock held past
+2 s or a dropped port forward, ends it with exit 1, and Ctrl-C ends it at
+once. Either way every batch before the one in flight is stored, and that one
+whole or not at all. Run the same command with the same plans again; its
+prompt still counts every planned row.
+A stored row no longer holds its planned old name, so the compare-and-set
+leaves it alone and the summary counts it in `skipped`; the rows still to
+store count in `renamed` and `cleared`. A row renamed by anyone else since the
+dry run is skipped the same way, and a rerun after a complete run stores
+nothing and skips every row.
 
 ## After executing
 

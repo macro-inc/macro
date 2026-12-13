@@ -20,6 +20,8 @@ stores exactly a reviewed plan. Operators run it; agents never run
 - The write is compare-and-set on the planned domain and old name; a moved
   row is skipped. Apollo-curated names are never selected.
 - Connection and AWS setup come from [`macro_db_operator`](../../../macro_db/macro_db_operator/AGENTS.md).
+- The pool keeps its connections until the run ends (no `max_lifetime` or
+  `idle_timeout`): a port forward may not open another mid-run.
 
 ## Checks
 

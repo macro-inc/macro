@@ -366,6 +366,18 @@ async fn sessions_bound_each_mode(
     Ok(())
 }
 
+#[sqlx::test(migrations = false)]
+async fn the_pool_never_retires_a_connection_for_its_age_or_idleness(
+    _pool_options: PgPoolOptions,
+    connect_options: PgConnectOptions,
+) -> Result<(), Report> {
+    let pool = connect(connect_options).await?;
+
+    assert_eq!(pool.options().get_max_lifetime(), None);
+    assert_eq!(pool.options().get_idle_timeout(), None);
+    Ok(())
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn apply_stores_planned_names_only_where_domain_and_old_name_stand(
     pool: PgPool,
