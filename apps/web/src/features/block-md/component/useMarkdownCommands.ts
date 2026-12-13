@@ -84,26 +84,6 @@ const INLINE_FORMATS: InlineFormatDef[] = [
   },
 ];
 
-// -- Map ACTIONS ids to hotkey tokens ---------------------------------------
-
-const ACTION_ID_TO_TOKEN: Record<string, HotkeyToken> = {
-  paragraph: TOKENS.md.paragraph,
-  heading1: TOKENS.md.heading1,
-  heading2: TOKENS.md.heading2,
-  heading3: TOKENS.md.heading3,
-  quote: TOKENS.md.quote,
-  code: TOKENS.md.codeBlock,
-  'list-bullet': TOKENS.md.bulletList,
-  'list-number': TOKENS.md.numberedList,
-  'list-check': TOKENS.md.checklist,
-  image: TOKENS.md.image,
-  video: TOKENS.md.video,
-  link: TOKENS.md.link,
-  latex: TOKENS.md.math,
-  table: TOKENS.md.table,
-  hr: TOKENS.md.divider,
-};
-
 type LexicalStateDebuggerCommandOptions = {
   canUseStateDebugger?: () => boolean;
   toggleStateDebugger: () => void;
@@ -174,13 +154,13 @@ export function registerMarkdownCommands(
 
   // Block-level transforms & insertions (from slash-command ACTIONS)
   for (const action of ACTIONS) {
-    const token = ACTION_ID_TO_TOKEN[action.id];
+    const token = action.hotkey;
     if (!token) continue;
 
     registerHotkey({
       ...shared,
       hotkeyToken: token,
-      description: action.name,
+      description: () => action.name,
       icon: action.icon,
       keyDownHandler: () => {
         const editor = getEditor();

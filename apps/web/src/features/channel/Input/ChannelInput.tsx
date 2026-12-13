@@ -159,6 +159,7 @@ const RICH_BLOCK_ACTION_IDS = [
   'heading1',
   'heading2',
   'heading3',
+  'heading4',
   'list-check',
   'table',
 ];
@@ -370,6 +371,10 @@ export function ChannelInput(props: ChannelInputProps) {
       ...(initialFeatures.createItems ? [] : CREATE_ITEM_ACTION_IDS),
       ...(initialFeatures.richBlocks ? [] : RICH_BLOCK_ACTION_IDS),
       ...(initialFeatures.gifs ? [] : ['gif']),
+      // A date is a Macro mention: only composers offering every mention source get it.
+      ...(participantsOnly || initialFeatures.mentions === false
+        ? ['date']
+        : []),
     ],
     promptBlocks: initialFeatures.richBlocks,
     users: mentionUsers,

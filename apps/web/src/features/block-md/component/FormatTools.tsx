@@ -36,6 +36,7 @@ import Quote from '@icon/system/regular/quotes.svg';
 import TextAA from '@icon/system/regular/text-aa.svg';
 import TextBold from '@icon/system/regular/text-b.svg';
 import TextH from '@icon/system/regular/text-h.svg';
+import TextH4 from '@icon/system/regular/text-h-four.svg';
 import TextH1 from '@icon/system/regular/text-h-one.svg';
 import TextH3 from '@icon/system/regular/text-h-three.svg';
 import TextH2 from '@icon/system/regular/text-h-two.svg';
@@ -122,6 +123,12 @@ export const NodeMenuOptions: Record<ElementName, DropdownItemProps> = {
     icon: TextH3,
     show: true,
     themeClass: 'text-[1.03em] font-bold',
+  },
+  heading4: {
+    label: 'Heading 4',
+    icon: TextH4,
+    show: true,
+    themeClass: 'text-[1em] font-semibold',
   },
   quote: { label: 'Quote', icon: Quote, show: true, themeClass: 'italic' },
   code: { label: 'Code', icon: CodeBlock, show: true, themeClass: 'font-mono' },
@@ -793,6 +800,7 @@ export function FormatTools(props: {
       'heading1',
       'heading2',
       'heading3',
+      'heading4',
       'list-bullet',
       'list-number',
       'list-check',

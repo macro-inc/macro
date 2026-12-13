@@ -53,6 +53,12 @@ type FloatWithSelectionOptions = {
    */
   fullHeight?: number;
   /**
+   * With `fullHeight`, open below the caret whenever this much room is there,
+   * even if the whole list is taller: the list then shrinks to fit. Less room
+   * than this opens the menu on the roomier side.
+   */
+  minRoomBelow?: number;
+  /**
    * Anchor to the part of a range selection that is not clipped by a
    * scrolling ancestor. A selection that runs past the bottom of a
    * height-capped editor would otherwise place the menu below its hidden end.
@@ -155,7 +161,8 @@ export function floatWithSelection(
     fullHeight: number,
     spacing: number
   ): Promise<Placement> {
-    const height = Math.max(fullHeight, floatingEl.offsetHeight);
+    const height =
+      accessor()?.minRoomBelow ?? Math.max(fullHeight, floatingEl.offsetHeight);
     const below = await roomOn(anchor, 'bottom-start', spacing);
     if (below >= height) return 'bottom-start';
     const above = await roomOn(anchor, 'top-start', spacing);

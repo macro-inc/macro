@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { buildConfig } from '@core/component/LexicalMarkdown/builder/MarkdownConfigBuilder';
 import type { MentionPeople } from '@core/component/LexicalMarkdown/component/menu/MentionsMenu/hooks/useUsersMention';
 import type { MentionBucketId } from '@core/component/LexicalMarkdown/component/menu/MentionsMenu/MentionsMenuController';
@@ -100,7 +101,9 @@ export function createConfiguredMessageEditor(options: MessageEditorOptions) {
     const onAttachFromDisk = options.onAttachFromDisk;
     const attachFromDiskAction: Action = {
       id: 'image',
-      name: 'Image',
+      get name() {
+        return t('slashMenu.image');
+      },
       keywords: ['picture', 'photo', 'img', 'upload', 'attach'],
       category: ActionCategory.MEDIA,
       icon: ImageIcon,

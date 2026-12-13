@@ -1,10 +1,10 @@
+import { t } from '@app/lib/i18n';
 import { type PortalScope, ScopedPortal } from '@core/component/ScopedPortal';
 import { MenuScrollArea } from '@core/component/ScrollArea';
 import clickOutside from '@core/directive/clickOutside';
-import { fuzzyFilter } from '@core/util/fuzzy';
 import { useIsKeyPressActive } from '@core/util/useIsKeyPressActive';
-import { debounce } from '@solid-primitives/scheduled';
 import { cn, Surface } from '@ui';
+import { getNormalizedKeyString } from '@ui/components/Hotkey';
 import type { LexicalEditor } from 'lexical';
 import {
   createEffect,
@@ -17,6 +17,7 @@ import {
   untrack,
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
+import { match } from 'ts-pattern';
 import { floatWithElement } from '../../directive/floatWithElement';
 import { floatWithSelection } from '../../directive/floatWithSelection';
 import {
@@ -26,9 +27,18 @@ import {
 } from '../../plugins';
 import { ACTIONS } from '../../plugins/actions/actions';
 import { availableActions } from '../../plugins/actions/available-actions';
-import type { Action, ActionContext } from '../../plugins/actions/types';
+import {
+  slashMenuList,
+  sortBySection,
+} from '../../plugins/actions/slash-menu-list';
+import {
+  type Action,
+  ActionCategory,
+  type ActionContext,
+} from '../../plugins/actions/types';
 import { hasPromptBlocks } from '../../plugins/code/prompt-blocks';
 import type { MenuOperations } from '../../shared/inlineMenu';
+import { pointerMoved } from './pointerMoved';
 import { useMenuKeyboardNavigation } from './useMenuKeyboardNavigation';
 
 false && clickOutside;
@@ -37,7 +47,20 @@ false && floatWithElement;
 
 // Surface's p-px border (2px) + py-2 padding (16px)
 const PANEL_DECORATION_HEIGHT = 18;
-const MAX_CONTENT_HEIGHT = 256;
+// About 12 rows with their section labels.
+const MAX_MENU_HEIGHT = 420;
+// Less room than this below the caret opens the menu above it.
+const MIN_ROOM_BELOW = 200;
+
+function sectionLabel(category: ActionCategory) {
+  return match(category)
+    .with(ActionCategory.TEXT, () => t('slashMenu.sectionText'))
+    .with(ActionCategory.LISTS, () => t('slashMenu.sectionLists'))
+    .with(ActionCategory.MEDIA, () => t('slashMenu.sectionMedia'))
+    .with(ActionCategory.MACRO, () => t('slashMenu.sectionMacro'))
+    .with(ActionCategory.DATA, () => t('slashMenu.sectionData'))
+    .exhaustive();
+}
 
 function ActionsMenuItem(props: {
   action: Action;
@@ -45,9 +68,15 @@ function ActionsMenuItem(props: {
   selected: boolean;
   editor: LexicalEditor;
   actionContext?: ActionContext;
+  /** Name the row's section in place of its trigger and keys (filtering). */
+  showSection: boolean;
   setIndex: (index: number) => void;
   setOpen: (open: boolean) => void;
 }) {
+  const hotkey = () =>
+    props.action.hotkey
+      ? getNormalizedKeyString({ token: props.action.hotkey })
+      : '';
   let itemRef: HTMLDivElement | undefined;
 
   createEffect(() => {
@@ -93,7 +122,11 @@ function ActionsMenuItem(props: {
         }
         props.setOpen(false);
       }}
-      on:mouseover={() => props.setIndex(props.index)}
+      on:mousemove={(e) => {
+        if (pointerMoved(e)) props.setIndex(props.index);
+      }}
+      role="option"
+      aria-selected={props.selected}
       class={cn('group flex items-center p-1.5 mx-1.5 rounded-md', {
         'bg-ink/5': props.selected,
       })}
@@ -102,12 +135,20 @@ function ActionsMenuItem(props: {
         <div class="size-4 flex items-center justify-center text-ink-extra-muted">
           <Dynamic component={props.action.icon} class="size-4" />
         </div>
-        <p class=" text-sm text-ink font-medium flex-1 grow">
+        <p class="text-sm text-ink font-medium flex-1 grow truncate">
           {props.action.name}
         </p>
-        <Show when={props.action.shortcut}>
-          <p class="text-xs text-ink-extra-muted">{props.action.shortcut}</p>
-        </Show>
+        <div class="flex shrink-0 items-center gap-2.5 text-[11.5px] text-ink-extra-muted">
+          <Show
+            when={!props.showSection}
+            fallback={<span>{sectionLabel(props.action.category)}</span>}
+          >
+            <Show when={props.action.shortcut}>
+              {(shortcut) => <span class="font-mono">{shortcut()}</span>}
+            </Show>
+            <Show when={hotkey()}>{(keys) => <span>{keys()}</span>}</Show>
+          </Show>
+        </div>
       </div>
     </div>
   );
@@ -128,8 +169,6 @@ export function ActionMenu(props: {
 }) {
   const { isOpen, setIsOpen } = props.menu;
 
-  const [selectedIndex, setSelectedIndex] = createSignal(0);
-
   let menuRef!: HTMLDivElement;
 
   const [mountSelection, setMountSelection] = createSignal<Selection | null>();
@@ -138,28 +177,16 @@ export function ActionMenu(props: {
     number | undefined
   >(undefined);
 
-  // Cap at 256px (16rem) so the menu stays compact when plenty of space is available,
-  // and floor at 0 after subtracting Surface decorations.
+  // The smaller of the cap and the room on the side the menu opened, less
+  // the Surface decorations.
   const contentMaxHeight = () => {
-    const h = menuAvailableHeight();
-    if (h === undefined) return undefined;
-    return Math.min(
-      MAX_CONTENT_HEIGHT,
-      Math.max(0, h - PANEL_DECORATION_HEIGHT)
-    );
+    const h = Math.min(MAX_MENU_HEIGHT, menuAvailableHeight() ?? Infinity);
+    return Math.max(0, h - PANEL_DECORATION_HEIGHT);
   };
 
-  const { isKeypressActive } = useIsKeyPressActive();
-  const setSelectedIndexFromMouse = (index: number) => {
-    if (isKeypressActive()) return;
-    setSelectedIndex(index);
-  };
-
-  const [searchTerm, setSearchTerm] = createSignal(props.menu.searchTerm());
-  const debouncedSetSearchTerm = debounce(
-    (term: string) => setSearchTerm(term),
-    60
-  );
+  // Filtering a few dozen commands is cheap, so the list follows every key:
+  // Enter always runs a row of the query on screen.
+  const searchTerm = () => props.menu.searchTerm().toLowerCase();
 
   const [, setEditorParent] = createSignal<HTMLElement>();
   autoRegister(() =>
@@ -177,23 +204,37 @@ export function ActionMenu(props: {
     else merged.push(override);
   }
   const validActions = () =>
-    availableActions(merged, {
+    availableActions(sortBySection(merged), {
       databasesEnabled: true,
       promptBlocksEnabled: hasPromptBlocks(props.editor),
       ignoreActionIds: props.ignoreActionIds,
       hasNodes: (dependencies) => props.editor.hasNodes(dependencies),
     });
 
-  createEffect(() => {
-    setSelectedIndex(0);
-    debouncedSetSearchTerm(props.menu.searchTerm().toLowerCase());
-  });
+  const menuList = createMemo(() =>
+    slashMenuList(validActions(), searchTerm())
+  );
+  const filteredItems = () => menuList().items;
 
-  const filteredItems = createMemo(() => {
-    return fuzzyFilter(searchTerm(), validActions(), (item) =>
-      [item.name, ...item.keywords].join(' ')
-    );
-  });
+  // The row the arrow keys or pointer picked, for the query it was picked
+  // under. A new query starts again at its first row; no rows select nothing.
+  const [pick, setPick] = createSignal({ term: '', index: 0 });
+  const selectedIndex = () => {
+    const count = filteredItems().length;
+    if (count === 0) return -1;
+    const { term, index } = pick();
+    return term === searchTerm() ? Math.min(index, count - 1) : 0;
+  };
+  const setSelectedIndex = (index: number) =>
+    setPick({ term: searchTerm(), index });
+
+  const { isKeypressActive } = useIsKeyPressActive();
+  const setSelectedIndexFromMouse = (index: number) => {
+    if (isKeypressActive()) return;
+    setSelectedIndex(index);
+  };
+  const filtering = () =>
+    menuList().groups.some((group) => group.heading.kind === 'results');
 
   const [escapeSpaceState, setEscapeSpaceState] = createSignal<
     'start' | 'single' | null
@@ -220,24 +261,25 @@ export function ActionMenu(props: {
   };
 
   const selectCurrentItem = () => {
-    const items = filteredItems();
-    const selectedItem = items[selectedIndex()];
+    const selectedItem = filteredItems()[selectedIndex()];
+    // With no results, Enter does nothing; a space closes the menu.
+    if (!selectedItem) return;
     props.editor.dispatchCommand(REMOVE_ACTION_SEARCH_COMMAND, undefined);
-    if (selectedItem) {
-      selectedItem.action(props.editor, props.actionContext);
-    }
+    selectedItem.action(props.editor, props.actionContext);
     setIsOpen(false);
   };
 
   useMenuKeyboardNavigation({
     isActive: isOpen,
     onUp: () => {
-      const items = filteredItems();
-      setSelectedIndex((prev) => (prev - 1 + items.length) % items.length);
+      const count = filteredItems().length;
+      if (count === 0) return;
+      setSelectedIndex((selectedIndex() - 1 + count) % count);
     },
     onDown: () => {
-      const items = filteredItems();
-      setSelectedIndex((prev) => (prev + 1) % items.length);
+      const count = filteredItems().length;
+      if (count === 0) return;
+      setSelectedIndex((selectedIndex() + 1) % count);
     },
     onLeft: () => {},
     onRight: () => {},
@@ -274,32 +316,45 @@ export function ActionMenu(props: {
     });
   });
 
-  createEffect(() => {
-    if (selectedIndex() >= filteredItems().length) {
-      setSelectedIndex(filteredItems().length - 1);
-    }
-  });
-
   const inner = createMemo(() => {
     return (
       <Show
         when={filteredItems().length > 0}
         fallback={
-          <div class="px-2 text text-ink-muted text-sm">No results</div>
+          <div class="px-3 py-1.5 text-sm text-ink-muted">
+            {t('slashMenu.noResults')}
+          </div>
         }
       >
-        <For each={filteredItems()}>
-          {(item, index) => {
+        <For each={menuList().groups}>
+          {(group) => {
+            const label = () =>
+              group.heading.kind === 'section'
+                ? sectionLabel(group.heading.category)
+                : t('slashMenu.results');
             return (
-              <ActionsMenuItem
-                action={item}
-                index={index()}
-                selected={index() === selectedIndex()}
-                editor={props.editor}
-                actionContext={props.actionContext}
-                setIndex={setSelectedIndexFromMouse}
-                setOpen={setIsOpen}
-              />
+              <div role="group" aria-label={label()}>
+                <div
+                  aria-hidden="true"
+                  class="px-3 pt-2 pb-0.5 text-[11px] leading-[13px] text-ink-muted"
+                >
+                  {label()}
+                </div>
+                <For each={group.entries}>
+                  {(entry) => (
+                    <ActionsMenuItem
+                      action={entry.action}
+                      index={entry.index}
+                      selected={entry.index === selectedIndex()}
+                      editor={props.editor}
+                      actionContext={props.actionContext}
+                      showSection={filtering()}
+                      setIndex={setSelectedIndexFromMouse}
+                      setOpen={setIsOpen}
+                    />
+                  )}
+                </For>
+              </div>
             );
           }}
         </For>
@@ -326,7 +381,8 @@ export function ActionMenu(props: {
           reactiveOnContainer: props.editor.getRootElement(),
           useBlockBoundary: props.useBlockBoundary,
           onAvailableHeight: setMenuAvailableHeight,
-          fullHeight: MAX_CONTENT_HEIGHT + PANEL_DECORATION_HEIGHT,
+          fullHeight: MAX_MENU_HEIGHT,
+          minRoomBelow: MIN_ROOM_BELOW,
         }
       : undefined;
 
@@ -335,7 +391,7 @@ export function ActionMenu(props: {
       <ScopedPortal scope={props.portalScope}>
         <div
           data-holds-prompts
-          class="w-60 mobile:w-[calc(100cqw-1rem-2px)] max-w-[calc(100cqw-1rem-2px)] cursor-default select-none z-modal-content menu-open-animation"
+          class="min-w-[min(20rem,calc(100cqw-1rem-2px))] max-w-[min(24rem,calc(100cqw-1rem-2px))] mobile:w-[calc(100cqw-1rem-2px)] cursor-default select-none z-modal-content menu-open-animation"
           use:floatWithElement={floatWithElementProps()}
           use:floatWithSelection={floatWithSelectionProps()}
           use:clickOutside={clickOutsideHandler}
@@ -344,12 +400,9 @@ export function ActionMenu(props: {
         >
           <Surface depth={2} hideBorder class="menu-surface rounded-xl py-1.5">
             <MenuScrollArea
-              style={{
-                'max-height':
-                  contentMaxHeight() !== undefined
-                    ? `${contentMaxHeight()}px`
-                    : undefined,
-              }}
+              role="listbox"
+              aria-label={t('slashMenu.label')}
+              style={{ 'max-height': `${contentMaxHeight()}px` }}
             >
               {inner()}
             </MenuScrollArea>
