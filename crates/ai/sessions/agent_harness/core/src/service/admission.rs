@@ -502,9 +502,10 @@ fn refusal_message_id(session_id: AgentSessionId, action_id: AgentActionId) -> m
 }
 
 /// What the person prompting is told. A resident stops when its owner loses
-/// access, whoever prompts it; a coding agent needs its prompter to have it.
+/// access, whoever prompts it; otherwise the person prompting needs access
+/// themselves, to a resident's runtime as to a coding agent's.
 fn runtime_refusal_reason(facts: &RuntimeAccessFacts) -> String {
-    if facts.resident || facts.actor_may_use.is_none() {
+    if (facts.resident && !facts.agent_owner_may_use) || facts.actor_may_use.is_none() {
         format!(
             "This agent has stopped: its owner no longer has access to {}.",
             facts.runtime_name

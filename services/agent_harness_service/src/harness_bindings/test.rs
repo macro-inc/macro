@@ -694,7 +694,7 @@ async fn simultaneous_final_closes_leave_a_harness_offline(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_resident_runs_on_its_owners_access_and_a_coding_agent_on_the_prompters(pool: PgPool) {
+async fn a_resident_and_a_coding_agent_run_only_for_people_who_may_use_the_machine(pool: PgPool) {
     let laptop = insert_harness(&pool).await;
     let coding = BotId::new_from_uuid(insert_bot(&pool, laptop).await);
     let resident = BotId::new_from_uuid(insert_bot(&pool, laptop).await);
@@ -716,9 +716,25 @@ async fn a_resident_runs_on_its_owners_access_and_a_coding_agent_on_the_prompter
     assert!(facts.resident);
     assert_eq!(facts.actor_may_use, Some(false));
     assert!(
-        facts.may_run(),
-        "anyone who can reach a resident can talk to it"
+        !facts.may_run(),
+        "a resident answers only people who may run on its machine"
     );
+
+    let owner = MacroUserIdStr::try_from(OWNER.to_owned()).unwrap();
+    let facts = bindings
+        .access_facts(resident, Some(&owner))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(facts.actor_may_use, Some(true));
+    assert!(facts.may_run(), "the machine's owner talks to its resident");
+
+    let facts = bindings
+        .access_facts(resident, None)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(facts.may_run(), "a system turn runs on the owner's access");
 
     let facts = bindings
         .access_facts(coding, Some(&stranger))

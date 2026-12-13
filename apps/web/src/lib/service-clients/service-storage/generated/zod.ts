@@ -60840,7 +60840,7 @@ export const ListHarnessResidentsResponseItem = zod
       .describe('The team owning the agent, when a team does.'),
   })
   .describe(
-    'An agent that lives on a machine, as opposed to a coding agent directed\nthere turn by turn. Anyone who can reach it can talk to it; it stays up only\nwhile its own owner can use the machine.'
+    'An agent that lives on a machine, as opposed to a coding agent directed\nthere turn by turn. It answers only people who may run on the machine, and\nstays up only while its own owner can use the machine.'
   );
 export const ListHarnessResidentsResponse = zod.array(
   ListHarnessResidentsResponseItem

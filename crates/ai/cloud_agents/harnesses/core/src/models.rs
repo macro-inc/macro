@@ -41,8 +41,8 @@ pub enum HarnessAccess {
 }
 
 /// An agent that lives on a machine, as opposed to a coding agent directed
-/// there turn by turn. Anyone who can reach it can talk to it; it stays up only
-/// while its own owner can use the machine.
+/// there turn by turn. It answers only people who may run on the machine, and
+/// stays up only while its own owner can use the machine.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub struct HarnessResident {

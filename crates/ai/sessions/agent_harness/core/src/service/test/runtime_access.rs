@@ -443,3 +443,28 @@ async fn a_session_left_on_a_machine_its_agent_was_taken_off_refuses_people() {
         None
     );
 }
+
+#[tokio::test]
+async fn a_resident_refuses_a_prompt_from_someone_without_access_to_its_machine() {
+    let repo = InMemoryAgentSessionRepo::new();
+    let bindings = MirrorBindings::default();
+    *bindings.facts.lock().unwrap() = Some(RuntimeAccessFacts {
+        actor_may_use: Some(false),
+        ..resident_facts(true)
+    });
+    let service = harness_sharing_repo_with_bindings(repo.clone(), bindings);
+    let id = external_session(&repo).await;
+
+    let result = service
+        .execute_here(id, HarnessCommand::Deliver(forward_message("hello")))
+        .await;
+
+    assert!(refused_with(&result, NO_ACCESS), "{result:?}");
+    assert!(repo.list_queued_actions(id).await.unwrap().is_empty());
+    let presented = service.inner.announcer.presented();
+    assert_eq!(presented.len(), 1);
+    assert_eq!(
+        presented[0].outcome,
+        Some(ReplyOutcome::Refused(NO_ACCESS.to_owned()))
+    );
+}

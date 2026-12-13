@@ -277,14 +277,19 @@ fn a_silent_turn_is_told_by_how_it_stopped() {
 }
 
 #[test]
-fn a_resident_answers_anyone_while_its_owner_keeps_access() {
+fn a_resident_answers_only_people_who_may_use_its_runtime_while_its_owner_keeps_access() {
     let resident = |agent_owner_may_use, actor_may_use| RuntimeAccessFacts {
         runtime_name: "box".to_owned(),
         resident: true,
         agent_owner_may_use,
         actor_may_use,
     };
-    assert!(resident(true, Some(false)).may_run());
+    assert!(resident(true, Some(true)).may_run());
+    assert!(
+        !resident(true, Some(false)).may_run(),
+        "a person without access to the machine is refused"
+    );
+    // A turn nobody prompted runs on its owner's access.
     assert!(resident(true, None).may_run());
     assert!(!resident(false, Some(true)).may_run());
     assert!(!resident(false, None).may_run());

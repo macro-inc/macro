@@ -625,14 +625,17 @@ pub struct RuntimeAccessFacts {
 }
 
 impl RuntimeAccessFacts {
-    /// Whether the turn may run. A resident answers to anyone who can reach it
-    /// for as long as its owner keeps access; a coding agent runs someone's
-    /// instructions, so that person needs access themselves.
+    /// Whether the turn may run. A person prompting needs access to the
+    /// runtime themselves, whatever kind of agent it is: a resident answers
+    /// only people who may run there, and only while its owner keeps access
+    /// too. A turn that names nobody (a system wake) runs on the agent
+    /// owner's access.
     #[must_use]
     pub const fn may_run(&self) -> bool {
         match (self.resident, self.actor_may_use) {
             (false, Some(actor_may_use)) => actor_may_use,
-            (true, _) | (false, None) => self.agent_owner_may_use,
+            (true, Some(actor_may_use)) => actor_may_use && self.agent_owner_may_use,
+            (_, None) => self.agent_owner_may_use,
         }
     }
 
