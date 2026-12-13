@@ -58,14 +58,16 @@ function getPropertyDefinitionId(
 /**
  * Recover an absent or incomplete parent when a link recipe cannot apply.
  * Complete parents are linked atomically from the mutation's response.
+ * A cold parent gets no recipe, so this read is its only way to show the
+ * commit: as a link repair the settlement waits for it, and the caller's
+ * in-flight overlay stays up until readers have the committed assignment.
  * Never inspect all cached Soup variants here: backfills can exceed the cache's
  * inspection budget, and cache bookkeeping must not prevent the mutation.
  * The descriptor is durable, so an offline commit also reconciles on replay.
  */
 function propertyLinkRevalidations(
   entityType: EntityType | PropertyTargetEntityType,
-  entityId: string,
-  hasParentLinks: boolean
+  entityId: string
 ): QueryRevalidation[] {
   if (!getGraphqlCacheHost()) return [];
   const input = buildEntityPropertiesInput(entityType, entityId);
@@ -74,7 +76,7 @@ function propertyLinkRevalidations(
         {
           document: EntityPropertiesDocument,
           variables: { input },
-          onlyOnLinkFailure: hasParentLinks,
+          onlyOnLinkFailure: true,
         },
       ]
     : [];
@@ -133,8 +135,7 @@ export async function updateGraphqlEntityPropertyOptions(
   );
   const revalidations = propertyLinkRevalidations(
     input.entityType,
-    input.entityId,
-    updates.length > 0
+    input.entityId
   );
 
   const result = await executeOptimisticMutation(

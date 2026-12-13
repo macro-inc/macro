@@ -171,7 +171,7 @@ describe('updateGraphqlEntityPropertyOptions', () => {
     expect(inspectMock).not.toHaveBeenCalled();
   });
 
-  it('queues a cold-parent save without a strict patch and retains targeted repair', async () => {
+  it('queues a cold-parent save without a strict patch and awaits its targeted repair', async () => {
     readParentMock.mockResolvedValue({ revision: '0', records: [] });
     await updateGraphqlEntityPropertyOptions({
       entityType: 'DOCUMENT',
@@ -190,7 +190,9 @@ describe('updateGraphqlEntityPropertyOptions', () => {
       {
         document: EntityPropertiesDocument,
         variables: { input: { entityType: 'DOCUMENT', entityId: 'doc-1' } },
-        onlyOnLinkFailure: false,
+        // The repair is the only way readers see the commit, so settlement
+        // waits for it before the caller's overlay clears.
+        onlyOnLinkFailure: true,
       },
     ]);
   });

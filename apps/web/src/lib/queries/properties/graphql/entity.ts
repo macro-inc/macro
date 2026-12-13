@@ -291,7 +291,8 @@ async function prepareMutationArgs(
           host
         );
         // Recover a missing/evicted parent after commit (including offline replay)
-        // without ever discovering or refetching unrelated cached pages.
+        // without ever discovering or refetching unrelated cached pages. A cold
+        // parent has no recipe, so the settlement waits for this repair.
         const targetInput = buildEntityPropertiesInput(
           entityType,
           input.entityId
@@ -300,7 +301,7 @@ async function prepareMutationArgs(
           optimisticCache.revalidations.push({
             document: EntityPropertiesDocument,
             variables: { input: targetInput },
-            onlyOnLinkFailure: optimisticCache.updates.length > 0,
+            onlyOnLinkFailure: true,
           });
         }
       }
