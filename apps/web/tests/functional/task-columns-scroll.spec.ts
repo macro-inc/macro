@@ -166,7 +166,7 @@ test.describe('a layout of 8 columns in a pane too narrow for them', () => {
     // fills it.
     expect((await underTitle()).fill).not.toBe(plain.fill);
 
-    // Back at the left edge the pinned title has no edge.
+    // Back at the left edge the pinned title's edge fades out.
     await scrollSideways(page, 0);
     const pinnedEdge = () =>
       row
@@ -174,9 +174,9 @@ test.describe('a layout of 8 columns in a pane too narrow for them', () => {
         .evaluate(
           (content) =>
             content.parentElement &&
-            getComputedStyle(content.parentElement, '::after').content
+            getComputedStyle(content.parentElement, '::after').opacity
         );
-    await expect.poll(pinnedEdge).toBe('none');
+    await expect.poll(pinnedEdge).toBe('0');
   });
 
   test('keeps the header and the group header at the top when it scrolls down', async ({
@@ -255,6 +255,27 @@ test.describe('a layout of 8 columns in a pane too narrow for them', () => {
       expect(part?.[0]).toBe(header?.[0]);
       if (index > 0) expect(part?.[1]).toBe(rows[index - 1]?.[2]);
     }
+  });
+
+  test("shows the pinned title's edge and its shadow only while scrolled sideways", async ({
+    page,
+  }) => {
+    await openFixture(page, '?columns=8&tasks=20');
+    const edge = () =>
+      page.evaluate(() => {
+        const pinned = document.querySelector('.task-pinned-cells');
+        const after = pinned && getComputedStyle(pinned, '::after');
+        return after && { opacity: after.opacity, shadow: after.boxShadow };
+      });
+
+    await expect.poll(async () => (await edge())?.opacity).toBe('0');
+
+    await scrollSideways(page, 200);
+    await expect.poll(async () => (await edge())?.opacity).toBe('1');
+    expect((await edge())?.shadow).not.toBe('none');
+
+    await scrollSideways(page, 0);
+    await expect.poll(async () => (await edge())?.opacity).toBe('0');
   });
 
   test('keeps a subtask under its parent, its thread line pinned with the title', async ({
@@ -498,13 +519,14 @@ test.describe('a resize in a stored layout', () => {
     expect(await titleWidth()).toBe(titleBefore);
     expect(wider.row.assignees).toBe(before.row.assignees + 80);
 
-    // Narrower than its default: the space is after the last column, and
-    // the title keeps its width.
+    // Narrower than its default, down to its least width (120px, 16px
+    // under its default): the space is after the last column, and the title
+    // keeps its width.
     await holdResize(page, 'Project', -120);
     await page.mouse.up();
     expect(await sidewaysRoom(page)).toBe(0);
     const narrower = await columnEdges(page, 'task-3');
-    expect(narrower.row.assignees).toBe(before.row.assignees - 40);
+    expect(narrower.row.assignees).toBe(before.row.assignees - 16);
     expect(narrower.header.assignees).toBe(
       narrower.row.assignees - (before.row.assignees - before.header.assignees)
     );
@@ -530,6 +552,21 @@ test('a resized width and the columns it pushed are still there after a reload',
   await expect(taskRow(page, 'task-3')).toBeVisible();
   await expect.poll(() => columnEdges(page, 'task-3')).toEqual(resized);
   expect(await sidewaysRoom(page)).toBe(50);
+});
+
+test('a press on any resize handle, held without a move, leaves every column in place', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 700 });
+  await openFixture(page, '?columns=0&tasks=20');
+  const before = await columnEdges(page, 'task-3');
+
+  for (const label of ['Task', 'Due date', 'Assignees', 'Created by']) {
+    await holdResize(page, label, 0);
+    expect(await columnEdges(page, 'task-3')).toEqual(before);
+    await page.mouse.up();
+    expect(await columnEdges(page, 'task-3')).toEqual(before);
+  }
 });
 
 test.describe('a resize of the title', () => {
@@ -586,7 +623,8 @@ test.describe('a resize of the title', () => {
     expect((await columnEdges(page, 'task-3')).row.content).toBe(
       before.row.content
     );
-    expect(await sidewaysRoom(page)).toBe(room + 80);
+    // A sized title's list also keeps 0.5rem after its last column.
+    expect(await sidewaysRoom(page)).toBe(room + 80 + 8);
 
     // Narrower by 50px from there.
     await holdResize(page, 'Task', -50);
@@ -594,7 +632,7 @@ test.describe('a resize of the title', () => {
     expect(await movedSince(page, before)).toEqual(
       everyColumnMoved(before, 30)
     );
-    expect(await sidewaysRoom(page)).toBe(room + 30);
+    expect(await sidewaysRoom(page)).toBe(room + 30 + 8);
 
     // A double-click: the title fills the room again, as before any resize.
     await handle.dblclick();

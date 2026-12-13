@@ -29,7 +29,9 @@
   --task-col-assignees: 9.5rem;
   --task-col-due-date: 9rem;
   --task-col-created-by: 2rem;
-  --task-col-timestamp: calc(max(3.5rem, var(--task-updated-header-width, 4rem)) + 0.5rem);
+  /* The header's label, its gap from the column before (0.5rem) and its
+     room before the resize line or the list's end (0.75rem). */
+  --task-col-timestamp: calc(max(3.5rem, var(--task-updated-header-width, 4rem)) + 1.25rem);
   --task-col-initiative: 8.5rem;
 }
 
@@ -46,7 +48,7 @@
 
 /* Project metadata uses task tracks but keeps Updated through 600px. */
 .task-grid-row.task-grid-icon-creator.project-grid-row {
-  --task-col-timestamp: calc(max(4rem, var(--task-updated-header-width, 4rem)) + 0.5rem);
+  --task-col-timestamp: calc(max(4rem, var(--task-updated-header-width, 4rem)) + 1.25rem);
 }
 
 .task-grid-icon-creator .task-updated-cell {
@@ -260,24 +262,41 @@
   left: 1.75rem;
 }
 
-/* One line at the pinned title's right edge once the list is scrolled
-   sideways, from the header down through every row. `TaskList` sets the
-   class. A row's part runs on below the row, through what the row holds
-   under it (search matches), and is cut at the row's edge; the header's
-   reaches over the gap above the first row. */
-.task-list-scrolled .task-pinned-cells::after,
-.task-list-scrolled .task-grid-row > [data-column='content']::after {
+/* One line and a soft shadow at the pinned title's right edge while the
+   list is scrolled sideways, from the header down through every row.
+   `TaskList` sets the classes. A list that can scroll sideways always has
+   them, hidden, so they fade in and out together. A row's part runs on below
+   the row, through what the row holds under it (search matches), and is cut
+   at the row's edge; the header's reaches over the gap above the first row. */
+.task-list-sideways .task-pinned-cells::after,
+.task-list-sideways .task-grid-row > [data-column='content']::after {
   position: absolute;
   top: 0;
   bottom: -100vh;
   left: 100%;
   width: 1px;
   background-color: var(--color-edge);
+  box-shadow: 3px 0 8px -2px oklch(0 0 0 / 28%);
   content: '';
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease;
 }
 
-.task-list-scrolled .task-grid-row > [data-column='content']::after {
+.task-list-sideways .task-grid-row > [data-column='content']::after {
   bottom: -0.25rem;
+}
+
+.task-list-scrolled .task-pinned-cells::after,
+.task-list-scrolled .task-grid-row > [data-column='content']::after {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .task-list-sideways .task-pinned-cells::after,
+  .task-list-sideways .task-grid-row > [data-column='content']::after {
+    transition: none;
+  }
 }
 
 /* A pinned title is positioned, so its thread lines and its drop line

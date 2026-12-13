@@ -145,8 +145,9 @@ it('ignores a stored layout and every edit while the flag is off', () => {
   setFlag(true);
 
   expect(columns.modified()).toBe(true);
+  // Updated is at most 144px wide (`TASK_COLUMN_WIDTHS.timestamp`).
   expect(columns.shown()).toMatchObject([
-    { spec: { id: 'timestamp' }, width: 200, sized: true },
+    { spec: { id: 'timestamp' }, width: 144, sized: true },
   ]);
 });
 
@@ -204,9 +205,9 @@ it('stays unmodified after an edit that changes nothing', () => {
 it('stores a clamped width, and draws a previewed width without storing it', () => {
   const { columns, state } = setup();
 
-  columns.previewWidth('dueDate', 300);
+  columns.previewWidth('dueDate', 200);
 
-  expect(columns.shown()[0]).toMatchObject({ width: 300, sized: true });
+  expect(columns.shown()[0]).toMatchObject({ width: 200, sized: true });
   expect(state.columns).toBeUndefined();
   expect(columns.modified()).toBe(false);
 
@@ -217,13 +218,14 @@ it('stores a clamped width, and draws a previewed width without storing it', () 
   columns.setWidth('dueDate', 5000);
   columns.previewWidth('dueDate', 20);
 
-  expect(state.columns?.[0]).toEqual({ id: 'dueDate', width: 960 });
-  expect(columns.shown()[0]).toMatchObject({ width: 64, sized: true });
+  // Due date is 128px to 240px wide (`TASK_COLUMN_WIDTHS.dateRange`).
+  expect(state.columns?.[0]).toEqual({ id: 'dueDate', width: 240 });
+  expect(columns.shown()[0]).toMatchObject({ width: 128, sized: true });
 
   columns.setWidth('dueDate', 20);
 
-  expect(state.columns?.[0]).toEqual({ id: 'dueDate', width: 64 });
-  expect(columns.shown()[0]).toMatchObject({ width: 64, sized: true });
+  expect(state.columns?.[0]).toEqual({ id: 'dueDate', width: 128 });
+  expect(columns.shown()[0]).toMatchObject({ width: 128, sized: true });
 });
 
 it('gives the other columns their widths on screen in the first resize of an unmodified list, and stores them once', () => {
@@ -234,7 +236,7 @@ it('gives the other columns their widths on screen in the first resize of an unm
 
   // A width on screen is clamped like any other; Created by had none.
   expect(columns.shown().map((column) => column.width)).toEqual([
-    200, 64, 64, 56, 136,
+    200, 120, 64, 64, 136,
   ]);
   expect(state.columns).toBeUndefined();
 
@@ -247,9 +249,9 @@ it('gives the other columns their widths on screen in the first resize of an unm
 
   expect(state.columns).toEqual([
     { id: 'dueDate', width: 210 },
-    { id: 'initiative', width: 64 },
+    { id: 'initiative', width: 120 },
     { id: 'assignees', width: 64 },
-    { id: 'timestamp', width: 56 },
+    { id: 'timestamp', width: 64 },
     { id: 'createdBy' },
   ]);
   expect(columnWrites()).toBe(1);
@@ -400,7 +402,7 @@ it('ignores the widths on screen once the list is modified, and for a column it 
   columns.previewWidth('dueDate', 200, drawn);
 
   expect(columns.shown().map((column) => column.width)).toEqual([
-    200, 136, 152, 80,
+    200, 136, 152, 96,
   ]);
 
   columns.setWidth('dueDate', 200, drawn);
@@ -529,14 +531,27 @@ it('reads the property definitions when the layout names a custom column', () =>
         kind: 'property',
         id: 'property:sprint',
         label: 'Sprint',
-        defaultWidth: 144,
-        minWidth: 64,
+        // A text property (`TASK_COLUMN_WIDTHS.text`).
+        defaultWidth: 176,
+        minWidth: 96,
+        maxWidth: 480,
         definition: SPRINT,
       },
       width: 200,
       sized: true,
     },
   ]);
+});
+
+it("clamps a custom column's width to the limits of its property's type", () => {
+  const { columns, state } = setup({ columns: [{ id: 'property:effort' }] });
+
+  // Effort is a number: 64px to 160px (`TASK_COLUMN_WIDTHS.number`).
+  columns.setWidth('property:effort', 5000);
+  expect(state.columns).toEqual([{ id: 'property:effort', width: 160 }]);
+
+  columns.setWidth('property:effort', 20);
+  expect(state.columns).toEqual([{ id: 'property:effort', width: 64 }]);
 });
 
 it('offers the built-in columns, then the custom properties a row does not draw, by name', () => {

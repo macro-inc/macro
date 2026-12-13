@@ -19,9 +19,10 @@ import { createFlip } from '@app/util/flip';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { getScrollParentElement } from '@core/util/scrollParent';
 import { useStartDateEnabled } from '@property/hooks/useStartDateEnabled';
+import { Key } from '@solid-primitives/keyed';
 import { DragDropProvider, DragOverlay } from '@thisbeyond/solid-dnd';
 import { cn } from '@ui/utils/classname';
-import { createMemo, createSignal, For, Show } from 'solid-js';
+import { createMemo, createSignal, Show } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { searchKeepsTaskSort, taskSortDirection } from '../../constants';
 import {
@@ -284,8 +285,8 @@ export function TaskListHeader(props: {
   };
 
   /** One column's header as an item of the reorder. Call it inside the provider. */
-  const columnDrag = (column: TaskListColumn): ListColumnDrag => {
-    const item = createReorderItem(column.id, {
+  const columnDrag = (columnId: string): ListColumnDrag => {
+    const item = createReorderItem(columnId, {
       canDrag: chosenColumns.enabled,
       // A press on the resize handle resizes.
       ignore: '[role="separator"]',
@@ -294,10 +295,10 @@ export function TaskListHeader(props: {
     return {
       ref: (element) => {
         item.ref(element);
-        element.dataset.flipKey = taskColumnFlipKey(undefined, column.id);
+        element.dataset.flipKey = taskColumnFlipKey(undefined, columnId);
       },
       onMouseDown: item.onMouseDown,
-      onKeyDown: (event) => moveByKey(column.id, event),
+      onKeyDown: (event) => moveByKey(columnId, event),
       get dragging() {
         return item.dragging();
       },
@@ -360,18 +361,28 @@ export function TaskListHeader(props: {
             sortId="title"
             resize={chosenColumns.enabled() ? titleHandle : undefined}
           />
-          <For each={props.columns}>
+          {/* Keyed by id: a moved column keeps its header, so it can glide. */}
+          <Key each={props.columns} by={(column) => column.id}>
             {(column) => {
-              const columnHandle = columnResize(column, resetToDefault(column));
+              // Rebuilt when the column's limits change; its id never does.
+              const columnHandle = createMemo(() =>
+                columnResize(column(), resetToDefault(column()))
+              );
               // A handle only while a person can choose the columns.
               const resize = () =>
-                chosenColumns.enabled() ? columnHandle : undefined;
-              const drag = columnDrag(column);
+                chosenColumns.enabled() ? columnHandle() : undefined;
+              const drag = columnDrag(column().id);
+              const onWidthChange = () => {
+                const spec = column();
+                return spec.kind === 'builtin'
+                  ? props.onColumnWidthChange?.[spec.id]
+                  : undefined;
+              };
 
               // A column of people switches its header in place as its width
               // crosses the breakpoint, so a resize drag keeps its handle.
               const header = createMemo(() =>
-                taskColumnHeader(column, chosenColumns.personVariant)
+                taskColumnHeader(column(), chosenColumns.personVariant)
               );
               const narrowIcon = () => {
                 const Icon = header().narrowIcon;
@@ -380,26 +391,22 @@ export function TaskListHeader(props: {
 
               return (
                 <SortableHeader
-                  label={column.label}
-                  area={taskColumnCssName(column.id)}
-                  column={column.id}
+                  label={column().label}
+                  area={taskColumnCssName(column().id)}
+                  column={column().id}
                   sortId={header().sortId}
                   reverseSortId={header().reverseSortId}
                   class={header().class}
                   align={header().align}
                   narrowIcon={narrowIcon()}
                   iconOnly={header().iconOnly}
-                  onWidthChange={
-                    column.kind === 'builtin'
-                      ? props.onColumnWidthChange?.[column.id]
-                      : undefined
-                  }
+                  onWidthChange={onWidthChange()}
                   resize={resize()}
                   drag={drag}
                 />
               );
             }}
-          </For>
+          </Key>
         </div>
       </TaskColumnHeaderMenu>
       {/* The line runs down the list: the preview covers the header row. */}

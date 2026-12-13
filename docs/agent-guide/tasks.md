@@ -906,13 +906,21 @@ loading, every control is as the other sections describe it.
   double-click gives the default width; Escape cancels a drag). The columns
   after it move with the edge. The title and the columns before it stay put,
   and the list scrolls sideways once the columns are wider than the pane.
+  A press on a handle that doesn't move leaves every column in place. Each
+  column has a least and a greatest width by what it shows (dates and
+  numbers narrow, text and links wide; a custom property's by its type), and
+  starts at that kind's default width (`TASK_COLUMN_WIDTHS` in
+  `features/tasks-view/core/task-columns.ts`). Updated keeps 0.75rem after
+  its text.
   The **Task** title has the same handle: dragging it moves every column,
   down to 192px. Until it is resized the title fills the room the columns
   leave, and a double-click on its handle makes it fill again. Its width is
-  stored with the column widths (a `content` entry in the layout).
+  stored with the column widths (a `content` entry in the layout). A title
+  with a width keeps at least 0.5rem after the last column.
   Scrolled sideways, the checkbox and title stay exactly in place over the
-  columns, with one line at the title's edge from the header down through
-  every row.
+  columns, with one line and a soft shadow at the title's edge from the
+  header down through every row. They fade in while the list is scrolled
+  sideways and out back at the left edge (no fade with reduced motion).
   A column moved by its header (a drag, Alt+Left and Alt+Right, or the
   header menu's Move left and Move right) glides to its new place with the columns it passes, header and cells together;
   nothing glides for a person who prefers reduced motion.

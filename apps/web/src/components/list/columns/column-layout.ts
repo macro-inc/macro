@@ -13,6 +13,8 @@ export type ColumnSpec = {
   label: string;
   defaultWidth: number;
   minWidth: number;
+  /** The widest a person can make the column; unset is 960. */
+  maxWidth?: number;
 };
 
 /** A column to draw. `sized` is false while it has its default width. */
@@ -49,7 +51,12 @@ export const columnLayoutSchema = z
 
 /** The narrowest and the widest width a column can be given, in CSS pixels. */
 export function columnWidthLimits(spec: ColumnSpec) {
-  return { minWidth: Math.max(spec.minWidth, MIN_WIDTH), maxWidth: MAX_WIDTH };
+  const minWidth = Math.max(spec.minWidth, MIN_WIDTH);
+  const maxWidth = Math.max(
+    Math.min(spec.maxWidth ?? MAX_WIDTH, MAX_WIDTH),
+    minWidth
+  );
+  return { minWidth, maxWidth };
 }
 
 function clampWidth(spec: ColumnSpec, width: number): number {
@@ -134,7 +141,8 @@ export function withColumnHidden(
 
 /**
  * The layout with shown column `id` at `width`, clamped to the column's
- * `minWidth` and 960. Unchanged for a hidden or unknown column.
+ * `minWidth` and its `maxWidth` (960 at most). Unchanged for a hidden or
+ * unknown column.
  */
 export function withColumnWidth(
   layout: ColumnLayout | undefined,

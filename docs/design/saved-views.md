@@ -241,7 +241,8 @@ in the tree is not part of the definition.
 
 `columns` is the optional column layout of the List and Tree layouts
 (`enable-task-columns`): the shown columns, left to right, each with an optional
-`width` in CSS pixels (48 to 960). A column that is not listed is hidden. Ids
+`width` in CSS pixels (48 to 960; a column's own least and greatest widths
+clamp it further when drawn and when resized). A column that is not listed is hidden. Ids
 are `dueDate`, `initiative`, `assignees`, `timestamp`, `createdBy`, and
 `property:<property definition id>`; at most 40, none twice. Write `columns`
 only when the list has a set layout, so a definition that never changed its

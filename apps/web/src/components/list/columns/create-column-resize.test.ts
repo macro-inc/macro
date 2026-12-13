@@ -166,6 +166,24 @@ it('stores nothing for a press, or for a drag back to where it began', () => {
   ]);
 });
 
+it('previews nothing while the pointer is at the width the press began with', () => {
+  const handle = mountHandle(144);
+
+  handle.press(500);
+  handle.move(500);
+  vi.advanceTimersToNextFrame();
+  handle.move(500.4);
+  vi.advanceTimersToNextFrame();
+  expect(handle.log).toEqual([]);
+
+  // Away and back: the preview it drew ends at the start width.
+  handle.move(520);
+  vi.advanceTimersToNextFrame();
+  handle.move(500);
+  vi.advanceTimersToNextFrame();
+  expect(handle.log).toEqual(['preview 164', 'preview undefined']);
+});
+
 it('ends a drag when its owner is disposed', () => {
   const handle = mountHandle(144);
 

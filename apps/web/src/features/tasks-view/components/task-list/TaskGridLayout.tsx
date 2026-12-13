@@ -30,12 +30,12 @@ import { EntityRowTags } from '@property/tags';
 import type { Property, PropertyApiValues } from '@property/types';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { EntityType } from '@service-properties/generated/schemas/entityType';
+import { Key } from '@solid-primitives/keyed';
 import type { TreeRailGeometry } from '@ui';
 import { cn } from '@ui/utils/classname';
 import {
   type Accessor,
   createMemo,
-  For,
   Match,
   Show,
   Suspense,
@@ -411,9 +411,10 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
               </Entity.Slot>
             </div>
 
-            <For each={props.columns}>
-              {(column) => <TaskColumnCell column={column} row={row} />}
-            </For>
+            {/* Keyed by id: a column that moves keeps its cells, so they glide. */}
+            <Key each={props.columns} by={(column) => column.id}>
+              {(column) => <TaskColumnCell column={column()} row={row} />}
+            </Key>
           </Entity.Layout>
         </Match>
       </Switch>

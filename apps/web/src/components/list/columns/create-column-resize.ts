@@ -89,10 +89,15 @@ export function createColumnResize(options: ColumnResizeOptions) {
     if (!drag) return;
 
     drag.frame = undefined;
-    if (drag.width === drag.drawn) return;
+    // Back at the width the press began with, nothing is previewed: a press
+    // that never leaves it must not write a layout, and a drag that returns
+    // to it ends the preview it had.
+    const shown =
+      drag.width === clamp(drag.startWidth) ? undefined : drag.width;
+    if (shown === drag.drawn) return;
 
-    drag.drawn = drag.width;
-    drag.onPreview(drag.width);
+    drag.drawn = shown;
+    drag.onPreview(shown);
   }
 
   function onPointerDown(event: PointerEvent) {

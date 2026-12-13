@@ -124,11 +124,17 @@ const columnWidthVariable = (id: string) =>
 
 const TABLE_TITLE_MIN_WIDTH = '16rem';
 const ELASTIC_TITLE_TRACK = `minmax(${TABLE_TITLE_MIN_WIDTH}, 1fr)`;
+// The last column's room before the row's end, at least, after a title
+// with a width. An elastic title's list has none: its end track has no least
+// width, so the room would go to the title, and the title would give it back
+// (moving the columns before a resized one) once that track opens.
+const END_ROOM = '0.5rem';
 // The room narrower columns leave, as far as the list has it: the grid
-// grows this track before the title's.
+// grows this track before the title's. It has no least width: an unmodified
+// list has no such track, so the first resize must not take room from the title.
 const ELASTIC_END_TRACK = 'minmax(0px, var(--task-table-filler))';
 // After a title with a width, the rest of the list.
-const SIZED_END_TRACK = 'minmax(0px, 1fr)';
+const SIZED_END_TRACK = `minmax(${END_ROOM}, 1fr)`;
 
 /**
  * How wide a column is on an unmodified wide list: a built-in column's width
@@ -149,8 +155,8 @@ const sum = (lengths: readonly string[]) =>
  * them, so a new width restyles the root only.
  *
  * A title a person sized (`titleWidth`) has that width, and the room after
- * the last column goes to a last track. The rest of this applies while the
- * title has no width.
+ * the last column goes to a last track, at least 0.5rem wide. The rest of
+ * this applies while the title has no width.
  *
  * Each column is as wide as its layout says: its stored width, or its
  * default width, which the title makes room for. The title is otherwise as
@@ -182,7 +188,7 @@ export function taskColumnWidthVariables(
       '--task-table-end': SIZED_END_TRACK,
       '--task-table-filler': '0px',
       '--task-table-overflow': '0px',
-      '--task-table-tracks-width': `calc(${COLUMN_WIDTHS.indicator} + ${title} + ${sum(widths)})`,
+      '--task-table-tracks-width': `calc(${COLUMN_WIDTHS.indicator} + ${title} + ${sum(widths)} + ${END_ROOM})`,
     };
   }
 

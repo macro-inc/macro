@@ -8,6 +8,7 @@ import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { PropertyDefinitionDomain } from '@property/types';
 import { isPickableProperty } from '@property/utils/pickable-property';
 import { propertyDisplayName } from '@property/utils/system-labels';
+import { match } from 'ts-pattern';
 
 /** The host props that remove a built-in column from a task list. */
 export type TaskColumnHostHides = {
@@ -37,6 +38,96 @@ export type TaskBuiltinColumn = ColumnSpec & {
   people?: PersonColumnRule;
 };
 
+/**
+ * What a column shows, which sets how narrow and how wide it can be.
+ * Built-in columns name theirs; a custom property's comes from its type
+ * (`taskPropertyColumnKind`).
+ */
+export type TaskColumnKind =
+  | 'date'
+  | 'dateRange'
+  | 'timestamp'
+  | 'number'
+  | 'boolean'
+  | 'select'
+  | 'multiSelect'
+  | 'person'
+  | 'creator'
+  | 'project'
+  | 'entity'
+  | 'link'
+  | 'text';
+
+/**
+ * Widths by what a column shows, in CSS pixels: the least that still reads,
+ * the most that is still useful, and the width a new column starts at.
+ * Dates and numbers are short; options and people medium; text and links
+ * wide.
+ */
+export const TASK_COLUMN_WIDTHS: Record<
+  TaskColumnKind,
+  { min: number; max: number; default: number }
+> = {
+  // "Dec 19, 2026" and its icon and caret.
+  date: { min: 112, max: 180, default: 144 },
+  // A due date that can hold a start date: "Dec 9 – Dec 19, 2026".
+  dateRange: { min: 128, max: 240, default: 144 },
+  // "Dec 10", "2h", "Yesterday", and room before the resize line or the
+  // list's end.
+  timestamp: { min: 64, max: 144, default: 96 },
+  number: { min: 64, max: 160, default: 96 },
+  boolean: { min: 56, max: 120, default: 80 },
+  select: { min: 96, max: 240, default: 144 },
+  multiSelect: { min: 96, max: 360, default: 160 },
+  // Assignees: stacked avatars, then "2 people" or a name.
+  person: { min: 64, max: 280, default: 152 },
+  // Created by: one avatar, then a name.
+  creator: { min: 32, max: 220, default: 136 },
+  // A pill: the project's icon, about ten letters of its name, the padding.
+  project: { min: 120, max: 280, default: 136 },
+  entity: { min: 96, max: 360, default: 160 },
+  link: { min: 96, max: 360, default: 176 },
+  text: { min: 96, max: 480, default: 176 },
+};
+
+/** The width limits and starting width of a column of `kind`. */
+function columnWidths(kind: TaskColumnKind) {
+  const widths = TASK_COLUMN_WIDTHS[kind];
+  return {
+    defaultWidth: widths.default,
+    minWidth: widths.min,
+    maxWidth: widths.max,
+  };
+}
+
+/** What a custom property's column shows, by the property's type. */
+export function taskPropertyColumnKind(
+  definition: Pick<
+    PropertyDefinitionDomain,
+    'valueType' | 'isMultiSelect' | 'specificEntityType'
+  >
+): TaskColumnKind {
+  return (
+    match(definition.valueType)
+      .returnType<TaskColumnKind>()
+      .with('DATE', () => 'date')
+      .with('DATE_RANGE', () => 'dateRange')
+      .with('NUMBER', () => 'number')
+      .with('BOOLEAN', () => 'boolean')
+      .with('SELECT_STRING', 'SELECT_NUMBER', () =>
+        definition.isMultiSelect ? 'multiSelect' : 'select'
+      )
+      .with('TAG', () => 'multiSelect')
+      .with('ENTITY', () =>
+        definition.specificEntityType === 'USER' ? 'person' : 'entity'
+      )
+      .with('LINK', () => 'link')
+      .with('STRING', () => 'text')
+      // A type this build doesn't know yet reads as text.
+      .exhaustive(() => 'text')
+  );
+}
+
 // The narrowest widths that show names, measured on a list row. Created by
 // fits its avatar and about six letters; Assignees fits a pill's padding, two
 // stacked avatars, "2 people" and the caret. Narrower, avatars alone.
@@ -54,8 +145,7 @@ export const TASK_BUILTIN_COLUMNS = [
     get label() {
       return t('viewMenus.dueDate');
     },
-    defaultWidth: 144,
-    minWidth: 64,
+    ...columnWidths('dateRange'),
     defaultShown: true,
   },
   {
@@ -63,8 +153,7 @@ export const TASK_BUILTIN_COLUMNS = [
     get label() {
       return t('viewMenus.project');
     },
-    defaultWidth: 136,
-    minWidth: 64,
+    ...columnWidths('project'),
     defaultShown: true,
     hiddenBy: 'hideTaskProject',
   },
@@ -73,8 +162,7 @@ export const TASK_BUILTIN_COLUMNS = [
     get label() {
       return t('tasksView.assignees');
     },
-    defaultWidth: 152,
-    minWidth: 64,
+    ...columnWidths('person'),
     defaultShown: true,
     hiddenBy: 'hideTaskAssignees',
     people: { nameMinWidth: ASSIGNEES_NAME_MIN_WIDTH, unmodified: 'name' },
@@ -84,8 +172,7 @@ export const TASK_BUILTIN_COLUMNS = [
     get label() {
       return t('viewMenus.updated');
     },
-    defaultWidth: 80,
-    minWidth: 56,
+    ...columnWidths('timestamp'),
     defaultShown: true,
   },
   {
@@ -93,9 +180,9 @@ export const TASK_BUILTIN_COLUMNS = [
     get label() {
       return t('viewMenus.createdBy');
     },
-    defaultWidth: 136,
-    // As wide as an unmodified list draws it, so its first resize leaves it be.
-    minWidth: 32,
+    // Its least is as wide as an unmodified list draws it, so its first
+    // resize leaves it be.
+    ...columnWidths('creator'),
     defaultShown: true,
     // An unmodified list has room for the avatar only, at the row's end.
     people: { nameMinWidth: CREATED_BY_NAME_MIN_WIDTH, unmodified: 'avatar' },
@@ -192,6 +279,7 @@ export function taskBuiltinColumns(
       label: column.label,
       defaultWidth: column.defaultWidth,
       minWidth: column.minWidth,
+      maxWidth: column.maxWidth,
     }));
 }
 
@@ -226,9 +314,6 @@ const ROW_DRAWN_PROPERTY_IDS: ReadonlySet<string> = new Set([
   SYSTEM_PROPERTY_IDS.PARENT_TASK,
 ]);
 
-const PROPERTY_COLUMN_DEFAULT_WIDTH = 144;
-const PROPERTY_COLUMN_MIN_WIDTH = 64;
-
 /** The custom property columns for a task's property definitions, by name. */
 export function taskPropertyColumns(
   definitions: readonly PropertyDefinitionDomain[]
@@ -246,8 +331,7 @@ export function taskPropertyColumns(
         get label() {
           return propertyDisplayName(definition);
         },
-        defaultWidth: PROPERTY_COLUMN_DEFAULT_WIDTH,
-        minWidth: PROPERTY_COLUMN_MIN_WIDTH,
+        ...columnWidths(taskPropertyColumnKind(definition)),
         definition,
       })
     )

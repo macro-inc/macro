@@ -259,14 +259,15 @@ export const TASK_COLUMN_RENDERERS: Record<
       narrowIcon: ClockIcon,
       sortId: 'updated_at',
       align: 'end',
-      class: 'task-updated-cell',
+      // Room before the resize line or the list's end, as its cells have.
+      class: 'task-updated-cell pe-3',
     },
     Cell: (props) => (
       <Entity.Slot
         placement="timestamp"
         data-column="timestamp"
         data-flip-key={taskColumnFlipKey(props.row.entity.id, 'timestamp')}
-        class="task-updated-cell ms-2 whitespace-nowrap text-xs text-right text-ink-extra-muted font-light"
+        class="task-updated-cell ms-2 pe-3 whitespace-nowrap text-xs text-right text-ink-extra-muted font-light"
       >
         <Show when={!props.row.hasNotifications}>
           <Entity.Timestamp entity={props.row.entity} />
@@ -374,12 +375,13 @@ export function TaskColumnCell(props: {
   column: TaskListColumn;
   row: TaskCellRow;
 }) {
-  // A cell is made for one column and never handed another.
-  const column = props.column;
-  if (column.kind === 'property') {
-    return <CustomPropertyCell column={column} row={props.row} />;
+  // A row keys its cells by column id, so a cell keeps its column's id and
+  // kind. The column object itself can change (a property definition's edited
+  // options), so the property cell reads it through props.
+  if (props.column.kind === 'property') {
+    return <CustomPropertyCell column={props.column} row={props.row} />;
   }
 
-  const Cell = TASK_COLUMN_RENDERERS[column.id].Cell;
+  const Cell = TASK_COLUMN_RENDERERS[props.column.id].Cell;
   return <Cell row={props.row} />;
 }

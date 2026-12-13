@@ -77,10 +77,11 @@ it('gives a sized title its width, the room after the last column to the last tr
     '--task-column-dueDate': '200px',
     '--task-column-initiative': '136px',
     '--task-table-title': '320px',
-    '--task-table-end': 'minmax(0px, 1fr)',
+    '--task-table-end': 'minmax(0.5rem, 1fr)',
     '--task-table-filler': '0px',
     '--task-table-overflow': '0px',
-    '--task-table-tracks-width': 'calc(1rem + 320px + (0px + 200px + 136px))',
+    '--task-table-tracks-width':
+      'calc(1rem + 320px + (0px + 200px + 136px) + 0.5rem)',
   });
 });
 
