@@ -367,15 +367,25 @@ or a long-press on a phone. Merge with… searches the current team's people by
 name, address or company. The review lists the person's addresses after the merge (its primary
 first), what moves, pipelines, values that differ, email sync and teammates'
 sharing, as for companies; a teammate's notice and Sharing history then say
-people were merged. Someone under another company with a work address,
-or no address, blocks it; the block lists each of them with their company.
+people were merged. The person kept keeps their company, and anyone merged
+from another company leaves it: the review's Companies section says
+"<name> leaves <company>", naming people as the review does. A person kept
+under a company can't take, as their primary address, a work address of
+someone leaving another company that isn't on their own company's domain
+(they have none of their own, or it is their primary and the person leaving
+holds it as a further address or as their primary on their company's domain):
+email sync would file that person under their company again, so the review
+says "Keep someone else" and lists each with their company. A person kept
+without a company may.
 After the merge a toast offers Open, and the merged people's old links open the
 person who stays, as do their notifications, listed in Notifications under the
 person who stays. The person kept shows the merge in their Activity section, as
 a company does. The routes take `recordType: "contact"`, and the SDK has
 `crm.merges.previewContacts` and `mergeContacts`. Verify with two throwaway
 contacts on desktop and at phone width: the person who stays has every
-address, pipeline entry, task reference and discussion message.
+address, pipeline entry, task reference and discussion message. For people
+under two companies, check the Companies line, that the kept person stays
+under theirs, and that the other company's Team tab no longer lists them.
 
 Desktop `Search companies` and `Search people` start as outlined icon buttons
 and expand into the shared Email/Tasks search bar. Command-F expands and focuses

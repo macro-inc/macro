@@ -18,6 +18,6 @@ export type MergeBlock =
     }
   | {
       kind: 'different_companies';
-      /** The people who would change company. */
+      /** The people leaving with that address. */
       people: OtherCompanyPerson[];
     };

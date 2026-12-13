@@ -14,7 +14,7 @@ use super::{
     PeopleGroupBlock, PeopleMergeChoice, RoleConflict, SameAddressPerson, SharingRulesChoice,
 };
 use crate::email_rules::{EmailInclusionRule, EmailRuleDefinitionError, EmailRuleSet};
-use crate::generic_email_domains::is_personal_email_domain;
+use crate::generic_email_domains::{is_generic_email_domain, is_personal_email_domain};
 
 /// Who can see a property's values on a record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -403,6 +403,8 @@ pub struct MergingContact {
     pub name: Option<String>,
     /// The company it is filed under, with its name.
     pub company: Option<(Uuid, String)>,
+    /// That company's domains, lowercased.
+    pub company_domains: Vec<String>,
     /// Every address it holds, lowercased.
     pub addresses: Vec<String>,
     /// Its LinkedIn profile, when it has one.
@@ -518,31 +520,74 @@ pub fn plan_role(survivor: &MergingContact, sources: &[MergingContact]) -> RoleP
     }
 }
 
-/// The contact that stays keeps its company, so a person merged away from
-/// another company changes company. As a contact edit may, that needs
-/// personal-provider addresses: anyone holding a work address, or none at
-/// all, blocks the merge until their companies are merged.
-pub fn different_companies_block(
+/// The people merged away from another company than the one the contact that
+/// stays is filed under: it keeps its company, so they leave theirs.
+pub fn leaving_people(
     survivor: &MergingContact,
     sources: &[MergingContact],
-) -> Option<MergeBlock> {
+) -> Vec<OtherCompanyPerson> {
     let survivor_company = survivor.company.as_ref().map(|(id, _)| *id);
-    let people: Vec<OtherCompanyPerson> = sources
+    sources
         .iter()
         .filter_map(|source| {
             let (company_id, company_name) = source.company.as_ref()?;
-            let personal_only = !source.addresses.is_empty()
-                && source.addresses.iter().all(|address| {
-                    address
-                        .rsplit_once('@')
-                        .is_some_and(|(_, domain)| is_personal_email_domain(domain))
-                });
-            (Some(*company_id) != survivor_company && !personal_only).then(|| OtherCompanyPerson {
+            (Some(*company_id) != survivor_company).then(|| OtherCompanyPerson {
                 contact_id: source.contact_id,
                 name: source.name.clone(),
                 company_id: *company_id,
                 company_name: company_name.clone(),
             })
+        })
+        .collect()
+}
+
+/// Email sync files a work address under the company for its domain unless
+/// someone holds it as a further address, or as their primary one under that
+/// company, or a manual contact without a company holds it alone. So a
+/// contact that stays under a company must not take, as its primary address,
+/// a work address on another domain than its company's from someone leaving
+/// another company: when it has no address of its own (it then takes its
+/// oldest), anyone leaving with such an address blocks the merge; otherwise
+/// anyone leaving who holds its primary address does, when sync finds them
+/// by it now (as a further address, or as their primary one on their
+/// company's domain). The merge marks the contact that stays manual, so one
+/// without a company keeps any primary address it takes.
+pub fn different_companies_block(
+    survivor: &MergingContact,
+    sources: &[MergingContact],
+) -> Option<MergeBlock> {
+    survivor.company.as_ref()?;
+    let primary = survivor.addresses.first();
+    let domain_of = |address: &str| {
+        address
+            .rsplit_once('@')
+            .map(|(_, domain)| domain.to_owned())
+    };
+    let is_work = |address: &str| {
+        domain_of(address).is_some_and(|domain| {
+            !is_personal_email_domain(&domain)
+                && !is_generic_email_domain(&domain)
+                && !survivor.company_domains.contains(&domain)
+        })
+    };
+    let found_by = |source: &MergingContact, index: usize, address: &str| {
+        index > 0
+            || domain_of(address).is_some_and(|domain| source.company_domains.contains(&domain))
+    };
+    let people: Vec<OtherCompanyPerson> = leaving_people(survivor, sources)
+        .into_iter()
+        .filter(|person| {
+            sources
+                .iter()
+                .filter(|source| source.contact_id == person.contact_id)
+                .any(|source| {
+                    source.addresses.iter().enumerate().any(|(index, address)| {
+                        is_work(address)
+                            && primary.is_none_or(|own| {
+                                own == address && found_by(source, index, address)
+                            })
+                    })
+                })
         })
         .collect();
     (!people.is_empty()).then_some(MergeBlock::DifferentCompanies { people })

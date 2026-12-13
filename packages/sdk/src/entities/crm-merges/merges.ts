@@ -133,7 +133,7 @@ function reviewKey(revision: string): string {
  *
  * ## Merging people
  *
- * One person sometimes shows up as several contacts, one per address they mail from. Merge them the same way with `crm.merges.previewContacts` and `mergeContacts`. The contact that stays keeps its name, company, primary address and values; the others' addresses and mailboxes join it, and their pipeline entries, references, discussions and favorites move to it. A person filed under another company with a work address, or no address, blocks the merge (`merge_conflict` with `different_companies`): merge their companies first, or keep a contact filed under their company. A person under another company with only personal-provider addresses may join.
+ * One person sometimes shows up as several contacts, one per address they mail from. Merge them the same way with `crm.merges.previewContacts` and `mergeContacts`. The contact that stays keeps its name, company, primary address and values; the others' addresses and mailboxes join it, and their pipeline entries, references, discussions and favorites move to it. People merged from another company leave it, and the review lists them in `leavingPeople`. A contact that stays under a company can't take, as its primary address, a leaving person's work address on another domain than its company's, because it has none of its own, or its primary is one they hold as a further address or as their own primary on their company's domain: email sync would file that person under their company again, so the review is blocked (`merge_conflict` with `different_companies`, listing them). Keep one of them instead.
  */
 export class CrmMergeNamespace {
   constructor(private readonly client: MacroClient) {}

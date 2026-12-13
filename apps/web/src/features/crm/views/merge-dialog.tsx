@@ -1196,6 +1196,12 @@ function ReviewBody(props: {
   /** The people merges that run with a company merge. */
   people?: JSX.Element;
 }) {
+  const leavingName = (person: MergeOtherCompanyPerson) => {
+    const source = props.review.sources.find(
+      (source) => source.id === person.contactId
+    );
+    return source ? mergeName(source) : (person.name ?? '');
+  };
   return (
     <div class="space-y-4">
       <ReviewSections
@@ -1204,6 +1210,22 @@ function ReviewBody(props: {
         survivor={props.survivor}
         valueLabel={props.valueLabel}
       />
+      <Show when={props.review.leavingPeople?.length}>
+        <Section title={t('crm.mergeLeavingCompanies')}>
+          <ul class="space-y-1 text-sm text-ink">
+            <For each={props.review.leavingPeople}>
+              {(person) => (
+                <li>
+                  {t('crm.mergeLeavesCompany', {
+                    name: leavingName(person),
+                    company: person.companyName,
+                  })}
+                </li>
+              )}
+            </For>
+          </ul>
+        </Section>
+      </Show>
       {props.people}
       <Section title={t('crm.mergeEmailSync')}>
         <ul class="space-y-1 text-sm text-ink">

@@ -1280,7 +1280,40 @@ it('shows the role a merge of people keeps beside the one it drops', async () =>
   expect(table?.textContent).toContain('Pat L.');
 });
 
-it('lists people under another company, and offers no merge', async () => {
+it('says who a merge of people takes from another company, and offers the merge', async () => {
+  fixture.commands = {
+    review: vi.fn(async () => ({
+      ok: true as const,
+      value: peopleReview({
+        sources: [
+          {
+            id: 'pat-l',
+            name: 'Pat Lee',
+            label: 'Pat Lee (pat@globex.example.com)',
+          },
+        ],
+        leavingPeople: [
+          {
+            contactId: 'pat-l',
+            name: 'Pat Lee',
+            companyId: 'globex',
+            companyName: 'Globex',
+          },
+        ],
+      }),
+    })),
+    commit: vi.fn(),
+  };
+  open([PAT, PAT_L], 'contact');
+  await reviewKeeping('Pat Lee');
+
+  expect(document.body.textContent).toContain(
+    'Pat Lee (pat@globex.example.com) leaves Globex'
+  );
+  expect(screen.getByRole('button', { name: 'Merge 2 people' })).toBeTruthy();
+});
+
+it('lists the people a merge would add back to their company, and offers no merge', async () => {
   fixture.commands = {
     review: vi.fn(async () => ({
       ok: true as const,
@@ -1304,7 +1337,7 @@ it('lists people under another company, and offers no merge', async () => {
   fireEvent.click(screen.getByRole('radio', { name: /Pat Lee/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Review merge' }));
 
-  await screen.findByText('Some of these people are under other companies');
+  await screen.findByText('Keep someone else');
   expect(document.body.textContent).toContain('Pat L. in Globex');
   expect(screen.queryByRole('button', { name: /^Merge / })).toBeNull();
   expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();

@@ -934,11 +934,12 @@ export default {
     one: 'Merge {{count}} person',
     other: 'Merge {{count}} people',
   },
-  mergeDifferentCompaniesTitle:
-    'Some of these people are under other companies',
+  mergeDifferentCompaniesTitle: 'Keep someone else',
   mergeDifferentCompaniesBody:
-    'Someone under another company with a work address, or no address, can’t change company in a merge. Merge their companies first, or keep someone filed under theirs.',
+    'Email sync would add these people back to their companies. Keep one of them instead.',
   mergeDifferentCompaniesPerson: '{{name}} in {{company}}',
+  mergeLeavingCompanies: 'Companies',
+  mergeLeavesCompany: '{{name}} leaves {{company}}',
   mergePeopleBlockedTitle: 'These people can’t be merged yet',
   mergePeopleRefusePermission: 'Only team admins and owners can merge people.',
   mergePeopleRefuseUnavailable:

@@ -33,6 +33,8 @@ pub(crate) struct MergeContact {
     pub(crate) name: String,
     /// The company it is filed under, with that company's name.
     pub(crate) company: Option<(Uuid, String)>,
+    /// That company's domains, lowercased.
+    pub(crate) company_domains: Vec<String>,
     /// Whether its company syncs mail; `true` without a company.
     pub(crate) syncs: bool,
     /// Every address it holds, lowercased: the primary first, then oldest.
@@ -92,6 +94,7 @@ impl ContactMergeState {
             contact_id: contact.id,
             name: contact.own_name.clone(),
             company: contact.company.clone(),
+            company_domains: contact.company_domains.clone(),
             addresses: contact.addresses.clone(),
             linkedin_url: contact.linkedin_url.clone(),
             role: contact.role.clone(),
@@ -174,7 +177,8 @@ impl CompaniesRepositoryImpl {
                       ct.hidden OR COALESCE(co.hidden, FALSE) AS "hidden!",
                       (ct.visibility = 'private' OR COALESCE(co.visibility = 'private', FALSE)) AS "is_private!",
                       COALESCE(co.email_sync, TRUE) AS "syncs!",
-                      COALESCE(co.custom_name, primary_domain.name, primary_domain.domain, 'Unnamed company') AS "company_name!"
+                      COALESCE(co.custom_name, primary_domain.name, primary_domain.domain, 'Unnamed company') AS "company_name!",
+                      ARRAY(SELECT LOWER(d.domain) FROM crm_domains d WHERE d.company_id = ct.company_id ORDER BY d.created_at, d.id) AS "company_domains!"
                FROM UNNEST($1::uuid[]) AS wanted(id)
                CROSS JOIN LATERAL (
                    SELECT id, team_id, company_id, name, email, linkedin_url, role, hidden, visibility, user_id FROM crm_contacts
@@ -279,6 +283,7 @@ impl CompaniesRepositoryImpl {
                 company: row
                     .company_id
                     .map(|company| (company, row.company_name.clone())),
+                company_domains: row.company_domains.clone(),
                 syncs: row.syncs,
                 addresses: held,
                 added,

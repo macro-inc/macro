@@ -323,7 +323,8 @@ pub struct SameAddressPerson {
     pub archived: bool,
 }
 
-/// A person a contact merge would move to another company.
+/// A person a contact merge takes from another company than the one the
+/// contact that stays is filed under.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct OtherCompanyPerson {
@@ -347,12 +348,14 @@ pub enum MergeBlock {
         /// Every person involved, archived ones too.
         people: Vec<SameAddressPerson>,
     },
-    /// People merged away are filed under another company than the contact
-    /// that stays and hold a work address, or no address, so they can't
-    /// change company, as a contact edit couldn't move them: merge the
-    /// companies first, or keep a contact filed under their company.
+    /// The contact that stays, filed under a company, would take a work
+    /// address of people leaving another company, on another domain than its
+    /// company's, as its primary address: it has none of its own, or its
+    /// primary is one they hold as a further address or as their own primary
+    /// on their company's domain. Email sync would file them under that
+    /// company again, so keep one of them instead.
     DifferentCompanies {
-        /// The people who would change company.
+        /// The people leaving with that address.
         people: Vec<OtherCompanyPerson>,
     },
 }
@@ -511,6 +514,11 @@ pub struct MergePreview {
     pub email_sync: MergeEmailSync,
     /// Teammates' sharing rules naming a record merged away.
     pub sharing_rules: Option<SharingRulesPreview>,
+    /// For a people merge, the people merged away who leave another company:
+    /// the person kept stays under theirs. Older servers omit it.
+    #[schema(required = false)]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub leaving_people: Vec<OtherCompanyPerson>,
     /// Set when the merge can't go ahead.
     pub blocked: Option<MergeBlock>,
     /// For a company merge whose people share addresses across the

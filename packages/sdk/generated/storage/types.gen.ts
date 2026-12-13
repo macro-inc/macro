@@ -18014,7 +18014,7 @@ export type MergeBlock = {
 } | {
     kind: 'different_companies';
     /**
-     * The people who would change company.
+     * The people leaving with that address.
      */
     people: Array<OtherCompanyPerson>;
 };
@@ -18179,6 +18179,11 @@ export type MergePreview = {
      * its own first.
      */
     identifiers: Array<string>;
+    /**
+     * For a people merge, the people merged away who leave another company:
+     * the person kept stays under theirs. Older servers omit it.
+     */
+    leavingPeople?: Array<OtherCompanyPerson>;
     linkedinConflict?: null | LinkedinConflict;
     /**
      * What moves.
@@ -19837,7 +19842,8 @@ export type OptionRename = {
 };
 
 /**
- * A person a contact merge would move to another company.
+ * A person a contact merge takes from another company than the one the
+ * contact that stays is filed under.
  */
 export type OtherCompanyPerson = {
     /**

@@ -6,7 +6,8 @@
  */
 
 /**
- * A person a contact merge would move to another company.
+ * A person a contact merge takes from another company than the one the
+ * contact that stays is filed under.
  */
 export interface OtherCompanyPerson {
   /** The company it is filed under. */

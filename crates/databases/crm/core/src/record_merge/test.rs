@@ -6,8 +6,9 @@ use uuid::Uuid;
 use super::plan::{
     FiledPerson, LinkedinPlan, MergedName, MergingContact, RecordValue, RolePlan, SameAddressGroup,
     ValueVisibility, different_companies_block, group_block, group_keep, kept_record_name,
-    merged_record_names, people_merges_match, plan_linkedin, plan_role, plan_values,
-    request_fingerprint, rewrite_sharing_rules, same_address_block, same_address_groups,
+    leaving_people, merged_record_names, people_merges_match, plan_linkedin, plan_role,
+    plan_values, request_fingerprint, rewrite_sharing_rules, same_address_block,
+    same_address_groups,
 };
 use super::*;
 use crate::email_rules::{
@@ -238,59 +239,154 @@ fn people_sharing_an_address_across_records_block_the_merge_archived_ones_too() 
 /// A consumer provider; no reserved example domain is one.
 const PERSONAL_DOMAIN: &str = "gmail.com";
 
-#[test]
-fn people_under_another_company_with_a_work_address_block_a_contact_merge() {
-    let contact = |n: u128, company: Option<u128>, addresses: &[&str]| MergingContact {
+fn merging(n: u128, company: Option<u128>, addresses: &[&str]) -> MergingContact {
+    MergingContact {
         contact_id: id(n),
         name: Some(format!("Person {n}")),
         company: company.map(|company| (id(company), format!("Company {company}"))),
+        company_domains: Vec::new(),
         addresses: addresses
             .iter()
             .map(|address| address.to_string())
             .collect(),
         linkedin_url: None,
         role: None,
-    };
-    let survivor = contact(1, Some(10), &["pat@a.example.com"]);
+    }
+}
+
+#[test]
+fn people_merged_from_other_companies_leave_them_for_the_company_kept() {
+    let survivor = merging(1, Some(10), &["pat@a.example.com"]);
     let personal = format!("pat@{PERSONAL_DOMAIN}");
+    let sources = [
+        merging(2, Some(10), &["pat.r@a.example.com"]),
+        merging(3, None, &["pat@c.example.com"]),
+        merging(4, Some(11), &["pat@b.example.com"]),
+        merging(5, Some(12), &[]),
+        merging(6, Some(11), &[personal.as_str()]),
+    ];
 
     assert_eq!(
-        different_companies_block(
-            &survivor,
+        different_companies_block(&survivor, &sources),
+        None,
+        "a work address joins the person kept as a further one"
+    );
+    assert_eq!(
+        leaving_people(&survivor, &sources)
+            .iter()
+            .map(|person| (
+                person.contact_id,
+                person.company_id,
+                person.company_name.as_str()
+            ))
+            .collect::<Vec<_>>(),
+        vec![
+            (id(4), id(11), "Company 11"),
+            (id(5), id(12), "Company 12"),
+            (id(6), id(11), "Company 11"),
+        ],
+        "the same company, or none, isn't left"
+    );
+    assert_eq!(
+        leaving_people(&merging(1, None, &[]), &sources)
+            .iter()
+            .map(|person| person.contact_id)
+            .collect::<Vec<_>>(),
+        vec![id(2), id(4), id(5), id(6)],
+    );
+}
+
+#[test]
+fn a_person_kept_under_a_company_never_takes_a_leaving_work_address_as_primary() {
+    let personal = format!("pat@{PERSONAL_DOMAIN}");
+    let blocked =
+        |survivor: &MergingContact, sources: &[MergingContact]| match different_companies_block(
+            survivor, sources,
+        ) {
+            Some(MergeBlock::DifferentCompanies { people }) => {
+                people.iter().map(|person| person.contact_id).collect()
+            }
+            _ => Vec::new(),
+        };
+
+    let without_address = merging(1, Some(10), &[]);
+    assert_eq!(
+        blocked(
+            &without_address,
             &[
-                contact(2, Some(10), &["pat.r@a.example.com"]),
-                contact(3, None, &["pat@b.example.com"]),
-                contact(4, Some(11), &[personal.as_str()]),
+                merging(2, Some(11), &[personal.as_str(), "pat@b.example.com"]),
+                merging(3, Some(12), &[]),
+                merging(4, Some(11), &[personal.as_str()]),
+                merging(5, Some(10), &["pat@a.example.com"]),
             ],
         ),
-        None,
-        "the same company, no company, or only personal addresses may join it"
+        vec![id(2)],
+        "with no address of their own, they would take the work one as primary"
     );
 
-    let Some(MergeBlock::DifferentCompanies { people }) = different_companies_block(
-        &survivor,
-        &[
-            contact(5, Some(11), &[personal.as_str(), "pat@b.example.com"]),
-            contact(6, Some(12), &[]),
-            contact(7, Some(11), &[personal.as_str()]),
-        ],
-    ) else {
-        panic!("expected a block");
-    };
+    let sharing = merging(1, Some(10), &["pat@b.example.com", "pat@a.example.com"]);
+    let mut on_their_domain = merging(2, Some(11), &["pat@b.example.com"]);
+    on_their_domain.company_domains = vec!["b.example.com".into()];
     assert_eq!(
-        people
-            .iter()
-            .map(|person| (person.contact_id, person.company_id))
-            .collect::<Vec<_>>(),
-        vec![(id(5), id(11)), (id(6), id(12))],
-        "a work address, or no address to change company with, blocks it"
+        blocked(
+            &sharing,
+            &[
+                on_their_domain,
+                merging(3, Some(12), &["pat@a.example.com"]),
+                merging(4, Some(13), &["pat@d.example.com", "pat@b.example.com"]),
+            ],
+        ),
+        vec![id(2), id(4)],
+        "sharing their primary with someone sync finds by it: as their primary on their company's domain, or a further one"
+    );
+    assert_eq!(
+        blocked(&sharing, &[merging(2, Some(11), &["pat@b.example.com"])]),
+        Vec::<Uuid>::new(),
+        "two primaries on a third company's domain: sync files that address the same way after the merge"
+    );
+    assert_eq!(
+        blocked(
+            &merging(1, Some(10), &[]),
+            &[merging(
+                2,
+                Some(11),
+                &["pat@mail.test", "pat@lists.example"]
+            )]
+        ),
+        Vec::<Uuid>::new(),
+        "sync never files a generic provider's address"
     );
 
-    let unfiled = contact(1, None, &["pat@a.example.com"]);
-    assert!(
-        different_companies_block(&unfiled, &[contact(2, Some(10), &["pat@a.example.com"])])
-            .is_some(),
-        "a person on a company's domain can't leave it for a contact without one"
+    assert_eq!(
+        blocked(
+            &merging(1, None, &[]),
+            &[merging(2, Some(11), &["pat@b.example.com"])]
+        ),
+        Vec::<Uuid>::new(),
+        "without a company, the person kept keeps the address they take"
+    );
+
+    let mut on_own_domain = merging(1, Some(10), &["pat@a.example.com"]);
+    on_own_domain.company_domains = vec!["a.example.com".into()];
+    assert_eq!(
+        blocked(
+            &on_own_domain,
+            &[merging(2, Some(11), &["pat@a.example.com"])]
+        ),
+        Vec::<Uuid>::new(),
+        "an address on their own company's domain is filed under it"
+    );
+    on_own_domain.addresses.clear();
+    assert_eq!(
+        blocked(
+            &on_own_domain,
+            &[
+                merging(2, Some(11), &["pat@a.example.com"]),
+                merging(3, Some(12), &["pat@a.example.com", "pat@c.example.com"]),
+            ],
+        ),
+        vec![id(3)],
+        "any other work address could still become their primary one"
     );
 }
 
@@ -997,6 +1093,7 @@ mod service {
                 kept_out: Vec::new(),
             },
             sharing_rules: None,
+            leaving_people: Vec::new(),
             blocked: None,
             people_merges: None,
             pipeline_moves: vec![
@@ -1267,6 +1364,7 @@ fn linkedin_person(n: u128, url: Option<&str>) -> MergingContact {
         contact_id: id(n),
         name: None,
         company: None,
+        company_domains: Vec::new(),
         addresses: Vec::new(),
         linkedin_url: url.map(str::to_owned),
         role: None,
@@ -1344,6 +1442,7 @@ fn person_with_role(n: u128, role: Option<&str>) -> MergingContact {
         contact_id: id(n),
         name: None,
         company: None,
+        company_domains: Vec::new(),
         addresses: Vec::new(),
         linkedin_url: None,
         role: role.map(str::to_owned),

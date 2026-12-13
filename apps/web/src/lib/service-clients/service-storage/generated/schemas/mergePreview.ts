@@ -11,6 +11,7 @@ import type { MergedRecord } from './mergedRecord.ts';
 import type { MergeEmailSync } from './mergeEmailSync.ts';
 import type { MergeMoves } from './mergeMoves.ts';
 import type { MergeRecordType } from './mergeRecordType.ts';
+import type { OtherCompanyPerson } from './otherCompanyPerson.ts';
 import type { PeopleMerges } from './peopleMerges.ts';
 import type { RoleConflict } from './roleConflict.ts';
 import type { SharedPipeline } from './sharedPipeline.ts';
@@ -30,6 +31,11 @@ export interface MergePreview {
    * its own first.
    */
   identifiers: string[];
+  /**
+   * For a people merge, the people merged away who leave another company:
+   * the person kept stays under theirs. Older servers omit it.
+   */
+  leavingPeople?: OtherCompanyPerson[];
   linkedinConflict?: null | LinkedinConflict;
   /** What moves. */
   moves: MergeMoves;

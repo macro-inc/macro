@@ -47,11 +47,11 @@ use crm_core::pipeline_workflows::*;
 use crm_core::pipelines::{PipelineRecordType, PipelineServiceImpl, PipelineSharing};
 use crm_core::record_merge::{
     DroppedLinkedin, DroppedRole, LinkedinConflict, MAX_PEOPLE_MERGES, MergeBlock, MergeCommand,
-    MergeError, MergePreview, MergeRecordType, MergeScope, MergeTargets, PeopleGroupBlock,
-    PeopleMergeChoice, RoleConflict, SharingRulesChoice,
+    MergeError, MergePreview, MergeRecordType, MergeScope, MergeTargets, OtherCompanyPerson,
+    PeopleGroupBlock, PeopleMergeChoice, RoleConflict, SharingRulesChoice,
     service::{RecordMergeRepository, SharingOwner},
 };
-use crm_core::service::CrmServiceImpl;
+use crm_core::service::{CrmService, CrmServiceImpl};
 use crm_core::stages::DefaultStageStore;
 
 const OWNER: &str = "macro|merge-owner@example.com";
@@ -1847,9 +1847,6 @@ async fn a_pipeline_cell_another_merge_is_writing_is_read_after_it(pool: PgPool)
 
 const CONTACTS_PROPERTY: &str = "00000001-0000-0000-0000-000000000013";
 
-/// A consumer provider; no reserved example domain is one.
-const PERSONAL_DOMAIN: &str = "gmail.com";
-
 fn contact_targets(survivor: Uuid, sources: &[Uuid]) -> MergeTargets {
     MergeTargets::new(MergeRecordType::Contact, survivor, sources.iter().copied()).unwrap()
 }
@@ -2365,64 +2362,6 @@ async fn a_contact_merge_moves_addresses_mailboxes_and_everything_naming_the_mer
             "{owner}.{table} is logged"
         );
     }
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_person_under_another_company_with_a_work_address_blocks_a_contact_merge(pool: PgPool) {
-    let world = World::new(pool.clone()).await;
-    let acme = world.company("Acme", true, &["acme.example.com"]).await;
-    let globex = world.company("Globex", true, &["globex.example.com"]).await;
-    let stays = world
-        .contact(Some(acme), Some("Pat"), &["pat@acme.example.com"], 1)
-        .await;
-    let at_work = world
-        .contact(Some(globex), Some("Pat G."), &["pat@globex.example.com"], 1)
-        .await;
-
-    let blocked = contact_targets(stays, &[at_work]);
-    let preview = world
-        .merges
-        .preview(&world.scope(), &blocked, &[])
-        .await
-        .unwrap();
-    let Some(MergeBlock::DifferentCompanies { people }) = preview.blocked.clone() else {
-        panic!("expected the different-companies block");
-    };
-    assert_eq!(
-        people
-            .iter()
-            .map(|person| (
-                person.contact_id,
-                person.company_id,
-                person.company_name.as_str()
-            ))
-            .collect::<Vec<_>>(),
-        vec![(at_work, globex, "Globex")]
-    );
-    assert!(matches!(
-        world.merge(&blocked, SharingRulesChoice::Keep).await,
-        Err(MergeError::Conflict(MergeBlock::DifferentCompanies { .. }))
-    ));
-
-    let address = format!("pat@{PERSONAL_DOMAIN}");
-    let personal = world
-        .contact(Some(globex), Some("Pat"), &[address.as_str()], 1)
-        .await;
-    world
-        .merge(
-            &contact_targets(stays, &[personal]),
-            SharingRulesChoice::Keep,
-        )
-        .await
-        .unwrap();
-    let company: Option<Uuid> = world
-        .scalar("SELECT company_id FROM crm_contacts WHERE id = $1", stays)
-        .await;
-    assert_eq!(
-        company,
-        Some(acme),
-        "only personal addresses may join another company"
-    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -4576,4 +4515,204 @@ async fn merges_and_pipeline_record_entries_enforce_private_record_ownership_and
             .is_empty(),
         "admin must not discover shared pipeline entries by probing another member's private company id"
     );
+}
+
+/// A mailbox that files the team's mail, and mail from `email` through it, as
+/// email sync files it.
+async fn sync_mail(world: &World, link: Uuid, email: &str) {
+    let now = chrono::Utc::now();
+    insert_interaction(&world.pool, link, email, now, true)
+        .await
+        .unwrap();
+    CrmServiceImpl::new(
+        CompaniesRepositoryImpl::new(world.pool.clone()),
+        NoOpCompanyMetadataResolver,
+    )
+    .populate_contact(
+        &world.team,
+        &link,
+        "merge-owner@example.com",
+        email,
+        Some("Synced Name"),
+        now - chrono::Duration::days(1),
+        now,
+        true,
+    )
+    .await
+    .unwrap();
+}
+
+async fn shared_mailbox(world: &World) -> Uuid {
+    let link = insert_email_link(&world.pool, OWNER, "merge-owner@example.com")
+        .await
+        .unwrap();
+    consent_to_mailbox(&world.pool, world.team, link)
+        .await
+        .unwrap();
+    link
+}
+
+async fn team_people(world: &World) -> Vec<(Uuid, Option<Uuid>)> {
+    sqlx::query!(
+        "SELECT id, company_id FROM crm_contacts WHERE team_id = $1 ORDER BY id",
+        world.team
+    )
+    .fetch_all(&world.pool)
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|row| (row.id, row.company_id))
+    .collect()
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_person_merged_from_another_company_leaves_it_and_their_mail_finds_the_person_kept(
+    pool: PgPool,
+) {
+    let world = World::new(pool.clone()).await;
+    let link = shared_mailbox(&world).await;
+    let acme = world.company("Acme", true, &["acme.example.com"]).await;
+    let beta = world.company("Beta", true, &["beta.example.com"]).await;
+    let kept = world
+        .contact(Some(beta), Some("Pat"), &["pat@beta.example.com"], 1)
+        .await;
+    let leaving = world
+        .contact(Some(acme), Some("Pat"), &["pat@acme.example.com"], 1)
+        .await;
+
+    let merge = contact_targets(kept, &[leaving]);
+    let preview = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
+    assert_eq!(preview.blocked, None);
+    assert_eq!(
+        preview.leaving_people,
+        vec![OtherCompanyPerson {
+            contact_id: leaving,
+            name: Some("Pat".into()),
+            company_id: acme,
+            company_name: "Acme".into(),
+        }]
+    );
+    assert_eq!(
+        preview.identifiers,
+        vec!["pat@beta.example.com", "pat@acme.example.com"]
+    );
+    world.merge(&merge, SharingRulesChoice::Keep).await.unwrap();
+    assert_eq!(team_people(&world).await, vec![(kept, Some(beta))]);
+
+    // Mail from the address it brought finds the person kept, under Beta,
+    // and files nobody new under Acme.
+    sync_mail(&world, link, "pat@acme.example.com").await;
+    assert_eq!(team_people(&world).await, vec![(kept, Some(beta))]);
+    let sources: i64 = world
+        .scalar(
+            "SELECT COUNT(*) FROM crm_contact_sources WHERE contact_id = $1",
+            kept,
+        )
+        .await;
+    assert_eq!(sources, 1);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_person_kept_under_a_company_never_takes_a_leaving_persons_work_address_as_primary(
+    pool: PgPool,
+) {
+    let world = World::new(pool.clone()).await;
+    let link = shared_mailbox(&world).await;
+    let acme = world.company("Acme", true, &["acme.example.com"]).await;
+    let beta = world.company("Beta", true, &["beta.example.com"]).await;
+    let refused = |people: &[Uuid]| {
+        let people = people.to_vec();
+        move |block: Option<MergeBlock>| match block {
+            Some(MergeBlock::DifferentCompanies { people: named }) => {
+                named
+                    .iter()
+                    .map(|person| person.contact_id)
+                    .collect::<Vec<_>>()
+                    == people
+            }
+            _ => false,
+        }
+    };
+
+    // Kept with no address of their own, they would take Acme's as their
+    // primary one: mail from it would file Pat under Acme again.
+    let no_address = world.contact(Some(beta), Some("Pat"), &[], 1).await;
+    let pat = world
+        .contact(Some(acme), Some("Pat"), &["pat@acme.example.com"], 1)
+        .await;
+    let merge = contact_targets(no_address, &[pat]);
+    let preview = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
+    assert!(refused(&[pat])(preview.blocked.clone()));
+    let command = reviewed_command(&world, &merge).await;
+    assert!(matches!(
+        world.merges.commit(&world.scope(), &command).await,
+        Err(MergeError::Conflict(MergeBlock::DifferentCompanies { .. }))
+    ));
+
+    // Kept under Beta while sharing Sam's address under Acme: the same.
+    let sam_beta = world
+        .contact(Some(beta), Some("Sam"), &["sam@acme.example.com"], 1)
+        .await;
+    let sam_acme = world
+        .contact(Some(acme), Some("Sam"), &["sam@acme.example.com"], 1)
+        .await;
+    let preview = world
+        .merges
+        .preview(&world.scope(), &contact_targets(sam_beta, &[sam_acme]), &[])
+        .await
+        .unwrap();
+    assert!(refused(&[sam_acme])(preview.blocked));
+
+    // Keeping the one under Acme instead merges them, and sticks.
+    world
+        .merge(
+            &contact_targets(sam_acme, &[sam_beta]),
+            SharingRulesChoice::Keep,
+        )
+        .await
+        .unwrap();
+    sync_mail(&world, link, "sam@acme.example.com").await;
+    let sams: i64 = world
+        .scalar(
+            "SELECT COUNT(*) FROM crm_contact_emails WHERE contact_id IN (SELECT id FROM crm_contacts WHERE team_id = $1) AND email = 'sam@acme.example.com'",
+            world.team,
+        )
+        .await;
+    assert_eq!(sams, 1);
+
+    // Kept without a company, they keep the address they take: the merge
+    // makes them a manual contact, which sync leaves where it is.
+    let unfiled = world.contact(None, Some("Lee"), &[], 1).await;
+    let lee = world
+        .contact(Some(acme), Some("Lee"), &["lee@acme.example.com"], 1)
+        .await;
+    let merge = contact_targets(unfiled, &[lee]);
+    let preview = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
+    assert_eq!(preview.blocked, None);
+    world.merge(&merge, SharingRulesChoice::Keep).await.unwrap();
+    sync_mail(&world, link, "lee@acme.example.com").await;
+    let lees: Vec<(Uuid, Option<Uuid>)> = sqlx::query!(
+        "SELECT ct.id, ct.company_id FROM crm_contacts ct JOIN crm_contact_emails e ON e.contact_id = ct.id
+         WHERE ct.team_id = $1 AND e.email = 'lee@acme.example.com'",
+        world.team
+    )
+    .fetch_all(&world.pool)
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|row| (row.id, row.company_id))
+    .collect();
+    assert_eq!(lees, vec![(unfiled, None)]);
 }

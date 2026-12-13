@@ -16611,13 +16611,13 @@ export const PreviewCrmMergeResponse = zod
                           .describe('Contact name, when it has one.'),
                       })
                       .describe(
-                        'A person a contact merge would move to another company.'
+                        'A person a contact merge takes from another company than the one the\ncontact that stays is filed under.'
                       )
                   )
-                  .describe('The people who would change company.'),
+                  .describe('The people leaving with that address.'),
               })
               .describe(
-                "People merged away are filed under another company than the contact\nthat stays and hold a work address, or no address, so they can't\nchange company, as a contact edit couldn't move them: merge the\ncompanies first, or keep a contact filed under their company."
+                "The contact that stays, filed under a company, would take a work\naddress of people leaving another company, on another domain than its\ncompany's, as its primary address: it has none of its own, or its\nprimary is one they hold as a further address or as their own primary\non their company's domain. Email sync would file them under that\ncompany again, so keep one of them instead."
               ),
           ])
           .describe("Set when the merge can't go ahead."),
@@ -16662,6 +16662,28 @@ export const PreviewCrmMergeResponse = zod
       .array(zod.string())
       .describe(
         'The domains (or addresses) the record that stays has after the merge,\nits own first.'
+      ),
+    leavingPeople: zod
+      .array(
+        zod
+          .object({
+            companyId: zod.uuid().describe('The company it is filed under.'),
+            companyName: zod
+              .string()
+              .describe("That company's name, as listings show it."),
+            contactId: zod.uuid().describe('Contact id.'),
+            name: zod
+              .string()
+              .nullish()
+              .describe('Contact name, when it has one.'),
+          })
+          .describe(
+            'A person a contact merge takes from another company than the one the\ncontact that stays is filed under.'
+          )
+      )
+      .optional()
+      .describe(
+        'For a people merge, the people merged away who leave another company:\nthe person kept stays under theirs. Older servers omit it.'
       ),
     linkedinConflict: zod
       .union([

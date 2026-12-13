@@ -76,6 +76,7 @@ Next, choose the record to keep. A company keeps its name, primary domain, and v
 - What moves to it: people, pipeline entries, linked items, and discussion messages.
 - **Pipelines** where it ends up with more than one entry. Those entries stay separate.
 - **Different values**: where the records disagree, the value of the record you keep wins.
+- **Companies**, when you merge people under different companies: who leaves theirs, as in **Robin Okafor leaves Acme**. The person you keep stays under their company, and the others' addresses join them.
 - **Email sync** for the record you keep.
 - **Teammates’ email sharing**, when a teammate shares mail from a record being merged. Choose **Keep sharing the same mail** or **Stop sharing it**. Each of those teammates gets a notification that their CRM email sharing changed, which opens **Settings → CRM**.
 
@@ -87,7 +88,7 @@ Some merges can't go ahead, and the review says why:
 
 - People who share an email address can't be merged with their companies when one of them is archived. Press **Restore** beside them in the review, and the review runs again with them included.
 - One merge takes up to 11 people in a group, and up to 50 groups. When the companies have more, the review says so, and lists no cards when there are more than 50 groups. Merging fewer companies at a time can bring a merge within both limits.
-- A person under another company with a work address, or with no address, blocks a merge of people. Merge their companies first.
+- When the person you keep is under a company, they can't take their primary address from someone leaving another company if it's a work address on another domain than their company's. That happens when they have no address of their own, or when that person also has their primary address, as an extra address or as their own primary on their company's domain. Email sync would add that person back to their company, so the review says **Keep someone else**. Keep that person instead.
 - An archived record has to be restored first.
 
 If the review doesn't load, press **Try again**. If something changed since the review, Macro shows it again before you merge. If Macro couldn't confirm a merge, merge again: it won't merge twice.

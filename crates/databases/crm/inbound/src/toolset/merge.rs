@@ -231,7 +231,7 @@ fn merge_error(error: MergeError) -> ToolCallError {
             people.len()
         ),
         MergeError::Conflict(MergeBlock::DifferentCompanies { people }) => format!(
-            "merge_conflict: {} people are filed under another company than the contact that stays, with a work address or none; merge the companies first, or keep a contact filed under their company",
+            "merge_conflict: the contact that stays would take a work address of {} people leaving another company, on another domain than its own company's, as its primary address, so email sync would file them under that company again; keep one of them instead",
             people.len()
         ),
         MergeError::AlreadyMerged {
