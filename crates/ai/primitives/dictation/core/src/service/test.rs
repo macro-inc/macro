@@ -17,7 +17,7 @@ struct FakeProvider {
 }
 
 impl TranscriptionProvider for Arc<FakeProvider> {
-    fn model_id(&self) -> &'static str {
+    fn model_id(&self) -> &str {
         "whisper-1"
     }
 

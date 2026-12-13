@@ -1670,7 +1670,11 @@ async fn run_server() -> anyhow::Result<()> {
     );
     let dictation_state = dictation_inbound::axum_router::DictationRouterState::new(
         dictation_core::DictationServiceImpl::new(
-            dictation_outbound::WhisperTranscriber::new(&config.openai_api_key)?,
+            dictation_outbound::WhisperTranscriber::new(
+                &config.openai_api_key,
+                &config.whisper_api_base,
+                &config.whisper_model,
+            )?,
             dictation_outbound::SymphoniaRecordingInspector,
             ai_usage_outbound::composition::pg_recorder_with_enforcement(
                 db.clone(),

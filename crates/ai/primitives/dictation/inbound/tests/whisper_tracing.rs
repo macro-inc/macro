@@ -7,6 +7,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate, matchers::method};
 use {
     dictation_core::DictationError, dictation_core::Recording,
     dictation_core::TranscriptionProvider, dictation_outbound::OpenaiApiKey,
+    dictation_outbound::WhisperApiBase, dictation_outbound::WhisperModel,
     dictation_outbound::WhisperTranscriber,
 };
 
@@ -33,7 +34,15 @@ impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for CapturedLogs {
 
 #[tokio::test]
 async fn malformed_provider_responses_never_log_transcript_content() {
-    for status in [200, 400] {
+    for (status, model, expected_model) in [
+        (200, WhisperModel::Unset, "whisper-1"),
+        (400, WhisperModel::Unset, "whisper-1"),
+        (
+            400,
+            WhisperModel::Comptime("custom-transcribe"),
+            "custom-transcribe",
+        ),
+    ] {
         let server = MockServer::start().await;
         Mock::given(method("POST"))
             .respond_with(ResponseTemplate::new(status).set_body_json(
@@ -50,9 +59,10 @@ async fn malformed_provider_responses_never_log_transcript_content() {
             .with_max_level(tracing::Level::TRACE)
             .with_writer(logs.clone())
             .finish();
-        let transcriber = WhisperTranscriber::with_api_base(
+        let transcriber = WhisperTranscriber::new(
             &OpenaiApiKey::Comptime("test-server-key"),
-            Some(&format!("{}/v1", server.uri())),
+            &WhisperApiBase::Runtime(format!("{}/v1", server.uri()).into()),
+            &model,
         )
         .unwrap();
         let recording = Recording::new(
@@ -72,6 +82,11 @@ async fn malformed_provider_responses_never_log_transcript_content() {
         );
         assert!(!output.contains("PRIVATE_TRANSCRIPT_SENTINEL"));
         assert!(!output.contains("test-server-key"));
-        assert!(output.contains("gen_ai.request.model=\"whisper-1\""));
+        assert!(
+            output.contains("whisper.transcribe")
+                && output.contains(&format!("gen_ai.request.model=\"{expected_model}\""))
+                && output.contains(&format!("otel.name=transcribe {expected_model}")),
+            "span must report the requested model: {output}"
+        );
     }
 }

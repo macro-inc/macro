@@ -7,4 +7,4 @@ pub mod media;
 pub mod whisper;
 
 pub use media::SymphoniaRecordingInspector;
-pub use whisper::{OpenaiApiKey, WhisperTranscriber};
+pub use whisper::{OpenaiApiKey, WhisperApiBase, WhisperModel, WhisperTranscriber};
