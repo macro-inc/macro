@@ -153,15 +153,19 @@ async fn insertion_and_conflict_noops_distinguish_real_completion(
     .await?;
     let completed =
         serde_json::json!({"type": "SelectOption", "value": [StatusOption::Completed.uuid()]});
+    let stored = facts(&pool, StatusOption::Completed).await?;
     // A conflict that does not change Status is not a completion transition.
     sqlx::query!(
-        "INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values)
-         VALUES ($1, $2, 'TASK', $3, $4)
+        "INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values,
+             status_option_group, status_source_option_id)
+         VALUES ($1, $2, 'TASK', $3, $4, $5, $6)
          ON CONFLICT (entity_id, entity_type, property_definition_id) DO NOTHING",
         Uuid::now_v7(),
         a.to_string(),
         SystemPropertyKey::STATUS_UUID,
         completed,
+        stored.group,
+        stored.source_option_id,
     )
     .execute(&pool)
     .await?;
@@ -174,9 +178,11 @@ async fn insertion_and_conflict_noops_distinguish_real_completion(
     .await?;
     let error =
         sqlx::query!(
-        "INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values)
-         VALUES ($1, $2, 'TASK', $3, $4)",
+        "INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values,
+             status_option_group, status_source_option_id)
+         VALUES ($1, $2, 'TASK', $3, $4, $5, $6)",
         Uuid::now_v7(), a.to_string(), SystemPropertyKey::STATUS_UUID, completed,
+        stored.group, stored.source_option_id,
     )
         .execute(&pool)
         .await

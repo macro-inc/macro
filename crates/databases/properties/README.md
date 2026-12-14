@@ -229,10 +229,8 @@ open checks and Soup's completion columns compare the stored group, so
 every catalog's options complete and close like the system ones without reading
 `property_options`. Code that changes an option's group or source calls
 `refresh_option_status_facts` in the same transaction. No trigger computes them:
-a Status write that skips `status_facts` stores stale facts. The completion guard
-(`task_completion_guard`) and `task_open_blockers` still read the selected option
-(`task_status_is_completed`, `task_status_is_closed`) until pods on the release
-before the stored facts are gone.
+a Status write that skips `status_facts` stores stale facts, which the
+completion guard (`task_completion_guard`) and `task_open_blockers` also read.
 
 A Status write that names a system option (`StatusOption` ids) is stored as
 the task's own catalog option: `status_facts::task_catalog_status_option` picks
