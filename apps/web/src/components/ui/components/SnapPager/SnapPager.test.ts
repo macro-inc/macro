@@ -89,7 +89,7 @@ it.each([
   { direction: 1, released: false },
   { direction: 1, released: true },
 ])(
-  'clamps touch flings before exposing unmounted frames ($direction, released=$released)',
+  'follows a fling beyond the mounted frames without moving the viewport ($direction, released=$released)',
   ({ direction, released }) => {
     const viewport = fractionalViewport();
     const pager = createSnapPager();
@@ -101,19 +101,18 @@ it.each([
           Object.assign(new Event('touchend'), { touches: [] })
         );
       for (let swipe = 0; swipe < 4; swipe++) {
-        const mountedPositions = pager.pages().map((page) => page.position());
-        const edge =
-          direction > 0
-            ? Math.max(...mountedPositions)
-            : Math.min(...mountedPositions);
-        viewport.scrollLeft =
-          (1000 + pager.position() + direction * 12) * WIDTH;
+        const target = pager.position() + direction * 12;
+        const physical = (pager.middle + target) * WIDTH;
+        viewport.scrollLeft = physical;
         viewport.dispatchEvent(new Event('scroll'));
-        expect(pager.position()).toBe(edge);
         vi.advanceTimersByTime(16);
-        expect(viewport.scrollLeft).toBeCloseTo((1000 + edge) * WIDTH, 3);
+        expect(viewport.scrollLeft).toBe(physical);
+        expect(pager.position()).toBe(target);
+        expect(pager.pages()[pager.activePage()].position()).toBe(target);
         expect(
-          pager.pages().some((page) => page.position() === edge + direction * 3)
+          pager
+            .pages()
+            .some((page) => page.position() === target + direction * 3)
         ).toBe(true);
         expect(pager.phase()).toBe('scrolling');
       }
@@ -311,12 +310,14 @@ describe('SnapPager programmatic navigation', () => {
         viewport.scrollLeft = 1000.6 * WIDTH;
         viewport.dispatchEvent(new Event('scroll'));
         pager.next();
-        expect(pager.position()).toBe(2);
+        expect(pager.targetPosition()).toBe(2);
         if (contact === 'touch')
           viewport.dispatchEvent(new Event('touchstart'));
         viewport.scrollLeft = 1002.6 * WIDTH;
         viewport.dispatchEvent(new Event('scroll'));
-        expect(pager.position()).toBe(2);
+        expect(pager.targetPosition()).toBe(2);
+        if (contact === 'touch')
+          expect(viewport.scrollLeft).toBe(1002.6 * WIDTH);
         if (contact === 'touch')
           window.dispatchEvent(new TouchEvent('touchend', { touches: [] }));
         else
@@ -675,31 +676,294 @@ it.each([-1, 1])(
     const pager = createSnapPager({ touch: true });
     const detach = pager.attachViewport(viewport);
     try {
-      expect(pager.markers).toHaveLength(41);
+      expect(pager.markers).toHaveLength(121);
+      pager.goTo(direction * 9);
       viewport.dispatchEvent(new Event('touchstart'));
       for (let step = 1; step <= 16; step++) {
         const next = Math.round(viewport.scrollLeft / WIDTH) + direction * 3;
         expect(pager.markers).toContain(next);
         viewport.scrollLeft = next * WIDTH;
         viewport.dispatchEvent(new Event('scroll'));
-        expect(pager.position()).toBe(direction * step * 3);
+        expect(pager.position()).toBe(direction * (9 + step * 3));
         expect(pager.pages()[pager.activePage()].position()).toBe(
           pager.position()
         );
       }
-      expect(pager.trackOrigin()).toBe(direction * 36);
+      expect(pager.trackOrigin()).toBe(0);
+      expect(pager.markers).toContain(pager.middle + direction * 60);
       window.dispatchEvent(
         Object.assign(new Event('touchend'), { touches: [] })
       );
       vi.advanceTimersByTime(400);
-      expect(pager.position()).toBe(direction * 48);
+      expect(pager.position()).toBe(direction * 57);
       expect(pager.trackOrigin()).toBe(pager.position());
-      expect(viewport.scrollLeft).toBeCloseTo(20 * WIDTH, 3);
-      pager.goTo(-direction * 48);
+      expect(viewport.scrollLeft).toBeCloseTo(60 * WIDTH, 3);
+      pager.goTo(-direction * 57);
       expect(pager.position()).toBe(0);
-      expect(viewport.scrollLeft).toBeCloseTo(20 * WIDTH, 3);
+      expect(viewport.scrollLeft).toBeCloseTo(60 * WIDTH, 3);
     } finally {
       detach();
     }
   }
 );
+
+it.each([-1, 1])(
+  'keeps the native offset through a one-pixel-short snap and compositor restore (%i)',
+  (direction) => {
+    // The 390px phone leaves 336px for the pager beside its time axis.
+    const viewport = fractionalViewport();
+    viewport.getBoundingClientRect = () => new DOMRect(0, 0, 336, 800);
+    const pager = createSnapPager({ touch: true });
+    let physical = 0;
+    const writes: number[] = [];
+    Object.defineProperty(viewport, 'scrollLeft', {
+      get: () => physical,
+      set: (left: number) => {
+        writes.push(left);
+        physical = left;
+      },
+    });
+    const detach = pager.attachViewport(viewport);
+    try {
+      const origin = physical;
+      writes.length = 0;
+      const sample = (pixels: number) => {
+        physical = origin + direction * pixels;
+        viewport.dispatchEvent(new Event('scroll'));
+      };
+      viewport.dispatchEvent(new Event('touchstart'));
+      for (let page = 1; page <= 16; page++) sample(page * 336);
+      window.dispatchEvent(new TouchEvent('touchend', { touches: [] }));
+      sample(18 * 336 - 1);
+      vi.advanceTimersByTime(16);
+      // The compositor finishes the original snap, then delivers that same
+      // offset again. Neither notification represents an additional fling.
+      sample(18 * 336);
+      vi.advanceTimersByTime(16);
+      sample(18 * 336);
+      expect(pager.position()).toBe(direction * 18);
+      expect(pager.trackOrigin()).toBe(0);
+      expect(writes).toEqual([]);
+      vi.advanceTimersByTime(400);
+      expect(pager.position()).toBe(direction * 18);
+      expect(pager.trackOrigin()).toBe(direction * 18);
+      expect(writes).toEqual([origin]);
+    } finally {
+      detach();
+    }
+  }
+);
+
+it('accepts only a released, stationary native snap near the touch boundary', () => {
+  const viewport = fractionalViewport();
+  const pager = createSnapPager({ touch: true });
+  const detach = pager.attachViewport(viewport);
+  try {
+    const origin = viewport.scrollLeft;
+    const stop = (page: number, short = 0) => {
+      viewport.scrollLeft = Math.round(origin + page * WIDTH) - short;
+      viewport.dispatchEvent(new Event('scroll'));
+      viewport.dispatchEvent(new Event('scrollend'));
+    };
+    viewport.dispatchEvent(new Event('touchstart'));
+    stop(57);
+    vi.advanceTimersByTime(400);
+    expect(pager.trackOrigin()).toBe(0);
+    window.dispatchEvent(new TouchEvent('touchend', { touches: [] }));
+    stop(58, 1);
+    vi.advanceTimersByTime(16);
+    expect(pager.trackOrigin()).toBe(0);
+    stop(58);
+    viewport.scrollLeft += 20;
+    viewport.dispatchEvent(new Event('scroll'));
+    vi.advanceTimersByTime(16);
+    expect(pager.trackOrigin()).toBe(0);
+    stop(59);
+    expect(pager.trackOrigin()).toBe(0);
+    vi.advanceTimersByTime(16);
+    expect(pager.phase()).toBe('idle');
+    expect(pager.trackOrigin()).toBe(59);
+    expect(viewport.scrollLeft).toBe(origin);
+    viewport.dispatchEvent(new Event('touchstart'));
+    viewport.scrollLeft += 2 * WIDTH;
+    viewport.dispatchEvent(new Event('scroll'));
+    expect(pager.position()).toBe(61);
+  } finally {
+    detach();
+  }
+});
+
+it('queues a command during a released touch fling without suppressing native offsets', () => {
+  const viewport = fractionalViewport();
+  const pager = createSnapPager({ touch: true });
+  const detach = pager.attachViewport(viewport);
+  try {
+    const origin = viewport.scrollLeft;
+    viewport.dispatchEvent(new Event('touchstart'));
+    viewport.scrollLeft = origin + 0.8 * WIDTH;
+    viewport.dispatchEvent(new Event('scroll'));
+    window.dispatchEvent(new TouchEvent('touchend', { touches: [] }));
+    pager.next();
+    expect(viewport.scrollLeft).toBeCloseTo(origin + 0.8 * WIDTH);
+    viewport.scrollLeft = origin + WIDTH;
+    viewport.dispatchEvent(new Event('scroll'));
+    vi.advanceTimersByTime(200);
+    expect(viewport.scrollLeft).toBe(origin + WIDTH);
+    vi.advanceTimersByTime(200);
+    expect(pager.position()).toBe(2);
+    expect(viewport.scrollLeft).toBe(origin + 2 * WIDTH);
+  } finally {
+    detach();
+  }
+});
+
+it('keeps a date reset on screen during a touch fling far from center', () => {
+  const viewport = fractionalViewport();
+  const pager = createSnapPager({ touch: true });
+  const detach = pager.attachViewport(viewport);
+  try {
+    const origin = viewport.scrollLeft;
+    viewport.dispatchEvent(new Event('touchstart'));
+    viewport.scrollLeft = origin + 18 * WIDTH;
+    viewport.dispatchEvent(new Event('scroll'));
+    window.dispatchEvent(new TouchEvent('touchend', { touches: [] }));
+    pager.reset();
+    expect(viewport.scrollLeft).toBe(origin + 18 * WIDTH);
+    expect(pager.position() - pager.trackOrigin()).toBe(18);
+    viewport.scrollLeft += WIDTH;
+    viewport.dispatchEvent(new Event('scroll'));
+    expect(pager.position() - pager.trackOrigin()).toBe(19);
+    expect(pager.targetPosition()).toBe(0);
+    vi.advanceTimersByTime(400);
+    expect(pager.position()).toBe(0);
+    expect(viewport.scrollLeft).toBe(origin);
+  } finally {
+    detach();
+  }
+});
+
+it.each([-1, 1])(
+  'recognizes a replay even after native scrollend and an idle frame (%i)',
+  (direction) => {
+    const viewport = fractionalViewport();
+    const pager = createSnapPager({ touch: true });
+    const detach = pager.attachViewport(viewport);
+    try {
+      const origin = viewport.scrollLeft;
+      const restored = Math.round(origin + direction * 58 * WIDTH);
+      viewport.dispatchEvent(new Event('touchstart'));
+      viewport.scrollLeft = restored;
+      viewport.dispatchEvent(new Event('scroll'));
+      window.dispatchEvent(new TouchEvent('touchend', { touches: [] }));
+      viewport.dispatchEvent(new Event('scrollend'));
+      vi.advanceTimersByTime(16);
+      expect(viewport.scrollLeft).toBe(origin);
+      viewport.scrollLeft = restored;
+      viewport.dispatchEvent(new Event('scroll'));
+      expect(pager.position()).toBe(direction * 58);
+      expect(viewport.scrollLeft).toBe(restored);
+      expect(pager.position() - pager.trackOrigin()).toBe(direction * 58);
+      vi.advanceTimersByTime(400);
+      expect(pager.position()).toBe(direction * 58);
+      expect(viewport.scrollLeft).toBe(origin);
+    } finally {
+      detach();
+    }
+  }
+);
+
+it('preserves a request made before the first native scroll arrives', () => {
+  const viewport = fractionalViewport();
+  const pager = createSnapPager({ touch: true });
+  const detach = pager.attachViewport(viewport);
+  try {
+    const origin = viewport.scrollLeft;
+    viewport.dispatchEvent(new Event('touchstart'));
+    pager.next();
+    window.dispatchEvent(new TouchEvent('touchend', { touches: [] }));
+    vi.advanceTimersByTime(16);
+    expect(viewport.scrollLeft).toBe(origin);
+    viewport.scrollLeft += 2 * WIDTH;
+    viewport.dispatchEvent(new Event('scroll'));
+    expect(pager.targetPosition()).toBe(1);
+    expect(viewport.scrollLeft).toBe(origin + 2 * WIDTH);
+    vi.advanceTimersByTime(400);
+    expect(pager.position()).toBe(1);
+    expect(viewport.scrollLeft).toBe(origin + WIDTH);
+  } finally {
+    detach();
+  }
+});
+
+it.each([
+  { direction: 1, target: 60 },
+  { direction: -1, target: -60 },
+  { direction: 1, target: 58 },
+  { direction: -1, target: -58 },
+])(
+  'preserves a queued target of $target after a native fling to the edge',
+  ({ direction, target }) => {
+    const viewport = fractionalViewport();
+    const pager = createSnapPager({ touch: true });
+    const detach = pager.attachViewport(viewport);
+    try {
+      const origin = viewport.scrollLeft;
+      viewport.dispatchEvent(new Event('touchstart'));
+      viewport.scrollLeft += direction * 59 * WIDTH;
+      viewport.dispatchEvent(new Event('scroll'));
+      pager.goTo(target - pager.position());
+      window.dispatchEvent(new TouchEvent('touchend', { touches: [] }));
+      const end = Math.round(origin + direction * 60 * WIDTH);
+      viewport.scrollLeft = end;
+      viewport.dispatchEvent(new Event('scroll'));
+      viewport.dispatchEvent(new Event('scrollend'));
+      vi.advanceTimersByTime(16);
+      expect(viewport.scrollLeft).toBe(origin);
+      viewport.scrollLeft = end;
+      viewport.dispatchEvent(new Event('scroll'));
+      expect(pager.position()).toBe(target);
+      vi.advanceTimersByTime(400);
+      expect(pager.position()).toBe(target);
+      expect(pager.trackOrigin()).toBe(pager.position());
+      expect(viewport.scrollLeft).toBe(origin);
+    } finally {
+      detach();
+    }
+  }
+);
+
+it('preserves the page through a rotation back to the original width before idle', () => {
+  const viewport = fractionalViewport();
+  let width = 382;
+  viewport.getBoundingClientRect = () => new DOMRect(0, 0, width, 800);
+  const pager = createSnapPager({ touch: true });
+  const detach = pager.attachViewport(viewport);
+  try {
+    const origin = viewport.scrollLeft;
+    viewport.dispatchEvent(new Event('touchstart'));
+    viewport.scrollLeft += width;
+    viewport.dispatchEvent(new Event('scroll'));
+    window.dispatchEvent(new TouchEvent('touchend', { touches: [] }));
+    width = 827.984375;
+    viewport.scrollLeft = Math.round((pager.middle + 1) * width);
+    pager.resize();
+    viewport.dispatchEvent(new Event('scroll'));
+    // On return to portrait the browser clamps the landscape offset to
+    // the final marker before reporting the resize.
+    width = 382;
+    viewport.scrollLeft = 2 * origin;
+    viewport.dispatchEvent(new Event('scroll'));
+    pager.resize();
+    expect(viewport.scrollLeft).toBe(2 * origin);
+    expect(pager.position()).toBe(1);
+    const selected = pager.pages()[pager.activePage()];
+    expect(pager.middle + selected.position() - pager.trackOrigin()).toBe(
+      viewport.scrollLeft / width
+    );
+    vi.advanceTimersByTime(400);
+    expect(pager.position()).toBe(1);
+    expect(viewport.scrollLeft).toBe(origin + width);
+  } finally {
+    detach();
+  }
+});

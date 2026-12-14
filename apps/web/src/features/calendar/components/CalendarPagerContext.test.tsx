@@ -261,8 +261,7 @@ describe('continuous virtual calendar track', () => {
             pager().pageDateInfo(slot.key).view.currentStart.getMonth()
           ).toBe(new Date(2026, 10 + slot.position(), 1).getMonth());
         }
-        // A touch sequence can cross the physical edge before going idle.
-        expect(viewport.scrollLeft).toBe(step === 17 ? base : left);
+        expect(viewport.scrollLeft).toBe(base + direction * step * 100);
         expect(pager().pager.phase()).not.toBe('idle');
       }
       expect(pager().pager.pages()).toBe(slots);
@@ -521,9 +520,10 @@ describe('deferred layout and native date requests', () => {
     await vi.advanceTimersByTimeAsync(32);
     pager().gotoDate(new Date(2027, 4, 1));
     pager().gotoDate(new Date(2028, 2, 1));
-    expect(viewport.scrollLeft).toBe(base);
+    expect(viewport.scrollLeft).toBe(left);
     expect(pager().navigationDate()).toEqual(new Date(2028, 2, 1));
     await vi.advanceTimersByTimeAsync(800);
+    expect(viewport.scrollLeft).toBe(base);
     expect(pager().navigationDate()).toEqual(new Date(2028, 2, 1));
     expect(pager().activeDateInfo().view.currentStart.getFullYear()).toBe(2028);
   });

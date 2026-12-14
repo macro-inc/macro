@@ -42,15 +42,16 @@ calendar account metadata and other conferencing providers keep their original U
 - Desktop trackpads and phone swipes use the same native horizontal scroll track.
   Seven stable, fully laid-out frames recycle during movement, and the month/year
   heading follows the viewport centre. Phone snap stops are one page. If a fast
-  touch fling outruns those frames, it stops at the last frame in the window while the
-  window and lookahead extend, never waiting for settlement or event data.
+  fling crosses the mounted frames, the slots follow the physical scroll position.
+  The pager leaves the native offset alone through contact and momentum.
   Desktop wheel and mouse gestures that stop between pages align to the nearest
   page only after motion is quiet; phone swipes retain native mandatory snapping.
   Day, Week, and Month leave vertical wheel/trackpad input on the live grid,
   including small horizontal noise and momentum. Horizontal wheel paging waits
   for a direction-lock threshold rather than claiming the first noisy event.
-- Button and keyboard commands switch immediately, with a 140ms small slide/fade
-  instead of a full-page transition. Rapid presses replace the previous animation;
+- Button and keyboard commands switch immediately when idle, with a 140ms
+  slide/fade. During touch motion, track alignment waits until the gesture
+  ends. Rapid presses replace the previous animation and
   reduced motion skips it. Each recycled slot owns exactly one real grid; date
   changes retarget its existing FullCalendar instance, and changing view type
   replaces that engine once. There is no projected grid or separate live layer.
@@ -427,11 +428,11 @@ response and a failed write followed by another click.
 
 Grid views mount seven stable slots. Slots leaving the three-page buffer
 receive new dates during scrolling. Desktop keeps 2,001 stationary snap
-targets. Touch uses 41 and recenters after ten pages at idle. A long sequence
-of swipes can also recenter at a fully aligned page near either edge before
-idle. The physical offset changes together with the origin, preserving the
-visible date. Check repeated flings in both directions, rotate, jump to a
-different year and return to Today in Day, Week and Month.
+targets. Touch uses 121 and recenters after ten pages at idle. Near either
+edge, a released native snap must report `scrollend` at the exact target and
+stay there for another frame to count as idle before the usual 350 ms of quiet.
+Check rapid flings past 60 pages in both directions, rotate, jump to a
+different year and return to Today in Day, 3-day, Week and Month.
 
 On touch, opening the route shows the header and grid skeleton immediately.
 The shell, visible page and time grid then build on successive frames.

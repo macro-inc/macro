@@ -750,14 +750,15 @@ describe('bounded calendar preload window', () => {
           expect(pager.pager.pages()).toHaveLength(7);
         }
         viewport.dispatchEvent(new Event('touchstart'));
-        const edge = pager.pager.position() + direction * 3;
-        viewport.scrollLeft =
-          base + (pager.pager.position() + direction * 12) * 100;
+        const landing = pager.pager.position() + direction * 12;
+        const left = base + landing * 100;
+        viewport.scrollLeft = left;
         viewport.dispatchEvent(new Event('scroll'));
         await vi.advanceTimersByTimeAsync(16);
-        expect(pager.pager.position()).toBe(edge);
+        expect(viewport.scrollLeft).toBe(left);
+        expect(pager.pager.position()).toBe(landing);
         expect(pager.pager.phase()).toBe('scrolling');
-        const ahead = new Date(2026, 10, 15 + edge + direction * 6);
+        const ahead = new Date(2026, 10, 15 + landing + direction * 6);
         expect(mocks.liveRanges.has(ahead.toISOString())).toBe(true);
         const old = new Date(2026, 10, 15 - direction * 5);
         expect(mocks.liveRanges.has(old.toISOString())).toBe(false);
