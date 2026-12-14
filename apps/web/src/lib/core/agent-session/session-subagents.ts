@@ -49,6 +49,12 @@ const [state, setState] = createStore<SubagentStoreState>({
   stopping: {},
 });
 
+/**
+ * How long a delegated run whose session hasn't been seen working yet still
+ * counts as starting rather than finished.
+ */
+export const DELEGATE_START_GAP_MS = 120_000;
+
 const inFlightRefreshes = new Map<string, Promise<void>>();
 
 /** Fetch the latest live + persisted subagent runs for `sessionId`. */
@@ -116,6 +122,12 @@ export async function stopSessionSubagent(
   } finally {
     setState('stopping', runId, false);
   }
+}
+
+/** Drop fetched runs between tests. */
+export function resetSessionSubagents(): void {
+  inFlightRefreshes.clear();
+  setState(reconcile({ bySession: {}, byId: {}, stopping: {} }));
 }
 
 /** Reactive live snapshot for a single subagent run by id. */

@@ -4,6 +4,7 @@ import { useSessionActivity } from '@core/agent-session/session-activity';
 import {
   artifactsToMentionMarkdown,
   cleanSubagentMarkdown,
+  DELEGATE_START_GAP_MS,
   filterLiveSubagentSteps,
   isStoppingSubagent,
   refreshSessionSubagents,
@@ -29,6 +30,7 @@ import {
   For,
   Index,
   on,
+  onCleanup,
   Show,
 } from 'solid-js';
 import { match } from 'ts-pattern';
@@ -85,13 +87,44 @@ export const delegateHandler = createToolRenderer({
       )
     );
     const reportedStatus = () => live()?.status ?? run()?.status;
+    const sessionMoving = () => sessionWorking() || activity() !== undefined;
+    // Before the subagent's session writes its first reply, the harness
+    // reads its empty history as `completed`. That says nothing until the
+    // session has been seen working or the run's summary has arrived, so a
+    // fresh run stays running through that gap. A run older than the window
+    // is history: its status stands.
+    const [sawSessionMove, setSawSessionMove] = createSignal(false);
+    createEffect(() => {
+      if (sessionMoving()) setSawSessionMove(true);
+    });
+    const hasSummary = () =>
+      Boolean(live()?.resultPreview) ||
+      (run()?.status !== undefined &&
+        run()?.status !== 'running' &&
+        Boolean(run()?.result));
+    const awaitingFirstMove = () =>
+      reportedStatus() === 'completed' && !sawSessionMove() && !hasSummary();
+    const [gapExpired, setGapExpired] = createSignal(false);
+    createEffect(() => {
+      if (!awaitingFirstMove() || gapExpired()) return;
+      const startedAt = Date.parse(live()?.startedAt ?? '');
+      const remaining = Number.isNaN(startedAt)
+        ? DELEGATE_START_GAP_MS
+        : startedAt + DELEGATE_START_GAP_MS - Date.now();
+      if (remaining <= 0) {
+        setGapExpired(true);
+        return;
+      }
+      const timer = setTimeout(() => setGapExpired(true), remaining);
+      onCleanup(() => clearTimeout(timer));
+    });
     // The run's own session is the truth: the harness's run status can lag
     // it (a follow-up message restarts a finished run), so the row stays
     // running while the subagent's session is still working.
     const isRunning = () =>
       isLoading() ||
       reportedStatus() === 'running' ||
-      (!error && (sessionWorking() || activity() !== undefined));
+      (!error && (sessionMoving() || (awaitingFirstMove() && !gapExpired())));
     const liveArtifacts = () => live()?.artifacts ?? [];
     const liveRecentSteps = () =>
       isRunning()

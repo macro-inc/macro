@@ -3,17 +3,26 @@
  */
 
 import {
+  DELEGATE_START_GAP_MS,
+  refreshSessionSubagents,
+  resetSessionSubagents,
+  type SubagentTransport,
+} from '@core/agent-session/session-subagents';
+import {
   publishSessionTurn,
   resetSessionTurns,
 } from '@core/agent-session/session-turn';
+import type { SubagentRunSnapshot } from '@service-agent-harness/client';
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MacroToolCall } from './MacroToolCall';
 import type { ToolCallCommon, ToolCallContext } from './shared';
 
 afterEach(() => {
   cleanup();
   resetSessionTurns();
+  resetSessionSubagents();
+  vi.useRealTimers();
 });
 
 const RUN_ID = '0195d721-1730-7cda-a72e-855bec53411e';
@@ -78,6 +87,28 @@ function renderDelegate(
   ));
 }
 
+/** Seed the live run store as the harness's run list would. */
+async function seedLiveRun(overrides: Partial<SubagentRunSnapshot>) {
+  const snapshot: SubagentRunSnapshot = {
+    runId: RUN_ID,
+    title: 'Scan inbox and channels',
+    mode: 'active',
+    status: 'completed',
+    model: 'google/gemini-4-hydrogen',
+    startedAt: new Date().toISOString(),
+    toolCount: 0,
+    ...overrides,
+  };
+  const transport: SubagentTransport = {
+    listSubagentRuns: async () => ({
+      isErr: () => false,
+      value: { runs: [snapshot] },
+    }),
+    stopSubagentRun: async () => ({ isOk: () => true }),
+  };
+  await refreshSessionSubagents(baseContext.sessionId, transport);
+}
+
 function expand(view: ReturnType<typeof render>) {
   const row = view.getByTestId('delegate-row');
   const toggle = row.querySelector('[aria-expanded]');
@@ -136,6 +167,47 @@ describe('MacroToolCall Delegate rendering', () => {
     expect(row.textContent).not.toContain('Done');
 
     publishSessionTurn(RUN_ID, 'idle');
+    expect(row.dataset.status).toBe('completed');
+    expect(row.textContent).toContain('Done');
+  });
+
+  it('stays running while a fresh run reports completed before its session has moved', async () => {
+    // The harness reads a child with no reply yet as completed.
+    await seedLiveRun({ status: 'completed', resultPreview: null });
+    const view = renderDelegate('running');
+
+    const row = view.getByTestId('delegate-row');
+    expect(row.dataset.status).toBe('running');
+    expect(row.textContent).not.toContain('Done');
+
+    publishSessionTurn(RUN_ID, 'running');
+    expect(row.dataset.status).toBe('running');
+
+    publishSessionTurn(RUN_ID, 'idle');
+    expect(row.dataset.status).toBe('completed');
+    expect(row.textContent).toContain('Done');
+  });
+
+  it('says Done once the run summary arrives without the session seen moving', async () => {
+    await seedLiveRun({
+      status: 'completed',
+      resultPreview: 'Summarized 3 active threads.',
+    });
+    const view = renderDelegate('running');
+
+    const row = view.getByTestId('delegate-row');
+    expect(row.dataset.status).toBe('completed');
+    expect(row.textContent).toContain('Done');
+  });
+
+  it('settles a quiet completed run after the start window', async () => {
+    vi.useFakeTimers();
+    await seedLiveRun({ status: 'completed', resultPreview: null });
+    const view = renderDelegate('running');
+
+    const row = view.getByTestId('delegate-row');
+    expect(row.dataset.status).toBe('running');
+    vi.advanceTimersByTime(DELEGATE_START_GAP_MS);
     expect(row.dataset.status).toBe('completed');
     expect(row.textContent).toContain('Done');
   });
