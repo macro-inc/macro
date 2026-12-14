@@ -12,7 +12,6 @@ import {
 } from '@app/features/agent-creator/primitives/agent-drafts';
 import { WorkingDots } from '@app/features/block-agent/ui/WorkingDots';
 import { notRunningLabel } from '@app/features/settings/core/team-agent-setup';
-import { useCanInviteAgents } from '@app/features/settings/primitives/can-invite-agents';
 import {
   RemoveTeamAgentDialog,
   RemoveTeamAgentMenuItem,
@@ -31,15 +30,7 @@ import PlusIcon from '@icon/system/regular/plus.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { queryReadyGate } from '@queries/gate';
 import { getTypingUsers } from '@queries/messages/typing';
-import { useIsTeamAdmin } from '@queries/team/teams';
-import {
-  resolveAgentOwnerId,
-  type TeamOwnership,
-} from '@queries/team-agents/agent-owner';
-import {
-  useAgentTeammatesEnabled,
-  useCurrentTeamAgents,
-} from '@queries/team-agents/current-team-agents';
+import { useAgentTeammatesEnabled } from '@queries/team-agents/current-team-agents';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { Key } from '@solid-primitives/keyed';
 import { cn, Dropdown, pressHandlers } from '@ui';
@@ -58,7 +49,6 @@ import { useChannelsView } from '../channels-view-context';
 import {
   foldTeammates,
   matchTeammates,
-  ownedTeammates,
   TEAMMATE_ROW_LIMIT,
   type TeammateDm,
   type TeammatePresence,
@@ -70,6 +60,7 @@ import {
 } from '../core/teammate-agents';
 import { dmPartnerId } from '../core/teammate-dms';
 import { macroMatesRevealRequest } from '../primitives/macro-mates-reveal';
+import { useOwnedTeammates } from '../primitives/owned-teammates';
 
 function presenceLabel(presence: TeammatePresence): string {
   return match(presence)
@@ -307,33 +298,16 @@ export function MacroMatesSection(props: MacroMatesSectionProps) {
     enabled,
     team,
     query: agentsQuery,
-    agents: teamAgents,
-  } = useCurrentTeamAgents();
+    owned: ownedAgents,
+    isAdmin,
+    canInvite,
+  } = useOwnedTeammates();
   const directory = useChannelDirectory();
   const viewerId = useUserId();
-  const isAdmin = useIsTeamAdmin();
-  const canInvite = useCanInviteAgents(() => isAdmin());
   const [open, setOpen] = createSignal(true);
   const [expanded, setExpanded] = createSignal(false);
   // The teammate whose removal is being confirmed. Its DM, if open, stays.
   const [toRemove, setToRemove] = createSignal<TeamAgent>();
-
-  const teamOwnership = createMemo<TeamOwnership | undefined>(() => {
-    if (!enabled() || !queryReadyGate(team)) return undefined;
-    const data = team.data;
-    if (!data) return undefined;
-    return {
-      ownerId: data.team.owner_id,
-      memberIds: new Set(data.members.map((member) => member.user_id)),
-    };
-  });
-
-  const ownedAgents = createMemo(() => {
-    const ownership = teamOwnership();
-    return ownedTeammates(teamAgents(), viewerId(), (agent) =>
-      resolveAgentOwnerId(agent, ownership)
-    );
-  });
 
   // One pass over the joined channels: each owned teammate's 1:1 DM with the viewer.
   const dms = createMemo(() => {

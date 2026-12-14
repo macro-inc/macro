@@ -1,17 +1,19 @@
+import { MacroMatesCard } from '@app/features/channels-view/components/macro-mates-card';
 import { macroMatesRevealRequest } from '@app/features/channels-view/primitives/macro-mates-reveal';
-import { t } from '@app/lib/i18n';
+import { useOwnedTeammates } from '@app/features/channels-view/primitives/owned-teammates';
 import { useSplitLayout } from '@components/app/split-layout/layout';
-import ArrowRightIcon from '@icon/system/regular/arrow-right.svg';
-import { useAgentTeammatesEnabled } from '@queries/team-agents/current-team-agents';
-import { Button } from '@ui';
 import { Show } from 'solid-js';
 
 /**
- * Where the Agents sidebar listed the viewer's agent teammates: a pointer to
- * Chat's Macro mates section, which lists them now, and a link there.
+ * Where the Agents sidebar listed the viewer's agent teammates: a card
+ * pointing to Chat's Macro mates section, which lists them now, with the
+ * invite `+` the list had.
  */
-export function MacroMatesHint() {
-  const enabled = useAgentTeammatesEnabled();
+export function MacroMatesHint(props: {
+  /** Opens the agent creator. */
+  onInvite: () => void;
+}) {
+  const { enabled, owned, canInvite } = useOwnedTeammates();
   const layout = useSplitLayout();
   const goToChat = () => {
     macroMatesRevealRequest.request();
@@ -28,23 +30,14 @@ export function MacroMatesHint() {
 
   return (
     <Show when={enabled()}>
-      <div
-        class="flex shrink-0 flex-col gap-1.5 rounded-lg border border-edge-muted px-3 py-2.5"
-        data-macro-mates-hint=""
-      >
-        <p class="text-[13.5px] leading-[18px] text-ink-muted">
-          {t('teamAgents.macroMatesMoved')}
-        </p>
-        <Button
-          variant="outline"
-          size="sm"
-          class="self-start"
-          onClick={goToChat}
-        >
-          {t('teamAgents.goToMacroMates')}
-          <ArrowRightIcon class="size-3.5" />
-        </Button>
-      </div>
+      <MacroMatesCard
+        mates={owned().map((agent) => ({
+          userId: agent.userId,
+          name: agent.name,
+        }))}
+        onOpen={goToChat}
+        onInvite={canInvite() ? props.onInvite : undefined}
+      />
     </Show>
   );
 }

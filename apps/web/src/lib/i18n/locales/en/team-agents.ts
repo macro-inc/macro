@@ -69,6 +69,8 @@ export default {
   macroMatesMoved: 'Macro mates now live in Chat',
   /** Opens Chat at its Macro mates section. */
   goToMacroMates: 'Go to Chat',
+  /** The Agents sidebar's Macro mates card, before the viewer has any. */
+  macroMatesCardNone: 'Message and invite agent teammates there',
   railActionsFor: 'Actions for {{name}}',
   railInviteAgent: 'Invite agent',
   railInviteFirstAgent: 'Invite your first agent',

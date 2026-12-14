@@ -56,6 +56,7 @@ import '../agents-view.css';
 import {
   agentDraft,
   isAgentDraftId,
+  openAgentDraftId,
 } from '@app/features/agent-creator/primitives/agent-drafts';
 import { changeSessionArchiveState } from '@app/features/block-agent/queries/change-session-archive-state';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
@@ -586,7 +587,10 @@ function AgentsWorkspace(props: AgentsViewProps) {
       onOpenPage={openSidebarPage}
       onCreateAgent={(kind) => openPage('agents', kind)}
       // The teammates moved to Chat's Macro mates section; this points there.
-      teammates={<MacroMatesHint />}
+      // Its + opens the agent creator beside the sidebar, as the list's did.
+      teammates={
+        <MacroMatesHint onInvite={() => teammateDm.show(openAgentDraftId())} />
+      }
       onCreateRoutine={() =>
         layout.popoverSplit({ type: 'component', id: 'routine-compose' })
       }
@@ -962,7 +966,17 @@ function AgentsWorkspace(props: AgentsViewProps) {
                   }
                   roster={rosterSource.roster()}
                   rosterLoading={rosterSource.loading()}
-                  teammates={<MacroMatesHint />}
+                  // A phone opens the agent creator on its own page.
+                  teammates={
+                    <MacroMatesHint
+                      onInvite={() =>
+                        layout.openWithSplit(
+                          { type: 'channel', id: openAgentDraftId() },
+                          { referredFrom: 'agents' }
+                        )
+                      }
+                    />
+                  }
                   search={page() === 'archived' ? archivedSearch() : search()}
                   onSearchChange={
                     page() === 'archived' ? setArchivedSearch : setSearch
