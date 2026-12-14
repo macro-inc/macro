@@ -59,8 +59,8 @@ import {
   createViewFailureNotifier,
   type DatabaseOpFailure,
 } from '../database/core/write-failure';
+import type { DatabaseRecordsActions } from '../database/primitives/record-actions';
 import { DatabaseRecords } from '../database/views/database-records';
-import type { DatabaseRecordsActions } from '../database/views/database-records-view';
 import type { BoardPositions } from '../database-shared/board-positions';
 import { CrmListSkeleton } from './components/list-state';
 import { StageRequirementsDialog } from './components/stage-requirements-dialog';

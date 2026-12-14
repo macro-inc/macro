@@ -59,9 +59,9 @@ import {
 } from '../../database/core/views';
 import { databaseOpMessage } from '../../database/core/write-failure';
 import { createDatabaseSearch } from '../../database/primitives/database-search';
+import type { DatabaseRecordsActions } from '../../database/primitives/record-actions';
 import { createDatabaseUndo } from '../../database/primitives/undo-controller';
 import { createViewCreation } from '../../database/primitives/view-creation';
-import type { DatabaseRecordsActions } from '../../database/views/database-records-view';
 import { useDatabaseEditor } from '../../database-v2/primitives/database-editor';
 import { databaseChat } from '../core/chat-context';
 import {

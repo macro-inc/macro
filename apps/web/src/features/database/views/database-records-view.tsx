@@ -1,5 +1,4 @@
 import { fireAndForget } from '@core/util/fireAndForget';
-import { until } from '@solid-primitives/promise';
 import { Button } from '@ui/components/Button';
 import { DeleteDialog } from '@ui/components/DeleteDialog';
 import { Skeleton } from '@ui/components/Skeleton';
@@ -17,7 +16,6 @@ import {
   untrack,
 } from 'solid-js';
 import { match } from 'ts-pattern';
-import type { BoardPositions } from '../../database-shared/board-positions';
 import { filterConditionCount } from '../../database-shared/database-view-filters';
 import { CompactTableMessage } from '../components/compact-table-message';
 import type { DatabaseBoardControls } from '../components/database-board';
@@ -25,11 +23,7 @@ import {
   DatabaseLoadFailure,
   RecordsSkeleton,
 } from '../components/database-load-state';
-import type {
-  DatabaseCellFocus,
-  DatabaseCellPresence,
-  DatabaseTableControls,
-} from '../components/database-table';
+import type { DatabaseTableControls } from '../components/database-table';
 import {
   DraftFailureNotice,
   HiddenRecordNotice,
@@ -37,25 +31,21 @@ import {
   SaveFailureNotice,
   SchemaErrorNotice,
 } from '../components/database-table-notices';
-import {
-  GridCell,
-  GridCellPreview,
-  type GridCellProps,
-} from '../components/grid-cell';
+import { GridCell, GridCellPreview } from '../components/grid-cell';
 import { RecordPanel } from '../components/record-panel';
 import { RowName } from '../components/row-name';
+import type {
+  DatabaseRecordsBindings,
+  RelationColumn,
+} from '../context/records-bindings';
 import type { DatabaseRowsSource } from '../context/table-source';
-import { toCellTimeRange } from '../core/cell-date-range';
 import type {
   DatabaseColumnType,
   DatabaseEntityType,
 } from '../core/column-inference';
 import type {
   CreateDatabaseColumn,
-  DatabaseColumnCastsSource,
-  DatabaseColumnConversion,
   DatabaseColumnTypeChange,
-  DatabaseRelationTargets,
   DatabaseSchemaChange,
 } from '../core/column-schema';
 import {
@@ -65,6 +55,13 @@ import {
 } from '../core/database-view';
 import type { GridCellEditorOptions } from '../core/grid-cell-editor';
 import {
+  draftFailureNotice,
+  hiddenRecordNotice,
+  outsideViewReason,
+  recordSaveError,
+  saveFailureNotice,
+} from '../core/records-notices';
+import {
   canEditCell,
   type DatabaseRow,
   rowValue,
@@ -72,48 +69,23 @@ import {
   titleColumn,
 } from '../core/table';
 import type { DatabaseViewState, ViewChange } from '../core/view-state';
-import {
-  databaseReadMessage,
-  databaseWriteMessage,
-} from '../core/write-failure';
+import { databaseReadMessage } from '../core/write-failure';
 import { createColumnLayout } from '../primitives/column-layout';
 import { createDraftRows } from '../primitives/draft-rows';
 import { createHeldGridRows } from '../primitives/held-grid-rows';
 import {
+  createDatabaseRecordsActions,
   createRecordActions,
-  type RecordCreation,
+  type DatabaseRecordsActions,
 } from '../primitives/record-actions';
 import { createTableController } from '../primitives/table-controller';
 import { DatabaseBoardView } from './database-board-view';
 import { DatabaseTableView } from './database-table-view';
 import { DatabaseTimelineView } from './database-timeline-view';
 
-/** What the toolbar and the block can ask of the records on screen. */
-export type DatabaseRecordsActions = {
-  createRecord: () => Promise<boolean>;
-  /** Saves a record with its values set; resolves whether it was saved. */
-  createRow: (creation: RecordCreation) => Promise<boolean>;
-  focusFirstCell: (canFocus?: () => boolean) => Promise<void>;
-  focusColumn: (columnId: string) => boolean;
-  openRecord: (rowId: string) => void;
-  pending: Accessor<boolean>;
-};
-
-type RelationColumn = DatabaseViewColumn & {
-  relation: NonNullable<DatabaseViewColumn['relation']>;
-};
-
 const isRelationColumn = (
   column: DatabaseViewColumn
 ): column is RelationColumn => column.relation !== undefined;
-
-/** A relationship cell: the column always names the table its rows live in. */
-export type RelationCellProps = GridCellEditorOptions & {
-  column: RelationColumn;
-  value: DatabaseCellValue;
-  canEdit: boolean;
-  onWrite: (value: DatabaseCellValue) => Promise<boolean>;
-};
 
 /** A table's records in the view's layout — a grid, a board or a timeline — with the record panel over them. */
 export type DatabaseRecordsViewProps = {
@@ -136,48 +108,20 @@ export type DatabaseRecordsViewProps = {
   onViewChange?: (change: ViewChange) => void;
   /** Clear the view's filter. */
   onClearConstraints?: () => void;
-  /** A board's card places. */
-  boardPositions?: BoardPositions;
   /** Starts a record in the host's own form in place of a board's inline card, with its lane's values. */
   onComposeRecord?: (values: Record<string, DatabaseCellValue>) => void;
-  renderTextEditor?: GridCellProps['renderTextEditor'];
-  renderTextValue?: GridCellProps['renderTextValue'];
-  renderLinkValue?: GridCellProps['renderLinkValue'];
-  renderMentionPicker?: GridCellProps['renderMentionPicker'];
-  renderMentionValue?: GridCellProps['renderMentionValue'];
   /** Opens a record someone clicks somewhere else, in place of the record panel, as a view in a document opens its database; returns whether it did, else the panel opens. */
   onOpenRecord?: (rowId: string) => boolean;
-  /** Opens document/file references in any column, including record panel fields. */
-  onOpenDocumentMention?: (id: string) => void;
-  /** Opens a Projects cell's project. */
-  onOpenProjectMention?: (id: string) => void;
-  /** Opens a database row cell's row directly in its database. */
-  onOpenDatabaseRowMention?: (id: string) => void;
-  /** Copies a direct link to a saved record; omitted on hosts without row URLs. */
-  onCopyRecordLink?: (rowId: string) => void;
-  /** Opens sharing for the parent database from the record panel, when permitted. */
-  onShareRecord?: () => void;
-  /** A Projects cell was written: projects open elsewhere read their rows again. */
-  onProjectReferencesChanged?: () => void;
   /** Opens what a record's title mentions, such as a pipeline row's company, in place of editing it. */
   onOpenTitleMention?: (
     id: string,
     type: DatabaseEntityType,
     event?: MouseEvent | KeyboardEvent
   ) => void;
-  renderRelationCell?: (props: RelationCellProps) => JSX.Element;
-  relationTables?: DatabaseRelationTargets;
-  columnCasts?: DatabaseColumnCastsSource;
-  onCellFocus?: (cell: DatabaseCellFocus | undefined) => void;
-  remoteUsers?: DatabaseCellPresence[];
   onChangeColumnType?: (
     columnId: string,
     change: DatabaseColumnTypeChange
   ) => DatabaseSchemaChange;
-  onConvertColumn?: (
-    columnId: string,
-    conversion: DatabaseColumnConversion
-  ) => DatabaseSchemaChange<string>;
   onDeleteColumn?: (columnId: string) => DatabaseSchemaChange;
   onReorderColumns?: (columnIds: string[]) => DatabaseSchemaChange;
   onRenameColumn?: (
@@ -196,7 +140,7 @@ export type DatabaseRecordsViewProps = {
     /** A compact table with columns fits a plus, not a labelled button. */
     iconOnly?: boolean
   ) => JSX.Element;
-};
+} & DatabaseRecordsBindings;
 
 export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
   const controller = createTableController(props.source, (mutation, result) =>
@@ -392,41 +336,15 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
       .filter((rowId): rowId is string => rowId !== undefined)
   );
   let boardControls: DatabaseBoardControls | undefined;
-  /** A timeline's new record starts today, so its bar shows where it can be dragged. */
-  const timelineStart = (): Record<string, DatabaseCellValue> => {
-    const layout = props.view.layout;
-    if (layout.kind !== 'timeline') return {};
-    const range = columns().find((column) => column.id === layout.range);
-    if (!range?.writable) return {};
-    const today = new Date();
-    return {
-      [range.id]: toCellTimeRange({ allDay: true, start: today, end: today }),
-    };
-  };
-  const actions: DatabaseRecordsActions = {
-    createRecord: async () =>
-      match(layoutKind())
-        .with('table', () => records.focusBlankRow())
-        .with(
-          'board',
-          async () =>
-            boardControls?.addCard() || records.createRow({ open: true })
-        )
-        .with('timeline', () =>
-          records.createRow({ values: timelineStart(), open: true })
-        )
-        .exhaustive(),
-    createRow: records.createRow,
-    focusFirstCell: records.focusFirstCell,
-    focusColumn,
-    // A grid just mounted for a record from elsewhere has no rows to find it in yet.
-    openRecord: (rowId) =>
-      fireAndForget(
-        until(() => props.source.snapshot()).then(() => records.reveal(rowId)),
-        'database'
-      ),
+  const actions = createDatabaseRecordsActions({
+    records,
+    source: props.source,
+    layout: () => props.view.layout,
+    columns,
     pending: controller.pending,
-  };
+    focusColumn,
+    addBoardCard: () => !!boardControls?.addCard(),
+  });
   props.actionsRef?.(actions);
 
   async function writeCell(
@@ -554,13 +472,6 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
   }
   const outcomeUnknown = () =>
     controller.failure()?.failure.kind === 'outcome-unknown';
-  /** A failed change to this record, not to another row the panel does not show. */
-  const recordSaveError = (rowId: string) => {
-    const failed = controller.failure();
-    return failed?.mutation.kind === 'cell' && failed.mutation.rowId === rowId
-      ? `Your change to ${failed.label} was not saved.`
-      : undefined;
-  };
   const uncertainDraft = () => {
     const intent = controller.failure()?.createIntentId;
     return outcomeUnknown() && intent && draftRows.has(intent)
@@ -593,38 +504,34 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
           {(message) => <SchemaErrorNotice message={message()} />}
         </Show>
         <Show when={controller.failure()}>
-          {(failure) => (
-            <SaveFailureNotice
-              title={
-                outcomeUnknown()
-                  ? 'This row may already be saved.'
-                  : `Could not save ${failure().label}.`
-              }
-              message={
-                outcomeUnknown()
-                  ? 'Check the latest rows against your draft, then discard the draft. Refreshing will not submit it again.'
-                  : databaseWriteMessage(failure().failure)
-              }
-              actionLabel={outcomeUnknown() ? 'Refresh' : 'Retry'}
-              pending={controller.pending()}
-              onAction={() => {
-                if (!outcomeUnknown()) focusFailedEdit(true);
-                fireAndForget(records.retry(), 'database');
-              }}
-              onDiscard={
-                uncertainDraft()
-                  ? () => {
-                      focusEditedCell(undefined, undefined, uncertainDraft());
-                      records.dismissSaveFailure();
-                    }
-                  : undefined
-              }
-              onDismiss={() => {
-                focusFailedEdit(false);
-                controller.dismissFailure();
-              }}
-            />
-          )}
+          {(failure) => {
+            const notice = () =>
+              saveFailureNotice(failure().failure, failure().label);
+            return (
+              <SaveFailureNotice
+                title={notice().title}
+                message={notice().message}
+                actionLabel={notice().actionLabel}
+                pending={controller.pending()}
+                onAction={() => {
+                  if (!notice().uncertain) focusFailedEdit(true);
+                  fireAndForget(records.retry(), 'database');
+                }}
+                onDiscard={
+                  uncertainDraft()
+                    ? () => {
+                        focusEditedCell(undefined, undefined, uncertainDraft());
+                        records.dismissSaveFailure();
+                      }
+                    : undefined
+                }
+                onDismiss={() => {
+                  focusFailedEdit(false);
+                  controller.dismissFailure();
+                }}
+              />
+            );
+          }}
         </Show>
         <Show when={refreshNoticeShown()}>
           <RefreshNotice
@@ -633,70 +540,65 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
           />
         </Show>
         <Show when={records.hiddenRecord()}>
-          {(row) => (
-            <HiddenRecordNotice
-              title={
-                records.hiddenSavedRecord()?.created
-                  ? records.hiddenSavedRecord()?.noEditableColumns ||
-                    records.hiddenSavedRecord()?.unloaded
-                    ? 'Record created'
-                    : 'Record created outside this view'
-                  : records.hiddenSavedRecord()?.unloaded
-                    ? 'Record saved'
-                    : 'Record saved outside this view'
-              }
-              message={
-                records.hiddenSavedRecord()?.noEditableColumns ? (
-                  'This view has no editable columns. Open the record to see its details.'
-                ) : records.hiddenSavedRecord()?.unloaded ? (
-                  'Open the record to view or edit it.'
-                ) : (
-                  <>
-                    “
-                    <RowName
-                      row={row()}
-                      column={titleColumn(columns())}
-                      renderMentionValue={props.renderMentionValue}
-                    />
-                    ” doesn’t match your filters.
-                  </>
-                )
-              }
-              onOpen={() => openRecord(row().rowId)}
-              onDismiss={records.dismissHiddenRecord}
-            />
-          )}
+          {(row) => {
+            const notice = () =>
+              hiddenRecordNotice(records.hiddenSavedRecord());
+            return (
+              <HiddenRecordNotice
+                title={notice().title}
+                message={
+                  notice().message ?? (
+                    <>
+                      “
+                      <RowName
+                        row={row()}
+                        column={titleColumn(columns())}
+                        renderMentionValue={props.renderMentionValue}
+                      />
+                      ” doesn’t match your filters.
+                    </>
+                  )
+                }
+                onOpen={() => openRecord(row().rowId)}
+                onDismiss={records.dismissHiddenRecord}
+              />
+            );
+          }}
         </Show>
         <Show when={!controller.failure() ? draftRows.error() : undefined}>
-          {(failure) => (
-            <DraftFailureNotice
-              message={
-                draftRows.isUncertain(failure().id)
-                  ? 'This row may already be saved. Check the latest rows, then discard this draft.'
-                  : (failure().error ?? '')
-              }
-              actionLabel={
-                draftRows.isUncertain(failure().id) ? 'Refresh' : 'Retry'
-              }
-              pending={controller.pending()}
-              onAction={() => {
-                if (draftRows.isUncertain(failure().id)) {
-                  fireAndForget(controller.refresh(), 'database');
-                  return;
+          {(failure) => {
+            const notice = () =>
+              draftFailureNotice(
+                draftRows.isUncertain(failure().id),
+                failure().error
+              );
+            return (
+              <DraftFailureNotice
+                message={notice().message}
+                actionLabel={notice().actionLabel}
+                pending={controller.pending()}
+                onAction={() => {
+                  if (draftRows.isUncertain(failure().id)) {
+                    fireAndForget(controller.refresh(), 'database');
+                    return;
+                  }
+                  focusEditedCell(
+                    failure().id,
+                    Object.keys(failure().cells)[0]
+                  );
+                  fireAndForget(records.retry(), 'database');
+                }}
+                onDiscard={
+                  draftRows.isUncertain(failure().id)
+                    ? () => {
+                        focusEditedCell(undefined, undefined, failure().id);
+                        draftRows.discardUncertain(failure().id);
+                      }
+                    : undefined
                 }
-                focusEditedCell(failure().id, Object.keys(failure().cells)[0]);
-                fireAndForget(records.retry(), 'database');
-              }}
-              onDiscard={
-                draftRows.isUncertain(failure().id)
-                  ? () => {
-                      focusEditedCell(undefined, undefined, failure().id);
-                      draftRows.discardUncertain(failure().id);
-                    }
-                  : undefined
-              }
-            />
-          )}
+              />
+            );
+          }}
         </Show>
         <Switch>
           <Match when={props.source.loading() || props.preparingView}>
@@ -998,10 +900,10 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
                   records.selectedPosition() < 0 &&
                   filtered() &&
                   !props.source.pagination?.hasMore()
-                    ? `This record doesn’t match your filters. You can ${props.canEdit ? 'keep editing' : 'view'} it here.`
+                    ? outsideViewReason(props.canEdit)
                     : undefined
                 }
-                saveError={recordSaveError(row().rowId)}
+                saveError={recordSaveError(controller.failure(), row().rowId)}
                 onRetry={() => fireAndForget(records.retry(), 'database')}
                 position={records.selectedPosition()}
                 total={rows().length}

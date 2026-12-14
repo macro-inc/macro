@@ -34,13 +34,11 @@ import type { DatabaseRow } from '../core/table';
 import type { ViewChange } from '../core/view-state';
 import { allRecordsView } from '../core/views';
 import type { DatabaseWriteFailure } from '../core/write-failure';
+import type { DatabaseRecordsActions } from '../primitives/record-actions';
 import { boardLane } from '../tests/board-layout';
 import { createFakeRowsSource, titleContains } from '../tests/fake-rows-source';
 import { GridResizeObserver } from '../tests/grid-resize-observer';
-import {
-  type DatabaseRecordsActions,
-  DatabaseRecordsView,
-} from './database-records-view';
+import { DatabaseRecordsView } from './database-records-view';
 
 // Date interactions are covered by the GridCell tests.
 vi.mock('@property/editors/selectors/PropertyDateSelector', () => ({

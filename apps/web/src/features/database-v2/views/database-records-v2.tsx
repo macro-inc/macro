@@ -1,6 +1,7 @@
 import { cn } from '@ui/utils/classname';
+import type { DatabaseRecordsBindings } from '../../database/context/records-bindings';
 
-export type DatabaseRecordsV2Props = {
+export type DatabaseRecordsV2Props = DatabaseRecordsBindings & {
   /** Host framing for the records area. */
   contentClass?: string;
 };
