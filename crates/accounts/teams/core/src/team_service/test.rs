@@ -1619,6 +1619,7 @@ struct RecordedCreateChannelCall {
 #[derive(Clone, Default)]
 struct RecordingChannelService {
     create_calls: Arc<Mutex<Vec<RecordedCreateChannelCall>>>,
+    welcomes: CallLog<uuid::Uuid>,
     auto_join_calls: Arc<Mutex<Vec<(uuid::Uuid, String)>>>,
     leave_calls: Arc<Mutex<Vec<(uuid::Uuid, String)>>>,
     restore_calls: CallLog<ChannelRestoreCall>,
@@ -1653,6 +1654,15 @@ impl TeamChannels for RecordingChannelService {
         if self.fail_create {
             return Err(ChannelFailure("create channel failed"));
         }
+        Ok(())
+    }
+
+    async fn welcome_team_member(
+        &self,
+        team_id: uuid::Uuid,
+        _member: &MacroUserIdStr<'_>,
+    ) -> Result<(), rootcause::Report> {
+        self.welcomes.lock().unwrap().push(team_id);
         Ok(())
     }
 
@@ -5739,6 +5749,7 @@ async fn join_team_enterprise_bypasses_billing_and_preserves_membership_side_eff
     );
 
     let member = service.join_team(&invite_id, &user_id).await.unwrap();
+    assert_eq!(*channels_repository.welcomes.lock().unwrap(), vec![team_id]);
 
     assert_eq!(member.team_id, team_id);
     assert_eq!(member.user_id, user_id);
@@ -5857,6 +5868,7 @@ async fn join_team_enterprise_rolls_back_roles_and_invite_when_channel_add_fails
     );
 
     let error = service.join_team(&invite_id, &user_id).await.unwrap_err();
+    assert!(channels_repository.welcomes.lock().unwrap().is_empty());
 
     assert!(matches!(error, JoinTeamError::TeamError(_)));
     assert_eq!(

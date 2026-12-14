@@ -118,6 +118,7 @@ use crate::{
     outbound::team_owned_entity_cleanup::{
         TeamOwnedEntityCleanupAdapter, TeamOwnedEntityCleanupConfig,
     },
+    service::user::support_channel_welcome::AuthorizedSupportChannelMessages,
 };
 use std::{sync::Arc, time::Duration};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
@@ -758,7 +759,13 @@ async fn run_server() -> anyhow::Result<()> {
     let teams_service_impl = TeamServiceImpl::new_with_analytics(
         teams_repo_impl.clone(),
         customer_repo_impl,
-        crate::outbound::team_channels::ChannelServiceTeamChannels(channel_service.clone()),
+        crate::outbound::team_channels::ChannelServiceTeamChannels {
+            channels: channel_service.clone(),
+            messages: AuthorizedSupportChannelMessages::new(
+                channel_messages.clone(),
+                entity_access_service_impl.clone(),
+            ),
+        },
         user_roles_and_permissions_service.clone(),
         notification_ingress_service.clone(),
         crm_enqueuer,

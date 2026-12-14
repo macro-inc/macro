@@ -23,6 +23,13 @@ pub trait TeamChannels: Clone + Send + Sync + 'static {
         owner: MacroUserIdStr<'static>,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
+    /// Open shared support if this completed admission makes the team eligible.
+    fn welcome_team_member(
+        &self,
+        team_id: Uuid,
+        member: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<(), rootcause::Report>> + Send;
+
     /// Add or reactivate `user` in every auto-join channel of the team.
     fn join_team_channels(
         &self,

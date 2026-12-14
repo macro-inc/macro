@@ -2,6 +2,13 @@
 
 use std::collections::HashSet;
 
+use crate::{
+    api::context::{ChannelServiceType, EntityAccessServiceType},
+    service::user::support_channel_welcome::{
+        AuthorizedSupportChannelMessages, post_team_welcome, support_sender,
+    },
+};
+
 use macro_user_id::user_id::MacroUserIdStr;
 use teams_core::team_channels::TeamChannels;
 use uuid::Uuid;
@@ -16,7 +23,10 @@ mod test;
 
 /// The channel service, in the terms the team service needs.
 #[derive(Clone)]
-pub struct ChannelServiceTeamChannels<S>(pub S);
+pub(crate) struct ChannelServiceTeamChannels {
+    pub(crate) channels: ChannelServiceType,
+    pub(crate) messages: AuthorizedSupportChannelMessages<EntityAccessServiceType>,
+}
 
 /// The team channel a team gets on creation: owned by its owner, and
 /// auto-joined by every member.
@@ -34,10 +44,7 @@ fn team_channel_request(
     }
 }
 
-impl<S> TeamChannels for ChannelServiceTeamChannels<S>
-where
-    S: ChannelService + Clone,
-{
+impl TeamChannels for ChannelServiceTeamChannels {
     type Err = ChannelMutationErr;
 
     async fn create_team_channel(
@@ -46,7 +53,7 @@ where
         name: String,
         owner: MacroUserIdStr<'static>,
     ) -> Result<(), ChannelMutationErr> {
-        self.0
+        self.channels
             .create_channel(
                 Sender::new_from_user(owner.clone()),
                 None,
@@ -56,12 +63,29 @@ where
             .map(|_| ())
     }
 
+    async fn welcome_team_member(
+        &self,
+        team_id: Uuid,
+        member: &MacroUserIdStr<'_>,
+    ) -> Result<(), rootcause::Report> {
+        let sender = support_sender()?;
+        if let Some((channel_id, owner)) = self
+            .channels
+            .open_team_support(team_id, member, &sender)
+            .await
+            .map_err(|error| rootcause::report!("{error:#}"))?
+        {
+            post_team_welcome(&self.messages, sender, channel_id, owner).await?;
+        }
+        Ok(())
+    }
+
     async fn join_team_channels(
         &self,
         team_id: &Uuid,
         user: &MacroUserIdStr<'_>,
     ) -> Result<(), ChannelMutationErr> {
-        self.0.auto_join_by_team_id(team_id, user).await
+        self.channels.auto_join_by_team_id(team_id, user).await
     }
 
     async fn leave_team_channels(
@@ -69,7 +93,7 @@ where
         team_id: &Uuid,
         user: &MacroUserIdStr<'_>,
     ) -> Result<Vec<Uuid>, ChannelMutationErr> {
-        self.0.leave_by_team_id(team_id, user).await
+        self.channels.leave_by_team_id(team_id, user).await
     }
 
     async fn restore_channel_memberships(
@@ -77,6 +101,8 @@ where
         user: &MacroUserIdStr<'_>,
         channel_ids: &[Uuid],
     ) -> Result<(), ChannelMutationErr> {
-        self.0.restore_by_channel_ids(user, channel_ids).await
+        self.channels
+            .restore_by_channel_ids(user, channel_ids)
+            .await
     }
 }

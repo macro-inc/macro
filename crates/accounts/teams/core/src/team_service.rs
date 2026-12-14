@@ -404,9 +404,17 @@ where
     }
 
     /// The best-effort side effects of a join, once it has committed: seed
-    /// the member's CRM from their sent mail, and tell the member and their
+    /// the member's CRM, open shared support and tell the member and their
     /// teammates about each other. Returns the teammates.
     async fn welcome_member(&self, member: &TeamMember<'_>) -> Vec<MacroUserIdStr<'static>> {
+        if let Err(error) = self
+            .channel_service
+            .welcome_team_member(member.team_id, &member.user_id)
+            .await
+        {
+            tracing::error!(?error, team_id = %member.team_id, "could not welcome the team to shared support");
+        }
+
         // A missed enqueue is covered by per-message CRM fan-out, and the
         // email-service consumer is idempotent, so it never fails the join.
         if let Err(e) = self

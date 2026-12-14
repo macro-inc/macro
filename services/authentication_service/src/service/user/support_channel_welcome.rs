@@ -32,6 +32,7 @@ pub trait SupportChannelMessageGateway: Send + Sync {
 
 /// Posts through the shared message commands with the support sender's current
 /// channel membership.
+#[derive(Clone)]
 pub struct AuthorizedSupportChannelMessages<A> {
     messages: std::sync::Arc<dyn MessageCommands>,
     access: std::sync::Arc<A>,
@@ -77,6 +78,25 @@ fn support_user(email: &str) -> Result<MacroUserIdStr<'static>, Report> {
         .context_with(|| format!("invalid Macro support user email: {email}"))?)
 }
 
+pub(crate) fn support_sender() -> Result<MacroUserIdStr<'static>, Report> {
+    support_user(JULIA_EMAIL)
+}
+
+#[tracing::instrument(skip_all, fields(%channel_id), err)]
+pub(crate) async fn post_team_welcome(
+    gateway: &impl SupportChannelMessageGateway,
+    sender: MacroUserIdStr<'static>,
+    channel_id: Uuid,
+    owner: MacroUserIdStr<'static>,
+) -> Result<(), Report> {
+    let welcome = format!(
+        "Hey {}, welcome to your team’s support channel! 👋\n\n\
+Everyone on your team and the Macro team can see this conversation. Ask us about setup, report bugs, or share feedback here. For anything private, use your personal Macro Support channel.",
+        user_mention(&owner)?,
+    );
+    post_welcome(gateway, sender, channel_id, owner, welcome).await
+}
+
 /// Post Julia's welcome message in a newly created support channel.
 pub async fn post_support_channel_welcome(
     gateway: &impl SupportChannelMessageGateway,
@@ -86,7 +106,7 @@ pub async fn post_support_channel_welcome(
     let channel_id =
         Uuid::parse_str(channel_id).context("support channel returned an invalid id")?;
     let jacob = support_user(JACOB_EMAIL)?;
-    let julia = support_user(JULIA_EMAIL)?;
+    let julia = support_sender()?;
     let teo = support_user(TEO_EMAIL)?;
 
     let new_user_mention = user_mention(&new_user)?;
@@ -105,11 +125,19 @@ If you have any feedback or find any bugs let us know here.",
     // Keep Jacob and Teo visually mentioned without tracking them: tracked
     // mentions would notify them on every signup. Julia is the sender, so the
     // channel notification policy excludes her automatically.
-    let mentions = [&new_user].into_iter().map(SimpleMention::user).collect();
+    post_welcome(gateway, julia, channel_id, new_user, welcome).await
+}
 
+async fn post_welcome(
+    gateway: &impl SupportChannelMessageGateway,
+    sender: MacroUserIdStr<'static>,
+    channel_id: Uuid,
+    recipient: MacroUserIdStr<'static>,
+    welcome: String,
+) -> Result<(), Report> {
     gateway
         .post_message(
-            Sender::new_from_user(julia),
+            Sender::new_from_user(sender),
             channel_id,
             PostMessage {
                 id: None,
@@ -118,7 +146,7 @@ If you have any feedback or find any bugs let us know here.",
                 content: welcome,
                 thread_id: None,
                 anchor: None,
-                mentions,
+                mentions: vec![SimpleMention::user(&recipient)],
                 attachments: Vec::new(),
                 nonce: None,
             },

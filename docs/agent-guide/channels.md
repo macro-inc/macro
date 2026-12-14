@@ -2360,6 +2360,11 @@ without declining.
 New users get `Macro Support x <name>` seeded with a welcome message that @mentions them —
 useful as a guaranteed-existing channel in tests.
 
+When a second person joins, the team also gets a private `<team> x Macro` channel
+shared with the support team. It follows both teams’ human memberships. Agents
+neither count toward the threshold nor join automatically. Dropping back to one
+person keeps the conversation and rejoining does not send a second welcome.
+
 Locally sent channel messages and thread replies enter with a brief upward slide
 and fade, without bubble scaling. Opening history or remounting a row does not
 replay the effect. Reduced-motion preferences disable it.

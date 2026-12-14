@@ -156,7 +156,7 @@ pub(crate) type DomainNoticeServiceType = teams_core::domain_notice::DomainNotic
 pub(crate) type TeamsServiceType = teams_outbound::sdk::TeamServiceImpl<
     teams_outbound::team_repo::TeamRepositoryImpl,
     teams_outbound::customer_repo::CustomerRepositoryImpl,
-    crate::outbound::team_channels::ChannelServiceTeamChannels<ChannelServiceType>,
+    crate::outbound::team_channels::ChannelServiceTeamChannels,
     UserRolesAndPermissionsServiceImpl<MacroDB>,
     NotificationIngressType,
     teams_outbound::crm_enqueuer::SqsCrmEnqueuer,
