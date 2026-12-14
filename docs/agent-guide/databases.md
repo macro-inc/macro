@@ -565,14 +565,22 @@ F2, or right-click it and choose **Rename view** to rename it in place (Enter sa
 Escape cancels). **Delete view** asks for confirmation; the records stay. Drag a tab
 to reorder the views.
 
-**Filter**, **Sort**, and **Search** sit at the right of the views row. In **Filter**, the first condition reads **Where**; the second row of a group
-has the **And**/**Or** choice for that group. **Add condition** adds a test; **Add
-group** adds a nested group joined the other way, with its own **Add condition** and
-**Remove group**. Tests fit the column: text (contains, is, starts with…), numbers,
-dates (before, after, on or before, on or after), checkboxes (checked or not), select
-options (**is any of**/**is none of**, or **has any of**/**has all of**/**has none
-of** for a multi-select, picked as coloured pills), and emptiness for any column. A
-condition still being filled in is ignored and not saved. **Sort** orders by one or
+**Filter**, **Sort**, and **Search** sit at the right of the views row. In **Filter**, the first condition reads **Where** (only there, never inside a
+group); the second row has the **And**/**Or** choice for the whole filter. **Add
+condition** adds a test; **Add “any of” group** (or **Add “all of” group** when the
+filter matches any) adds a nested group joined the other way. A group is a box headed
+by its own **All of**/**Any of** choice and a trash button (**Remove group**), with
+its conditions under it and its own **Add condition**. Every label, field, typed value
+and button in the panel is the same 14 px size; the property and test selects show
+the full name in a tooltip when it is cut off. Tests fit the column: text (contains, is, starts
+with…), numbers, dates (before, after, on or before, on or after), checkboxes (checked
+or not), select options (**is any of**/**is none of**, or **has any of**/**has all
+of**/**has none of** for a multi-select), and emptiness for any column. Options are
+picked from the app's filter menu: each row has a checkbox, the option's colour dot
+and its name, and hovering a row shows **Only**, which keeps that option alone (Enter
+or Space toggles the focused row); the field shows the chosen options' dots, then
+their names. A condition still being filled in is
+ignored and not saved. **Sort** orders by one or
 more columns, first first; drag a level by its handle (or focus the handle and
 press Up or Down) to change which sorts first.
 

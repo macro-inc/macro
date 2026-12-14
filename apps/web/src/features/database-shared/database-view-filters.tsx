@@ -1,9 +1,19 @@
 import PlusIcon from '@icon/system/regular/plus.svg';
+import TrashIcon from '@icon/system/regular/trash.svg';
 import XIcon from '@icon/system/regular/x.svg';
+import { TagDot } from '@property/tags/TagDot';
 import { Input, type InputProps } from '@ui';
 import { Button } from '@ui/components/Button';
 import { Dropdown } from '@ui/components/Dropdown';
-import { createSignal, For, Index, Match, Show, Switch } from 'solid-js';
+import {
+  createMemo,
+  createSignal,
+  For,
+  Index,
+  Match,
+  Show,
+  Switch,
+} from 'solid-js';
 import type {
   Conjunction,
   FilterGroup,
@@ -25,13 +35,21 @@ import {
   updateCondition,
   withOperator,
 } from '../database/core/view-query';
-import { OptionPill } from './select-pill';
 import { ViewSelect } from './view-select';
 
 const CONJUNCTIONS: { value: Conjunction; label: string }[] = [
   { value: 'and', label: 'And' },
   { value: 'or', label: 'Or' },
 ];
+
+const GROUP_MATCHES: { value: Conjunction; label: string }[] = [
+  { value: 'and', label: 'All of' },
+  { value: 'or', label: 'Any of' },
+];
+
+function groupMatchLabel(conjunction: Conjunction) {
+  return GROUP_MATCHES.find((match) => match.value === conjunction)?.label;
+}
 
 const EMPTY: FilterGroup = { conjunction: 'and', conditions: [] };
 
@@ -60,20 +78,61 @@ export function FilterPanel(props: {
     if (JSON.stringify(saved) !== JSON.stringify(props.filter ?? null))
       props.onChange(saved);
   };
+  let addConditionButton: HTMLButtonElement | undefined;
+  const removeKeepingFocus = (next: FilterGroup) => {
+    change(next);
+    if (document.activeElement === document.body) addConditionButton?.focus();
+  };
+  const groupMatch = () =>
+    draft().conjunction === 'and' ? 'Add “any of” group' : 'Add “all of” group';
   return (
-    <div class="w-124 max-w-full">
+    <div class="w-136 max-w-full text-sm">
       <div class="flex max-h-80 flex-col gap-2 overflow-auto">
-        <GroupEditor
-          columns={props.columns}
-          group={draft()}
-          path={[]}
-          onChange={change}
-          root={draft()}
-        />
+        <Index each={draft().conditions}>
+          {(node, index) => (
+            <div class="flex items-start gap-1.5">
+              <Switch
+                fallback={
+                  <span class="flex h-8 w-20 shrink-0 items-center px-2 text-ink-muted">
+                    {draft().conjunction === 'and' ? 'And' : 'Or'}
+                  </span>
+                }
+              >
+                <Match when={index === 0}>
+                  <span class="flex h-8 w-20 shrink-0 items-center px-2 text-ink-muted">
+                    Where
+                  </span>
+                </Match>
+                <Match when={index === 1}>
+                  <ViewSelect
+                    label="Match conditions with"
+                    value={draft().conjunction}
+                    class="w-20 shrink-0"
+                    options={CONJUNCTIONS}
+                    onChange={(conjunction) =>
+                      change(setConjunction(draft(), [], conjunction))
+                    }
+                  />
+                </Match>
+              </Switch>
+              <NodeEditor
+                columns={props.columns}
+                node={node()}
+                path={[index]}
+                root={draft()}
+                onChange={change}
+                onRemove={(path) =>
+                  removeKeepingFocus(removeNode(draft(), path))
+                }
+              />
+            </div>
+          )}
+        </Index>
       </div>
       <div class="mt-3 flex flex-wrap items-center justify-between gap-y-1">
         <div class="flex flex-wrap items-center gap-1">
           <Button
+            ref={addConditionButton}
             variant="ghost"
             size="sm"
             disabled={!props.columns.length}
@@ -87,14 +146,14 @@ export function FilterPanel(props: {
             disabled={!props.columns.length}
             onClick={() => change(addGroup(draft(), [], props.columns[0]))}
           >
-            <PlusIcon class="size-3.5" /> Add group
+            <PlusIcon class="size-3.5" /> {groupMatch()}
           </Button>
         </div>
         <Show when={draft().conditions.length}>
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => change({ ...draft(), conditions: [] })}
+            onClick={() => removeKeepingFocus({ ...draft(), conditions: [] })}
           >
             Clear filters
           </Button>
@@ -104,109 +163,90 @@ export function FilterPanel(props: {
   );
 }
 
-function GroupEditor(props: {
+/** A condition, or a nested group headed by how its conditions combine. */
+function NodeEditor(props: {
   columns: DatabaseViewColumn[];
-  group: FilterGroup;
+  node: FilterNode;
   path: FilterPath;
   root: FilterGroup;
   onChange: (root: FilterGroup) => void;
+  onRemove: (path: FilterPath) => void;
 }) {
   return (
-    <Index each={props.group.conditions}>
-      {(node, index) => {
-        const path = () => [...props.path, index];
-        return (
-          <div class="flex items-start gap-1.5">
-            <Show
-              when={index > 0}
-              fallback={
-                <span class="flex h-8 w-16 shrink-0 items-center px-2 text-xs text-ink-muted">
-                  Where
-                </span>
-              }
-            >
-              <Show
-                when={index === 1}
-                fallback={
-                  <span class="flex h-8 w-16 shrink-0 items-center px-2 text-xs text-ink-muted">
-                    {props.group.conjunction === 'and' ? 'And' : 'Or'}
-                  </span>
+    <Switch>
+      <Match when={conditionOf(props.node)}>
+        {(condition) => (
+          <ConditionEditor
+            columns={props.columns}
+            condition={condition()}
+            onChange={(next) =>
+              props.onChange(
+                updateCondition(props.root, props.path, () => next)
+              )
+            }
+            onRemove={() => props.onRemove(props.path)}
+          />
+        )}
+      </Match>
+      <Match when={groupOf(props.node)}>
+        {(group) => (
+          <div
+            role="group"
+            aria-label={`Filter group: ${groupMatchLabel(group().conjunction)}`}
+            class="flex min-w-0 flex-1 flex-col gap-2 rounded-md border border-edge-muted p-2"
+          >
+            <div class="flex items-center gap-1.5">
+              <ViewSelect
+                label="Match conditions in group"
+                value={group().conjunction}
+                class="w-24 shrink-0"
+                options={GROUP_MATCHES}
+                onChange={(conjunction) =>
+                  props.onChange(
+                    setConjunction(props.root, props.path, conjunction)
+                  )
+                }
+              />
+              <Button
+                aria-label="Remove group"
+                tooltip="Remove group"
+                variant="ghost"
+                size="icon-md"
+                class="ms-auto"
+                onClick={() => props.onRemove(props.path)}
+              >
+                <TrashIcon class="size-4 touch:size-3.5" />
+              </Button>
+            </div>
+            <Index each={group().conditions}>
+              {(node, index) => (
+                <NodeEditor
+                  columns={props.columns}
+                  node={node()}
+                  path={[...props.path, index]}
+                  root={props.root}
+                  onChange={props.onChange}
+                  onRemove={props.onRemove}
+                />
+              )}
+            </Index>
+            <div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  props.onChange(
+                    addCondition(props.root, props.path, props.columns[0])
+                  )
                 }
               >
-                <ViewSelect
-                  label="Match conditions with"
-                  value={props.group.conjunction}
-                  class="w-16 shrink-0"
-                  options={CONJUNCTIONS}
-                  onChange={(conjunction) =>
-                    props.onChange(
-                      setConjunction(props.root, props.path, conjunction)
-                    )
-                  }
-                />
-              </Show>
-            </Show>
-            <Switch>
-              <Match when={conditionOf(node())}>
-                {(condition) => (
-                  <ConditionEditor
-                    columns={props.columns}
-                    condition={condition()}
-                    onChange={(next) =>
-                      props.onChange(
-                        updateCondition(props.root, path(), () => next)
-                      )
-                    }
-                    onRemove={() =>
-                      props.onChange(removeNode(props.root, path()))
-                    }
-                  />
-                )}
-              </Match>
-              <Match when={groupOf(node())}>
-                {(group) => (
-                  <div
-                    role="group"
-                    aria-label="Filter group"
-                    class="flex min-w-0 flex-1 flex-col gap-2 rounded-md border border-edge-muted p-2"
-                  >
-                    <GroupEditor
-                      columns={props.columns}
-                      group={group()}
-                      path={path()}
-                      root={props.root}
-                      onChange={props.onChange}
-                    />
-                    <div class="flex items-center justify-between">
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        onClick={() =>
-                          props.onChange(
-                            addCondition(props.root, path(), props.columns[0])
-                          )
-                        }
-                      >
-                        <PlusIcon class="size-3" /> Add condition
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        onClick={() =>
-                          props.onChange(removeNode(props.root, path()))
-                        }
-                      >
-                        Remove group
-                      </Button>
-                    </div>
-                  </div>
-                )}
-              </Match>
-            </Switch>
+                <PlusIcon class="size-3.5" /> Add condition
+              </Button>
+            </div>
           </div>
-        );
-      }}
-    </Index>
+        )}
+      </Match>
+    </Switch>
   );
 }
 
@@ -232,47 +272,53 @@ function ConditionEditor(props: {
   const setTest = (test: FilterTest) =>
     props.onChange({ ...props.condition, test });
   return (
-    <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-      <ViewSelect
-        label="Filter property"
-        value={props.condition.column}
-        class="w-28 min-w-0"
-        options={props.columns.map((item) => ({
-          value: item.id,
-          label: item.name,
-        }))}
-        onChange={(value) => {
-          const next = props.columns.find((item) => item.id === value);
-          if (next) props.onChange(defaultCondition(next));
-        }}
-      />
-      <Show when={column()}>
-        {(current) => (
-          <>
-            <ViewSelect
-              label="Filter condition"
-              value={operatorChoiceOf(current(), props.condition.test)?.id}
-              class="w-32 min-w-0"
-              options={filterOperators(current()).map((choice) => ({
-                value: choice.id,
-                label: choice.label,
-              }))}
-              onChange={(value) => {
-                const choice = filterOperators(current()).find(
-                  (option) => option.id === value
-                );
-                if (choice)
-                  setTest(withOperator(props.condition.test, choice.operator));
-              }}
-            />
-            <TestValue
-              column={current()}
-              test={props.condition.test}
-              onChange={setTest}
-            />
-          </>
-        )}
-      </Show>
+    <div class="flex min-w-0 flex-1 items-start gap-1.5">
+      <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+        <ViewSelect
+          label="Filter property"
+          value={props.condition.column}
+          class="w-28 min-w-0"
+          truncatedTooltip
+          options={props.columns.map((item) => ({
+            value: item.id,
+            label: item.name,
+          }))}
+          onChange={(value) => {
+            const next = props.columns.find((item) => item.id === value);
+            if (next) props.onChange(defaultCondition(next));
+          }}
+        />
+        <Show when={column()}>
+          {(current) => (
+            <>
+              <ViewSelect
+                label="Filter condition"
+                value={operatorChoiceOf(current(), props.condition.test)?.id}
+                class="w-36 min-w-0"
+                truncatedTooltip
+                options={filterOperators(current()).map((choice) => ({
+                  value: choice.id,
+                  label: choice.label,
+                }))}
+                onChange={(value) => {
+                  const choice = filterOperators(current()).find(
+                    (option) => option.id === value
+                  );
+                  if (choice)
+                    setTest(
+                      withOperator(props.condition.test, choice.operator)
+                    );
+                }}
+              />
+              <TestValue
+                column={current()}
+                test={props.condition.test}
+                onChange={setTest}
+              />
+            </>
+          )}
+        </Show>
+      </div>
       <Button
         aria-label="Remove filter"
         tooltip="Remove filter"
@@ -287,7 +333,14 @@ function ConditionEditor(props: {
 }
 
 function FilterValueInput(props: InputProps) {
-  return <Input aria-label="Filter value" class="min-w-28 flex-1" {...props} />;
+  return (
+    <Input
+      aria-label="Filter value"
+      size="row"
+      class="min-w-28 flex-1"
+      {...props}
+    />
+  );
 }
 
 /** What a test compares against: text, a number, a day, or options. */
@@ -363,52 +416,85 @@ function TestValue(props: {
       </Match>
       <Match when={options()}>
         {(test) => (
-          <Dropdown>
-            <Dropdown.Trigger
-              variant="ghost"
-              aria-label="Filter value"
-              class="h-8 min-w-28 flex-1 justify-start gap-1 rounded-md border border-edge-muted bg-input px-2 text-xs"
-            >
-              <Show
-                when={test().options.length}
-                fallback={<span class="text-ink-placeholder">Choose</span>}
-              >
-                <span class="flex min-w-0 flex-wrap gap-1">
-                  <For
-                    each={props.column.options.filter((option) =>
-                      test().options.includes(option.id)
-                    )}
-                  >
-                    {(option) => (
-                      <OptionPill label={option.label} color={option.color} />
-                    )}
-                  </For>
-                </span>
-              </Show>
-            </Dropdown.Trigger>
-            <Dropdown.Content class="max-h-64 min-w-40 overflow-auto">
-              <For each={props.column.options}>
-                {(option) => (
-                  <Dropdown.CheckboxItem
-                    checked={test().options.includes(option.id)}
-                    closeOnSelect="unless-shift"
-                    onChange={(checked) =>
-                      props.onChange({
-                        ...test(),
-                        options: checked
-                          ? [...test().options, option.id]
-                          : test().options.filter((id) => id !== option.id),
-                      })
-                    }
-                  >
-                    <OptionPill label={option.label} color={option.color} />
-                  </Dropdown.CheckboxItem>
-                )}
-              </For>
-            </Dropdown.Content>
-          </Dropdown>
+          <OptionsValue
+            column={props.column}
+            test={test()}
+            onChange={props.onChange}
+          />
         )}
       </Match>
     </Switch>
+  );
+}
+
+type OptionsTest = Extract<FilterTest, { kind: 'options' }>;
+
+/** Options picked like every filter menu: checkboxes, colour dots and Only. */
+function OptionsValue(props: {
+  column: DatabaseViewColumn;
+  test: OptionsTest;
+  onChange: (test: FilterTest) => void;
+}) {
+  const chosen = createMemo(() =>
+    props.column.options.filter((option) =>
+      props.test.options.includes(option.id)
+    )
+  );
+  const setChecked = (id: string, checked: boolean) => {
+    if (checked === props.test.options.includes(id)) return;
+    props.onChange({
+      ...props.test,
+      options: checked
+        ? [...props.test.options, id]
+        : props.test.options.filter((option) => option !== id),
+    });
+  };
+  return (
+    <Dropdown>
+      <Dropdown.Trigger
+        variant="ghost"
+        aria-label="Filter value"
+        class="h-8 min-w-28 flex-1 justify-start gap-1.5 rounded-md border border-edge-muted bg-input px-2 text-sm touch:min-w-28"
+      >
+        <Show
+          when={chosen().length}
+          fallback={<span class="text-ink-placeholder">Choose</span>}
+        >
+          <span class="flex shrink-0 items-center gap-0.5">
+            <For each={chosen()}>
+              {(option) => (
+                <Show when={option.color}>
+                  {(color) => <TagDot color={color()} class="size-2" />}
+                </Show>
+              )}
+            </For>
+          </span>
+          <span class="min-w-0 truncate">
+            {chosen()
+              .map((option) => option.label)
+              .join(', ')}
+          </span>
+        </Show>
+      </Dropdown.Trigger>
+      <Dropdown.Content class="max-h-64 min-w-44 overflow-auto">
+        <Index each={props.column.options}>
+          {(option) => (
+            <Dropdown.MultiSelectItem
+              checked={props.test.options.includes(option().id)}
+              label={option().label}
+              onChange={(checked) => setChecked(option().id, checked)}
+              onOnly={() =>
+                props.onChange({ ...props.test, options: [option().id] })
+              }
+            >
+              <Show when={option().color}>
+                {(color) => <TagDot color={color()} class="size-2" />}
+              </Show>
+              <span class="flex-1 truncate">{option().label}</span>
+            </Dropdown.MultiSelectItem>
+          )}
+        </Index>
+      </Dropdown.Content>
+    </Dropdown>
   );
 }

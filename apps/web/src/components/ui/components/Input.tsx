@@ -8,10 +8,11 @@ import { createVariants, type VariantProps } from '../utils/variants';
 type NativeInputSize = number;
 
 /**
- * Shared labelled control heights, plus two roles: a form field, and a field in
- * a row of `sm` buttons such as a `Toolbar`. Button-only roles stay excluded.
+ * Shared labelled control heights, plus three roles: a form field, a field in
+ * a row of `sm` buttons such as a `Toolbar`, and a field in a row of `md`
+ * controls such as a filter row. Button-only roles stay excluded.
  */
-export type InputSize = LabeledControlSize | 'field' | 'toolbar';
+export type InputSize = LabeledControlSize | 'field' | 'toolbar' | 'row';
 
 // Single-line inputs are pills like Buttons on desktop, so their text sits further in.
 const INPUT_SIZE_VARIANTS: Record<InputSize, string> = {
@@ -23,6 +24,8 @@ const INPUT_SIZE_VARIANTS: Record<InputSize, string> = {
   field: 'h-9 px-3 text-base',
   // The height and text size of an `sm` Button.
   toolbar: 'h-7 px-2.5 text-sm',
+  // The height and text size of an `md` Button.
+  row: 'h-8 px-3 text-sm',
 };
 
 // Touch keeps its rounded fields and their original inset.
@@ -34,6 +37,7 @@ const TOUCH_INPUT_SHAPE: Record<InputSize, string> = {
   xl: 'rounded-lg px-4',
   field: 'rounded-full px-3',
   toolbar: 'rounded-lg px-2',
+  row: 'rounded-lg px-2',
 };
 
 /** Shared focus treatment for outlined text-entry controls. */

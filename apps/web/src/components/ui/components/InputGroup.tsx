@@ -21,8 +21,8 @@ import {
   type InputVariant,
 } from './Input';
 
-/** Input sizes a group can take; `toolbar` is for a standalone `Input`. */
-export type InputGroupSize = Exclude<InputSize, 'toolbar'>;
+/** Input sizes a group can take; `toolbar` and `row` are for a standalone `Input`. */
+export type InputGroupSize = Exclude<InputSize, 'toolbar' | 'row'>;
 
 const INPUT_GROUP_SIZE_VARIANTS: Record<InputGroupSize, string> = {
   xs: 'h-5 text-xs',

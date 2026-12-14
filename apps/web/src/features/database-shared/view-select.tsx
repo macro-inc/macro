@@ -50,7 +50,7 @@ export function ViewSelect<Value extends string>(props: {
             <Tooltip.Trigger {...triggerProps} as={SelectFieldTrigger} />
           )}
           aria-label={props.label}
-          class="h-8 rounded-md border border-edge-muted bg-input px-2 text-xs outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ink/50"
+          class="h-8 rounded-md border border-edge-muted bg-input px-2 text-sm outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ink/50"
         >
           <Select.Value<ViewSelectOption<Value>>
             ref={(element: HTMLElement) => {

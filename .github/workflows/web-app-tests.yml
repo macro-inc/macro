@@ -130,6 +130,7 @@ jobs:
             database_grid_changed:
               - 'apps/web/tests/ui/database/**'
               - 'apps/web/src/features/database/**'
+              - 'apps/web/src/features/database-shared/**'
               - 'apps/web/src/components/gantt/**'
             comments_changed:
               - 'apps/web/tests/ui/comments/**'

@@ -116,7 +116,7 @@ export function SortPanel(props: {
                   <ViewSelect
                     label="Sort direction"
                     value={key().direction}
-                    class="w-28"
+                    class="w-32"
                     options={[
                       { value: 'ascending', label: 'Ascending' },
                       { value: 'descending', label: 'Descending' },

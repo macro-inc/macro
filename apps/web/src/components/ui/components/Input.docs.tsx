@@ -17,7 +17,16 @@ function BasicDemo() {
 
 // #region demo:sizes
 function SizesDemo() {
-  const sizes: InputSize[] = ['xs', 'sm', 'md', 'lg', 'xl', 'field', 'toolbar'];
+  const sizes: InputSize[] = [
+    'xs',
+    'sm',
+    'md',
+    'lg',
+    'xl',
+    'field',
+    'toolbar',
+    'row',
+  ];
 
   return (
     <div class="flex w-full max-w-sm flex-col gap-3">
