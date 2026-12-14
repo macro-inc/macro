@@ -1550,6 +1550,76 @@ async fn wake_notifications_delivers_durable_subagent_completion_without_recover
     assert_eq!(prompts(&container.agent()).len(), 2);
 }
 
+/// A subagent the parent delegated to in its turn can finish while that turn
+/// is still answering. The push wake then lands on a busy session and must
+/// not be lost: the parent's turn ending dispatches the held result as the
+/// next turn, with no recovery sweep.
+#[tokio::test]
+async fn subagent_completion_pushed_during_the_delegating_turn_runs_after_it() {
+    let outbox = Arc::new(Outbox::default());
+    let ((service, _, containers, _, _), mut turns) = harness_with_outbox(outbox.clone());
+    let id = AgentSessionId::new();
+    let container = live_session(&service, &containers, id).await;
+    turns.settled(id).await;
+
+    service
+        .execute(id, HarnessCommand::Deliver(owners_prompt("delegate this")))
+        .await
+        .unwrap();
+    container.agent().wait_for_requests(4).await;
+    assert_eq!(prompts(&container.agent()).len(), 2);
+
+    outbox
+        .enqueue(
+            PendingNotification::new(ProduceNotification {
+                session_id: id,
+                event: NotificationEvent::SubagentFinished {
+                    run_id: Uuid::now_v7(),
+                    finished: agent_runtime_protocol_core::notification::SubagentFinished {
+                        title: "Research".into(),
+                        status: "completed".into(),
+                        summary: "Done.".into(),
+                        model: "google/gemini-4-hydrogen".into(),
+                    },
+                },
+                dedupe_key: None,
+                wake: true,
+            })
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    service.wake_notifications(id);
+    // The drain runs on the session's worker behind the busy turn.
+    service
+        .execute(id, HarnessCommand::DrainNotifications)
+        .await
+        .unwrap();
+    assert_eq!(
+        prompts(&container.agent()).len(),
+        2,
+        "the busy delegating turn is not overlapped"
+    );
+
+    container.agent().completes_prompt().await;
+    turns.settled(id).await;
+    container.agent().wait_for_requests(5).await;
+    let prompts = prompts(&container.agent());
+    assert_eq!(prompts.len(), 3, "the parent answers the finished subagent");
+    let input = container
+        .agent()
+        .received_frames()
+        .iter()
+        .rev()
+        .find_map(|frame| input_from_runtime(&ToRuntimeMessage::Acp(AcpMessage(frame.clone()))))
+        .expect("the parent's next turn carries the subagent result");
+    assert!(input.system_turn);
+    assert!(matches!(
+        input.notifications.as_slice(),
+        [notification] if matches!(notification.event, NotificationEvent::SubagentFinished { .. })
+    ));
+}
+
 #[tokio::test]
 async fn recover_notifications_partial_page_does_not_starve_older_sessions_when_newer_uuid_arrives()
 {
