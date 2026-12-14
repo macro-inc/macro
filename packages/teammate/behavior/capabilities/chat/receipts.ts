@@ -132,14 +132,17 @@ export const receipts = ({
   readonly directory: string;
   readonly clock: Clock;
   /** The wake this process runs in, if any: a script's process knows it, the agent's own doesn't. */
-  readonly wakeId: string | undefined;
+  readonly wakeId: string | undefined | (() => string | undefined);
   /** A name no receipt has had before. */
   readonly id: () => string;
 }): Receipts => {
+  const currentWake = (): string | undefined =>
+    typeof wakeId === 'function' ? wakeId() : wakeId;
   /** This process's wake's folder when it is a reply run answering `channelId`. */
   const answering = async (channelId: string): Promise<string | undefined> => {
-    if (wakeId === undefined || !safe(wakeId)) return undefined;
-    const folder = join(directory, wakeId);
+    const id = currentWake();
+    if (id === undefined || !safe(id)) return undefined;
+    const folder = join(directory, id);
     // A mark that can't be read lets the run post, as an unmarked one does.
     const run = await readJson(
       disk,
@@ -177,10 +180,11 @@ export const receipts = ({
         await disk.remove(join(folder, name));
     },
     record: async (receipt) => {
-      if (wakeId === undefined || !safe(wakeId)) return;
+      const wake = currentWake();
+      if (wake === undefined || !safe(wake)) return;
       try {
         // One file per send: parallel scripts of one wake never share a file.
-        await writeJson(disk, join(directory, wakeId, `${id()}.json`), {
+        await writeJson(disk, join(directory, wake, `${id()}.json`), {
           ...receipt,
           at: isoText(clock.now()),
         });

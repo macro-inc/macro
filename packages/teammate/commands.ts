@@ -18,11 +18,13 @@
  * module for every command but `eval`, which needs none of that environment.
  */
 // Bun before 1.4.2 has no Temporal: drop the polyfill once the repo's Bun has it.
+import { createInterface } from 'node:readline';
 import { Telemetry } from '@macro-inc/observability/core';
 import {
   exitFlushLimitMs,
   startTelemetry,
   trace,
+  traceparentVariable,
   traceStart,
   underParent,
 } from './behavior/context/telemetry.ts';
@@ -43,6 +45,14 @@ import { parallel } from '@macro-inc/muppet/runtimes/parallel';
 import { sourceHash } from '@macro-inc/muppet/utilities/scripts';
 import { checkDesktop } from './behavior/agent/desktop-doctor.ts';
 import {
+  WorkerRequest,
+  workerCommand,
+  workerNonceVariable,
+  workerReadyMarker,
+  workerReplyLine,
+} from './behavior/agent/script-runner.ts';
+import { inWake } from './behavior/agent/wakes.ts';
+import {
   onlineRoute,
   reportsOnline,
 } from './behavior/capabilities/chat/online.ts';
@@ -59,6 +69,11 @@ import {
 import { ensureSchedules } from './behavior/capabilities/heartbeat/schedules.ts';
 import { readPrinciples } from './behavior/capabilities/identity/principles.ts';
 import { resetSteer } from './behavior/capabilities/steer/context.ts';
+import {
+  relayedEffects,
+  unrecorded,
+  withEffects,
+} from './behavior/context/effects.ts';
 import { macroKey } from './behavior/context/index.ts';
 import { reportRuntimeReady } from './behavior/context/runtime-maintenance.ts';
 import {
@@ -74,12 +89,15 @@ import {
   assistant as built,
   checkedVariable,
   checkScriptsOnThread,
+  invocationVariable,
   launcherFiles,
   loadScript,
   mcpServers,
   resultFlag,
   scripts,
   steer,
+  stopScripts,
+  wakeVariable,
   warmScripts,
   wiring,
 } from './index.ts';
@@ -211,6 +229,7 @@ const run = async (): Promise<void> => {
             void Promise.all([
               assistant.decorations.boot.stopping().catch(() => undefined),
               assistant.decorations.status.stopping().catch(() => undefined),
+              stopScripts().catch(() => undefined),
             ])
               .then(() => Telemetry.flush())
               .finally(() => process.exit(exitCodes.stopped));
@@ -431,6 +450,142 @@ switch (command) {
     if (marked) process.stdout.write(resultLine(executed));
     else printMasked(executed);
     process.exit(executed.kind === 'succeeded' ? 0 : 1);
+    break;
+  }
+  case workerCommand: {
+    // Persistent warm script worker: read and scrub the per-worker framing
+    // nonce before loading capabilities so no script can forge a reply line,
+    // build decorations once, then run JSON-line requests from stdin one at a
+    // time without paying cold Bun startup or per-script OTel flush latency.
+    const workerNonce = process.env[workerNonceVariable] ?? '';
+    delete process.env[workerNonceVariable];
+    const { decorations } = await built();
+    let activeInterrupt: ((interruption: Interruption) => void) | undefined;
+    let exiting = false;
+    const exitAfterFlush = (code: number): void => {
+      if (exiting) return;
+      exiting = true;
+      void flushBeforeExit().finally(() => process.exit(code));
+    };
+    process.on('SIGTERM', () => {
+      if (activeInterrupt !== undefined) activeInterrupt({ kind: 'stopped' });
+      else exitAfterFlush(0);
+    });
+    process.on('unhandledRejection', (error: unknown) => {
+      if (activeInterrupt !== undefined)
+        activeInterrupt({ kind: 'unhandled_rejection', error });
+      else exitAfterFlush(1);
+    });
+    process.on('uncaughtException', (error: unknown) => {
+      if (activeInterrupt !== undefined)
+        activeInterrupt({ kind: 'uncaught_exception', error });
+      else exitAfterFlush(1);
+    });
+
+    process.stdout.write(`${workerReadyMarker(workerNonce)}\n`);
+
+    const lines = createInterface({
+      input: process.stdin,
+      crlfDelay: Infinity,
+    });
+    for await (const raw of lines) {
+      if (raw.trim() === '') continue;
+      let json: unknown;
+      try {
+        json = JSON.parse(raw);
+      } catch {
+        continue;
+      }
+      const parsed = WorkerRequest.safeParse(json);
+      if (!parsed.success) continue;
+      const request = parsed.data;
+
+      if (request.wakeId === undefined) delete process.env[wakeVariable];
+      else process.env[wakeVariable] = request.wakeId;
+      if (request.invocationId === undefined)
+        delete process.env[invocationVariable];
+      else process.env[invocationVariable] = request.invocationId;
+
+      const effects =
+        request.wakeId !== undefined && request.invocationId !== undefined
+          ? relayedEffects({
+              relay: await base.relay(),
+              wakeId: request.wakeId,
+              invocationId: request.invocationId,
+              fetch: (req) => fetch(req),
+            })
+          : unrecorded;
+
+      let interruption: Interruption | undefined;
+      const interrupted = new Promise<Interruption>((resolve) => {
+        activeInterrupt = (event) => {
+          if (interruption !== undefined) return;
+          interruption = event;
+          resolve(event);
+        };
+      });
+
+      const traceEnv =
+        request.traceparent === undefined
+          ? {}
+          : { [traceparentVariable]: request.traceparent };
+
+      let executed: Executed;
+      try {
+        executed = await withEffects(effects, () =>
+          inWake(request.wakeId, () =>
+            underParent(traceEnv, () =>
+              trace('agent.capability_script.exec', async (span) => {
+                span.set(
+                  'agent.script_checked_before',
+                  request.checked !== undefined &&
+                    sourceHash(request.source) === request.checked
+                );
+                const ran = await Promise.race([
+                  execute(
+                    decorations,
+                    loadScript(request.checked)
+                  )(request.source),
+                  interrupted.then((event): Executed => {
+                    span.set('agent.script_interrupted', event.kind);
+                    return interruptedScript(event);
+                  }),
+                ]);
+                span.set('agent.script_outcome', ran.kind);
+                if (ran.kind === 'failed' && ran.reason !== undefined)
+                  span.set('agent.script_failure', ran.reason);
+                return ran;
+              })
+            )
+          )
+        );
+      } finally {
+        activeInterrupt = undefined;
+        delete process.env[wakeVariable];
+        delete process.env[invocationVariable];
+      }
+
+      if (interruption?.kind === 'stopped') {
+        await flushBeforeExit();
+        process.exit(1);
+      }
+      if (interruption !== undefined) {
+        process.stdout.write(
+          workerReplyLine(
+            { id: request.id, executed, fatal: true },
+            workerNonce
+          )
+        );
+        await flushBeforeExit();
+        process.exit(1);
+      }
+      process.stdout.write(
+        workerReplyLine({ id: request.id, executed }, workerNonce)
+      );
+    }
+
+    await flushBeforeExit();
+    process.exit(0);
     break;
   }
   default: {

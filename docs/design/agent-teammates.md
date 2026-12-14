@@ -104,9 +104,11 @@ The agent's process is the only one that holds its credentials.
   (`MUPPET_CREDENTIALS_FILE`, read-only), on a Macro computer and on an
   owner's machine alike. There is no other source.
 - **Capability scripts** (`RunCapabilityScript`, named not to collide with
-  Macro's `ExecuteCode`) run in a `cli.ts exec` subprocess with a cleared
-  environment. They reach Macro through a loopback relay in the agent process
-  that adds the key, for HTTP calls and for the call speech WebSockets only.
+  Macro's `ExecuteCode`) run in a pool of warm persistent `cli.ts exec-worker`
+  subprocesses (with one-shot `cli.ts exec` kept for CLI invocations), each
+  with a cleared environment and exclusive per-script leasing. They reach Macro
+  through a loopback relay in the agent process that adds the key, for HTTP
+  calls and for the call speech WebSockets only.
 - **Stdio MCP servers** (computer-use-linux) come from `MUPPET_MCP_SERVERS_JSON`.
 - **Connected apps** are reached through the `mcp` capability: one function
   set over the harness's `/teammates/me/connected-apps` routes, never a tool

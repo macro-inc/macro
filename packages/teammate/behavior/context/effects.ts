@@ -5,6 +5,7 @@
  * relay's `/local/effects` (`relayedEffects`). Outside a wake's script (the agent's
  * own handlers, `bin/agent`), an effect simply runs.
  */
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import {
@@ -47,6 +48,17 @@ export type Effects = {
 export const unrecorded: Effects = {
   run: async ({ act }) => (await act(undefined)).made,
 };
+
+const activeEffects = new AsyncLocalStorage<Effects>();
+
+/** Runs `run` with `effects` active as the script's side-effect recorder (for a warm script worker). */
+export const withEffects = <Value>(effects: Effects, run: () => Value): Value =>
+  activeEffects.run(effects, run);
+
+/** Delegates to the active per-script `Effects` when running inside `withEffects`, or `fallback` otherwise. */
+export const scopedEffects = (fallback: Effects): Effects => ({
+  run: (ask) => (activeEffects.getStore() ?? fallback).run(ask),
+});
 
 const EffectRequest = z.discriminatedUnion('phase', [
   EffectStart.extend({ phase: z.literal('started') }),

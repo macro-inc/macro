@@ -33,8 +33,8 @@ export const mcpContext = ({
   'macro' | 'relay' | 'clock' | 'disk' | 'join' | 'state' | 'config' | 'trace'
 >) => {
   // A script's process is given the wake it runs in by the running agent;
-  // anything else (`bin/agent` from a shell) runs outside one.
-  const given = process.env[wakeVariable];
+  // anything else (`bin/agent` from a shell) runs outside one. Read dynamically
+  // so a warm script worker carries each script's own wake id.
   const mcp: McpPorts = {
     harness: harness({
       fetch: (request) => fetch(request),
@@ -66,7 +66,10 @@ export const mcpContext = ({
       directory: join(state.run(owner), ledgerDirectory),
     }),
     guards,
-    wake: given === undefined || given === '' ? undefined : given,
+    get wake() {
+      const given = process.env[wakeVariable];
+      return given === undefined || given === '' ? undefined : given;
+    },
     clock,
     timeZone: config.timeZone,
     caps: config.mcpCalls,

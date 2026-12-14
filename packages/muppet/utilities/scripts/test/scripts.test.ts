@@ -100,6 +100,30 @@ export const main = ({ context }: Script) => greet(context, 1);`,
       `nope: (not exported by ${greeting})`
     );
   });
+
+  test('picks up edits to imported workspace files on disk', async () => {
+    const helper = join(directory, 'editable.ts');
+    const scriptFile = join(directory, 'uses-editable.ts');
+    try {
+      await Bun.write(
+        helper,
+        'export const value = (n: number): number => n;\n'
+      );
+      const source = `import { value } from ${JSON.stringify(helper)};\nexport const out: string = value("hi");\n`;
+      expect(check.check({ [scriptFile]: source })).toContain('TS2345');
+      // Bump mtime explicitly so fast filesystems with coarse mtime still observe a change.
+      await Bun.write(
+        helper,
+        'export const value = (s: string): string => s;\n'
+      );
+      const future = new Date(Date.now() + 2_000);
+      const { utimes } = await import('node:fs/promises');
+      await utimes(helper, future, future);
+      expect(check.check({ [scriptFile]: source })).toBeUndefined();
+    } finally {
+      await rm(helper, { force: true });
+    }
+  });
 });
 
 describe('loader', () => {

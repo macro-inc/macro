@@ -84,13 +84,15 @@ const makePorts = (
   const side = base.side;
   if (side.kind === 'script') {
     // A script's process: the values, the sockets and the listeners are the agent's.
-    const given = process.env[wakeVariable];
     return {
       vaultCredentials: credentialsClient({
         relay: base.relay,
         keyHeader,
         send: (request) => fetch(request),
-        wake: given === undefined || given === '' ? undefined : given,
+        wake: () => {
+          const given = process.env[wakeVariable];
+          return given === undefined || given === '' ? undefined : given;
+        },
         trace: base.trace,
       }),
       listenerWakes: () => nothing,

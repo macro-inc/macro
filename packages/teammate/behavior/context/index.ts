@@ -79,6 +79,7 @@ import {
   effectLedger,
   effectsRoute,
   relayedEffects,
+  scopedEffects,
   unrecorded,
 } from './effects.ts';
 import { agentEnvironment } from './identity.ts';
@@ -735,14 +736,15 @@ export const base = (
           error: errorMessage(error),
         });
       }),
-      effects:
+      effects: scopedEffects(
         given === undefined || startup.invocation === undefined
           ? unrecorded
           : relayedEffects({
               relay: given,
               ...startup.invocation,
               fetch: (request) => fetch(request),
-            }),
+            })
+      ),
       ...(startup.gitRemote === undefined
         ? {}
         : { gitRemote: startup.gitRemote }),

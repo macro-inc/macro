@@ -10,8 +10,8 @@ import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
 import { z } from 'zod';
 import { desktopAction } from '../../agent/computer.ts';
-import type { TraceSpan } from '../../agent/trace.ts';
 import { scriptTool } from '../../agent/guard.ts';
+import type { TraceSpan } from '../../agent/trace.ts';
 import type { WakeStatus } from '../../agent/wake.ts';
 import { type AgentSide, type Base, macroKey } from '../../context/index.ts';
 import { keyHeader } from '../../context/relay.ts';
@@ -294,8 +294,8 @@ export const signalClient = ({
 }: {
   readonly relay: Base['relay'];
   readonly send: (request: Request) => Promise<Response>;
-  /** The wake the script runs in (`MUPPET_WAKE_ID`). */
-  readonly wake: string | undefined;
+  /** The wake the script runs in (`MUPPET_WAKE_ID`), or a getter for a warm script worker. */
+  readonly wake: string | undefined | (() => string | undefined);
   readonly trace: Base['trace'];
 }): ((signal: StatusSignal) => Promise<void>) => {
   // `trace` doesn't mark a span failed when its body throws, so a failed
@@ -327,14 +327,18 @@ export const signalClient = ({
     }).catch(() => undefined);
   let queue: Promise<void> = Promise.resolve();
   return (signal) => {
-    if (wake === undefined) return queue;
-    queue = queue.then(() => one(signal, wake));
+    const id = typeof wake === 'function' ? wake() : wake;
+    if (id === undefined || id === '') return queue;
+    queue = queue.then(() => one(signal, id));
     return queue;
   };
 };
 
 /** A script's process: each signal goes to the agent's process over the relay. */
-const scriptSide = (base: Base, wake: string | undefined): Made => {
+const scriptSide = (
+  base: Base,
+  wake: string | undefined | (() => string | undefined)
+): Made => {
   const send = signalClient({
     relay: base.relay,
     send: (request) => fetch(request),
@@ -369,7 +373,7 @@ const statusOf = (base: Base): Made => {
   const built =
     base.side.kind === 'agent'
       ? agentSide(base, base.side)
-      : scriptSide(base, process.env[wakeVariable]);
+      : scriptSide(base, () => process.env[wakeVariable]);
   made.set(base, built);
   return built;
 };

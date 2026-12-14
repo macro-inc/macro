@@ -156,7 +156,7 @@ export const chatContext = (
       join,
       directory: receiptsDirectoryOf(state, join),
       clock,
-      wakeId: process.env[wakeVariable],
+      wakeId: () => process.env[wakeVariable],
       id: () => crypto.randomUUID(),
     }),
   });

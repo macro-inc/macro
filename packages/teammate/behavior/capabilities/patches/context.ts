@@ -10,25 +10,31 @@ import { owner, patchesDirectory, recordsFile, statusFile } from './config.ts';
 import {
   BootPatches as Boot,
   type BootPatches,
+  type PatchRecord,
   PatchRecords,
 } from './records.ts';
+
+export type PatchesPorts = {
+  readonly directory: string;
+  /** The agent's patches as recorded, or none. */
+  readonly records: () => Promise<PatchRecord[]>;
+  /** What became of them on this boot; undefined before a launcher that lays patches. */
+  readonly booted: () => Promise<BootPatches | undefined>;
+};
 
 export const patchesContext = (base: Base) => {
   const { config, disk, join, state } = base;
   const directory = join(config.root, patchesDirectory);
   const records = join(directory, recordsFile);
   const status = join(state.run(owner), statusFile);
-  return behavior<Base>().decorate({
-    patches: {
-      directory,
-      /** The agent's patches as recorded, or none. */
-      records: async () =>
-        (await readJson(disk, records, PatchRecords))?.patches ?? [],
-      /** What became of them on this boot; undefined before a launcher that lays patches. */
-      booted: (): Promise<BootPatches | undefined> =>
-        readJson(disk, status, Boot),
-    },
-  });
+  const patches: PatchesPorts = {
+    directory,
+    records: async () =>
+      (await readJson(disk, records, PatchRecords))?.patches ?? [],
+    booted: (): Promise<BootPatches | undefined> =>
+      readJson(disk, status, Boot),
+  };
+  return behavior<Base>().decorate({ patches });
 };
 
 export type PatchesContext = ContextOf<ReturnType<typeof patchesContext>>;

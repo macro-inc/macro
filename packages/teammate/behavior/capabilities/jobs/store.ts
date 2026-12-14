@@ -29,7 +29,21 @@ export type Listing = {
   readonly invalid: readonly Invalid[];
 };
 
-export type JobStore = ReturnType<typeof jobStore>;
+export type JobStore = {
+  readonly read: (id: string) => Promise<Digest | undefined>;
+  /** Every job, and the files that hold none (and why). */
+  readonly list: () => Promise<Listing>;
+  /**
+   * Changes one job under its lock: `change` gets the digest as it is
+   * now (undefined if there is none) and returns the next one, or
+   * undefined to leave it. Throws if the lock stays busy, or if `change`
+   * does.
+   */
+  readonly change: (
+    id: string,
+    change: (digest: Digest | undefined) => Digest | undefined
+  ) => Promise<Digest | undefined>;
+};
 
 export const jobStore = ({
   disk,
@@ -45,7 +59,7 @@ export const jobStore = ({
   /** Where their locks are: never committed. */
   readonly locks: string;
   readonly lock: Lock;
-}) => {
+}): JobStore => {
   const file = (id: string): string => {
     if (!safeId(id)) throw new Error(`jobId: not a job id: ${id}`);
     return join(directory, `${id}${extension}`);

@@ -14,14 +14,14 @@ import type { People, Work } from '../../contracts.ts';
 import type { Chat } from '../chat/macro.ts';
 import { readAsks } from './asks.ts';
 import type { CallSessions } from './brain.ts';
-import { callsPaths } from './config.ts';
+import { type CallsPaths, callsPaths } from './config.ts';
 import { ledgerPorts } from './context/ledgers.ts';
 import { cliPath, running, signal, startJoin } from './context/processes.ts';
 import { connectRoom, publishScreen } from './context/rooms.ts';
 import { shareContext } from './context/share.ts';
 import { finishedCalls, type VoiceNeeds, voicePorts } from './context/voice.ts';
-import { idList, ledger } from './ledger.ts';
-import { sdkCalls } from './macro.ts';
+import { type IdList, idList, type Ledger, ledger } from './ledger.ts';
+import { type CallApi, sdkCalls } from './macro.ts';
 import { askerLine, openingLine, pendingPlaced } from './place.ts';
 import { CallNote, noteLine, notesFor } from './record.ts';
 import { liveJoins, pollMs, pulse, type Watcher, watchState } from './watch.ts';
@@ -46,6 +46,21 @@ export type CallsNeeds = {
   readonly jobs: VoiceNeeds['jobs'];
   /** Its voices, and changing its own (the profile area's). */
   readonly voices: VoiceNeeds['voices'];
+};
+
+export type CallsPorts = {
+  readonly api: CallApi;
+  readonly paths: CallsPaths;
+  readonly watcher: Watcher;
+  readonly allowed: IdList;
+  readonly notes: Ledger<
+    CallNote,
+    Omit<CallNote, 'at'> & { readonly at?: Temporal.Instant }
+  >;
+  readonly workNote: CallsNeeds['workNote'];
+  readonly side: Side;
+  /** The summaries of this conversation's calls in the last day, for its next reply. */
+  readonly notesFor: (channelId: string) => Promise<readonly string[]>;
 };
 
 export const callsContext = (

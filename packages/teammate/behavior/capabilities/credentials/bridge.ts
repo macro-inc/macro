@@ -229,9 +229,11 @@ export const credentialsClient = ({
   readonly keyHeader: string;
   readonly send: (request: Request) => Promise<Response>;
   /** The wake the script runs in, if any: the vault's audit names it. */
-  readonly wake: string | undefined;
+  readonly wake: string | undefined | (() => string | undefined);
   readonly trace: Trace;
 }): CredentialsPorts => {
+  const currentWake = (): string | undefined =>
+    typeof wake === 'function' ? wake() : wake;
   const post = async (
     route: Route,
     body: unknown,
@@ -282,7 +284,7 @@ export const credentialsClient = ({
       span.set('credentials.route', 'connect');
       const response = await post(
         'connect',
-        { input, wake },
+        { input, wake: currentWake() },
         span.traceparent()
       );
       const type = response.headers.get('content-type') ?? '';
@@ -334,7 +336,7 @@ export const credentialsClient = ({
     request: (input) =>
       call(
         'request',
-        { input, wake },
+        { input, wake: currentWake() },
         z.object({
           answer: z.object({
             status: z.number(),

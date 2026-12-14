@@ -1,6 +1,12 @@
 import { expect, test } from 'bun:test';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
-import { effectLedger, relayedEffects } from '../effects.ts';
+import {
+  effectLedger,
+  relayedEffects,
+  scopedEffects,
+  unrecorded,
+  withEffects,
+} from '../effects.ts';
 
 /** A session as effects see it: an id and its custom entries. */
 const session = () => {
@@ -102,4 +108,38 @@ test('a script whose run has ended acts unrecorded', async () => {
   });
   expect(await effects.run(send(sent))).toEqual({ messageId: 'm1' });
   expect(sent).toEqual(['none']);
+});
+
+test('scopedEffects routes each warm-worker run to its own wake and invocation', async () => {
+  const ledger = effectLedger();
+  const runA = session();
+  const runB = session();
+  ledger.attach('wake-a', runA);
+  ledger.attach('wake-b', runB);
+  const shared = scopedEffects(unrecorded);
+  const sent: string[] = [];
+
+  // Outside withEffects, falls back to unrecorded.
+  expect(await shared.run(send(sent))).toEqual({ messageId: 'm1' });
+  expect(sent).toEqual(['none']);
+
+  const effectsFor = (wakeId: string, invocationId: string) =>
+    relayedEffects({
+      relay: { url: 'http://relay', token: 't' },
+      wakeId,
+      invocationId,
+      fetch: ledger.serve,
+    });
+
+  await withEffects(effectsFor('wake-a', 'call-a'), () =>
+    shared.run(send(sent))
+  );
+  await withEffects(effectsFor('wake-b', 'call-b'), () =>
+    shared.run(send(sent))
+  );
+
+  expect(runA.entries).toHaveLength(2);
+  expect(runB.entries).toHaveLength(2);
+  expect(runA.entries[0]).toMatchObject({ data: { toolCallId: 'call-a' } });
+  expect(runB.entries[0]).toMatchObject({ data: { toolCallId: 'call-b' } });
 });

@@ -10,11 +10,7 @@ import 'temporal-polyfill/global';
 import { rm } from 'node:fs/promises';
 import { relative } from 'node:path';
 import type { ModelRuntime } from '@earendil-works/pi-coding-agent';
-import {
-  inSubprocess,
-  resultLine,
-  typeErrors,
-} from '@macro-inc/muppet/core/code';
+import { type Executed, typeErrors } from '@macro-inc/muppet/core/code';
 import type { Scripts } from '@macro-inc/muppet/runtimes/pieces';
 import {
   checker,
@@ -24,7 +20,7 @@ import {
   sourceHash,
 } from '@macro-inc/muppet/utilities/scripts';
 import { isoText } from '@macro-inc/muppet/utilities/time';
-import { authorized } from './behavior/agent/authority.ts';
+import { authorityFiles, authorized } from './behavior/agent/authority.ts';
 import { finishWake } from './behavior/agent/billing.ts';
 import {
   agentLedger,
@@ -43,7 +39,13 @@ import { homeSwitches } from './behavior/agent/home-switches.ts';
 import { agentPi, type SessionKind } from './behavior/agent/pi/index.ts';
 import { profile } from './behavior/agent/profile.ts';
 import { readRestored } from './behavior/agent/restored.ts';
+import { rolesOverrideFile } from './behavior/agent/roles.ts';
 import { scriptChecker } from './behavior/agent/script-checker.ts';
+import {
+  scriptRunner,
+  workerCommand,
+  workspaceFingerprint,
+} from './behavior/agent/script-runner.ts';
 import { packagedSkills } from './behavior/agent/skills.ts';
 import { wakeIdAttribute } from './behavior/agent/wake.ts';
 import { wakes } from './behavior/agent/wakes.ts';
@@ -73,10 +75,13 @@ import {
 import { failure, harnessTimeoutMs } from './behavior/context/harness.ts';
 import { base as makeBase } from './behavior/context/index.ts';
 import { mcpTools } from './behavior/context/mcp-tools.ts';
-import { ownCapabilities } from './behavior/context/own.ts';
+import {
+  capabilitiesDirectory,
+  ownCapabilities,
+} from './behavior/context/own.ts';
+import { ownerTimeZoneFile } from './behavior/context/owner-time-zone.ts';
 import { piSessions, relayedRuntime } from './behavior/context/pi.ts';
 import { sessionFiles } from './behavior/context/sessions.ts';
-import { timedOut } from './behavior/context/shell.ts';
 import { sideCalls, sideRuns } from './behavior/context/side.ts';
 import {
   type Configured,
@@ -89,7 +94,6 @@ import {
   reportFailedStart,
   telemetryEnvironment,
   trace,
-  traceparentVariable,
   unconfiguredAgentId,
 } from './behavior/context/telemetry.ts';
 import { startToolHost } from './behavior/context/tool-host/index.ts';
@@ -103,9 +107,9 @@ const piOwner = 'pi';
 const blobsOwner = 'blobs';
 const piAgentDirectory = 'agent';
 /** Where a script's process finds the wake it runs in (the secrets capability's session id). */
-const wakeVariable = 'MUPPET_WAKE_ID';
+export const wakeVariable = 'MUPPET_WAKE_ID';
 /** And the tool call that runs it, which its side effects are recorded under. */
-const invocationVariable = 'MUPPET_INVOCATION_ID';
+export const invocationVariable = 'MUPPET_INVOCATION_ID';
 const restartVariable = 'MUPPET_RESTART_FILE';
 /**
  * The `sourceHash` of the script on a script process's stdin, when the
@@ -292,21 +296,60 @@ const checkScript = (source: string, building: Building = check()) =>
     directory: base.config.scripts,
     script,
     check: (files) => checkFiles(files, building),
-    id: () => crypto.randomUUID(),
+    // Fixed virtual filename (never written to disk) so the LanguageService
+    // keeps its module resolution and document caches warm across checks.
+    id: () => 'script',
   })(source);
 
 let warming: Promise<void> | undefined;
 
+const scriptWorkerEnv = async (): Promise<Readonly<Record<string, string>>> => {
+  const nativeLib = nativeLibraryPath(process.env);
+  return childEnvironment(process.env, {
+    ...(await wiring.relayed()),
+    ...launcher,
+    ...(nativeLib === undefined
+      ? {}
+      : { [nativeLibraryPathVariable]: nativeLib }),
+    ...telemetryEnvironment(process.env),
+  });
+};
+
+const scriptWorkerFiles = [
+  base.config.settings,
+  base.join(base.config.root, ...rolesOverrideFile),
+  authorityFiles(base.state, base.join).current,
+  ownerTimeZoneFile(base.state, base.join),
+];
+
+const scriptPool = scriptRunner({
+  argv: [process.execPath, base.config.cli, workerCommand],
+  cwd: base.config.root,
+  env: scriptWorkerEnv,
+  fingerprint: () =>
+    workspaceFingerprint({
+      root: base.config.root,
+      files: scriptWorkerFiles,
+      capabilitiesDirectory: base.join(base.config.root, capabilitiesDirectory),
+    }),
+});
+
+/** Ends idle script workers cleanly (called on agent shutdown). */
+export const stopScripts = (): Promise<void> => scriptPool.close();
+
 /**
- * Builds this process's checker and reads the agent's code into it, by
- * checking a script that does nothing: so the agent's first script is
- * checked warm. Once per process: a second call is the first's. Never
- * fails; the first real check would say what is wrong.
+ * Builds this process's checker and reads the agent's code into it, and warms
+ * one persistent script worker, so the agent's first script is checked and
+ * run warm. Once per process: a second call is the first's. Never fails; the
+ * first real check or run would say what is wrong.
  */
 export const warmScripts = (): Promise<void> => {
-  warming ??= trace('agent.script_checker.warm', async () => {
-    await checkScript('export const main = () => undefined;');
-  }).catch(() => undefined);
+  warming ??= Promise.all([
+    trace('agent.script_checker.warm', async () => {
+      await checkScript('export const main = () => undefined;');
+    }).catch(() => undefined),
+    scriptPool.warm(),
+  ]).then(() => undefined);
   return warming;
 };
 
@@ -360,12 +403,6 @@ const precheck = async (
 /** The span attribute naming the functions a script imports. */
 const scriptImportsAttribute = 'agent.script_imports';
 
-/** How a script's process ended, as its span says. */
-const outcomeOf = (code: number): 'timed_out' | 'exited' | 'failed' => {
-  if (code === timedOut) return 'timed_out';
-  return code === 0 ? 'exited' : 'failed';
-};
-
 export const scripts: Scripts = {
   script,
   load: loadScript(),
@@ -382,82 +419,60 @@ export const scripts: Scripts = {
         scriptImportsAttribute,
         importedNames(source).slice(0, 20).join(',')
       );
-      // Whether the script's process was stopped at its time limit.
+      const timeoutMs = base.config.scriptTimeoutMs;
+      // One deadline for the check and the run: the run gets what the check left.
+      const startedAt = performance.now();
+      // A new agent's hello is checked already (`isHelloScript`): its
+      // first wake never waits on a cold checker.
+      const hello = isHelloScript(source);
+      if (hello) {
+        span.set('agent.script_check.prechecked', 'hello');
+        span.set(
+          'agent.intro.since_start_ms',
+          Math.round(process.uptime() * 1000)
+        );
+      }
+      const checked: Precheck = hello
+        ? { kind: 'checked', errors: undefined }
+        : await precheck(source, Math.min(checkDeadlineMs, timeoutMs));
+      // Why this process didn't check it, so its own process checks it cold.
+      if (checked.kind === 'unchecked')
+        span.set('agent.script_check.skipped', checked.why);
+      const left = Math.round(timeoutMs - (performance.now() - startedAt));
       let stopped = false;
-      const executed = await inSubprocess({
-        timeoutMs: base.config.scriptTimeoutMs,
-        run: async (source, { timeoutMs, wakeId, invocationId }) => {
-          // One deadline for the check and the run: the run gets what the
-          // check left.
-          const startedAt = performance.now();
-          // A new agent's hello is checked already (`isHelloScript`): its
-          // first wake never waits on a cold checker.
-          const hello = isHelloScript(source);
-          if (hello) {
-            span.set('agent.script_check.prechecked', 'hello');
-            span.set(
-              'agent.intro.since_start_ms',
-              Math.round(process.uptime() * 1000)
-            );
-          }
-          const checked: Precheck = hello
-            ? { kind: 'checked', errors: undefined }
-            : await precheck(source, Math.min(checkDeadlineMs, timeoutMs));
-          // Why this process didn't check it, so its own process checks it cold.
-          if (checked.kind === 'unchecked')
-            span.set('agent.script_check.skipped', checked.why);
-          const left = Math.round(timeoutMs - (performance.now() - startedAt));
-          if (left <= 0) {
-            stopped = true;
-            span.set('agent.script_outcome', 'timed_out');
-            return { kind: 'timedOut', stdout: '', stderr: '' };
-          }
-          // One that doesn't type-check never starts a process: the same
-          // result its process would have given.
-          if (checked.kind === 'checked' && checked.errors !== undefined) {
-            span.set('agent.script_outcome', 'failed');
-            return {
-              kind: 'exited',
-              code: 1,
-              stdout: resultLine(typeErrors(checked.errors)),
-              stderr: '',
-            };
-          }
-          const parent = span.traceparent();
-          const nativeLib = nativeLibraryPath(process.env);
-          const ran = await base.shell.run(
-            [process.execPath, base.config.cli, 'exec', resultFlag, '-'],
-            {
-              cwd: base.config.root,
-              stdin: source,
-              env: {
-                ...(await wiring.relayed()),
-                ...launcher,
-                ...(nativeLib === undefined
-                  ? {}
-                  : { [nativeLibraryPathVariable]: nativeLib }),
-                ...(wakeId === undefined ? {} : { [wakeVariable]: wakeId }),
-                ...(invocationId === undefined
-                  ? {}
-                  : { [invocationVariable]: invocationId }),
-                ...(parent === undefined
-                  ? {}
-                  : { [traceparentVariable]: parent }),
-                ...(checked.kind === 'checked'
-                  ? { [checkedVariable]: sourceHash(source) }
-                  : {}),
-                ...telemetryEnvironment(process.env),
-              },
-              timeoutMs: left,
-            }
-          );
-          stopped = ran.code === timedOut;
-          span.set('agent.script_outcome', outcomeOf(ran.code));
-          return stopped
-            ? { kind: 'timedOut', stdout: ran.stdout, stderr: ran.stderr }
-            : { kind: 'exited', ...ran };
-        },
-      })(source, options);
+      let executed: Executed;
+      if (left <= 0) {
+        stopped = true;
+        span.set('agent.script_outcome', 'timed_out');
+        executed = {
+          kind: 'failed',
+          error: `the script was stopped after ${timeoutMs}ms`,
+          logs: '',
+        };
+      } else if (checked.kind === 'checked' && checked.errors !== undefined) {
+        // One that doesn't type-check never runs in a worker: the same
+        // result a script process would have given.
+        span.set('agent.script_outcome', 'failed');
+        executed = typeErrors(checked.errors);
+      } else {
+        const ran = await scriptPool.run(source, {
+          timeoutMs: left,
+          ...(options.wakeId === undefined ? {} : { wakeId: options.wakeId }),
+          ...(options.invocationId === undefined
+            ? {}
+            : { invocationId: options.invocationId }),
+          ...(checked.kind === 'checked'
+            ? { checked: sourceHash(source) }
+            : {}),
+          ...(span.traceparent() === undefined
+            ? {}
+            : { traceparent: span.traceparent() }),
+        });
+        stopped = ran.outcome === 'timed_out';
+        span.set('agent.script_worker_warm', ran.warm);
+        span.set('agent.script_outcome', ran.outcome);
+        executed = ran.executed;
+      }
       // Why it failed, as a class, and the span failed with it: what the
       // ring takes for a failure (`capabilities/telemetry/failures.ts`).
       const failure = scriptFailure(executed, stopped);

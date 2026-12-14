@@ -24,16 +24,17 @@ const randomBytes = (): Uint8Array =>
  * runs outside any wake, and mints a fresh id for each call.
  */
 const wakeIds = (
-  given: string | undefined,
+  given: () => string | undefined,
   clock: Base['clock']
 ): (() => string) => {
-  if (given === undefined || given === '')
-    return () => mintWakeId(clock.now(), randomBytes());
-  if (attributionProblem(given, clock.now()) === 'not a UUIDv7')
-    return () => {
+  return () => {
+    const id = given();
+    if (id === undefined || id === '')
+      return mintWakeId(clock.now(), randomBytes());
+    if (attributionProblem(id, clock.now()) === 'not a UUIDv7')
       throw new Error(`${wakeVariable} is not a UUIDv7`);
-    };
-  return () => given;
+    return id;
+  };
 };
 
 /**
@@ -137,7 +138,7 @@ export const secretsContext = (
     workLog: workLogPorts({ relay, trace, log }),
     vault: agentVault(
       { macro, clock },
-      wakeIds(process.env[wakeVariable], clock)
+      wakeIds(() => process.env[wakeVariable], clock)
     ),
     clipboard: xClipboard({
       shell,

@@ -14,7 +14,7 @@ import { channel } from '@macro-inc/muppet/core/event';
 import type { Base } from '../../context/index.ts';
 import { keyHeader } from '../../context/relay.ts';
 import type { Bucket } from '../../context/state.ts';
-import { limits, owner, paths, settings } from './config.ts';
+import { limits, owner, type Paths, paths, settings } from './config.ts';
 import type { Entry, Rule, Tree } from './prune.ts';
 import { remoteHandler, routeName, scriptGit } from './remote.ts';
 import { agentGit, type Git, type Held } from './repository.ts';
@@ -145,6 +145,40 @@ const headOf = async (git: Git): Promise<string | undefined> => {
   } catch {
     return undefined;
   }
+};
+
+export type HeartbeatPorts = {
+  /** Git in the live checkout, as the agent (`gitOf`). */
+  readonly git: Git;
+  readonly paths: Paths;
+  /** The state directory and its buckets. */
+  readonly stateRoot: string;
+  readonly buckets: Readonly<Record<Bucket, string>>;
+  readonly lock: Lock;
+  readonly tree: Tree;
+  /** sha256 of a text, as hex. */
+  readonly digest: (text: string) => string;
+  /** A fresh empty directory under `.worktrees/`, for a worktree to check or rebase in. */
+  readonly scratch: {
+    readonly make: () => Promise<string>;
+    readonly remove: (path: string) => Promise<void>;
+  };
+  readonly sections: readonly (() => Promise<string>)[];
+  readonly prune: readonly Rule[];
+  readonly restart: (() => Promise<void>) | undefined;
+  readonly busy: readonly (() => Promise<string | undefined>)[];
+  /** When this process started: a landing before it is already running. */
+  readonly startedAt: Temporal.Instant;
+  /**
+   * The HEAD this process booted on, read as it starts: in the agent's
+   * supervised process, the launcher's `boot-head`, written just before
+   * it started this one. Undefined elsewhere, or when HEAD can't be read.
+   */
+  readonly booted: Promise<string | undefined>;
+  /** The last reason a pending restart waited, so a wait is logged once. */
+  readonly restartSaid: Map<'wait', string>;
+  /** Why the tick that is running now woke the agent. Undefined between ticks. */
+  readonly awake: Map<'reason', string>;
 };
 
 export const heartbeatContext = (base: Base, extras: Extras = {}) => {

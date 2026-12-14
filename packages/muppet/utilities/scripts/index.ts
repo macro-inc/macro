@@ -59,11 +59,71 @@ export const checker = ({
     noEmit: true,
   };
 
+  // Paths inside installed packages or the Nix store don't change during a
+  // checker's life; caching their stat/read/realpath results avoids thousands
+  // of redundant filesystem syscalls on every check.
+  const isImmutablePath = (path: string): boolean =>
+    path.includes('/node_modules/') ||
+    path.includes('\\node_modules\\') ||
+    path.startsWith('/nix/store/');
+
+  const immutableVersions = new Map<string, string>();
+  const immutableSnapshots = new Map<
+    string,
+    typescript.IScriptSnapshot | undefined
+  >();
+  const immutableExists = new Map<string, boolean>();
+  const immutableRealpaths = new Map<string, string>();
+  const mutableSnapshots = new Map<
+    string,
+    {
+      readonly version: string;
+      readonly snapshot: typescript.IScriptSnapshot | undefined;
+    }
+  >();
+
+  const versionOfDisk = (file: string): string => {
+    if (isImmutablePath(file)) {
+      const cached = immutableVersions.get(file);
+      if (cached !== undefined) return cached;
+      const version = String(ts.sys.getModifiedTime?.(file)?.getTime() ?? 0);
+      immutableVersions.set(file, version);
+      return version;
+    }
+    return String(ts.sys.getModifiedTime?.(file)?.getTime() ?? 0);
+  };
+
+  const snapshotOfDisk = (
+    file: string
+  ): typescript.IScriptSnapshot | undefined => {
+    if (isImmutablePath(file)) {
+      if (immutableSnapshots.has(file)) return immutableSnapshots.get(file);
+      const text = ts.sys.readFile(file);
+      const snapshot =
+        text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
+      immutableSnapshots.set(file, snapshot);
+      return snapshot;
+    }
+    const version = versionOfDisk(file);
+    const cached = mutableSnapshots.get(file);
+    if (cached !== undefined && cached.version === version)
+      return cached.snapshot;
+    const text = ts.sys.readFile(file);
+    const snapshot =
+      text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
+    mutableSnapshots.set(file, { version, snapshot });
+    return snapshot;
+  };
+
   // The files being checked now: only these are roots, so the program is
-  // them and whatever they import.
+  // them and whatever they import. Kept between calls so consecutive checks
+  // reusing the same virtual filenames hit TypeScript's module resolution
+  // and document caches.
   const roots = new Map<string, string | undefined>();
+  const rootDirectories = new Set<string>();
   let generation = 0;
 
+  const sysRealpath = ts.sys.realpath;
   const host: typescript.LanguageServiceHost = {
     getCompilationSettings: () => options,
     getCurrentDirectory: () => directory,
@@ -71,24 +131,42 @@ export const checker = ({
     getScriptFileNames: () => [...roots.keys()],
     getScriptVersion: (file) =>
       roots.get(file) === undefined
-        ? String(ts.sys.getModifiedTime?.(file)?.getTime() ?? 0)
+        ? versionOfDisk(file)
         : `checked-${generation}`,
     getScriptSnapshot: (file) => {
-      const text = roots.get(file) ?? ts.sys.readFile(file);
+      const text = roots.get(file);
       return text === undefined
-        ? undefined
+        ? snapshotOfDisk(file)
         : ts.ScriptSnapshot.fromString(text);
     },
-    fileExists: (file) => roots.has(file) || ts.sys.fileExists(file),
+    fileExists: (file) => {
+      if (roots.has(file)) return true;
+      if (!isImmutablePath(file)) return ts.sys.fileExists(file);
+      const cached = immutableExists.get(file);
+      if (cached !== undefined) return cached;
+      const exists = ts.sys.fileExists(file);
+      immutableExists.set(file, exists);
+      return exists;
+    },
     readFile: (file, encoding) =>
       roots.get(file) ?? ts.sys.readFile(file, encoding),
     readDirectory: ts.sys.readDirectory,
     // A file being checked may be in a directory that doesn't exist yet.
     directoryExists: (path) =>
-      [...roots.keys()].some((file) => dirname(file) === path) ||
-      ts.sys.directoryExists(path),
+      rootDirectories.has(path) || ts.sys.directoryExists(path),
     getDirectories: ts.sys.getDirectories,
-    realpath: ts.sys.realpath,
+    ...(sysRealpath === undefined
+      ? {}
+      : {
+          realpath: (path: string) => {
+            if (!isImmutablePath(path)) return sysRealpath(path);
+            const cached = immutableRealpaths.get(path);
+            if (cached !== undefined) return cached;
+            const resolved = sysRealpath(path);
+            immutableRealpaths.set(path, resolved);
+            return resolved;
+          },
+        }),
   };
   const service = ts.createLanguageService(host, ts.createDocumentRegistry());
 
@@ -98,19 +176,19 @@ export const checker = ({
     getNewLine: () => '\n',
   };
 
-  /** Makes `files` the program's roots for as long as `use` takes. */
+  /** Makes `files` the program's roots for `use` (and until the next call replaces them). */
   const rooted = <Result>(
     files: Readonly<Record<string, string | undefined>>,
     use: () => Result
   ): Result => {
     generation += 1;
     roots.clear();
-    for (const [file, text] of Object.entries(files)) roots.set(file, text);
-    try {
-      return use();
-    } finally {
-      roots.clear();
+    rootDirectories.clear();
+    for (const [file, text] of Object.entries(files)) {
+      roots.set(file, text);
+      rootDirectories.add(dirname(file));
     }
+    return use();
   };
 
   /**

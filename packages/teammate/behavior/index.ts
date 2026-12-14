@@ -4,9 +4,8 @@
  * once here, and its sources, capabilities and handlers are given it.
  */
 import type { Agent } from '@macro-inc/muppet/core/agent';
-import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
+import { behavior } from '@macro-inc/muppet/core/behavior';
 import type { Module } from '@macro-inc/muppet/core/capability';
-import type { Script as ScriptOf } from '@macro-inc/muppet/core/code';
 import { boot } from '@macro-inc/muppet/utilities/boot';
 import { fileStore, scheduling } from '@macro-inc/muppet/utilities/schedules';
 import packageJson from '../package.json' with { type: 'json' };
@@ -674,8 +673,4 @@ export const assistant = (
 
 export type Assistant = ReturnType<typeof assistant>;
 
-/** The agent's context: what every capability function, the package's or its own, is given first. */
-export type Context = ContextOf<Assistant>;
-
-/** What a script's `main` is given: every script annotates it with this, so `context` is the agent's. */
-export type Script = ScriptOf<Context>;
+export type { Context, Script } from './context-type.ts';
