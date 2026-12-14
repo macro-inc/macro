@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id FROM team\n            WHERE (id = $1 OR id = (SELECT team_id FROM team_user WHERE user_id = $2))\n              AND NOT EXISTS (SELECT 1 FROM comms_team_support_channels WHERE team_id = $1)\n            ORDER BY id FOR UPDATE\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5cd08707271e95c4169411470b5d01cd0bb33085d1ff49a999061c26f2678764"
+}

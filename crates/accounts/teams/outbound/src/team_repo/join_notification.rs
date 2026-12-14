@@ -46,9 +46,15 @@ impl TeamRepositoryImpl {
     pub(super) async fn confirm_join_notification(&self, id: Uuid) -> Result<(), TeamError> {
         sqlx::query!(
             r#"
-            UPDATE team_join_notification_outbox
-            SET confirmed = true, available_at = now(), lease_id = NULL
-            WHERE id = $1 AND NOT confirmed
+            WITH admitted AS (
+                UPDATE team_join_notification_outbox
+                SET confirmed = true, available_at = now(), lease_id = NULL
+                WHERE id = $1 AND NOT confirmed
+                RETURNING team_id, member_id
+            )
+            UPDATE team_user u SET pending_admission_id = NULL
+            FROM admitted a
+            WHERE u.team_id = a.team_id AND u.user_id = a.member_id AND u.pending_admission_id = $1
             "#,
             id,
         )

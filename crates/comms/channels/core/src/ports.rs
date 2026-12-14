@@ -228,9 +228,8 @@ pub trait ChannelRepo: Send + Sync + 'static {
         channel_id: Uuid,
     ) -> impl Future<Output = Result<ChannelInfo, Self::Err>> + Send;
 
-    /// Whether a channel is a direct agent conversation: one user's private
-    /// channel with an agent persona.
-    fn is_direct_agent_conversation(
+    /// Agent DMs and shared support channels cannot inherit team access.
+    fn must_stay_private(
         &self,
         channel_id: Uuid,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;

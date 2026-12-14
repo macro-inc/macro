@@ -166,6 +166,13 @@ after a day for investigation. Later Stripe changes cannot release them.
 A crash before staging leaves the existing provisional membership gap.
 Each database transaction completes before a provider call.
 
+The membership holds the admission UUID until the matching confirmation.
+Only then can it count toward shared support or join an existing support
+channel. A delayed confirmation cannot admit a replacement membership.
+Removal clears access in the same transaction and compensation preserves
+the original admission state. An unresolved confirmation leaves shared
+support access pending.
+
 The agent notification marks successful team admission, the same boundary
 as `team.member_joined`. The separate computer purchase can subsequently
 take the agent off the team. The admission notification still reaches the

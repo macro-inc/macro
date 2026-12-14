@@ -159,14 +159,10 @@ async fn only_a_persona_dm_is_a_direct_agent_conversation(pool: PgPool) {
         .await
         .unwrap()
         .dm;
-    assert!(
-        repo.is_direct_agent_conversation(dm.channel_id)
-            .await
-            .unwrap()
-    );
+    assert!(repo.must_stay_private(dm.channel_id).await.unwrap());
     assert!(
         !repo
-            .is_direct_agent_conversation(macro_uuid::generate_uuid_v7())
+            .must_stay_private(macro_uuid::generate_uuid_v7())
             .await
             .unwrap()
     );

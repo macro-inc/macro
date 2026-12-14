@@ -382,7 +382,7 @@ where
         let mut team_member = added.member;
         self.admit_member(
             &mut team_member,
-            Membership::Direct,
+            Membership::Direct(added.admission_id),
             SeatBilling::of_membership(added.seat_included),
             billing,
             &join_method,

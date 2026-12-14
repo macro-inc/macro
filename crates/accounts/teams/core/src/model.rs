@@ -823,6 +823,8 @@ pub struct TeamInviteSnapshot<'a> {
 /// Deleted membership state retained for compensation after a failed removal.
 #[derive(Debug, Clone)]
 pub struct RemovedTeamMember<'a> {
+    /// Preserve provisional status if the removal is rolled back.
+    pub pending_admission_id: Option<uuid::Uuid>,
     /// Membership identity, role and billing plan at deletion.
     pub member: TeamMember<'a>,
     /// Stored preference, including a denial masked by an administrative role.
@@ -832,6 +834,8 @@ pub struct RemovedTeamMember<'a> {
 /// Result of accepting a team invite, including the data needed to roll it back.
 #[derive(Debug, Clone)]
 pub struct AcceptedTeamInvite<'a> {
+    /// Identifies this admission across staging, confirmation and retries.
+    pub admission_id: uuid::Uuid,
     /// The accepted team member
     pub member: TeamMember<'a>,
     /// Snapshot of the invite before it was accepted
@@ -844,6 +848,8 @@ pub struct AcceptedTeamInvite<'a> {
 /// link, agent teammate).
 #[derive(Debug, Clone)]
 pub struct AddedTeamMember<'a> {
+    /// Identifies this admission across staging, confirmation and retries.
+    pub admission_id: uuid::Uuid,
     /// The new member
     pub member: TeamMember<'a>,
     /// The seat is included, never billed: it was asked for, or the joiner

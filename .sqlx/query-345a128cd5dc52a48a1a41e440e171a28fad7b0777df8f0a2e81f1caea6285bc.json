@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            INSERT INTO team_user (team_id, user_id, team_role, plan, seat_included, crm_access)\n            VALUES ($1, $2, $3, $4, $5, $6)\n            ON CONFLICT DO NOTHING\n            ",
+  "query": "\n            INSERT INTO team_user (team_id, user_id, team_role, plan, seat_included, crm_access, pending_admission_id)\n            VALUES ($1, $2, $3, $4, $5, $6, $7)\n            ON CONFLICT DO NOTHING\n            ",
   "describe": {
     "columns": [],
     "parameters": {
@@ -32,10 +32,11 @@
           }
         },
         "Bool",
-        "Bool"
+        "Bool",
+        "Uuid"
       ]
     },
     "nullable": []
   },
-  "hash": "9d54d0baef817f65cf7e79257e0f46455da4f176131f8bb3c038b3c3e176369e"
+  "hash": "345a128cd5dc52a48a1a41e440e171a28fad7b0777df8f0a2e81f1caea6285bc"
 }

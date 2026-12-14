@@ -9,6 +9,7 @@ mod access_requests;
 mod agent_dm;
 mod channel_agents;
 mod one_to_one_dms;
+mod team_support;
 
 use anyhow::Context;
 use channel_sender::ChannelSender;
@@ -2695,21 +2696,23 @@ impl ChannelRepo for PgChannelsRepo {
         })
     }
 
-    async fn is_direct_agent_conversation(&self, channel_id: Uuid) -> Result<bool, Self::Err> {
-        let direct = sqlx::query_scalar!(
+    async fn must_stay_private(&self, channel_id: Uuid) -> Result<bool, Self::Err> {
+        let private_only = sqlx::query_scalar!(
             r#"
             SELECT EXISTS (
                 SELECT 1
                 FROM comms_channel_agents
                 WHERE channel_id = $1
                   AND kind = 'direct'
-            ) AS "direct!"
+            ) OR EXISTS (
+                SELECT 1 FROM comms_team_support_channels WHERE channel_id = $1
+            ) AS "private!"
             "#,
             channel_id,
         )
         .fetch_one(&self.pool)
         .await?;
-        Ok(direct)
+        Ok(private_only)
     }
 
     async fn get_or_create_channel_join_code(&self, channel_id: Uuid) -> Result<Uuid, Self::Err> {
@@ -3116,22 +3119,24 @@ impl ChannelRepo for PgChannelsRepo {
         let row = sqlx::query_as!(
             ChannelIdRow,
             r#"
-            SELECT id
-            FROM comms_channels
-            WHERE channel_type = 'private'::comms_channel_type
+            -- Every match contains the first participant. Use both partial
+            -- indexes because a left membership still counts in this lookup.
+            SELECT c.id
+            FROM (
+                SELECT channel_id FROM comms_channel_participants
+                WHERE user_id = ($1::text[])[1] AND left_at IS NULL
+                UNION ALL
+                SELECT channel_id FROM comms_channel_participants
+                WHERE user_id = ($1::text[])[1] AND left_at IS NOT NULL
+            ) candidate
+            JOIN comms_channels c ON c.id = candidate.channel_id
+            WHERE c.channel_type = 'private'
+              AND NOT EXISTS (SELECT 1 FROM comms_team_support_channels WHERE channel_id = c.id)
               AND (
-                  (
-                      SELECT COUNT(*)
-                      FROM comms_channel_participants cp
-                      WHERE cp.channel_id = comms_channels.id
-                        AND cp.user_id = ANY($1)
-                  ) = CARDINALITY($1)
-                  AND (
-                      SELECT COUNT(*)
-                      FROM comms_channel_participants
-                      WHERE channel_id = comms_channels.id
-                  ) = CARDINALITY($1)
+                  SELECT count(*) = cardinality($1) AND bool_and(user_id = ANY($1))
+                  FROM comms_channel_participants WHERE channel_id = c.id
               )
+            LIMIT 1
             "#,
             &participants,
         )

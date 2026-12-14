@@ -2541,8 +2541,11 @@ async fn the_join_outbox_survives_revocation_and_leases_each_admission_once(
     )
     .execute(&pool)
     .await?;
-    assert!(repo.add_user_to_team(&team, &joiner, true).await?.is_some());
-    let id = uuid::Uuid::now_v7();
+    let id = repo
+        .add_user_to_team(&team, &joiner, true)
+        .await?
+        .expect("new membership")
+        .admission_id;
     let join = TeamJoinNotification {
         id,
         team_id: team,
@@ -2568,8 +2571,18 @@ async fn the_join_outbox_survives_revocation_and_leases_each_admission_once(
     assert!(!repo.can_dispatch(&held).await?);
     repo.park_unconfirmed(&held).await?;
     assert!(repo.claim().await?.is_empty());
+    let pending = || async {
+        sqlx::query_scalar!(
+            "SELECT pending_admission_id FROM team_user WHERE user_id = $1",
+            joiner.as_ref()
+        )
+        .fetch_one(&pool)
+        .await
+    };
+    assert_eq!(pending().await?, Some(id));
     repo.confirm_member_join(id).await?;
     repo.confirm_member_join(id).await?;
+    assert_eq!(pending().await?, None);
     repo.park_unconfirmed(&held).await?;
     assert!(!repo.can_dispatch(&held).await?);
     let malformed_id = uuid::Uuid::now_v7();
@@ -2643,8 +2656,11 @@ async fn the_join_outbox_survives_revocation_and_leases_each_admission_once(
     assert!(repo.can_dispatch(&current).await?);
     repo.acknowledge(&current).await?;
 
-    assert!(repo.add_user_to_team(&team, &joiner, true).await?.is_some());
-    let rejoined_id = uuid::Uuid::now_v7();
+    let rejoined_id = repo
+        .add_user_to_team(&team, &joiner, true)
+        .await?
+        .expect("new membership")
+        .admission_id;
     repo.record_member_join(&TeamJoinNotification {
         id: rejoined_id,
         ..join

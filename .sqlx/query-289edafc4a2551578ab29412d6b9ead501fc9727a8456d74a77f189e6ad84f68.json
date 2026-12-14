@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT EXISTS (\n                SELECT 1\n                FROM comms_channel_agents\n                WHERE channel_id = $1\n                  AND kind = 'direct'\n            ) OR EXISTS (\n                SELECT 1 FROM comms_team_support_channels WHERE channel_id = $1\n            ) AS \"private!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "private!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "289edafc4a2551578ab29412d6b9ead501fc9727a8456d74a77f189e6ad84f68"
+}

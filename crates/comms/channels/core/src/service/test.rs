@@ -168,7 +168,7 @@ impl ChannelRepo for FakeMutationRepo {
         })
     }
 
-    async fn is_direct_agent_conversation(&self, _channel_id: Uuid) -> Result<bool, Self::Err> {
+    async fn must_stay_private(&self, _channel_id: Uuid) -> Result<bool, Self::Err> {
         Ok(self.state.lock().unwrap().direct_agent)
     }
 

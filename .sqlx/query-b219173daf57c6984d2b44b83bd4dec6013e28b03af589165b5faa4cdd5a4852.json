@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT t.owner_id, t.name FROM team t\n            JOIN team_user m ON m.team_id = t.id AND m.user_id = $2\n            JOIN \"User\" u ON u.id = m.user_id\n            WHERE t.id = $1 AND m.pending_admission_id IS NULL AND NOT u.\"isAgent\"\n              AND EXISTS (\n                  SELECT 1 FROM team_user other JOIN \"User\" person ON person.id = other.user_id\n                  WHERE other.team_id = t.id AND other.user_id <> m.user_id\n                    AND other.pending_admission_id IS NULL AND NOT person.\"isAgent\"\n              )\n              AND EXISTS (\n                  SELECT 1 FROM team_user s JOIN team support ON support.id = s.team_id\n                  WHERE s.team_id = $3 AND s.user_id = $4 AND s.pending_admission_id IS NULL\n                    AND split_part(support.owner_id, '@', -1) = split_part($4, '@', -1)\n              )\n              AND NOT EXISTS (SELECT 1 FROM comms_team_support_channels WHERE team_id = $1)\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "owner_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "b219173daf57c6984d2b44b83bd4dec6013e28b03af589165b5faa4cdd5a4852"
+}

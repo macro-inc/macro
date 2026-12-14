@@ -684,7 +684,11 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for MockTeamRepository {
                 Err(RemoveUserFromTeamError::CannotRemoveOwner)
             } else {
                 removed_member
-                    .map(|member| RemovedTeamMember { member, crm_access })
+                    .map(|member| RemovedTeamMember {
+                        member,
+                        crm_access,
+                        pending_admission_id: None,
+                    })
                     .ok_or(RemoveUserFromTeamError::UserNotInTeam)
             }
         }
@@ -1139,6 +1143,7 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for MockTeamRepository {
             .add_user_to_team_result
             .clone()
             .map(|member| AddedTeamMember {
+                admission_id: uuid::Uuid::now_v7(),
                 member,
                 seat_included: seat_included || self.joiner_is_agent,
             });
@@ -2075,6 +2080,7 @@ fn make_accepted_invite(
     user_id: &MacroUserIdStr<'_>,
 ) -> AcceptedTeamInvite<'static> {
     AcceptedTeamInvite {
+        admission_id: uuid::Uuid::now_v7(),
         member: TeamMember {
             team_id,
             user_id: user_id.clone().into_owned(),

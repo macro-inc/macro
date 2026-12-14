@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            -- Every match contains the first participant. Use both partial\n            -- indexes because a left membership still counts in this lookup.\n            SELECT c.id\n            FROM (\n                SELECT channel_id FROM comms_channel_participants\n                WHERE user_id = ($1::text[])[1] AND left_at IS NULL\n                UNION ALL\n                SELECT channel_id FROM comms_channel_participants\n                WHERE user_id = ($1::text[])[1] AND left_at IS NOT NULL\n            ) candidate\n            JOIN comms_channels c ON c.id = candidate.channel_id\n            WHERE c.channel_type = 'private'\n              AND NOT EXISTS (SELECT 1 FROM comms_team_support_channels WHERE channel_id = c.id)\n              AND (\n                  SELECT count(*) = cardinality($1) AND bool_and(user_id = ANY($1))\n                  FROM comms_channel_participants WHERE channel_id = c.id\n              )\n            LIMIT 1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "64982f78824bf7a1d9bbcaaaf469896b585b36f177809153fcca94fb9d26541b"
+}

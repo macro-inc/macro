@@ -6,7 +6,7 @@
 //! (which bills every member) never both bill the same member, and a member
 //! never joins a paying team unbilled. The slow steps after that (ending a
 //! personal plan at Stripe, joining channels) run without the guard, so its
-//! small connection pool is held only for the seat itself.
+//! small connection pool is free until the final confirmation write.
 //!
 //! A team is entirely free or entirely paid, and nobody on a team pays for a
 //! plan of their own: a paying team bills the new member's seat, and the
@@ -49,7 +49,7 @@ pub(super) enum Membership<'a> {
     /// An accepted invite: undoing it restores the invite.
     Invite(&'a AcceptedTeamInvite<'a>),
     /// A direct add (domain auto-join, invite link, agent teammate).
-    Direct,
+    Direct(uuid::Uuid),
 }
 
 /// What a new member's seat costs the team.
@@ -256,7 +256,10 @@ where
             .team_repository
             .get_stripe_customer_id(&member.user_id)
             .await?;
-        let id = uuid::Uuid::now_v7();
+        let id = match undo.membership {
+            Membership::Invite(accepted) => accepted.admission_id,
+            Membership::Direct(id) => id,
+        };
         let method = match join_method {
             TeamJoinMethod::InviteAccepted { .. } => TeamMemberJoinMethod::InviteAccepted,
             TeamJoinMethod::DomainAutoJoin => TeamMemberJoinMethod::DomainAutoJoin,
@@ -279,6 +282,16 @@ where
         if let Some(customer) = customer {
             self.end_personal_plan(&customer).await?;
         }
+        // Removal holds this guard through compensation. Confirming while
+        // the member is temporarily absent would strand a restored admission.
+        let _guard = self
+            .customer_repository
+            .lock_team_billing(&member.team_id)
+            .await
+            .inspect_err(|error| {
+                tracing::error!(?error, %id, "confirming admission without the removal guard");
+            })
+            .ok();
         // The personal plan may have ended and an ambiguous database reply
         // may already have made the notification ready. Retry under the same
         // id and keep the membership even when confirmation stays unresolved.
@@ -525,7 +538,7 @@ where
                 .rollback_accept_team_invite(accepted)
                 .await
                 .map_err(|error| format!("{error:?}")),
-            Membership::Direct => self
+            Membership::Direct(_) => self
                 .team_repository
                 .remove_user_from_team(&member.team_id, &member.user_id)
                 .await

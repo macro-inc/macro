@@ -3612,3 +3612,104 @@ async fn a_viewed_updated_walk_skips_a_channel_that_moves_during_it(pool: Pool<P
     // Why the lane does not page by viewed or updated time.
     assert!(!walk_returns_channel_moved_mid_walk(&pool, SimpleSortMethod::ViewedUpdated).await);
 }
+
+#[sqlx::test(
+    fixtures(path = "../../../fixtures", scripts("channels_repo")),
+    migrator = "MACRO_DB_MIGRATIONS"
+)]
+async fn team_support_opens_once_for_two_admitted_people(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    use channels_core::service::team_support::TeamSupportRepo;
+
+    let repo = repo(pool.clone());
+    let owner = macro_user_id(TEAM_OWNER_A);
+    let member = macro_user_id(LEFT_USER);
+    let sender = macro_user_id(NON_MEMBER);
+    sqlx::query!(
+        "INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'owner')",
+        TEAM_A,
+        TEAM_OWNER_A
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "UPDATE team_user SET pending_admission_id = $2 WHERE user_id = $1",
+        LEFT_USER,
+        Uuid::now_v7()
+    )
+    .execute(&pool)
+    .await?;
+    assert!(
+        repo.open_team_support(TEAM_A, &owner, &sender)
+            .await?
+            .is_none()
+    );
+
+    sqlx::query!(
+        r#"UPDATE "User" SET "isAgent" = true WHERE id = $1"#,
+        LEFT_USER
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "UPDATE team_user SET pending_admission_id = NULL WHERE user_id = $1",
+        LEFT_USER
+    )
+    .execute(&pool)
+    .await?;
+    assert!(
+        repo.open_team_support(TEAM_A, &owner, &sender)
+            .await?
+            .is_none()
+    );
+
+    sqlx::query!(
+        r#"UPDATE "User" SET "isAgent" = false WHERE id = $1"#,
+        LEFT_USER
+    )
+    .execute(&pool)
+    .await?;
+    let (a, b) = tokio::try_join!(
+        repo.open_team_support(TEAM_A, &owner, &sender),
+        repo.open_team_support(TEAM_A, &member, &sender)
+    )?;
+    assert_ne!(a.is_some(), b.is_some());
+    let created = a.or(b).expect("one creation");
+    let id = created.channel.id;
+    let users = HashSet::from([owner, member, sender]);
+    assert_eq!(
+        created
+            .channel
+            .participant_user_ids
+            .into_iter()
+            .collect::<HashSet<_>>(),
+        users
+    );
+    assert!(repo.must_stay_private(id).await?);
+    assert!(repo.maybe_get_private_channel(users).await?.is_none());
+
+    // A failed removal restores the row.
+    sqlx::query!("DELETE FROM team_user WHERE user_id = $1", LEFT_USER)
+        .execute(&pool)
+        .await?;
+    let active = || async {
+        sqlx::query_scalar!(r#"SELECT left_at IS NULL AS "active!" FROM comms_channel_participants WHERE channel_id = $1 AND user_id = $2"#, id, LEFT_USER)
+            .fetch_one(&pool).await
+    };
+    assert!(!active().await?);
+    sqlx::query!(
+        "INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'member')",
+        TEAM_A,
+        LEFT_USER
+    )
+    .execute(&pool)
+    .await?;
+    assert!(active().await?);
+
+    sqlx::query!("DELETE FROM team WHERE id = $1", TEAM_A)
+        .execute(&pool)
+        .await?;
+    assert!(!active().await?);
+    Ok(())
+}

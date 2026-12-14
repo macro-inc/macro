@@ -783,7 +783,7 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for TeamRepositoryImpl {
             r#"
             DELETE FROM team_user
             WHERE team_id = $1 AND user_id = $2
-            RETURNING team_role AS "team_role: TeamRole", plan AS "plan: SeatPlan", crm_access
+            RETURNING team_role AS "team_role: TeamRole", plan AS "plan: SeatPlan", crm_access, pending_admission_id
             "#,
             team_id,
             user_id.as_ref(),
@@ -797,6 +797,7 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for TeamRepositoryImpl {
         };
 
         let removed_member = RemovedTeamMember {
+            pending_admission_id: row.pending_admission_id,
             crm_access: row.crm_access,
             member: TeamMember {
                 team_id: *team_id,
@@ -1112,23 +1113,23 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for TeamRepositoryImpl {
 
         // Assign user to team_user. An agent account's seat is included:
         // the team subscription never bills it.
-        let team_member = sqlx::query(
+        let admission_id = uuid::Uuid::now_v7();
+        let team_id = invite_snapshot.team_id;
+        let row = sqlx::query!(
             r#"
-            INSERT INTO team_user (team_id, user_id, team_role, seat_included)
-            VALUES ($1, $2, $3, EXISTS (SELECT 1 FROM "User" WHERE id = $2 AND "isAgent"))
-            RETURNING user_id, team_role, team_id, plan, seat_included
+            INSERT INTO team_user (team_id, user_id, team_role, seat_included, pending_admission_id)
+            VALUES ($1, $2, $3, EXISTS (SELECT 1 FROM "User" WHERE id = $2 AND "isAgent"), $4)
+            RETURNING plan AS "plan: SeatPlan", seat_included
             "#,
+            team_id,
+            user_id.as_ref(),
+            TeamRole::from(invite_snapshot.team_role) as _,
+            admission_id,
         )
-        .bind(invite_snapshot.team_id)
-        .bind(user_id.as_ref())
-        .bind(TeamRole::from(invite_snapshot.team_role))
         .fetch_one(&mut *transaction)
         .await
         .map_err(team_error)?;
 
-        // bump seat count
-        let team_id: uuid::Uuid = team_member.try_get("team_id").map_err(team_error)?;
-        let seat_included: bool = team_member.try_get("seat_included").map_err(team_error)?;
         TeamRepositoryImpl::bump_seat_count(&mut transaction, &team_id, 1).await?;
 
         // Remove team invite
@@ -1145,30 +1146,16 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for TeamRepositoryImpl {
 
         transaction.commit().await.map_err(team_error)?;
 
-        let member = TeamMember {
-            user_id: MacroUserIdStr::parse_from_str(
-                team_member
-                    .try_get::<String, _>("user_id")
-                    .map_err(team_error)?
-                    .as_str(),
-            )
-            .map(|id| id.into_owned())
-            .map_err(|e| TeamError::StorageLayerError(e.into()))?,
-            role: team_member
-                .try_get::<TeamRole, _>("team_role")
-                .map_err(team_error)?
-                .into(),
-            plan: team_member
-                .try_get::<SeatPlan, _>("plan")
-                .map_err(team_error)?
-                .into(),
-            team_id,
-        };
-
         Ok(AcceptedTeamInvite {
-            member,
+            admission_id,
+            member: TeamMember {
+                user_id: user_id.clone().into_owned(),
+                role: invite_snapshot.team_role,
+                plan: row.plan.into(),
+                team_id,
+            },
             invite: invite_snapshot,
-            seat_included,
+            seat_included: row.seat_included,
         })
     }
 
@@ -1240,8 +1227,8 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for TeamRepositoryImpl {
 
         let inserted = sqlx::query!(
             r#"
-            INSERT INTO team_user (team_id, user_id, team_role, plan, seat_included, crm_access)
-            VALUES ($1, $2, $3, $4, $5, $6)
+            INSERT INTO team_user (team_id, user_id, team_role, plan, seat_included, crm_access, pending_admission_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
             ON CONFLICT DO NOTHING
             "#,
             removed_member.member.team_id,
@@ -1250,6 +1237,7 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for TeamRepositoryImpl {
             SeatPlan::from(removed_member.member.plan) as _,
             seat_included,
             removed_member.crm_access,
+            removed_member.pending_admission_id,
         )
         .execute(&mut *transaction)
         .await
@@ -2081,14 +2069,16 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for TeamRepositoryImpl {
 
         // An agent account's seat is included: the team subscription never
         // bills it.
+        let admission_id = uuid::Uuid::now_v7();
         let inserted = sqlx::query_scalar!(
             r#"
-            INSERT INTO team_user (team_id, user_id, team_role, seat_included)
+            INSERT INTO team_user (team_id, user_id, team_role, seat_included, pending_admission_id)
             VALUES (
                 $1,
                 $2,
                 'member',
-                $3 OR EXISTS (SELECT 1 FROM "User" WHERE id = $2 AND "isAgent")
+                $3 OR EXISTS (SELECT 1 FROM "User" WHERE id = $2 AND "isAgent"),
+                $4
             )
             ON CONFLICT DO NOTHING
             RETURNING seat_included
@@ -2096,6 +2086,7 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for TeamRepositoryImpl {
             team_id,
             user_id.as_ref(),
             seat_included,
+            admission_id,
         )
         .fetch_optional(&mut *transaction)
         .await
@@ -2124,6 +2115,7 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for TeamRepositoryImpl {
         transaction.commit().await.map_err(team_error)?;
 
         Ok(Some(AddedTeamMember {
+            admission_id,
             member: TeamMember {
                 team_id: *team_id,
                 user_id: user_id.clone().into_owned(),
