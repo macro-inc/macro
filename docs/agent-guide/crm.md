@@ -317,7 +317,12 @@ contact**) and the desktop
 phone country list (also **Add phone**) highlight the first match as you type,
 like Add deal's search (`HighlightFirstMatch`), so Enter picks it and the arrows
 move on from there; the Enter that confirms an input method's text picks
-nothing. The phone sheet on touch is a tap list.
+nothing. The phone sheet on touch is a tap list. The company picker clears its
+search whenever it closes, also after picking the chosen company again. Its
+rows take their ids from their companies and the highlighted row stays
+rendered while the list scrolls, so the search's `aria-activedescendant`
+always names a row in the page. A long chosen name and domain truncate inside
+their row, the domain shrinking twice as fast, as in the list's rows.
 While a deploy rolls out, a server older than the web refuses the new input
 fields as unknown; the dialog says Just me or the details can't be added yet
 instead of a generic failure, and never retries a Just me create as Team.

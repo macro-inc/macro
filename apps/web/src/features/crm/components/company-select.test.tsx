@@ -74,6 +74,14 @@ const highlighted = () =>
   screen
     .queryAllByRole('option')
     .find((option) => option.hasAttribute('data-highlighted'))?.textContent;
+/** The text of the rendered option the search box names as active. */
+const activeOption = (field: HTMLElement) => {
+  const id = field.getAttribute('aria-activedescendant');
+  const option = id ? document.getElementById(id) : null;
+  return option?.getAttribute('role') === 'option'
+    ? option.textContent
+    : undefined;
+};
 
 beforeEach(layOutVirtualLists);
 afterEach(() => {
@@ -128,6 +136,43 @@ describe('CompanySelect search', () => {
     );
     expect(highlighted()).toBe(reached);
     expect(field).toBe(document.activeElement);
+  });
+
+  it("names the highlighted row as the search's active option after the server's matches arrive", async () => {
+    const server = serverSearch();
+    mount(server.search);
+    const field = await typeSearch('delta');
+    await waitFor(() =>
+      expect(highlighted()).toBe('Delta Corp d4delta.example')
+    );
+    server.setCompanies([FAR]);
+    await waitFor(() => expect(listed()).toHaveLength(3));
+    await waitFor(() => expect(activeOption(field)).toBe(highlighted()));
+    expect(activeOption(field)).toBe('Delta Corp d4delta.example');
+  });
+
+  it('keeps the highlighted row in the page while the list scrolls away from it', async () => {
+    const many = Array.from({ length: 40 }, (_, index) => ({
+      id: `acme-${index}`,
+      name: `Acme ${index}`,
+    }));
+    render(() => (
+      <CompanySelect
+        companies={many}
+        value={undefined}
+        onChange={vi.fn()}
+        loading={false}
+      />
+    ));
+    const field = await typeSearch('acme');
+    await waitFor(() => expect(highlighted()).toBe('Acme 0'));
+
+    const listbox = screen.getByRole('listbox');
+    listbox.scrollTop = 32 * 30;
+    fireEvent.scroll(listbox);
+    await waitFor(() => expect(listed()).toContain('Acme 30'));
+    expect(highlighted()).toBe('Acme 0');
+    expect(activeOption(field)).toBe('Acme 0');
   });
 
   it('lists a server match the listed words would miss, as the server found it', async () => {
@@ -236,6 +281,34 @@ describe('CompanySelect keyboard', () => {
     await waitFor(() =>
       expect(trigger.getAttribute('aria-expanded')).toBe('false')
     );
+  });
+
+  it('opens with an empty search after Enter picks the company already chosen', async () => {
+    const server = serverSearch();
+    mount(server.search);
+    await typeSearch('glob');
+    await userEvent.keyboard('{Enter}');
+    const trigger = screen.getByRole('button', { name: 'Company: Globex' });
+    await userEvent.click(trigger);
+    await userEvent.type(
+      await screen.findByPlaceholderText('Search companies…'),
+      'glob'
+    );
+    await waitFor(() => expect(highlighted()).toBe('Globexglobex.example'));
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() =>
+      expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    );
+    expect(server.searches.at(-1)).toBe('');
+
+    await userEvent.click(trigger);
+    const field = await screen.findByPlaceholderText('Search companies…');
+    expect((field as HTMLInputElement).value).toBe('');
+    expect(listed()).toEqual([
+      'Delta Corp d4delta.example',
+      'Deltaforcedeltaforce.example',
+      'Globexglobex.example',
+    ]);
   });
 
   it('moves the arrows on from the first match', async () => {

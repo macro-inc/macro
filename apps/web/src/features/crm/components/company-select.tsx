@@ -7,7 +7,13 @@ import type { CollectionNode } from '@kobalte/core';
 import { Combobox, useComboboxContext } from '@kobalte/core/combobox';
 import { Button, badgeTriggerClasses, Layer } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
-import { type Accessor, createMemo, createSignal, Show } from 'solid-js';
+import {
+  type Accessor,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  Show,
+} from 'solid-js';
 import { Virtualizer, type VirtualizerHandle } from 'virtua/solid';
 import { matchesEveryWord } from '../core/record-search';
 import {
@@ -44,7 +50,8 @@ function ComboboxStateRef(props: { ref: (state: ComboboxState) => void }) {
 
 const ITEM_HEIGHT = 32;
 
-function CompanyListbox() {
+function CompanyListbox(props: { rowId: (key: string) => string }) {
+  const combobox = useComboboxContext();
   let handle: VirtualizerHandle | undefined;
   // Kobalte hands back the filtered collection, so scrolling indexes into it.
   let visible: Accessor<Iterable<CollectionNode<CompanyOption>>> | undefined;
@@ -60,15 +67,25 @@ function CompanyListbox() {
     >
       {(items) => {
         visible = items;
+        const rows = createMemo(() => [...items()]);
+        // The search box names the highlighted row as its active option, so
+        // that row stays rendered while the list scrolls away from it.
+        const highlighted = () => {
+          const key = combobox.listState().selectionManager().focusedKey();
+          const index = rows().findIndex((row) => row.key === key);
+          return index === -1 ? [] : [index];
+        };
         return (
           <Virtualizer
             ref={(h) => (handle = h)}
-            data={[...items()]}
+            data={rows()}
             itemSize={ITEM_HEIGHT}
+            keepMounted={highlighted()}
           >
             {(item) => (
               <Combobox.Item
                 item={item}
+                id={props.rowId(item.key)}
                 class="flex w-full cursor-default items-center gap-1.5 rounded-lg p-1.5 px-2 text-left text-sm data-highlighted:bg-ink/5"
               >
                 <span class="flex size-3.5 shrink-0 items-center justify-center text-accent">
@@ -108,6 +125,10 @@ export function CompanySelect(props: {
   mount?: HTMLElement;
 }) {
   const [search, setSearch] = createSignal('');
+  // A row's id comes from its company, so rows rebuilt under the same
+  // highlight keep the id the search box names.
+  const rowIds = createUniqueId();
+  const rowId = (key: string) => `${rowIds}-${key}`;
   let combobox: ComboboxState | undefined;
   let trigger: HTMLButtonElement | undefined;
   let input: HTMLInputElement | undefined;
@@ -136,6 +157,15 @@ export function CompanySelect(props: {
     matchesEveryWord(`${option.name} ${option.domain ?? ''}`, query);
   const hasMatches = () =>
     options().some((option) => matches(option, search()));
+  // Kobalte reads the highlighted row's id from the page once per highlight,
+  // so a row rebuilt by the server's matches would leave it naming nothing.
+  const activeRow = () => {
+    const list = combobox?.listState();
+    const key = list?.selectionManager().focusedKey();
+    return key !== undefined && list?.collection().getItem(key)
+      ? rowId(key)
+      : undefined;
+  };
   const searching = () => typed() && (props.search?.loading() ?? false);
   const failed = () => typed() && (props.search?.failed() ?? false);
   return (
@@ -150,7 +180,13 @@ export function CompanySelect(props: {
       value={props.value ?? null}
       onChange={(option) => option && props.onChange(option)}
       onInputChange={changeSearch}
-      onOpenChange={(open) => !open && changeSearch('')}
+      onOpenChange={(open) => {
+        if (open) return;
+        // Kobalte clears its search only when the choice changes, and picking
+        // the chosen company again changes nothing.
+        combobox?.setInputValue('');
+        changeSearch('');
+      }}
       optionValue="id"
       optionTextValue={(option) => `${option.name} ${option.domain ?? ''}`}
       // The trigger shows the selection; keep the search box empty on open.
@@ -160,6 +196,9 @@ export function CompanySelect(props: {
       allowsEmptyCollection
       placement="bottom-start"
       gutter={4}
+      // In a row beside other content, the chosen company's name and domain
+      // truncate instead of widening the row past its edge.
+      class="min-w-0"
     >
       <ComboboxStateRef ref={(state) => (combobox = state)} />
       <Combobox.Control>
@@ -218,8 +257,8 @@ export function CompanySelect(props: {
           >
             {(company) => (
               <span class="flex min-w-0 items-baseline gap-1.5">
-                <span class="truncate">{company().name}</span>
-                <span class="truncate text-xs text-ink-extra-muted">
+                <span class="min-w-0 truncate">{company().name}</span>
+                <span class="min-w-0 shrink-[2] truncate text-xs text-ink-extra-muted">
                   {company().domain}
                 </span>
               </span>
@@ -245,6 +284,7 @@ export function CompanySelect(props: {
                 ref={input}
                 class="min-w-0 flex-1 bg-transparent text-sm caret-accent outline-none placeholder:text-ink-placeholder"
                 placeholder={t('crm.searchCompanies')}
+                aria-activedescendant={activeRow()}
                 on:keydown={leaveComposingEnter}
               />
             </div>
@@ -277,7 +317,7 @@ export function CompanySelect(props: {
                   </Show>
                 }
               >
-                <CompanyListbox />
+                <CompanyListbox rowId={rowId} />
               </Show>
               <Show when={failed()}>
                 <div
