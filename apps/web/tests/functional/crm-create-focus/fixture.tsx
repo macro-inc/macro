@@ -28,6 +28,14 @@ const base: Partial<CrmContext> = {
   createCompany: () => mutation,
   createContact: () => mutation,
   isTeamAdmin: () => () => true,
+  // The new-record dialogs ask who sees the record and offer phone numbers.
+  privateRecordsEnabled: () => () => true,
+  createRecordPrivacy: () => ({
+    failed: () => false,
+    answer: () => undefined,
+    retry: () => {},
+  }),
+  phoneNumbers: () => ({ enabled: true, loading: false }),
   createCompanySuggestions: () => ({
     companies: () => [],
     query: { isLoading: false },

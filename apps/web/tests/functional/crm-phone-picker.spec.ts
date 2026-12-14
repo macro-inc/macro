@@ -503,14 +503,19 @@ test.describe('CRM phone country picker (en-US default)', () => {
     await expect(search).toHaveCount(0);
     await expect(input).toBeFocused();
 
-    // ArrowDown opens picker; search by dialing code and select via keyboard.
+    // ArrowDown opens picker; search by dialing code and select via keyboard:
+    // typing highlights the first match, the primary country, so Enter picks it.
     await trigger.focus();
     await page.keyboard.press('ArrowDown');
     await expect(search).toBeFocused();
     await search.fill('+44');
     const ukOption = page.getByRole('option', { name: /United Kingdom/ });
-    await expect(ukOption).toBeVisible();
+    await expect(ukOption).toHaveAttribute('data-highlighted');
+    // The arrows move on from there and back.
     await page.keyboard.press('ArrowDown');
+    await expect(ukOption).not.toHaveAttribute('data-highlighted');
+    await page.keyboard.press('ArrowUp');
+    await expect(ukOption).toHaveAttribute('data-highlighted');
     await page.keyboard.press('Enter');
 
     await expect(
