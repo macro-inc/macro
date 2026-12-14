@@ -24,7 +24,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`email_contacts`](email_contacts/AGENTS.md) | Part of the Email feature: the `email_contacts` and `email_message_recipients` tables — the contacts a message names, the provider's contact sync, and the contact … |
 | [`email_contacts/core`](email_contacts/core/) (package `email_contacts_core`) | Part of `email_contacts`: contact normalization, dedupe and read policy behind its ports. No I/O. |
 | [`email_contacts/outbound`](email_contacts/outbound/) (package `email_contacts_outbound`) | Part of `email_contacts`: the Postgres statements behind the core's ports and the contact reads. |
-| [`email_db_client`](email_db_client/AGENTS.md) | Part of the Email feature: SQLx access to MacroDB's email tables — messages, threads and attachments — plus legacy ingestion helpers still to move into per-table families. |
+| [`email_db_client`](email_db_client/AGENTS.md) | Part of the Email feature: SQLx access to MacroDB's email messages and attachments, plus legacy ingestion helpers still to move into per-table families. |
 | [`email_inbox_state`](email_inbox_state/AGENTS.md) | Part of the Email feature: per-inbox settings and contacts sync tokens. |
 | [`email_inbox_state/core`](email_inbox_state/core/AGENTS.md) (package `email_inbox_state_core`) | Part of `email_inbox_state`: the settings and sync token ports. No I/O. |
 | [`email_inbox_state/outbound`](email_inbox_state/outbound/AGENTS.md) (package `email_inbox_state_outbound`) | Part of `email_inbox_state`: the Postgres store. |
@@ -44,6 +44,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`email_thread_summary`](email_thread_summary/AGENTS.md) | Part of the Email feature: the summary a thread shows in a list or search hit. |
 | [`email_thread_summary/core`](email_thread_summary/core/AGENTS.md) (package `email_thread_summary_core`) | Part of `email_thread_summary`: the `ThreadSummaryReader` port. No I/O. |
 | [`email_thread_summary/outbound`](email_thread_summary/outbound/AGENTS.md) (package `email_thread_summary_outbound`) | Part of `email_thread_summary`: the Postgres reader. |
+| [`email_threads`](email_threads/AGENTS.md) | Part of the Email feature: thread rows, their provider identity and the thread state recomputed from their messages. |
+| [`email_threads/core`](email_threads/core/) (package `email_threads_core`) | Part of `email_threads`: attachment kinds, search conditions and window read types. No I/O. |
+| [`email_threads/outbound`](email_threads/outbound/) (package `email_threads_outbound`) | Part of `email_threads`: the `email_threads` statements, on a pool or the caller's connection. |
 | `email_formatting` |  |
 | [`email_utils`](email_utils/AGENTS.md) | Part of the Email feature: shared email text handling — HTML sanitization, reply-quote stripping, body parsing, contact name normalization, and sender/generic-address … |
 | `email_validator` |  |

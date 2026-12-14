@@ -86,7 +86,7 @@ impl PgMailboxSync {
         .fetch_one(&mut **tx)
         .await
         .map_err(db_error)?;
-        email_db_client::threads::update::recompute_thread_metadata(
+        email_threads_outbound::update::recompute_thread_metadata(
             tx,
             thread,
             lease.mailbox.link_id,

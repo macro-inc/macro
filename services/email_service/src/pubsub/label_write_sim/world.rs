@@ -492,7 +492,7 @@ impl World {
         }
         for thread_id in self.thread_ids.values() {
             let mut connection = self.db.acquire().await.unwrap();
-            email_db_client::threads::update::update_thread_metadata(
+            email_threads_outbound::update::update_thread_metadata(
                 &mut connection,
                 *thread_id,
                 self.link_id,

@@ -160,7 +160,7 @@ async fn recovered_completion_publishes_canonical_thread_and_keeps_message_ident
         },
     );
     let mut tx = pool.begin().await?;
-    email_db_client::threads::provider_identity::lock_provider_thread(
+    email_threads_outbound::provider_identity::lock_provider_thread(
         &mut tx,
         link,
         "confirmed-thread",

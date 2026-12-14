@@ -53,7 +53,7 @@ impl BackfillImportRepository for PgBackfillWorker {
         link: Uuid,
         provider: &str,
     ) -> Result<ThreadProviderMap, BackfillDatabaseError> {
-        email_db_client::threads::get::get_threads_by_link_id_and_provider_ids(
+        email_threads_outbound::get::get_threads_by_link_id_and_provider_ids(
             &self.jobs.0,
             link,
             &HashSet::from_iter(vec![provider.to_string()]),
@@ -93,7 +93,7 @@ impl BackfillImportRepository for PgBackfillWorker {
         provider: &str,
         messages: &mut [Message],
     ) -> Result<Option<(Uuid, Vec<SkippedBackfillMessage>)>, BackfillDatabaseError> {
-        email_db_client::threads::insert::insert_backfilled_thread(
+        email_db_client::messages::ingest::insert_backfilled_thread(
             &self.jobs.0,
             provider,
             link,

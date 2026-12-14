@@ -34,6 +34,7 @@ email_labels_core = { workspace = true }
 email_labels_outbound = { workspace = true }
 email_links_core = { workspace = true }
 email_links_outbound = { workspace = true }
+email_threads_outbound = { workspace = true }
 email_types = { workspace = true }
 email_utils = { workspace = true }
 entity_access_db_utils = {workspace = true}

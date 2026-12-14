@@ -69,7 +69,7 @@ impl EmailIndexSource for PgEmailIndexSource {
     }
 
     async fn threads(&self, thread_ids: &[Uuid]) -> Result<HashMap<Uuid, ThreadFacts>, Report> {
-        let owners = email_db_client::threads::get::get_thread_ids_with_macro_user_id_by_ids(
+        let owners = email_threads_outbound::get::get_thread_ids_with_macro_user_id_by_ids(
             &self.primary,
             thread_ids,
         )

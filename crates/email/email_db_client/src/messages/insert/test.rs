@@ -86,7 +86,10 @@ fn message_with_oversized_fields(link_id: Uuid, thread_db_id: Uuid) -> message::
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("links", "threads"))
+    fixtures(
+        path = "../../../../email_threads/fixtures",
+        scripts("links", "threads")
+    )
 )]
 async fn oversized_provider_values_do_not_block_the_message_insert(
     pool: Pool<Postgres>,
@@ -366,7 +369,10 @@ fn large_body() -> String {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("links", "threads"))
+    fixtures(
+        path = "../../../../email_threads/fixtures",
+        scripts("links", "threads")
+    )
 )]
 async fn resyncing_an_unchanged_message_writes_nothing(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let link_id = Uuid::parse_str(LINK_ID)?;
@@ -450,7 +456,10 @@ async fn resyncing_an_unchanged_message_writes_nothing(pool: Pool<Postgres>) -> 
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("links", "threads"))
+    fixtures(
+        path = "../../../../email_threads/fixtures",
+        scripts("links", "threads")
+    )
 )]
 async fn changed_flag_updates_the_row_without_rewriting_body_toast(
     pool: Pool<Postgres>,
@@ -518,7 +527,10 @@ async fn changed_flag_updates_the_row_without_rewriting_body_toast(
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("links", "threads"))
+    fixtures(
+        path = "../../../../email_threads/fixtures",
+        scripts("links", "threads")
+    )
 )]
 async fn resync_with_changed_labels_and_recipients_replaces_only_the_changes(
     pool: Pool<Postgres>,
@@ -575,7 +587,10 @@ async fn resync_with_changed_labels_and_recipients_replaces_only_the_changes(
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("links", "threads"))
+    fixtures(
+        path = "../../../../email_threads/fixtures",
+        scripts("links", "threads")
+    )
 )]
 async fn resync_without_gmail_labels_removes_stored_labels_except_pending_ones(
     pool: Pool<Postgres>,
@@ -646,7 +661,10 @@ async fn resync_without_gmail_labels_removes_stored_labels_except_pending_ones(
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("links", "threads"))
+    fixtures(
+        path = "../../../../email_threads/fixtures",
+        scripts("links", "threads")
+    )
 )]
 async fn resync_keeps_labels_with_a_pending_gmail_write(
     pool: Pool<Postgres>,
@@ -762,7 +780,10 @@ async fn resync_keeps_labels_with_a_pending_gmail_write(
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("links", "threads"))
+    fixtures(
+        path = "../../../../email_threads/fixtures",
+        scripts("links", "threads")
+    )
 )]
 async fn resync_keeps_a_write_made_and_confirmed_while_gmail_was_fetched(
     pool: Pool<Postgres>,

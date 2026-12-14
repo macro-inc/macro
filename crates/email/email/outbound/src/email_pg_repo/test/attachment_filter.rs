@@ -16,7 +16,7 @@ fn thread(n: u8) -> String {
 async fn sync_flags(pool: &Pool<Postgres>) -> anyhow::Result<()> {
     let mut conn = pool.acquire().await?;
     for n in 1..=11 {
-        email_db_client::threads::update::sync_thread_attachment_flags(
+        email_threads_outbound::update::sync_thread_attachment_flags(
             &mut conn,
             Uuid::parse_str(&thread(n))?,
         )

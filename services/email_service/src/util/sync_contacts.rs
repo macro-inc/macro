@@ -375,7 +375,7 @@ async fn reindex_threads_for_changed_contacts<B: MacroEventBroker>(
     link: &Link,
     changed_contact_ids: &[Uuid],
 ) {
-    let thread_ids = match email_db_client::threads::get::get_thread_ids_by_contact_ids(
+    let thread_ids = match email_threads_outbound::get::get_thread_ids_by_contact_ids(
         db,
         changed_contact_ids,
     )

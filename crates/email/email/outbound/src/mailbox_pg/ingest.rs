@@ -303,14 +303,14 @@ impl PgMailboxSync {
             gained.into_iter().map(|label| label.label_id).collect(),
             message_id,
         );
-        email_db_client::threads::update::recompute_thread_metadata(
+        email_threads_outbound::update::recompute_thread_metadata(
             &mut tx,
             thread_id,
             lease.mailbox.link_id,
         )
         .await
         .map_err(db_error)?;
-        email_db_client::threads::update::sync_thread_attachment_flags(&mut tx, thread_id)
+        email_threads_outbound::update::sync_thread_attachment_flags(&mut tx, thread_id)
             .await
             .map_err(wrapped_db_error)?;
         email_db_client::messages::replying_to_id::update_thread_messages_replying_to(
@@ -430,7 +430,7 @@ impl PgMailboxSync {
                 )
                 .await
                 .map_err(db_error)?;
-                email_db_client::threads::update::recompute_thread_metadata(
+                email_threads_outbound::update::recompute_thread_metadata(
                     &mut tx,
                     thread_id,
                     lease.mailbox.link_id,
@@ -553,7 +553,7 @@ impl MailboxIngest for PgMailboxSync {
             WHERE link_id = $1 AND provider_id = $2 AND (NOT is_draft OR body_macro IS NULL) RETURNING id,thread_id
         "#,lease.mailbox.link_id,lease.provider_id.as_str()).fetch_all(&mut *tx).await.map_err(db_error)?;
         for row in rows {
-            email_db_client::threads::update::recompute_thread_metadata(
+            email_threads_outbound::update::recompute_thread_metadata(
                 &mut tx,
                 row.thread_id,
                 lease.mailbox.link_id,

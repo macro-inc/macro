@@ -184,7 +184,7 @@ pub(super) async fn enqueue(
         .carried_by_messages(&message_ids, &absent_labels)
         .await?;
     for thread_id in threads {
-        email_db_client::threads::update::recompute_thread_metadata(&mut tx, thread_id, link_id)
+        email_threads_outbound::update::recompute_thread_metadata(&mut tx, thread_id, link_id)
             .await?;
         let label_ids: Vec<Uuid> = carried
             .iter()

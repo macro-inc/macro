@@ -140,7 +140,7 @@ impl PgSignalBackfillStore {
         tx: &mut Transaction<'_, Postgres>,
         link_id: Uuid,
     ) -> Result<u64, Report> {
-        // Mirrors sync_thread_signal_flag (email_db_client/threads/update.rs)
+        // Mirrors sync_thread_signal_flag (email_threads_outbound update.rs)
         // and the Importance(true) predicate in the dynamic query builder,
         // including the exclusion of Macro's own notification sender ($2).
         let flagged = sqlx::query!(

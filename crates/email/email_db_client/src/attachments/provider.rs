@@ -381,7 +381,7 @@ async fn sync_thread_attachment_flags(
     .await?;
 
     if let Some(thread_id) = thread_id {
-        crate::threads::update::sync_thread_attachment_flags(tx, thread_id).await?;
+        email_threads_outbound::update::sync_thread_attachment_flags(tx, thread_id).await?;
     }
 
     Ok(())

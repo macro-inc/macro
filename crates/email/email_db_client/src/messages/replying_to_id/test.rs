@@ -33,7 +33,10 @@ async fn row_version(pool: &PgPool, id: Uuid) -> anyhow::Result<String> {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("links", "threads"))
+    fixtures(
+        path = "../../../../email_threads/fixtures",
+        scripts("links", "threads")
+    )
 )]
 async fn unchanged_replying_to_id_is_found_without_a_rewrite(
     pool: Pool<Postgres>,
@@ -52,7 +55,10 @@ async fn unchanged_replying_to_id_is_found_without_a_rewrite(
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("links", "threads"))
+    fixtures(
+        path = "../../../../email_threads/fixtures",
+        scripts("links", "threads")
+    )
 )]
 async fn changed_replying_to_id_is_written(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let link_id = Uuid::parse_str(LINK_ID)?;
@@ -74,7 +80,10 @@ async fn changed_replying_to_id_is_written(pool: Pool<Postgres>) -> anyhow::Resu
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("links", "threads"))
+    fixtures(
+        path = "../../../../email_threads/fixtures",
+        scripts("links", "threads")
+    )
 )]
 async fn missing_message_is_not_found(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let link_id = Uuid::parse_str(LINK_ID)?;

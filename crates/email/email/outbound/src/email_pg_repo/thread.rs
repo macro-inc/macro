@@ -85,7 +85,7 @@ pub(super) async fn thread_mail_projections_by_ids(
     // instead of once per requested thread.
     //
     // The inbox, Macro-draft and received-mail rules restate `recompute_thread_metadata`
-    // (email_db_client threads/update.rs). Change both together.
+    // (email_threads_outbound update.rs). Change both together.
     let rows = sqlx::query!(
         r#"
         WITH message_facts AS (
@@ -439,7 +439,7 @@ pub(super) async fn update_thread_metadata(
     )
     .fetch_optional(&mut **tx)
     .await?;
-    email_db_client::threads::update::recompute_thread_metadata(tx, thread_id, link_id).await
+    email_threads_outbound::update::recompute_thread_metadata(tx, thread_id, link_id).await
 }
 
 #[cfg(test)]
@@ -447,7 +447,7 @@ pub(super) async fn sync_thread_signal_flag(
     tx: &mut sqlx::PgConnection,
     thread_id: Uuid,
 ) -> Result<(), sqlx::Error> {
-    email_db_client::threads::update::recompute_signal(tx, thread_id).await
+    email_threads_outbound::update::recompute_signal(tx, thread_id).await
 }
 
 #[tracing::instrument(err, skip(executor))]

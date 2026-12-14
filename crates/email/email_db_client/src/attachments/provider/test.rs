@@ -235,7 +235,10 @@ fn service_attachment(
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("sync_thread_calendar_flag"))
+    fixtures(
+        path = "../../../../email_threads/fixtures",
+        scripts("sync_thread_calendar_flag")
+    )
 )]
 async fn insert_attachments_sets_then_clears_calendar_flag(pool: Pool<Postgres>) -> Result<()> {
     let thread_id = Uuid::parse_str("00000000-0000-0000-0000-00000000b203")?;
@@ -281,7 +284,10 @@ async fn insert_attachments_sets_then_clears_calendar_flag(pool: Pool<Postgres>)
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("sync_thread_calendar_flag"))
+    fixtures(
+        path = "../../../../email_threads/fixtures",
+        scripts("sync_thread_calendar_flag")
+    )
 )]
 async fn insert_attachments_maintains_attachment_kind_flags(pool: Pool<Postgres>) -> Result<()> {
     let thread_id = Uuid::parse_str("00000000-0000-0000-0000-00000000b203")?;
@@ -397,7 +403,10 @@ fn signature_message_attachments() -> Vec<email_types::service::attachment::Atta
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("sync_thread_calendar_flag"))
+    fixtures(
+        path = "../../../../email_threads/fixtures",
+        scripts("sync_thread_calendar_flag")
+    )
 )]
 async fn insert_attachments_stores_whether_the_body_shows_each_inline(
     pool: Pool<Postgres>,
@@ -454,7 +463,10 @@ async fn insert_attachments_stores_whether_the_body_shows_each_inline(
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("sync_thread_calendar_flag"))
+    fixtures(
+        path = "../../../../email_threads/fixtures",
+        scripts("sync_thread_calendar_flag")
+    )
 )]
 async fn fill_missing_shown_inline_fills_only_empty_unlocked_rows(
     pool: Pool<Postgres>,
@@ -528,7 +540,10 @@ async fn fill_missing_shown_inline_fills_only_empty_unlocked_rows(
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("sync_thread_calendar_flag"))
+    fixtures(
+        path = "../../../../email_threads/fixtures",
+        scripts("sync_thread_calendar_flag")
+    )
 )]
 async fn shown_inline_backfill_pages_linked_attachments_and_marks_the_pending_ones(
     pool: Pool<Postgres>,

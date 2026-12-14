@@ -4,15 +4,16 @@
 use std::collections::HashSet;
 
 use chrono::{DateTime, Utc};
+use email_threads_core::sender_mail::ReceivedMessage;
 use sqlx::PgPool;
 use sqlx::types::Uuid;
 
 #[cfg(test)]
 mod test;
 
-/// The index [`received_from`] walks, which a deploy can run ahead of:
-/// without it a busy sender's every message is read
-/// ([`super::indexes::index_ready`]).
+/// The index the received-from read walks, which a deploy can run ahead of:
+/// without it a busy sender's every message is read, so callers check it is
+/// ready first.
 pub const RECEIVED_FROM_INDEX: &str = "idx_email_messages_from_contact_received_occurred";
 
 /// Whether `address` (lowercased) is the address of one of `link_ids`.
@@ -37,14 +38,6 @@ pub async fn is_inbox_address(
     .fetch_one(pool)
     .await?;
     Ok(own)
-}
-
-/// One message received from a sender.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ReceivedMessage {
-    pub thread_id: Uuid,
-    /// When it was received, or stored when it carries no date.
-    pub received_at: DateTime<Utc>,
 }
 
 /// The newest `limit` messages `address` (lowercased) sent to the `link_ids`

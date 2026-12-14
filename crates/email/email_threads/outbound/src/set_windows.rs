@@ -5,6 +5,7 @@
 //! when it indexed the draft, not by any message.
 
 use chrono::{DateTime, Utc};
+use email_threads_core::windows::{SetWindowRows, WindowSet, WindowThread};
 use sqlx::PgPool;
 use sqlx::types::Uuid;
 
@@ -17,48 +18,12 @@ pub const SENT_WINDOW_INDEX: &str = "idx_email_threads_sent_view_latest_ts_id";
 /// The index the Calendar window walks.
 pub const CALENDAR_WINDOW_INDEX: &str = "idx_email_threads_calendar_view";
 
-/// A thread set read a window at a time.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WindowSet {
-    /// Threads with a sent message out of the trash, as the Sent view lists
-    /// them and `latest_outbound_message_ts` records.
-    Sent,
-    /// Threads with an invitation, as the Calendar view lists them.
-    Calendar,
-}
-
-impl WindowSet {
-    /// The index this set's window walks.
-    pub fn index(self) -> &'static str {
-        match self {
-            Self::Sent => SENT_WINDOW_INDEX,
-            Self::Calendar => CALENDAR_WINDOW_INDEX,
-        }
+/// The index `set`'s window walks.
+pub fn window_index(set: WindowSet) -> &'static str {
+    match set {
+        WindowSet::Sent => SENT_WINDOW_INDEX,
+        WindowSet::Calendar => CALENDAR_WINDOW_INDEX,
     }
-}
-
-/// One thread of a set and the time of its newest message outside Trash and
-/// Junk, or of its last update when it has none.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct WindowThread {
-    pub id: Uuid,
-    pub latest_at: DateTime<Utc>,
-}
-
-/// What one window read found.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SetWindowRows {
-    /// More threads at or after the window's start than the read takes.
-    TooManyNewer,
-    Threads {
-        /// The threads of the set holding a draft without a date, read
-        /// beside the first window only.
-        undated: Vec<Uuid>,
-        /// The threads at or after the window's start.
-        newer: Vec<Uuid>,
-        /// The newest threads below it, newest first.
-        window: Vec<WindowThread>,
-    },
 }
 
 struct Row {
@@ -72,7 +37,7 @@ struct Row {
 /// first, and with `newer_limit` every thread at or after it and every
 /// thread of the set holding a draft without a date, or `TooManyNewer` when
 /// more than `newer_limit` of those two lie in all the inboxes together.
-/// Each inbox is read in the order of [`WindowSet::index`], stopping at each
+/// Each inbox is read in the order of [`window_index`], stopping at each
 /// limit, and its undated drafts through `idx_email_messages_drafts_view`.
 #[tracing::instrument(
     skip(pool, link_ids),

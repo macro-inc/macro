@@ -66,7 +66,7 @@ impl InboxSyncMessageStore for PgInboxSync {
         link: Uuid,
         provider: &str,
     ) -> Result<HashMap<String, Uuid>, Self::Err> {
-        email_db_client::threads::get::get_threads_by_link_id_and_provider_ids(
+        email_threads_outbound::get::get_threads_by_link_id_and_provider_ids(
             &self.0,
             link,
             &HashSet::from([provider.to_owned()]),
@@ -101,7 +101,7 @@ impl InboxSyncMessageStore for PgInboxSync {
         link: Uuid,
         thread: service::thread::Thread,
     ) -> Result<(), Self::Err> {
-        email_db_client::threads::insert::insert_thread_and_messages(&self.0, thread, link)
+        email_db_client::messages::ingest::insert_thread_and_messages(&self.0, thread, link)
             .await
             .map(|_| ())
             .map_err(Into::into)

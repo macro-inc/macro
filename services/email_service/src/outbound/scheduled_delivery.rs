@@ -273,7 +273,7 @@ where
             .await
             .context("Failed to begin transaction")?;
 
-        email_db_client::threads::provider_identity::lock_provider_thread(
+        email_threads_outbound::provider_identity::lock_provider_thread(
             tx.as_mut(),
             link.id,
             message_to_send

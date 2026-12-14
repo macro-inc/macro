@@ -2,8 +2,8 @@
 pub(crate) mod test;
 
 use crate::attachments::provider;
+use crate::messages;
 use crate::messages::replying_to_id;
-use crate::{messages, threads};
 use email_types::parse;
 use email_types::parse::service_to_db::addresses_from_message;
 
@@ -37,7 +37,12 @@ pub async fn insert_message_with_tx(
     resync: Option<&ResyncSnapshot>,
 ) -> anyhow::Result<Uuid> {
     if let Some(provider_thread_id) = message.provider_thread_id.as_deref() {
-        threads::provider_identity::lock_provider_thread(tx, link_id, provider_thread_id).await?;
+        email_threads_outbound::provider_identity::lock_provider_thread(
+            tx,
+            link_id,
+            provider_thread_id,
+        )
+        .await?;
     }
     if resync.is_some() {
         // Before the row upsert, in the same order as label writes take it.
@@ -94,7 +99,7 @@ pub async fn insert_message_with_tx(
     .await?;
 
     if update_thread_metadata {
-        threads::update::update_thread_metadata(tx, thread_db_id, link_id).await?;
+        email_threads_outbound::update::update_thread_metadata(tx, thread_db_id, link_id).await?;
 
         replying_to_id::update_message_replying_to_from_headers(
             tx,
@@ -482,7 +487,12 @@ async fn labels_absent_before(
     link_id: Uuid,
 ) -> anyhow::Result<Vec<Uuid>> {
     if let Some(provider_thread_id) = message.provider_thread_id.as_deref() {
-        threads::provider_identity::lock_provider_thread(tx, link_id, provider_thread_id).await?;
+        email_threads_outbound::provider_identity::lock_provider_thread(
+            tx,
+            link_id,
+            provider_thread_id,
+        )
+        .await?;
     }
     PgLabelState(&mut *tx)
         .lock_thread_label_writes(&[thread_id])

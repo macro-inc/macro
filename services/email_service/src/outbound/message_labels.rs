@@ -221,7 +221,7 @@ where
             }
 
             for thread_id in &thread_ids {
-                email_db_client::threads::update::update_thread_metadata(
+                email_threads_outbound::update::update_thread_metadata(
                     &mut tx, *thread_id, link_id,
                 )
                 .await
@@ -333,7 +333,7 @@ impl<M> PgMessageLabels<M> {
         )
         .await?;
         for thread_id in thread_ids {
-            email_db_client::threads::update::update_thread_metadata(&mut tx, *thread_id, link_id)
+            email_threads_outbound::update::update_thread_metadata(&mut tx, *thread_id, link_id)
                 .await?;
         }
         tx.commit().await?;

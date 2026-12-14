@@ -60,7 +60,7 @@ impl InboxSyncRepository for PgInboxSync {
         link_id: Uuid,
         thread_id: Uuid,
     ) -> Result<Option<service::thread::Thread>, Self::Err> {
-        email_db_client::threads::get::get_thread_by_id_and_link_id(&self.0, thread_id, link_id)
+        email_threads_outbound::get::get_thread_by_id_and_link_id(&self.0, thread_id, link_id)
             .await
             .map_err(Into::into)
     }

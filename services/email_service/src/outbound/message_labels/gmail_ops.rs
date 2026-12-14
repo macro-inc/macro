@@ -181,7 +181,7 @@ async fn revert_write(
         }
     };
     for thread_id in thread_ids {
-        email_db_client::threads::update::update_thread_metadata(&mut tx, thread_id, link)
+        email_threads_outbound::update::update_thread_metadata(&mut tx, thread_id, link)
             .await
             .context("Failed to recompute thread state after revert")?;
     }

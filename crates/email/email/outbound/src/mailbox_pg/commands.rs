@@ -70,7 +70,7 @@ impl PgMailboxSync {
         thread: Uuid,
         labels_gained: Option<LabelsGained>,
     ) -> Result<(), MailboxError> {
-        email_db_client::threads::update::recompute_thread_metadata(tx, thread, mailbox.link_id)
+        email_threads_outbound::update::recompute_thread_metadata(tx, thread, mailbox.link_id)
             .await
             .map_err(db_error)?;
         let payload = serde_json::json!({"kind":"organization","thread_id":thread,

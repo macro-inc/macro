@@ -1,7 +1,7 @@
 use super::support as delivery;
 use email_core::scheduled_delivery::identity::{reconcile_message, reconcile_sent_thread};
 use email_db_client::messages::update::mark_message_as_sent;
-use email_db_client::threads::provider_identity::lock_provider_thread;
+use email_threads_outbound::provider_identity::lock_provider_thread;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::{PgPool, types::Uuid};
 
@@ -97,8 +97,8 @@ async fn complete(pool: &PgPool, claim: &delivery::DeliveryClaim) -> anyhow::Res
         MESSAGE,
     )
     .await?;
-    email_db_client::threads::update::update_thread_metadata(&mut tx, thread, LINK).await?;
-    email_db_client::threads::update::sync_thread_attachment_flags(&mut tx, thread).await?;
+    email_threads_outbound::update::update_thread_metadata(&mut tx, thread, LINK).await?;
+    email_threads_outbound::update::sync_thread_attachment_flags(&mut tx, thread).await?;
     tx.commit().await?;
     Ok(true)
 }
@@ -357,7 +357,7 @@ async fn inbox_thread_sync_and_completion_converge_on_original_message(
 ) -> anyhow::Result<()> {
     let claim = imported_delivery(&pool).await?;
     let mut provider_thread =
-        email_db_client::threads::get::get_thread_by_id_and_link_id(&pool, PROVIDER_THREAD, LINK)
+        email_threads_outbound::get::get_thread_by_id_and_link_id(&pool, PROVIDER_THREAD, LINK)
             .await?
             .unwrap();
     provider_thread.messages = email_db_client::messages::get::fetch_messages_metadata(
@@ -367,7 +367,7 @@ async fn inbox_thread_sync_and_completion_converge_on_original_message(
     .await?;
     let (completed, synced_thread) = tokio::join!(
         complete(&pool, &claim),
-        email_db_client::threads::insert::insert_thread_and_messages(&pool, provider_thread, LINK),
+        email_db_client::messages::ingest::insert_thread_and_messages(&pool, provider_thread, LINK),
     );
     assert!(completed?);
     assert_eq!(synced_thread?, PROVIDER_THREAD);

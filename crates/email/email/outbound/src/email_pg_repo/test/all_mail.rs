@@ -146,7 +146,7 @@ async fn all_mail_keeps_provider_drafts_without_received_or_sent_dates(
     .execute(&pool)
     .await?;
     let mut conn = pool.acquire().await?;
-    email_db_client::threads::update::recompute_thread_metadata(&mut conn, thread, link).await?;
+    email_threads_outbound::update::recompute_thread_metadata(&mut conn, thread, link).await?;
     let timestamp = sqlx::query_scalar!(
         "SELECT latest_non_spam_message_ts FROM email_threads WHERE id = $1",
         thread
@@ -263,8 +263,7 @@ async fn all_mail_excludes_synced_macro_drafts_in_junk_and_trash(
         .execute(&pool)
         .await?;
         let mut conn = pool.acquire().await?;
-        email_db_client::threads::update::recompute_thread_metadata(&mut conn, thread, link)
-            .await?;
+        email_threads_outbound::update::recompute_thread_metadata(&mut conn, thread, link).await?;
         let timestamp = sqlx::query_scalar!(
             "SELECT latest_non_spam_message_ts FROM email_threads WHERE id = $1",
             thread
@@ -293,8 +292,7 @@ async fn all_mail_excludes_synced_macro_drafts_in_junk_and_trash(
         )
         .execute(&pool)
         .await?;
-        email_db_client::threads::update::recompute_thread_metadata(&mut conn, thread, link)
-            .await?;
+        email_threads_outbound::update::recompute_thread_metadata(&mut conn, thread, link).await?;
         let mixed = repo
             .thread_mail_projections_by_ids(viewer.clone(), &[thread])
             .await?;

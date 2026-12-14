@@ -14,11 +14,12 @@ contacts_core = { workspace = true }
 crm_core = { workspace = true, default-features = false, features = ["search"] }
 chrono = { workspace = true }
 email_contacts_outbound = { workspace = true }
-email_db_client = { workspace = true }
 email_labels_core = { workspace = true }
 email_labels_outbound = { workspace = true }
 email_links_core = { workspace = true }
 email_links_outbound = { workspace = true }
+email_threads_core = { workspace = true }
+email_threads_outbound = { workspace = true }
 entity_access_core = { workspace = true, default-features = false  }
 entity_access_outbound = { workspace = true, default-features = true }
 entity_kind = { workspace = true }

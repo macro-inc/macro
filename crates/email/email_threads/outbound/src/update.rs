@@ -1,38 +1,11 @@
 #[cfg(test)]
 mod test;
 
-use item_filters::ast::email::AttachmentKind;
+use email_threads_core::attachments::{
+    AttachmentFlagBatch, DOCUMENT_MIME_PREFIXES, IMAGE_MIME_PREFIXES, LinkFlagBackfill,
+    PDF_MIME_PREFIXES,
+};
 use sqlx::types::Uuid;
-
-#[tracing::instrument(skip(executor), err)]
-pub async fn update_thread_read_status<'e, E>(
-    executor: E,
-    thread_id: Uuid,
-    link_id: Uuid,
-    is_read: bool,
-) -> anyhow::Result<()>
-where
-    E: sqlx::Executor<'e, Database = sqlx::Postgres>,
-{
-    sqlx::query!(
-        r#"
-        UPDATE email_threads
-        SET
-            is_read = $1,
-            updated_at = NOW()
-        WHERE
-            id = $2 AND
-            link_id = $3
-        "#,
-        is_read,
-        thread_id,
-        link_id,
-    )
-    .execute(executor)
-    .await?;
-
-    Ok(())
-}
 
 /// Updates a thread's provider_id
 #[tracing::instrument(skip(conn), err)]
@@ -61,17 +34,6 @@ pub async fn update_thread_provider_id(
 
     Ok(())
 }
-
-/// MIME type prefixes behind the email filter's PDF attachment kind, from
-/// the attachment kind the local Mail index also reads. Mirrors the web
-/// client's attachment filters in `next-soup/filters/predicates.ts`.
-pub const PDF_MIME_PREFIXES: &[&str] = AttachmentKind::Pdf.mime_prefixes();
-
-/// MIME type prefixes behind the image attachment kind.
-pub const IMAGE_MIME_PREFIXES: &[&str] = AttachmentKind::Image.mime_prefixes();
-
-/// MIME type prefixes behind the document attachment kind.
-pub const DOCUMENT_MIME_PREFIXES: &[&str] = AttachmentKind::Document.mime_prefixes();
 
 /// `LIKE` patterns matching any of `prefixes` as a literal prefix.
 pub(crate) fn like_prefixes(prefixes: &[&str]) -> Vec<String> {
@@ -136,25 +98,6 @@ pub async fn sync_thread_attachment_flags(
     .await?;
 
     Ok(())
-}
-
-/// What one block range of `email_attachments` left to flag. A thread with
-/// attachments in several ranges counts once in each.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct AttachmentFlagBatch {
-    /// Threads missing at least one flag their attachments in the range call for.
-    pub missing: i64,
-    /// Threads this batch flagged; the rest were locked by another transaction.
-    pub flagged: i64,
-}
-
-/// What the per-mailbox attachment flag backfill did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LinkFlagBackfill {
-    /// The mailbox was flagged; this many threads were updated.
-    Flagged(u64),
-    /// The mailbox has more threads than the caller allows one statement.
-    TooManyThreads,
 }
 
 /// Heap blocks of `email_attachments`, the positions a pass over it walks.
@@ -382,7 +325,7 @@ pub async fn recompute_signal(
 /// Recomputes `email_threads.has_received_mail` with the rule unarchive
 /// enforces: a message that is neither a draft nor sent, or sent mail
 /// addressed back to its own sender.
-pub async fn sync_thread_received_mail(
+async fn sync_thread_received_mail(
     tx: &mut sqlx::PgConnection,
     thread_id: Uuid,
 ) -> Result<(), sqlx::Error> {

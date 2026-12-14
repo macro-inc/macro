@@ -1,5 +1,5 @@
 use super::*;
-use crate::threads::get::get_thread_by_id_and_link_id;
+use crate::get::get_thread_by_id_and_link_id;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::{Pool, Postgres};
 use std::time::Duration;

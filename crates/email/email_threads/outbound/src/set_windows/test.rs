@@ -1,5 +1,6 @@
 use super::*;
-use crate::threads::indexes::index_ready;
+use crate::indexes::index_ready;
+use crate::set_windows::{CALENDAR_WINDOW_INDEX, SENT_WINDOW_INDEX, window_index};
 use chrono::TimeZone;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
@@ -107,7 +108,10 @@ const SETS: [WindowSet; 2] = [WindowSet::Sent, WindowSet::Calendar];
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn each_window_index_is_ready_until_it_is_dropped(pool: PgPool) {
     for set in SETS {
-        assert!(index_ready(&pool, set.index()).await.unwrap(), "{set:?}");
+        assert!(
+            index_ready(&pool, window_index(set)).await.unwrap(),
+            "{set:?}"
+        );
     }
     sqlx::query!("DROP INDEX idx_email_threads_sent_view_latest_ts_id")
         .execute(&pool)

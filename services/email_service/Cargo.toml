@@ -145,6 +145,8 @@ email_inbox_state_outbound = { workspace = true }
 email_service_rpc = { workspace = true }
 email_labels_core = { workspace = true }
 email_labels_outbound = { workspace = true }
+email_threads_core = { workspace = true }
+email_threads_outbound = { workspace = true }
 email_links_core = { workspace = true }
 email_links_outbound = { workspace = true }
 email_sfs_mappings_core = { workspace = true }

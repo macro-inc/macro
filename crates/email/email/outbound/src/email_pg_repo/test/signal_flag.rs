@@ -237,7 +237,7 @@ async fn domain_filter_upsert_promotes_category_thread(pool: Pool<Postgres>) -> 
 }
 
 // The email-crate update_thread_metadata port piggybacks the is_signal sync
-// (clears a stale flag), matching the email_db_client behavior.
+// (clears a stale flag), matching email_threads_outbound.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../../fixtures", scripts("email_signal_flag"))

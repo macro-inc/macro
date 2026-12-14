@@ -35,6 +35,7 @@ axum = { workspace = true }
 chrono = { workspace = true }
 channels_outbound = { workspace = true }
 email_db_client = { workspace = true }
+email_threads_outbound = { workspace = true }
 encoding_rs = { workspace = true }
 futures = { workspace = true }
 http-body-util = { workspace = true }

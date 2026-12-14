@@ -6,7 +6,7 @@ use uuid::Uuid;
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../email_db_client/fixtures",
+        path = "../../../../../email_threads/fixtures",
         scripts("sync_thread_calendar_flag")
     )
 )]
@@ -19,7 +19,7 @@ async fn delete_message_clears_calendar_flag_when_last_ics_message_removed(
 
     // Establish the flag from the fixture's .ics attachment.
     let mut conn = pool.acquire().await?;
-    email_db_client::threads::update::sync_thread_attachment_flags(&mut conn, thread_id).await?;
+    email_threads_outbound::update::sync_thread_attachment_flags(&mut conn, thread_id).await?;
     drop(conn);
     assert!(fetch_calendar_flag(&pool, thread_id).await?);
 
@@ -54,7 +54,7 @@ async fn delete_message_clears_calendar_flag_when_last_ics_message_removed(
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../email_db_client/fixtures",
+        path = "../../../../../email_threads/fixtures",
         scripts("sync_thread_attachment_kind_flags")
     )
 )]
@@ -65,7 +65,7 @@ async fn delete_message_clears_kind_flags_of_its_attachments(
     let message_id = Uuid::parse_str("00000000-0000-0000-0000-00000000c501")?;
 
     let mut conn = pool.acquire().await?;
-    email_db_client::threads::update::sync_thread_attachment_flags(&mut conn, thread_id).await?;
+    email_threads_outbound::update::sync_thread_attachment_flags(&mut conn, thread_id).await?;
     drop(conn);
 
     let message = email_db_client::messages::get_simple_messages::get_simple_message(
@@ -100,7 +100,7 @@ async fn delete_message_clears_kind_flags_of_its_attachments(
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../email_db_client/fixtures",
+        path = "../../../../../email_threads/fixtures",
         scripts("sync_thread_calendar_flag")
     )
 )]
@@ -152,7 +152,7 @@ async fn fetch_calendar_flag(pool: &Pool<Postgres>, thread_id: Uuid) -> anyhow::
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../email_db_client/fixtures",
+        path = "../../../../../email_threads/fixtures",
         scripts("sync_thread_signal_flag")
     )
 )]

@@ -165,7 +165,7 @@ impl InboxSyncLabelTransaction for PgInboxSyncTransaction {
     }
 
     async fn update_thread(&mut self, link_id: Uuid, thread_id: Uuid) -> Result<(), Self::Err> {
-        email_db_client::threads::update::update_thread_metadata(&mut self.0, thread_id, link_id)
+        email_threads_outbound::update::update_thread_metadata(&mut self.0, thread_id, link_id)
             .await
             .map_err(Into::into)
     }

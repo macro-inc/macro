@@ -1,5 +1,6 @@
 use super::*;
-use crate::threads::indexes::index_ready;
+use crate::indexes::index_ready;
+use crate::sender_mail::RECEIVED_FROM_INDEX;
 use chrono::TimeZone;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 

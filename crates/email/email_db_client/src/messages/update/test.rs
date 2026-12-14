@@ -1,7 +1,7 @@
 use super::{mark_message_as_sent, set_flags_from_labels};
 use crate::messages::get::fetch_messages_metadata;
-use crate::threads::get::get_thread_by_id_and_link_id;
-use crate::threads::update::update_thread_metadata;
+use email_threads_outbound::get::get_thread_by_id_and_link_id;
+use email_threads_outbound::update::update_thread_metadata;
 use email_types::service::message::Message;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::{PgConnection, PgPool, types::Uuid};

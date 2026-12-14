@@ -14,11 +14,10 @@ before treating a helper as a statement-only port.
 
 - When extracting decisions into `email::domain`, keep the SQL guards, atomic
   predicates and lock order here; return facts and statement outcomes.
-- Call `threads::update::sync_thread_attachment_flags` wherever a message's
-  attachments change or a message is deleted; its MIME prefixes mirror the web
-  client's filters and `threads::search_filters`.
-- Whole-table backfills walk heap-block batches in short transactions
-  (`backfill_attachment_kind_flags_in_blocks`), never one statement per mailbox.
+- Thread rows and their denormalized state live in
+  [`email_threads`](../email_threads/AGENTS.md): call its
+  `update::sync_thread_attachment_flags` wherever a message's attachments
+  change or a message is deleted.
 - Label statements live in [`email_labels`](../email_labels/AGENTS.md);
   `insert_message_with_tx` writes Gmail's labels through
   `email_labels_core::resync::write_gmail_labels` under the thread lock.
@@ -38,10 +37,9 @@ before treating a helper as a statement-only port.
 - Route new provider string columns through `email_types::parse::service_to_db`.
 - Backfill jobs, thread summaries, inbox state, SFS mappings: own families.
 - Quote and alias camelCase columns; check the migrations for real spelling.
-- Inbox membership rules live in both `recompute_thread_metadata` and
-  `email`'s `thread_mail_projections_by_ids`; change them together.
 - Undated provider drafts use creation time for All Mail; spam, junk and trash
-  stay excluded. Keep ingestion, recomputation and cached projections aligned.
+  stay excluded. Keep ingestion (`messages::ingest`) aligned with
+  `email_threads` recomputation.
 - The mailbox purge is storage-latency bound; a covering
   `(link_id, thread_id, id)` index was benchmarked and rejected.
 - Queries that pick among or sweep across a user's links name every provider

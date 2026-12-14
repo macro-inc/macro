@@ -6,14 +6,18 @@ use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 use email_contacts_outbound::get::ThreadContactsMap;
-use email_db_client::threads::indexes::index_ready;
-use email_db_client::threads::search_filters::{
-    ThreadAttachmentKind, ThreadStateFilter, calendar_thread_ids, draft_thread_ids,
-    sent_thread_ids, thread_ids_matching_states,
-};
-use email_db_client::threads::sender_mail;
-use email_db_client::threads::set_windows::{self, SetWindowRows, WindowSet};
 use email_labels_core::reads::LabelReads;
+use email_threads_core::attachments::ThreadAttachmentKind;
+use email_threads_core::search::ThreadStateFilter;
+use email_threads_core::windows::{SetWindowRows, WindowSet};
+use email_threads_outbound::indexes::index_ready;
+use email_threads_outbound::search_filters::{
+    calendar_thread_ids, draft_thread_ids, sent_thread_ids, thread_ids_matching_states,
+};
+use email_threads_outbound::sender_mail;
+use email_threads_outbound::sender_mail::RECEIVED_FROM_INDEX;
+use email_threads_outbound::set_windows;
+use email_threads_outbound::set_windows::window_index;
 use entity_access_outbound::{
     get_user_source_ids, project_email_threads, project_shared_email_threads, shared_email_threads,
 };
@@ -103,9 +107,9 @@ pub struct WindowIndexes {
 impl Default for WindowIndexes {
     fn default() -> Self {
         Self {
-            received_from: IndexReadiness::new(sender_mail::RECEIVED_FROM_INDEX),
-            sent: IndexReadiness::new(WindowSet::Sent.index()),
-            calendar: IndexReadiness::new(WindowSet::Calendar.index()),
+            received_from: IndexReadiness::new(RECEIVED_FROM_INDEX),
+            sent: IndexReadiness::new(window_index(WindowSet::Sent)),
+            calendar: IndexReadiness::new(window_index(WindowSet::Calendar)),
         }
     }
 }

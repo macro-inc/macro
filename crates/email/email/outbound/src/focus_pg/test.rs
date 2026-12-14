@@ -212,7 +212,7 @@ async fn project_threads(pool: &Pool<Postgres>) -> Result<(), Report> {
         CALENDAR_FILE,
         RECENT_CONTACT,
     ] {
-        email_db_client::threads::update::recompute_thread_metadata(&mut conn, thread, OWNER_LINK)
+        email_threads_outbound::update::recompute_thread_metadata(&mut conn, thread, OWNER_LINK)
             .await?;
     }
     Ok(())
@@ -1712,7 +1712,7 @@ async fn notice_thread(
         .await?;
     }
     let mut conn = pool.acquire().await?;
-    email_db_client::threads::update::recompute_thread_metadata(&mut conn, thread_id, OWNER_LINK)
+    email_threads_outbound::update::recompute_thread_metadata(&mut conn, thread_id, OWNER_LINK)
         .await?;
     Ok(thread_id)
 }
@@ -2450,7 +2450,7 @@ async fn a_read_of_recent_mail_leaves_older_threads_but_signal_ones(
     // same checks as in full.
     insert_message(&pool, RECENT_CONTACT, false, now - Duration::hours(1)).await?;
     let mut conn = pool.acquire().await?;
-    email_db_client::threads::update::recompute_thread_metadata(
+    email_threads_outbound::update::recompute_thread_metadata(
         &mut conn,
         RECENT_CONTACT,
         OWNER_LINK,

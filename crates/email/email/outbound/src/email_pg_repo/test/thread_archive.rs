@@ -1017,7 +1017,7 @@ async fn unarchive_gives_the_inbox_lists_the_thread_inbound_time(
         .await?
         .unwrap()
         .link_id;
-    email_db_client::threads::update::recompute_thread_metadata(
+    email_threads_outbound::update::recompute_thread_metadata(
         &mut *pool.acquire().await?,
         id,
         link_id,

@@ -94,6 +94,6 @@ impl MessageReadRepository for PgMessageReads {
     }
 
     async fn thread_owner(&self, id: Uuid) -> Result<Option<String>, Self::Err> {
-        Ok(email_db_client::threads::get::get_macro_id_from_thread_id(&self.0, id).await?)
+        Ok(email_threads_outbound::get::get_macro_id_from_thread_id(&self.0, id).await?)
     }
 }

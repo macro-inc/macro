@@ -4,8 +4,10 @@ mod test;
 use std::fmt;
 use std::time::Duration;
 
-use email_db_client::threads::update::{
+use email_threads_core::attachments::{
     DOCUMENT_MIME_PREFIXES, IMAGE_MIME_PREFIXES, LinkFlagBackfill, PDF_MIME_PREFIXES,
+};
+use email_threads_outbound::update::{
     backfill_attachment_kind_flags_in_blocks, backfill_link_attachment_kind_flags,
     email_attachments_block_count,
 };

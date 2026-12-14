@@ -11551,12 +11551,11 @@ dependencies = [
  "email_contacts_outbound",
  "email_labels_core",
  "email_labels_outbound",
+ "email_threads_outbound",
  "email_types",
  "email_utils",
  "futures",
- "item_filters",
  "macro_db_migrator",
- "macro_uuid",
  "serde_json",
  "sqlx",
  "tokio",
@@ -11864,6 +11863,7 @@ dependencies = [
  "email_links_outbound",
  "email_thread_summary_core",
  "email_thread_summary_outbound",
+ "email_threads_outbound",
  "email_types",
  "email_utils",
  "entity_access_core",
@@ -12076,6 +12076,8 @@ dependencies = [
  "email_thread_id",
  "email_thread_summary_core",
  "email_thread_summary_outbound",
+ "email_threads_core",
+ "email_threads_outbound",
  "email_types",
  "email_utils",
  "entity_access_core",
@@ -12302,6 +12304,34 @@ dependencies = [
  "sqlx",
  "tracing",
  "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "email_threads_core"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "item_filters",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "email_threads_outbound"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "email_threads_core",
+ "email_types",
+ "email_utils",
+ "macro_db_migrator",
+ "macro_uuid",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
  "workspace-hack",
 ]
 
@@ -26124,6 +26154,7 @@ dependencies = [
  "doppler-config",
  "email_core",
  "email_db_client",
+ "email_threads_outbound",
  "email_types",
  "encoding_rs",
  "ensure_exists",
@@ -26303,11 +26334,12 @@ dependencies = [
  "contacts_core",
  "crm_core",
  "email_contacts_outbound",
- "email_db_client",
  "email_labels_core",
  "email_labels_outbound",
  "email_links_core",
  "email_links_outbound",
+ "email_threads_core",
+ "email_threads_outbound",
  "entity_access_core",
  "entity_access_outbound",
  "entity_kind",

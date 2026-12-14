@@ -335,6 +335,8 @@ members = [
   "crates/email/email_sfs_mappings/outbound",
   "crates/email/email_thread_summary/core",
   "crates/email/email_thread_summary/outbound",
+  "crates/email/email_threads/core",
+  "crates/email/email_threads/outbound",
   "crates/email/generic_email_domains",
   "crates/email/google_token",
   "crates/email/imap_engine/core",
@@ -1302,6 +1304,8 @@ email_sfs_mappings_outbound = { path = "crates/email/email_sfs_mappings/outbound
 email_thread_id = { path = "crates/types/ids/email_thread_id" }
 email_thread_summary_core = { path = "crates/email/email_thread_summary/core" }
 email_thread_summary_outbound = { path = "crates/email/email_thread_summary/outbound" }
+email_threads_core = { path = "crates/email/email_threads/core" }
+email_threads_outbound = { path = "crates/email/email_threads/outbound" }
 email_types = { path = "crates/types/models/email_types" }
 email_utils = { path = "crates/email/email_utils" }
 email_validator = { path = "crates/email/email_validator" }
