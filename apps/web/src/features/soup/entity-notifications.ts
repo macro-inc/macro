@@ -111,7 +111,10 @@ export type EntityWithRawNotifications<T extends EntityData> = T & {
  */
 export function getEntityNotifications<T extends EntityData>(
   entity: EntityWithRawNotifications<T>,
-  source: NotificationSource,
+  source: Pick<
+    NotificationSource,
+    'withLocalOverrides' | 'notificationsByEntity'
+  >,
   options: { scopeChannelThreads?: boolean } = {}
 ): UnifiedNotification[] {
   const attached = entity.notifications;

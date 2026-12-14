@@ -4,7 +4,6 @@ import { SIDEBAR_SECTION_DRAG_TYPE } from '@app/components/view-shell/core/secti
 import { ConnectorImportSidebar } from '@app/features/connector-import/connector-import';
 import { FavoriteContextMenu } from '@app/features/favorites/FavoriteContextMenu';
 import { FavoriteIcon } from '@app/features/favorites/FavoriteIcon';
-import { FavoriteUnreadIndicator } from '@app/features/favorites/FavoriteUnreadIndicator';
 import {
   type CreateFolderDropTarget,
   createFolderDropTargets,
@@ -17,6 +16,7 @@ import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { fireAndForget } from '@core/util/fireAndForget';
 import EmptyStateNoSearchMatchGraphic from '@design/empty-state-no-search-match.svg';
 import { isEntityDragData } from '@entity';
+import { UnreadIndicator } from '@entity/components/UnreadIndicator';
 import ClockIcon from '@icon/system/regular/clock.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
 import FolderPlusIcon from '@icon/system/regular/folder-plus.svg';
@@ -62,6 +62,7 @@ import { folderToProjectEntity } from '../shared/use-drive-display-items';
 
 function DriveSidebarFavorite(props: {
   favorite: Favorite;
+  unread: boolean;
   onNavigate?: () => void;
 }) {
   const { actions } = useDriveView();
@@ -80,9 +81,31 @@ function DriveSidebarFavorite(props: {
           <FavoriteIcon favorite={props.favorite} class="size-4" />
         </ViewSidebar.Icon>
         <span class="truncate">{name()}</span>
-        <FavoriteUnreadIndicator favorite={props.favorite} />
+        <Show when={props.unread}>
+          <UnreadIndicator active class="ml-auto" />
+        </Show>
       </ViewSidebar.Item>
     </FavoriteContextMenu>
+  );
+}
+
+/** The starred rows, with one unread read for all of them. */
+function DriveSidebarFavorites(props: { onNavigate?: () => void }) {
+  const { sidebar } = useDriveView();
+  const unread = useDriveRedesign().createFavoritesUnread(sidebar.favorites);
+
+  return (
+    <ViewSidebar.Nav aria-label={t('drive.favorites')}>
+      <For each={sidebar.favorites()}>
+        {(favorite) => (
+          <DriveSidebarFavorite
+            favorite={favorite}
+            unread={unread(favorite)}
+            onNavigate={props.onNavigate}
+          />
+        )}
+      </For>
+    </ViewSidebar.Nav>
   );
 }
 
@@ -504,16 +527,7 @@ function DriveRedesignSidebarContent(props: {
             </CollapsibleSection.Trigger>
           </CollapsibleSection.Header>
           <CollapsibleSection.Content>
-            <ViewSidebar.Nav aria-label={t('drive.favorites')}>
-              <For each={sidebar.favorites()}>
-                {(favorite) => (
-                  <DriveSidebarFavorite
-                    favorite={favorite}
-                    onNavigate={props.onNavigate}
-                  />
-                )}
-              </For>
-            </ViewSidebar.Nav>
+            <DriveSidebarFavorites onNavigate={props.onNavigate} />
           </CollapsibleSection.Content>
         </CollapsibleSection.Root>
       </Show>

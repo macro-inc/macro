@@ -102,6 +102,13 @@ export type DriveRedesignContextValue = {
   today: Date;
   /** Creates a live folder contents source for inline folder expansion. */
   createFolderContents: (folderId: Accessor<string | null>) => DriveListSource;
+  /**
+   * Reads which of these starred rows have an unread notification, in one
+   * batched read for all of them.
+   */
+  createFavoritesUnread: (
+    favorites: Accessor<readonly Favorite[]>
+  ) => (favorite: Favorite) => boolean;
   /** The selection of the active browser view; empty when it has none. */
   selectedEntities: Accessor<EntityData[]>;
   /** Clears selection in the active browser view. */

@@ -1,8 +1,11 @@
 import { NIL_UUID, type TagFacetContext } from '@app/features/soup/filters';
+import type { EntityData } from '@entity';
 import {
   firstPageRecord,
   recordedFirstPage,
 } from '@queries/soup/graphql/first-page-golden';
+import type { SoupItemsQueryOptions } from '@queries/soup/items';
+import { type Accessor, createRoot, createSignal } from 'solid-js';
 import { describe, expect, it } from 'vitest';
 import type { DriveSelection } from '../context/drive-source';
 import { driveInputCases } from './drive-input-cases.fixtures';
@@ -11,6 +14,10 @@ import {
   buildDriveSidebarDatabasesInput,
   buildDriveSoupInput,
 } from './drive-query';
+import {
+  createSidebarDatabases,
+  type ReadSidebarDatabases,
+} from './drive-sidebar-source';
 
 const facetContext: TagFacetContext = {
   tagPropertyDefinitionByOptionId: new Map([['urgent', 'tag-definition']]),
@@ -495,5 +502,93 @@ describe('buildDriveSoupInput sort direction', () => {
         nameSortDirection: 'asc',
       }).sortDirection
     ).toBe('DESC');
+  });
+});
+
+const database = (id: string): EntityData => ({
+  type: 'database',
+  id,
+  name: id,
+  ownerId: 'owner',
+  grant: 'edit',
+});
+
+/** A database list that answers what a test sets and counts later pages. */
+function mount(initiallyListed: boolean) {
+  const [listed, setListed] = createSignal(initiallyListed);
+  const [entities, setEntities] = createSignal<EntityData[]>();
+  const [hasNextPage, setHasNextPage] = createSignal(false);
+  let options!: Accessor<SoupItemsQueryOptions>;
+  let laterPages = 0;
+  const read: ReadSidebarDatabases = (_input, readOptions) => {
+    options = readOptions;
+    return {
+      get data() {
+        const answered = entities();
+        return answered ? { entities: answered, groups: undefined } : undefined;
+      },
+      error: null,
+      get isPending() {
+        return entities() === undefined;
+      },
+      isPlaceholderData: false,
+      isFetching: false,
+      isFetchNextPageError: false,
+      get hasNextPage() {
+        return hasNextPage();
+      },
+      fetchNextPage: async () => {
+        laterPages += 1;
+      },
+      refresh: async () => {},
+    };
+  };
+  return createRoot((dispose) => {
+    const sidebar = createSidebarDatabases(listed, read);
+    return {
+      dispose,
+      sidebar,
+      setListed,
+      setEntities,
+      setHasNextPage,
+      enabled: () => options().enabled,
+      laterPages: () => laterPages,
+    };
+  });
+}
+
+describe('sidebar databases', () => {
+  it('reads every page of databases while the sidebar lists them', () => {
+    const view = mount(true);
+    expect(view.enabled()).toBe(true);
+    view.setEntities([database('a'), database('b')]);
+    view.setHasNextPage(true);
+    expect(view.laterPages()).toBe(1);
+    expect(view.sidebar.databases().map((entity) => entity.id)).toEqual([
+      'a',
+      'b',
+    ]);
+    view.dispose();
+  });
+
+  // The redesign's sidebar lists no databases.
+  it('reads none while the sidebar lists none', () => {
+    const view = mount(false);
+    expect(view.enabled()).toBe(false);
+    view.setEntities([database('a')]);
+    view.setHasNextPage(true);
+    expect(view.laterPages()).toBe(0);
+    expect(view.sidebar.databases()).toEqual([]);
+    view.dispose();
+  });
+
+  it('stops reading later pages once the sidebar stops listing them', () => {
+    const view = mount(true);
+    view.setEntities([database('a')]);
+    view.setListed(false);
+    view.setHasNextPage(true);
+    expect(view.enabled()).toBe(false);
+    expect(view.laterPages()).toBe(0);
+    view.dispose();
   });
 });
