@@ -1,9 +1,24 @@
-import { type Browser, expect, type Page, test } from '@playwright/test';
+import {
+  type Browser,
+  type BrowserContextOptions,
+  expect,
+  type Locator,
+  type Page,
+  test,
+} from '@playwright/test';
 
-async function openPanel(browser: Browser, query = '') {
-  const context = await browser.newContext({
-    viewport: { width: 1280, height: 800 },
-  });
+const PHONE = {
+  viewport: { width: 390, height: 844 },
+  hasTouch: true,
+  isMobile: true,
+};
+
+async function openPanel(
+  browser: Browser,
+  query = '',
+  device: BrowserContextOptions = { viewport: { width: 1280, height: 800 } }
+) {
+  const context = await browser.newContext(device);
   const page = await context.newPage();
   // The panel needs no backend: anything else the page asks for is refused.
   const origin = new URL(test.info().project.use.baseURL!).origin;
@@ -19,6 +34,17 @@ async function openPanel(browser: Browser, query = '') {
   });
   await page.evaluate(() => document.fonts.ready);
   return { context, page };
+}
+
+async function edges(locator: Locator) {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error('not laid out');
+  return {
+    left: Math.round(box.x),
+    right: Math.round(box.x + box.width),
+    top: Math.round(box.y),
+    bottom: Math.round(box.y + box.height),
+  };
 }
 
 async function saved(page: Page) {
@@ -186,3 +212,121 @@ test('labels, fields and buttons share one type size', async ({ browser }) => {
   expect(new Set(sizes)).toEqual(new Set(['14px']));
   await context.close();
 });
+
+async function textLeft(locator: Locator) {
+  return locator.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return Math.round(range.getBoundingClientRect().left);
+  });
+}
+
+for (const width of [320, 390]) {
+  // When this fails, a condition that wraps on a phone has fields of
+  // different widths, a label column beside them narrows every field, or long
+  // option names push the value past the others.
+  test(`on a ${width} px phone a condition stacks its fields at one width`, async ({
+    browser,
+  }) => {
+    const { context, page } = await openPanel(
+      browser,
+      '?filter=group&stages=all',
+      { ...PHONE, viewport: { width, height: 844 } }
+    );
+    const panel = page.getByRole('region', { name: 'Filter' });
+    const group = panel.getByRole('group', { name: 'Filter group' });
+    // The condition before the group comes first.
+    const outside = (name: string) =>
+      panel.getByRole('button', { name }).first();
+
+    const label = panel.getByText('Where', { exact: true });
+    const where = await edges(label);
+    const fields = await Promise.all(
+      [
+        outside('Filter property'),
+        outside('Filter condition'),
+        outside('Filter value'),
+      ].map(edges)
+    );
+    const remove = await edges(outside('Remove filter'));
+    expect(await textLeft(label)).toBe(fields[0]!.left);
+    for (const field of fields) {
+      expect(field.left).toBe(fields[0]!.left);
+      expect(field.right).toBe(fields[0]!.right);
+    }
+    expect(where.bottom).toBeLessThanOrEqual(fields[0]!.top);
+    expect(fields[1]!.top).toBeGreaterThan(fields[0]!.top);
+    expect(fields[2]!.top).toBeGreaterThan(fields[1]!.top);
+    const sideways = await outside('Filter property').evaluate((element) => {
+      let node = element.parentElement;
+      while (node && getComputedStyle(node).overflowY !== 'auto')
+        node = node.parentElement;
+      return node ? node.scrollWidth - node.clientWidth : 0;
+    });
+    expect(sideways).toBe(0);
+
+    const box = await edges(group);
+    expect(box.left).toBe(fields[0]!.left);
+    expect(box.right).toBe(remove.right);
+    const match = await edges(
+      group.getByRole('button', { name: 'Match conditions in group' })
+    );
+    const inner = await Promise.all(
+      [
+        group.getByRole('button', { name: 'Filter property' }).first(),
+        group.getByRole('button', { name: 'Filter condition' }).first(),
+        group.getByRole('textbox', { name: 'Filter value' }).first(),
+      ].map(edges)
+    );
+    for (const field of inner) {
+      expect(field.left).toBe(match.left);
+      expect(field.right).toBe(inner[0]!.right);
+    }
+    const trash = await edges(
+      group.getByRole('button', { name: 'Remove group' })
+    );
+    const innerRemove = await edges(
+      group.getByRole('button', { name: 'Remove filter' }).first()
+    );
+    expect(trash.right).toBe(innerRemove.right);
+    await context.close();
+  });
+}
+
+const WIDE_SCREENS: [string, BrowserContextOptions][] = [
+  ['a computer', { viewport: { width: 1280, height: 800 } }],
+  [
+    'a touch tablet',
+    { viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true },
+  ],
+];
+
+for (const [screen, device] of WIDE_SCREENS) {
+  test(`on ${screen} a condition keeps its fields on one line`, async ({
+    browser,
+  }) => {
+    const { context, page } = await openPanel(browser, '?filter=group', device);
+    const panel = page.getByRole('region', { name: 'Filter' });
+    const middle = async (name: string) => {
+      const box = await edges(panel.getByRole('button', { name }).first());
+      return (box.top + box.bottom) / 2;
+    };
+    const property = await middle('Filter property');
+    expect(
+      Math.abs((await middle('Filter condition')) - property)
+    ).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs((await middle('Filter value')) - property)
+    ).toBeLessThanOrEqual(1);
+    expect(
+      (
+        await edges(
+          panel.getByRole('button', { name: 'Filter property' }).first()
+        )
+      ).left
+    ).toBeGreaterThan(
+      (await edges(panel.getByText('Where', { exact: true }))).right
+    );
+    await context.close();
+  });
+}

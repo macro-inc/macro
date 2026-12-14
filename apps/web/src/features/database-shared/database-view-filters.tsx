@@ -123,16 +123,16 @@ export function FilterPanel(props: {
       <div class="flex max-h-80 flex-col gap-2 overflow-auto">
         <Index each={draft().conditions}>
           {(node, index) => (
-            <div class="flex items-start gap-1.5">
+            <div class="flex items-start gap-1.5 mobile:flex-col mobile:items-stretch mobile:gap-1">
               <Switch
                 fallback={
-                  <span class="flex h-8 w-20 shrink-0 items-center px-2 text-ink-muted">
+                  <span class="flex h-8 w-20 shrink-0 items-center px-2 text-ink-muted mobile:h-6 mobile:w-auto mobile:px-0">
                     {draft().conjunction === 'and' ? 'And' : 'Or'}
                   </span>
                 }
               >
                 <Match when={index === 0}>
-                  <span class="flex h-8 w-20 shrink-0 items-center px-2 text-ink-muted">
+                  <span class="flex h-8 w-20 shrink-0 items-center px-2 text-ink-muted mobile:h-6 mobile:w-auto mobile:px-0">
                     Where
                   </span>
                 </Match>
@@ -310,7 +310,7 @@ function NodeEditor(props: {
           <div
             role="group"
             aria-label={`Filter group: ${groupMatchLabel(group().conjunction)}`}
-            class="flex min-w-0 flex-1 flex-col gap-2 rounded-md border border-edge-muted p-2"
+            class="flex min-w-0 flex-1 flex-col gap-2 rounded-md border border-edge-muted p-2 mobile:flex-none"
           >
             <div class="flex items-center gap-1.5">
               <ViewSelect
@@ -391,13 +391,13 @@ function ConditionEditor(props: {
   const setTest = (test: FilterTest) =>
     props.onChange({ ...props.condition, test });
   return (
-    <div class="flex min-w-0 flex-1 items-start gap-1.5">
-      <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+    <div class="flex min-w-0 flex-1 items-start gap-1.5 mobile:flex-none">
+      <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 mobile:flex-col mobile:flex-nowrap mobile:items-stretch">
         <Show when={!props.fixedColumn}>
           <ViewSelect
             label="Filter property"
             value={props.condition.column}
-            class="w-28 min-w-0"
+            class="w-28 min-w-0 mobile:w-full"
             truncatedTooltip
             options={props.columns.map((item) => ({
               value: item.id,
@@ -415,7 +415,7 @@ function ConditionEditor(props: {
               <ViewSelect
                 label="Filter condition"
                 value={operatorChoiceOf(current(), props.condition.test)?.id}
-                class="w-36 min-w-0"
+                class="w-36 min-w-0 mobile:w-full"
                 truncatedTooltip
                 options={filterOperators(current()).map((choice) => ({
                   value: choice.id,
@@ -458,7 +458,7 @@ function FilterValueInput(props: InputProps) {
     <Input
       aria-label="Filter value"
       size="row"
-      class="min-w-28 flex-1"
+      class="min-w-28 flex-1 mobile:flex-none"
       {...props}
     />
   );
@@ -575,7 +575,7 @@ function OptionsValue(props: {
       <Dropdown.Trigger
         variant="ghost"
         aria-label="Filter value"
-        class="h-8 min-w-28 flex-1 justify-start gap-1.5 rounded-md border border-edge-muted bg-input px-2 text-sm touch:min-w-28"
+        class="h-8 min-w-28 flex-1 justify-start gap-1.5 rounded-md border border-edge-muted bg-input px-2 text-sm touch:min-w-28 mobile:flex-none"
       >
         <Show
           when={chosen().length}

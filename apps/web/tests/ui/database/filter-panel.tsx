@@ -13,7 +13,8 @@ import { themeCssVars } from '../../../src/features/theme/utils/themeCssVars';
 /**
  * A view's Filter panel over fixture columns, saving into the "Saved filter"
  * output. `?filter=group` starts with a condition and an "any of" group,
- * `?theme=dark` draws the dark theme.
+ * `&stages=all` picks every stage in that condition, `?theme=dark` draws the
+ * dark theme.
  */
 const params = new URLSearchParams(location.search);
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
@@ -77,9 +78,26 @@ const GROUPED: FilterGroup = {
   ],
 };
 
+const ALL_STAGES: FilterGroup = {
+  ...GROUPED,
+  conditions: [
+    {
+      kind: 'condition',
+      column: 'stage',
+      test: {
+        kind: 'options',
+        operator: 'isAnyOf',
+        options: ['lead', 'demo', 'customer', 'churned'],
+      },
+    },
+    ...GROUPED.conditions.slice(1),
+  ],
+};
+
 function FilterPanelFixture() {
+  const grouped = params.get('stages') === 'all' ? ALL_STAGES : GROUPED;
   const [filter, setFilter] = createSignal<FilterGroup | null>(
-    params.get('filter') === 'group' ? GROUPED : null
+    params.get('filter') === 'group' ? grouped : null
   );
   // The app derives columns from the saved view, so every save brings new ones.
   const [columns, setColumns] = createSignal(COLUMNS);

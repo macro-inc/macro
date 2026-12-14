@@ -572,7 +572,10 @@ filter matches any) adds a nested group joined the other way. A group is a box h
 by its own **All of**/**Any of** choice and a trash button (**Remove group**), with
 its conditions under it and its own **Add condition**. Every label, field, typed value
 and button in the panel is the same 14 px size; the property and test selects show
-the full name in a tooltip when it is cut off. Tests fit the column: text (contains, is, starts
+the full name in a tooltip when it is cut off. On a phone, **Where** and **And**/**Or**
+sit on their own line above the condition, whose property, test and value fields stack
+at one width, and a group's **All of**/**Any of** lines up with its fields. Tests fit
+the column: text (contains, is, starts
 with…), numbers, dates (before, after, on or before, on or after), checkboxes (checked
 or not), select options (**is any of**/**is none of**, or **has any of**/**has all
 of**/**has none of** for a multi-select), and emptiness for any column. Options are
