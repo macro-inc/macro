@@ -13,6 +13,7 @@ import { parseLines } from '../../context/disk.ts';
 import type { Base } from '../../context/index.ts';
 import type { Side } from '../../context/side.ts';
 import type { BrowserContext } from '../browser/context.ts';
+import { readIdentity } from '../identity/index.ts';
 import type { MailboxContext } from '../mailbox/index.ts';
 import { readLayout, type Scope } from '../memory/config.ts';
 import { catalog, forget, prune, recall, remember } from '../memory/index.ts';
@@ -46,6 +47,43 @@ import { runAttributes, tally, traced, workLogLine } from './telemetry.ts';
 
 /** A log line, as far as reading by time needs it. */
 const Dated = z.looseObject({ at: z.iso.datetime({ offset: true }) });
+
+/**
+ * Extracts default sign-up profile facts from the teammate's configured name
+ * and any `## Profile` bullet entries in `identity.md`.
+ */
+export const profileFromIdentity = (
+  name: string,
+  identity: string | undefined
+): Readonly<Record<string, string>> => {
+  const result: Record<string, string> = {};
+  const trimmed = name.trim();
+  if (trimmed !== '') {
+    result.Name = trimmed;
+    const parts = trimmed.split(/\s+/);
+    const first = parts[0];
+    if (first !== undefined && first !== '') result['First name'] = first;
+    if (parts.length > 1) result['Last name'] = parts.slice(1).join(' ');
+  }
+  if (identity !== undefined) {
+    let inProfile = false;
+    for (const line of identity.split('\n')) {
+      const heading = /^#{1,6}\s+(.+?)\s*$/.exec(line);
+      if (heading !== null) {
+        inProfile = /^profile$/i.test(heading[1] ?? '');
+        continue;
+      }
+      if (!inProfile) continue;
+      const entry = /^(?:[-*]\s+)?([^:]{1,40}):\s*(.+?)\s*$/.exec(line.trim());
+      if (entry === null) continue;
+      const [, rawKey = '', rawValue = ''] = entry;
+      const key = rawKey.replace(/^\*\*|\*\*$/g, '').trim();
+      const value = rawValue.replace(/^\*\*|\*\*$/g, '').trim();
+      if (key !== '' && value !== '') result[key] = value;
+    }
+  }
+  return result;
+};
 
 export const skillsContext = (
   base: Base,
@@ -235,6 +273,11 @@ export const skillsContext = (
     mailbox: areas.mailbox,
     clock: base.clock,
     self,
+    profile: async () =>
+      profileFromIdentity(
+        base.config.identity.name,
+        await readIdentity(base).catch(() => undefined)
+      ),
   });
   const switchesPath = base.join(
     base.config.root,

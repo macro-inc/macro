@@ -252,6 +252,7 @@ export const granted = (kit: Kit, needs: Needs): Kit => {
       browser
         ? kit.verify(claim, proof, output)
         : Promise.reject(refused('browser')),
+    profile: kit.profile,
     now: kit.now,
   };
 };

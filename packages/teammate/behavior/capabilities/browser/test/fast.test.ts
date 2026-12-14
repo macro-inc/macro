@@ -475,17 +475,18 @@ test('actions that change nothing hand back as no progress', async () => {
   expect(outcome.steps).toHaveLength(3);
 });
 
-test('a stale decision observes again; repeated failures hand back', async () => {
+test('a stale decision observes again, and repeated stale errors or failures hand back instead of spinning', async () => {
   const stale = scripted({
     pages: [form],
-    answers: Array.from({ length: 3 }, () => ({
+    answers: Array.from({ length: 5 }, () => ({
       'op:CLICK': 0.9,
       'CLICK:e2': 0.9,
     })),
     failWith: 'stale: the element changed since the decision',
   });
-  const outcome = await runSubgoal(stale.ports, { goal: 'x', maxSteps: 3 });
-  expect(outcome.reason).toBe('step_limit');
+  const outcome = await runSubgoal(stale.ports, { goal: 'x', maxSteps: 10 });
+  expect(outcome.reason).toBe('failing');
+  expect(outcome.steps).toHaveLength(2);
   expect(outcome.steps.every((each) => each.stale === true)).toBe(true);
   const failing = scripted({
     pages: [form],
@@ -498,6 +499,31 @@ test('a stale decision observes again; repeated failures hand back', async () =>
   expect((await runSubgoal(failing.ports, { goal: 'x' })).reason).toBe(
     'failing'
   );
+});
+
+test('non-editable custom ARIA comboboxes strip TYPE_TEXT and focus toggles do not change the fingerprint', () => {
+  const unfocused = observe({
+    url: 'https://x.test/',
+    title: 'X',
+    viewport,
+    secrets: [],
+    nonEditable: ['f26e92'],
+    snapshot: `- textbox "First name" [ref=f26e36] [box=10,10,200,30]
+- combobox "Month" [ref=f26e92] [box=10,50,200,30]`,
+  });
+  expect(
+    unfocused.controls.find((each) => each.ref === 'f26e92')?.operations
+  ).toEqual(['CLICK']);
+  const focused = observe({
+    url: 'https://x.test/',
+    title: 'X',
+    viewport,
+    secrets: [],
+    nonEditable: ['f26e92'],
+    snapshot: `- textbox "First name" [active] [ref=f26e36] [box=10,10,200,30]
+- combobox "Month" [ref=f26e92] [box=10,50,200,30]`,
+  });
+  expect(focused.fingerprint).toBe(unfocused.fingerprint);
 });
 
 test('the solver’s reason gets the goal without URLs or email addresses', () => {

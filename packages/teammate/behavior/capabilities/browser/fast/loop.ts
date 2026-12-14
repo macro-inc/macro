@@ -234,6 +234,7 @@ export const runSubgoal = (
     let textCalls = 0;
     let unchanged = 0;
     let failures = 0;
+    let staleInRow = 0;
     let unansweredInRow = 0;
     let solveTried = false;
     const typedCodes: string[] = [];
@@ -546,6 +547,7 @@ export const runSubgoal = (
             span.set('browser.fast.changed', changed);
             span.set('browser.fast.outcome', 'ok');
             failures = 0;
+            staleInRow = 0;
             unchanged = changed || operation === 'WAIT' ? 0 : unchanged + 1;
             steps.push({
               operation,
@@ -573,7 +575,8 @@ export const runSubgoal = (
             }
             const stale = isStale(error);
             span.set('browser.fast.outcome', stale ? 'stale' : 'failed');
-            if (!stale) failures++;
+            if (stale) staleInRow++;
+            else failures++;
             steps.push({
               operation,
               probability: targetPick?.probability ?? operationPick.probability,
@@ -581,10 +584,12 @@ export const runSubgoal = (
               stale,
               ...(target === undefined ? {} : { target: target.ref }),
             });
-            if (failures >= failuresAllowed)
+            if (failures >= failuresAllowed || staleInRow >= failuresAllowed)
               return {
                 end: 'failing',
-                detail: `the browser refused ${failuresAllowed} actions in a row: ${firstLine(error)}`,
+                detail: stale
+                  ? `the page or element changed ${failuresAllowed} times in a row: ${firstLine(error)}`
+                  : `the browser refused ${failuresAllowed} actions in a row: ${firstLine(error)}`,
               };
             return {
               observed: observedOf(await ports.step({ kind: 'observe' })),

@@ -25,9 +25,9 @@ export type Needs = Pick<Base, 'trace'> & {
   readonly profile: ProfilePorts;
 };
 
-/** What changing the voice needs: the voices Macro lists, and its update. */
+/** What changing the voice needs: the voices Macro lists, its update, and an optional local ref refresh. */
 export type VoiceNeeds = Pick<Base, 'trace'> & {
-  readonly profile: Pick<ProfilePorts, 'voices' | 'update'>;
+  readonly profile: Pick<ProfilePorts, 'voices' | 'update' | 'refreshVoice'>;
 };
 
 /** What sending voice samples needs: the voices, their samples, and chat's posting and receipts. */
@@ -170,6 +170,9 @@ export const setVoice = (
       );
     span.set('profile.voice', model);
     await context.profile.update({ voice: model });
+    // Best-effort refresh of refs/remotes/origin/main so mySettings, About and
+    // immediate call joins see the updated config/voice.json right away.
+    await context.profile.refreshVoice?.().catch(() => undefined);
     return { voice: known.name, model };
   });
 

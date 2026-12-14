@@ -11,7 +11,9 @@
 import type { Trace } from '../../agent/trace.ts';
 import type { Base } from '../../context/index.ts';
 import { errorClass } from '../../context/log.ts';
+import { keyHeader } from '../../context/relay.ts';
 import { settings } from '../heartbeat/config.ts';
+import { scriptGit } from '../heartbeat/remote.ts';
 import {
   type Git,
   gitCommand,
@@ -49,7 +51,7 @@ const remoteVoice = async (git: Git): Promise<RemoteVoice> => {
 };
 
 /** Why fetching the remote's main failed, or nothing when it didn't. */
-const fetchMain = async (git: Git): Promise<string | undefined> => {
+export const fetchVoiceMain = async (git: Git): Promise<string | undefined> => {
   try {
     const { code } = await git([
       'fetch',
@@ -78,7 +80,7 @@ export const readVoiceFile = ({
   readonly fetch: boolean;
 }): Promise<VoiceFileRead> =>
   trace('agent.voice_read', async (span) => {
-    const unfetched = fetch ? await fetchMain(git) : undefined;
+    const unfetched = fetch ? await fetchVoiceMain(git) : undefined;
     span.set(
       'agent.voice.fetch',
       fetch ? (unfetched === undefined ? 'done' : 'failed') : 'skipped'
@@ -110,8 +112,26 @@ export const readVoiceFile = ({
     };
   });
 
-/** Git in the live checkout for the voice file's read, as the heartbeat runs it (`gitCommand`): bounded. */
-export const voiceGit = (base: Base): Git => {
+export type VoiceGitBase = Pick<
+  Base,
+  'environment' | 'relay' | 'trace' | 'gitRemote'
+> & {
+  readonly config: Pick<Base['config'], 'root'>;
+  readonly shell: Pick<Base['shell'], 'run'>;
+  readonly side: { readonly kind: Base['side']['kind'] };
+};
+
+/**
+ * Git in the live checkout for the voice file's read, as the heartbeat runs it
+ * (`gitCommand`): bounded, and relayed through the agent's process when running
+ * in a sandboxed script or call child (`side.kind === 'script'`), which has no
+ * remote credentials of its own.
+ */
+export const voiceGit = (
+  base: VoiceGitBase,
+  send: (request: Request) => Promise<Response> = (request) =>
+    fetch(request, { signal: AbortSignal.timeout(voiceGitMs) })
+): Git => {
   const trust = gitTrustOf(base);
   const run: Git = async (args) => {
     const { argv, env } = gitCommand(
@@ -125,5 +145,13 @@ export const voiceGit = (base: Base): Git => {
       timeoutMs: voiceGitMs,
     });
   };
-  return trust === undefined ? run : guardRemote(run, trust);
+  const local = trust === undefined ? run : guardRemote(run, trust);
+  if (base.side.kind !== 'script') return local;
+  return scriptGit({
+    local,
+    relay: base.relay,
+    keyHeader,
+    send,
+    trace: base.trace,
+  });
 };

@@ -68,6 +68,10 @@ export type Recorded =
       readonly result: SecretItem;
     }
   | { readonly call: 'mailbox.address'; readonly result: string }
+  | {
+      readonly call: 'profile';
+      readonly result: Readonly<Record<string, string>>;
+    }
   | { readonly call: 'mailbox.expect'; readonly expected: MailExpected }
   | {
       readonly call: 'mailbox.code';
@@ -338,6 +342,7 @@ export const replay = async (
         prune: async () => take({ call: 'memory.prune', result: [] }).result,
       },
     },
+    profile: async () => take({ call: 'profile', result: {} }).result,
     now: () => recording.at,
   };
 

@@ -308,13 +308,16 @@ const makePorts = (base: Base): BrowserPorts => {
     useApproval: (approval, danger) =>
       useApproval(base.macro, approval, danger),
   });
+  const ensureReady = async () => {
+    if (!session.connected()) await ready();
+  };
   const guarded = (action: Step, parent?: string) =>
     busy.hold(() =>
       step(
         {
           driver: driving.driver,
           session: async (...request: Parameters<typeof session.step>) => {
-            await ready();
+            await ensureReady();
             return session.step(...request);
           },
           trace: base.trace,
@@ -372,7 +375,7 @@ const makePorts = (base: Base): BrowserPorts => {
             if (refused !== undefined) throw new Error(refused);
           };
           await checkDriver();
-          await ready();
+          await ensureReady();
           const value = await read(
             'code' in input
               ? { item: input.item, code: true }

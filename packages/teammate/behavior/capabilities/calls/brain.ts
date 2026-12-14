@@ -774,7 +774,7 @@ const callTools = ({
     piTool({
       name: 'change_voice',
       description:
-        "Change the voice you speak with on calls, when someone asks. Say you'll be right back first: you leave and come straight back speaking with it.",
+        "Change the voice you speak with on calls, when someone asks. On a call you joined with a person, say you'll be right back first: you leave and come straight back speaking with it; on a placed call, it takes effect on your next call.",
       shape: {
         voice: z.string().min(1).describe('A model from list_voices.'),
       },

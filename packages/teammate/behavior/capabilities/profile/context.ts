@@ -8,6 +8,7 @@ import type { AgentLook } from '@macro-inc/agent-portrait';
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { StaticImage } from '@macro-inc/sdk';
 import type { Base } from '../../context/index.ts';
+import { fetchVoiceMain, voiceGit } from '../calls/voice-file.ts';
 import type { Audio } from '../chat/macro.ts';
 
 /** The side of a stored picture: the portrait's, so every face is the same size. */
@@ -58,6 +59,11 @@ export type ProfilePorts = {
   readonly voiceSamples: (
     models: readonly string[]
   ) => Promise<readonly Audio[]>;
+  /**
+   * Refreshes `refs/remotes/origin/main` after a voice change so `mySettings`,
+   * About and immediate call joins read the new `config/voice.json` right away.
+   */
+  readonly refreshVoice?: () => Promise<void>;
 };
 
 const sharpOf = async () => {
@@ -89,7 +95,8 @@ const imageBytes = async (
 export const profilePorts = (
   base: Pick<Base, 'macro' | 'join'> & {
     readonly config: Pick<Base['config'], 'root'>;
-  }
+  },
+  refreshVoice?: () => Promise<void>
 ): ProfilePorts => ({
   draw: async (svg) => {
     const sharp = await sharpOf();
@@ -151,10 +158,17 @@ export const profilePorts = (
       name: voice.name,
       description: [voice.accent, ...voice.tags].join(', '),
     })),
+  ...(refreshVoice === undefined ? {} : { refreshVoice }),
 });
 
 /** The profile area's context: `profile`, the ports of the agent's own record. */
-export const profileContext = (base: Base) =>
-  behavior<Base>().decorate({ profile: profilePorts(base) });
+export const profileContext = (base: Base) => {
+  const git = voiceGit(base);
+  return behavior<Base>().decorate({
+    profile: profilePorts(base, async () => {
+      await fetchVoiceMain(git);
+    }),
+  });
+};
 
 export type ProfileContext = ContextOf<ReturnType<typeof profileContext>>;

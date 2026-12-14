@@ -52,12 +52,13 @@ state/
 
 ## Model roles
 
-`behavior/agent/roles.json` ships with the runtime. Pi uses `brain` for
-wakes, `quick` for short side questions, and `vision` for image reasoning.
-The adapter selects `deep` for a job session after two failed runs. The job
-lane integration supplies that session in production. The wake span records
-the role, model, and thinking level. `decide` is fixed to the platform's Jev
-decision endpoint. Voice calls use their own Pi session on the `call` role.
+`behavior/agent/roles.json` ships with the runtime. Pi uses `brain` (at
+`medium` thinking) for wakes and job retries alike, `quick` for short side
+questions, and `vision` for image reasoning; `deep` also defaults to `medium`
+(kept for `config/models.json` overrides and reflection/tidying skills). The
+wake span records the role, model, and thinking level. `decide` is fixed to the
+platform's Jev decision endpoint. Voice calls use their own Pi session on the
+`call` role.
 `listen` is not a Pi model: a listening session sends its sound windows to
 it directly (`capabilities/listening/DESIGN.md`), so it must be a Google
 model the brain gateway lets hear audio.

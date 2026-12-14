@@ -40,6 +40,7 @@ const kit: Kit = {
   },
   verify: async (_claim, _proof, output) => output,
   self: unusedSelf,
+  profile: async () => ({}),
   now: () => '2026-12-01T12:00:00Z',
 };
 

@@ -43,19 +43,37 @@ describe('mail', () => {
 });
 
 describe('locating a field', () => {
-  test('takes only a ref that is on the page', () => {
+  test('takes only a ref that is on the page, including frame-prefixed Playwright refs', () => {
     expect(locatedRef('{"ref":"e2"}', snapshot)).toBe('e2');
     expect(locatedRef('Sure: {"ref":"e9"}', snapshot)).toBeUndefined();
     expect(locatedRef('{"none":true}', snapshot)).toBeUndefined();
     expect(locatedRef('nonsense', snapshot)).toBeUndefined();
+    const framed = [
+      '- textbox "Email" [ref=f16e36]',
+      '- textbox "Password" [ref=f16e41]',
+      '- button "Continue" [ref=f26e92]',
+    ].join('\n');
+    expect(locatedRef('{"ref":"f16e41"}', framed)).toBe('f16e41');
+    expect(
+      locatedRef('{"ref":"f1f2e3"}', '- textbox "Code" [ref=f1f2e3]')
+    ).toBe('f1f2e3');
   });
 });
 
 describe('a subgoal on the Claude path', () => {
-  test('parses one choice, and refuses refs not on the page and typing into a password field', () => {
+  test('parses one choice (including frame-prefixed refs), and refuses refs not on the page and typing into a password field', () => {
     expect(parseChoice('{"act":"click","ref":"e3"}')).toEqual({
       act: 'click',
       ref: 'e3',
+    });
+    expect(parseChoice('{"act":"click","ref":"f16e36"}')).toEqual({
+      act: 'click',
+      ref: 'f16e36',
+    });
+    expect(parseChoice('{"act":"fill","ref":"f26e92","value":"Ada"}')).toEqual({
+      act: 'fill',
+      ref: 'f26e92',
+      value: 'Ada',
     });
     expect(parseChoice('{"act":"fly"}')).toBeUndefined();
     expect(refused({ act: 'click', ref: 'e7' }, snapshot)?.reason).toBe(

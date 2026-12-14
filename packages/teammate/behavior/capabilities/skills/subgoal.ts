@@ -33,7 +33,9 @@ const recentShown = 8;
 /** How long one choice may take. */
 export const chooseTimeoutMs = 30_000;
 
-const ref = z.string().regex(/^e\d+$/);
+/** Playwright's AI snapshot refs: `e12`, or frame-prefixed like `f16e36` / `f1f2e3`. */
+export const refPattern = /^(?:f\d+)*e\d+$/;
+const ref = z.string().regex(refPattern);
 
 /** What the model may answer: one action on an element it was shown, or that it is done, or must hand back. */
 const Choice = z.discriminatedUnion('act', [

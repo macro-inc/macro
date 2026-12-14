@@ -5,7 +5,7 @@ import {
   type Recorded,
   replay,
 } from '../../../behavior/capabilities/skills/replay.ts';
-import { facts, signUp } from '../skill.ts';
+import { facts, isProviderOnly, mergeProfile, signUp } from '../skill.ts';
 
 const skills: readonly Listed[] = [{ source: 'macro', skill: signUp }];
 const site = 'https://www.example.com/';
@@ -43,11 +43,7 @@ const goOn = {
 
 const steps: readonly Recorded[] = [
   { call: 'mailbox.address', result: address },
-  {
-    call: 'vault.newLogin',
-    login: { name: 'www.example.com', url: site, username: address },
-    result: item,
-  },
+  { call: 'profile', result: { Name: 'Ada Lovelace', 'First name': 'Ada' } },
   {
     call: 'mailbox.expect',
     expected: { fromDomain: 'example.com', until: '2026-12-01T12:30:00.000Z' },
@@ -56,9 +52,14 @@ const steps: readonly Recorded[] = [
   {
     call: 'subgoal',
     request: {
-      goal: `Open the sign-up form of www.example.com ("Sign up", "Create account", "Get started"), and fill it in with the email ${address}; stop when it asks for a password, asks for a code, or the account is made.`,
+      goal: `Open the sign-up form of www.example.com ("Sign up", "Create account", "Get started"), and fill it in with the email ${address}, and, where the form asks, Name: Ada Lovelace; First name: Ada; stop when it asks for a password, asks for a code, or the account is made.`,
     },
     result: handedBack(form, 'a password goes in e5: paste it'),
+  },
+  {
+    call: 'vault.newLogin',
+    login: { name: 'www.example.com', url: site, username: address },
+    result: item,
   },
   {
     call: 'paste',
@@ -99,7 +100,7 @@ const steps: readonly Recorded[] = [
   },
 ];
 
-test("makes the login first, expects the site's mail before sending the form, pastes its password twice, and confirms the email by its link", async () => {
+test('opens the site, auto-populates profile facts, creates the vault login once the email form is reached, pastes its password twice, and confirms the email by its link', async () => {
   const replayed = await replay(skills, {
     skill: 'sign-up',
     input: { site },
@@ -124,7 +125,7 @@ const verified = {
 
 test('takes the emailed code when the page asks for one, and asks the owner when none comes', async () => {
   const toCode: readonly Recorded[] = [
-    ...steps.slice(0, 8),
+    ...steps.slice(0, 9),
     {
       call: 'subgoal',
       request: goOn,
@@ -184,7 +185,7 @@ test('opens no link to another site, and checks the account as it is (the fast l
     input: { site },
     at,
     steps: [
-      ...steps.slice(0, 9),
+      ...steps.slice(0, 10),
       {
         call: 'mailbox.link',
         query: { from: 'example', since: at },
@@ -203,7 +204,7 @@ test("is blocked when the fast loop's code never came", async () => {
     input: { site },
     at,
     steps: [
-      ...steps.slice(0, 8),
+      ...steps.slice(0, 9),
       {
         call: 'subgoal',
         request: goOn,
@@ -222,7 +223,70 @@ test("is blocked when the fast loop's code never came", async () => {
   });
 });
 
-test('profile facts go into the form goal by the names the form uses', () => {
+test('stops as blocked before creating a stray vault login when a site only offers third-party sign-in', async () => {
+  const oauthOnly = page(
+    site,
+    [
+      '- heading "Sign in" [level=1]',
+      '- button "Continue with Google" [ref=f1e1]',
+      '- button "Continue with Microsoft" [ref=f1e2]',
+    ].join('\n')
+  );
+  const replayed = await replay(skills, {
+    skill: 'sign-up',
+    input: { site },
+    at,
+    steps: [
+      { call: 'mailbox.address', result: address },
+      { call: 'profile', result: { Name: 'Ada' } },
+      {
+        call: 'mailbox.expect',
+        expected: {
+          fromDomain: 'example.com',
+          until: '2026-12-01T12:30:00.000Z',
+        },
+      },
+      { call: 'open', url: site, result: oauthOnly },
+    ],
+  });
+  expect(replayed.divergence).toBeUndefined();
+  expect(replayed.unused).toBe(0);
+  expect(replayed.ran.outcome.kind).toBe('blocked');
+  expect(
+    replayed.decisions.some((step) => step.call === 'vault.newLogin')
+  ).toBe(false);
+});
+
+test('provider-only detection distinguishes OAuth-only screens from email forms and mixed landing pages', () => {
+  expect(
+    isProviderOnly(
+      '- button "Continue with Google" [ref=e1]\n- button "Continue with Microsoft" [ref=e2]'
+    )
+  ).toBe(true);
+  expect(
+    isProviderOnly(
+      '- button "Continue with Google" [ref=e1]\n- textbox "Email" [ref=e2]'
+    )
+  ).toBe(false);
+  expect(
+    isProviderOnly(
+      '- button "Continue with Google" [ref=e1]\n- button "Continue with email" [ref=e2]'
+    )
+  ).toBe(false);
+  expect(isProviderOnly('- link "Sign up" [ref=e1]')).toBe(false);
+});
+
+test('profile facts merge explicit overrides over defaults and go into the form goal by name', () => {
+  expect(
+    mergeProfile(
+      { Name: 'Ada Lovelace', 'First name': 'Ada' },
+      { 'first name': 'Sable', Birthday: '1994-05-17' }
+    )
+  ).toEqual({
+    Name: 'Ada Lovelace',
+    'first name': 'Sable',
+    Birthday: '1994-05-17',
+  });
   expect(facts(undefined)).toBe('');
   expect(facts({ 'First name': 'Sable', Birthday: '1994-05-17' })).toBe(
     ', and, where the form asks, First name: Sable; Birthday: 1994-05-17'

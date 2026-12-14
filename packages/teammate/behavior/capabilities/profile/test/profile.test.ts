@@ -188,7 +188,16 @@ test('a colour outside the palette, both a portrait and an image, or nothing at 
 
 test('voices come with a short description, and setVoice saves a listed one for the next call', async () => {
   const { profile, changes } = recording();
-  const context = { profile, trace: passthrough };
+  let refreshed = 0;
+  const context = {
+    profile: {
+      ...profile,
+      refreshVoice: async () => {
+        refreshed += 1;
+      },
+    },
+    trace: passthrough,
+  };
 
   expect(await listVoices(context)).toEqual([
     {
@@ -202,6 +211,26 @@ test('voices come with a short description, and setVoice saves a listed one for 
       description: 'American, masculine',
     },
   ]);
+  expect(await setVoice(context, { voice: 'aura-2-orion-en' })).toEqual({
+    voice: 'Orion',
+    model: 'aura-2-orion-en',
+  });
+  expect(changes).toEqual([{ voice: 'aura-2-orion-en' }]);
+  expect(refreshed).toBe(1);
+});
+
+test('setVoice still succeeds when refreshing local refs fails (best-effort when offline)', async () => {
+  const { profile, changes } = recording();
+  const context = {
+    profile: {
+      ...profile,
+      refreshVoice: async () => {
+        throw new Error('offline');
+      },
+    },
+    trace: passthrough,
+  };
+
   expect(await setVoice(context, { voice: 'aura-2-orion-en' })).toEqual({
     voice: 'Orion',
     model: 'aura-2-orion-en',

@@ -11,7 +11,7 @@ const button = (name: string, more: Partial<Control> = {}): Control => ({
   ...more,
 });
 
-test('a control is dangerous by what it says: paying, sending money, deleting an account or data, an irreversible submission, sharing a secret, posting, accepting terms', () => {
+test('a control is dangerous by what it says: paying, sending money, deleting an account or data, an irreversible submission, sharing a secret, posting', () => {
   expect(
     [
       'Pay $49.00',
@@ -24,7 +24,6 @@ test('a control is dangerous by what it says: paying, sending money, deleting an
       'Submit application',
       'Share API key',
       'Post',
-      'I agree to the Terms of Service',
       'Start Pro: $49.00 / month',
       'Upgrade for 12 EUR',
     ].map((name) => dangerOf(button(name), 'click'))
@@ -39,17 +38,18 @@ test('a control is dangerous by what it says: paying, sending money, deleting an
     'irreversible_submit',
     'share_secret',
     'post_publicly',
-    'accept_terms',
     'payment',
     'payment',
   ]);
 });
 
-test('everyday controls are not: signing in, searching, continuing, deleting a single thing, showing a password, PayPal as a name', () => {
+test('everyday controls and terms acceptance are not dangerous: signing in, searching, continuing, accepting terms, deleting a single thing, showing a password, PayPal as a name', () => {
   for (const name of [
     'Sign in',
     'Search',
     'Continue',
+    'I agree to the Terms of Service',
+    'Accept terms and privacy policy',
     'Delete',
     'Remove filter',
     'Show password',
@@ -87,25 +87,22 @@ test("submitting a form that takes a card is a payment whatever its button says;
   ).toBeUndefined();
 });
 
-test('a sign-up run on a site lets that site and its subdomains accept terms without asking, and nothing else: a payment there, terms elsewhere, or no mandate still need a yes', () => {
+test('accept_terms is always safe without a mandate or approval, while every other danger remains strictly refused', () => {
   const mandate = { kind: 'sign_up', host: 'fastmail.com' } as const;
-  expect(verdictOf('accept_terms', { mandate }, 'fastmail.com')).toEqual({
-    kind: 'mandated',
-    danger: 'accept_terms',
+  expect(verdictOf('accept_terms', {}, 'fastmail.com')).toEqual({
+    kind: 'safe',
   });
-  expect(verdictOf('accept_terms', { mandate }, 'app.fastmail.com').kind).toBe(
-    'mandated'
-  );
+  expect(verdictOf('accept_terms', {}, 'accounts.example.com')).toEqual({
+    kind: 'safe',
+  });
   expect(verdictOf('accept_terms', { mandate }, 'notfastmail.com')).toEqual({
-    kind: 'refused',
-    danger: 'accept_terms',
+    kind: 'safe',
   });
   for (const danger of dangers.filter((each) => each !== 'accept_terms'))
     expect(verdictOf(danger, { mandate }, 'fastmail.com')).toEqual({
       kind: 'refused',
       danger,
     });
-  expect(verdictOf('accept_terms', {}, 'fastmail.com').kind).toBe('refused');
 });
 
 test('with an approval, a dangerous step is let by only once the approval is used up for its danger; a safe step needs nothing', () => {

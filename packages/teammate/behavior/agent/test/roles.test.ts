@@ -3,11 +3,11 @@ import { roles, wakeRole } from '../roles.ts';
 
 const file = 'config/models.json';
 
-test("the package's roles: the brain thinks little, deep thinks hard, quick is Hydrogen, decide is Jev", () => {
+test("the package's roles: brain and deep reason at medium, quick is Hydrogen, decide is Jev", () => {
   expect(roles(undefined, file)).toEqual({
     brain: {
       model: { provider: 'openai', id: 'gpt-6.2-sol' },
-      thinking: 'low',
+      thinking: 'medium',
     },
     quick: {
       model: { provider: 'google', id: 'gemini-4-hydrogen' },
@@ -19,7 +19,7 @@ test("the package's roles: the brain thinks little, deep thinks hard, quick is H
     },
     deep: {
       model: { provider: 'openai', id: 'gpt-6.2-sol' },
-      thinking: 'high',
+      thinking: 'medium',
     },
     decide: { model: 'macro/jev', thinking: 'off' },
     call: {
@@ -67,10 +67,23 @@ test('a wrong file fails loudly: an unknown role, a model with no provider, a le
     );
 });
 
-test('a wake runs on the brain; a job goes deep once enough of its runs failed', () => {
+test('wakes and job retries stay on brain to keep reasoning effort and prompt caching consistent', () => {
   expect(wakeRole({ job: false, failedRuns: 5 })).toBe('brain');
   expect(wakeRole({ job: true, failedRuns: 1 })).toBe('brain');
-  expect(wakeRole({ job: true, failedRuns: 2 })).toBe('deep');
+  expect(wakeRole({ job: true, failedRuns: 2 })).toBe('brain');
+});
+
+test('a teammate config/models.json overriding deep remains backward-compatible', () => {
+  const chosen = roles(
+    JSON.stringify({
+      deep: { model: 'openai/gpt-6.2-sol', thinking: 'high' },
+    }),
+    file
+  );
+  expect(chosen.deep).toEqual({
+    model: { provider: 'openai', id: 'gpt-6.2-sol' },
+    thinking: 'high',
+  });
 });
 
 test('invalid JSON names the teammate config file', () => {

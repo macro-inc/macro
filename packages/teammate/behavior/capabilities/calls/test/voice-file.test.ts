@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test';
 import type { Trace } from '../../../agent/trace.ts';
+import { keyHeader } from '../../../context/relay.ts';
 import type { Ran } from '../../../context/shell.ts';
-import { readVoiceFile } from '../voice-file.ts';
+import { readVoiceFile, type VoiceGitBase, voiceGit } from '../voice-file.ts';
 
 const ran = (code: number, stdout = ''): Ran => ({ code, stdout, stderr: '' });
 const local = '{ "model": "aura-2-thalia-en" }';
@@ -138,5 +139,95 @@ test("without the remote, the checkout's copy is read, and says so on a failed s
       },
       failed: 'remote_unread',
     },
+  ]);
+});
+
+test('voiceGit relays fetch through the agent relay on side.kind === script while running local git reads directly', async () => {
+  const { trace } = recording();
+  const shellCalls: (readonly string[])[] = [];
+  const relayed: { url: string; token: string | null; body: unknown }[] = [];
+  const base: VoiceGitBase = {
+    config: { root: '/repo' },
+    shell: {
+      run: async (argv) => {
+        shellCalls.push(argv);
+        return ran(0, chosen);
+      },
+    },
+    environment: async () => ({}),
+    side: { kind: 'script' },
+    relay: async () => ({ url: 'http://127.0.0.1:4321', token: 'relay-tok' }),
+    trace,
+  };
+  const git = voiceGit(base, async (request) => {
+    relayed.push({
+      url: request.url,
+      token: request.headers.get(keyHeader),
+      body: await request.json(),
+    });
+    return Response.json({ ok: true, code: 0, stdout: '', stderr: '' });
+  });
+
+  const read = await readVoiceFile({
+    git,
+    readLocal: async () => local,
+    trace,
+    fetch: true,
+  });
+
+  expect(read).toEqual({ text: chosen });
+  expect(relayed).toEqual([
+    {
+      url: 'http://127.0.0.1:4321/local/git/run',
+      token: 'relay-tok',
+      body: { args: ['fetch', '--quiet', 'origin', 'main'] },
+    },
+  ]);
+  expect(shellCalls).toHaveLength(1);
+  expect(shellCalls[0]?.slice(-2)).toEqual([
+    'show',
+    'refs/remotes/origin/main:config/voice.json',
+  ]);
+});
+
+test('voiceGit runs fetch locally on side.kind === agent without using the relay', async () => {
+  const { trace } = recording();
+  const shellCalls: (readonly string[])[] = [];
+  let relayed = 0;
+  const base: VoiceGitBase = {
+    config: { root: '/repo' },
+    shell: {
+      run: async (argv) => {
+        shellCalls.push(argv);
+        return argv.includes('fetch') ? ran(0) : ran(0, chosen);
+      },
+    },
+    environment: async () => ({}),
+    side: { kind: 'agent' },
+    relay: async () => {
+      throw new Error('relay should not be called on agent side');
+    },
+    trace,
+  };
+  const git = voiceGit(base, async () => {
+    relayed += 1;
+    return Response.json({ ok: true, code: 0, stdout: '', stderr: '' });
+  });
+
+  const read = await readVoiceFile({
+    git,
+    readLocal: async () => local,
+    trace,
+    fetch: true,
+  });
+
+  expect(read).toEqual({ text: chosen });
+  expect(relayed).toBe(0);
+  expect(shellCalls).toHaveLength(2);
+  expect(shellCalls[0]?.slice(-4)).toEqual([
+    'fetch',
+    '--quiet',
+    'origin',
+    'main',
   ]);
 });

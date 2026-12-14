@@ -208,6 +208,8 @@ export type Kit = {
       >;
     };
   };
+  /** The teammate's own profile facts (name, and any Profile entries from identity.md). */
+  readonly profile: () => Promise<Readonly<Record<string, string>>>;
   /** Now, as an ISO instant: for "mail since". */
   readonly now: () => string;
 };

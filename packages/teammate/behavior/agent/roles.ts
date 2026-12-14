@@ -2,9 +2,9 @@
  * Model roles: code asks for a role, never a model. Each role names a model
  * and how hard it reasons, as data: the package's defaults (`roles.json`,
  * shipped with each release) under the teammate's own `config/models.json`,
- * which may replace any role. `brain` runs the wakes; `deep` takes over a job
- * whose runs keep failing; `quick` answers side questions; `vision` reads
- * screens; `decide` is Jev, the batched action picker; `call` serves voice sessions;
+ * which may replace any role. `brain` runs wakes and job retries at consistent
+ * `medium` effort; `deep` also defaults to `medium` (kept for overrides and
+ * reflection skills); `quick` answers side questions; `vision` reads screens; `decide` is Jev, the batched action picker; `call` serves voice sessions;
  * `listen` hears a listening session's sounds (a Google model: the one
  * provider Macro's gateway sends audio to).
  */
@@ -75,13 +75,10 @@ export const roles = (override: string | undefined, file: string): Roles => {
 };
 
 /**
- * The role a wake runs on: `brain`, or `deep` for a job's run once enough of
- * its earlier runs failed.
+ * The role a wake runs on: always `brain`, so job retries keep a consistent
+ * thinking effort instead of switching roles and busting the prompt cache.
  */
-export const wakeRole = ({
-  job,
-  failedRuns,
-}: {
-  readonly job: boolean;
-  readonly failedRuns: number;
-}): 'brain' | 'deep' => (job && failedRuns >= 2 ? 'deep' : 'brain');
+export const wakeRole = (_?: {
+  readonly job?: boolean;
+  readonly failedRuns?: number;
+}): 'brain' => 'brain';

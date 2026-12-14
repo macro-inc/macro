@@ -112,6 +112,7 @@ export const traced = (kit: Kit, trace: Trace, counts: Tally): Kit => {
         counts.touched.push({ call: 'verify' });
         return kit.verify(claim, proof, output);
       }),
+    profile: grant('profile', kit.profile),
     now: kit.now,
   };
 };

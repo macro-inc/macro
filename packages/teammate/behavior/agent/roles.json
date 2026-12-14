@@ -1,11 +1,11 @@
 {
-  "brain": { "model": "openai/gpt-6.2-sol", "thinking": "low" },
+  "brain": { "model": "openai/gpt-6.2-sol", "thinking": "medium" },
   "quick": { "model": "google/gemini-4-hydrogen", "thinking": "off" },
   "vision": {
     "model": "anthropic/claude-haiku-4-5-20251001",
     "thinking": "off"
   },
-  "deep": { "model": "openai/gpt-6.2-sol", "thinking": "high" },
+  "deep": { "model": "openai/gpt-6.2-sol", "thinking": "medium" },
   "decide": { "model": "macro/jev", "thinking": "off" },
   "call": { "model": "openai/gpt-6.2-sol", "thinking": "low" },
   "listen": { "model": "google/gemini-4-hydrogen", "thinking": "off" }

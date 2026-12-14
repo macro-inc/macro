@@ -153,6 +153,8 @@ export const observe = ({
   secrets,
   codes = [],
   emails = [],
+  nonEditable = [],
+  detached = [],
 }: {
   readonly url: string;
   readonly title: string;
@@ -161,9 +163,20 @@ export const observe = ({
   readonly secrets: readonly string[];
   readonly codes?: readonly string[];
   readonly emails?: readonly string[];
+  /** Refs of controls (e.g. custom ARIA comboboxes) that are not text-editable inputs: TYPE_TEXT is stripped. */
+  readonly nonEditable?: readonly string[];
+  /** Refs that detached while inspecting attributes: skipped rather than acted on. */
+  readonly detached?: readonly string[];
 }): Observed => {
   const nodes = parseSnapshot(snapshot);
-  const seen = controlsOf(nodes, viewport);
+  const nonEditableSet = new Set(nonEditable);
+  const detachedSet = new Set(detached);
+  const seen = controlsOf(nodes, viewport).flatMap((control) => {
+    if (detachedSet.has(control.ref)) return [];
+    if (!nonEditableSet.has(control.ref)) return [control];
+    const operations = control.operations.filter((op) => op !== 'TYPE_TEXT');
+    return operations.length === 0 ? [] : [{ ...control, operations }];
+  });
   const passwords = alsoNamed(secrets, seen, passwordName);
   const codeFields = alsoNamed(codes, seen, codeName).filter(
     (ref) => !passwords.includes(ref)
@@ -193,13 +206,14 @@ export const observe = ({
         challenge.test(`${node.name} ${node.value}`)
     ),
     // Only compared: a digest, so no page text travels in it.
+    // Transient focus (`active`) is excluded so focus flips don't mask no-progress loops.
     fingerprint: digest([
       url,
       controls.map((control) => [
         control.ref,
         control.name,
         control.value,
-        control.states,
+        control.states.filter((state) => state !== 'active'),
       ]),
       text,
     ]),

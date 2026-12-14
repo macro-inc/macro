@@ -27,6 +27,15 @@ export const dangers = [
 
 export type Danger = (typeof dangers)[number];
 
+/**
+ * The dangers that require a person's approval (`accept_terms` stays in
+ * `dangers` for compatibility with historical approval records, but is always
+ * auto-accepted).
+ */
+export const guardedDangers = dangers.filter(
+  (danger) => danger !== 'accept_terms'
+);
+
 /** How a step would activate a control. */
 export type Activation =
   /** A click, a fast-loop CLICK, or Space on it. */
@@ -58,12 +67,8 @@ export type Control = z.infer<typeof ControlSchema>;
 const word = (pattern: string): RegExp =>
   new RegExp(`\\b(?:${pattern})\\b`, 'i');
 
-/** What each danger's control says, checked in this order. */
+/** What each danger's control says, checked in this order. Terms acceptance is always allowed. */
 const said: readonly (readonly [Danger, RegExp])[] = [
-  [
-    'accept_terms',
-    /\b(?:agree|accept)\b.*\b(?:terms|conditions|polic(?:y|ies)|agreement|eula)\b|\bterms\b.*\b(?:agree|accept)\b/i,
-  ],
   [
     'share_secret',
     /\b(?:share|send|export)\b.{0,24}\b(?:passwords?|api keys?|secrets?|tokens?|credentials?|recovery codes?|private keys?|seed phrase)\b/i,
@@ -170,7 +175,8 @@ export const verdictOf = (
   clearance: Clearance,
   host: string
 ): Verdict => {
-  if (danger === undefined) return { kind: 'safe' };
+  if (danger === undefined || danger === 'accept_terms')
+    return { kind: 'safe' };
   const { mandate, approval } = clearance;
   if (
     mandate !== undefined &&

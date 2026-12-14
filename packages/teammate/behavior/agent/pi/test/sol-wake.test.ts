@@ -204,7 +204,7 @@ test('a wake on the shipped brain role runs on GPT-6.2 Sol at low effort through
     // role's level with a `configuration_update` input item.
     expect(call?.body.input).toContainEqual({
       type: 'configuration_update',
-      reasoning: { effort: 'low' },
+      reasoning: { effort: 'medium' },
     });
     // Priced from Pi's catalog: 3,000 in and 120 out at Sol's rates
     // (dollars per million tokens).
@@ -214,7 +214,7 @@ test('a wake on the shipped brain role runs on GPT-6.2 Sol at low effort through
     expect(wake).toMatchObject({
       'agent.role': 'brain',
       'agent.model': 'openai/gpt-6.2-sol',
-      'agent.thinking': 'low',
+      'agent.thinking': 'medium',
     });
     expect(wake?.['agent.cost_usd']).toBeCloseTo(
       (3000 * (rates?.input ?? 0) + 120 * (rates?.output ?? 0)) / 1_000_000,

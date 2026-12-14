@@ -147,6 +147,8 @@ const fastActionMs = 2_500;
 const pasteSettleMs = 300;
 /** How long after typing into a combobox the loop waits for its suggestions, at most. */
 const suggestionsWithinMs = 400;
+/** Brief transition wait after a fast-loop CLICK so SPA step transitions finish before re-observing. */
+const clickTransitionMs = 350;
 /** How long a fast-loop WAIT waits. */
 const fastWaitMs = 500;
 /** How far a fast-loop scroll goes, as a share of the viewport's height. */
@@ -171,26 +173,112 @@ const vaultSecretMask = (value: string): MaskOptions | undefined =>
     ? undefined
     : { known: [{ name: 'vault secret', value }], shortestKnown: 1 };
 
-/** What a field takes, from its `type`, `autocomplete` and `inputmode`: never typed by a model when a password. */
-const fieldKind = async (field: Locator): Promise<FieldKind | undefined> => {
-  const [type, autocomplete, inputMode] = await Promise.all([
-    field.getAttribute('type', { timeout: fastActionMs }),
-    field.getAttribute('autocomplete', { timeout: fastActionMs }),
-    field.getAttribute('inputmode', { timeout: fastActionMs }),
-  ]);
-  if (
-    type === 'password' ||
-    /current-password|new-password/.test(autocomplete ?? '')
-  )
-    return 'password';
-  if (/one-time-code/.test(autocomplete ?? '')) return 'code';
-  if (
-    type === 'email' ||
-    /\bemail\b/.test(autocomplete ?? '') ||
-    inputMode === 'email'
-  )
-    return 'email';
-  return undefined;
+type FieldInspection = {
+  readonly kind: FieldKind | undefined;
+  readonly editable: boolean;
+  readonly detached: boolean;
+};
+
+const FieldAttrsSchema = z.object({
+  tag: z.string(),
+  type: z.string(),
+  autocomplete: z.string(),
+  inputMode: z.string(),
+  contentEditable: z.boolean(),
+});
+
+/**
+ * Reads a field's kind (`password`, `code`, `email`) and whether it is a real
+ * text-editable input in one DOM evaluate. Transient detached nodes are skipped
+ * instead of mislabeled as passwords; still-attached unreadable nodes fail
+ * closed as passwords.
+ */
+const inspectField = async (field: Locator): Promise<FieldInspection> => {
+  try {
+    const raw = await field.evaluate(
+      (element: {
+        readonly tagName: string;
+        readonly getAttribute: (name: string) => string | null;
+        readonly isContentEditable?: boolean;
+      }) => ({
+        tag: element.tagName.toLowerCase(),
+        type: (element.getAttribute('type') ?? '').toLowerCase(),
+        autocomplete: element.getAttribute('autocomplete') ?? '',
+        inputMode: (element.getAttribute('inputmode') ?? '').toLowerCase(),
+        contentEditable: element.isContentEditable === true,
+      }),
+      undefined,
+      { timeout: fastActionMs }
+    );
+    const attrs = FieldAttrsSchema.parse(raw);
+    const editable =
+      attrs.tag === 'input' ||
+      attrs.tag === 'textarea' ||
+      attrs.contentEditable;
+    let kind: FieldKind | undefined;
+    if (
+      attrs.type === 'password' ||
+      /current-password|new-password/.test(attrs.autocomplete)
+    )
+      kind = 'password';
+    else if (/one-time-code/.test(attrs.autocomplete)) kind = 'code';
+    else if (
+      attrs.type === 'email' ||
+      /\bemail\b/.test(attrs.autocomplete) ||
+      attrs.inputMode === 'email'
+    )
+      kind = 'email';
+    return { kind, editable, detached: false };
+  } catch (error) {
+    if (navigatedAway(error) || (await field.count().catch(() => 0)) === 0)
+      return { kind: undefined, editable: false, detached: true };
+    return { kind: 'password', editable: true, detached: false };
+  }
+};
+
+/**
+ * Fills an editable field: tries Playwright's `fill()` first, then verifies
+ * the value took (or falls back to click + select-all + insertText when a
+ * floating-label / Wiz overlay intercepts pointer events or drops `.value`).
+ */
+const fillField = async (
+  page: Page,
+  target: Locator,
+  text: string,
+  timeout: number
+): Promise<void> => {
+  const fallback = async (): Promise<void> => {
+    await target.click({ force: true, timeout });
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Backspace');
+    if (text !== '') await page.keyboard.insertText(text);
+  };
+  try {
+    await target.fill(text, { timeout });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (
+      /not an <input>|cannot be filled|not attached|strict mode/i.test(message)
+    )
+      throw error;
+    await fallback();
+    return;
+  }
+  if (text === '') return;
+  const length = await target
+    .evaluate(
+      (field: {
+        readonly value?: unknown;
+        readonly textContent: string | null;
+      }) =>
+        typeof field.value === 'string'
+          ? field.value.length
+          : (field.textContent ?? '').length,
+      undefined,
+      { timeout: fastActionMs }
+    )
+    .catch(() => undefined);
+  if (length === 0) await fallback();
 };
 
 const ViewportSchema = z.object({ width: z.number(), height: z.number() });
@@ -317,6 +405,7 @@ export const browserSession = ({
   useApproval,
 }: SessionPorts) => {
   let live: Promise<Live> | undefined;
+  let liveBrowser: Browser | undefined;
 
   const watch = (session: Live, page: Page) => {
     page.on('dialog', (dialog) => {
@@ -441,16 +530,25 @@ export const browserSession = ({
     if (live !== undefined) return live;
     const connecting: Promise<Live> = connect().then(
       (made) => {
+        liveBrowser = made.browser;
         made.browser.on('disconnected', () => {
           // Only this connection's: a newer one may have replaced it.
-          if (live === connecting) live = undefined;
+          if (live === connecting) {
+            live = undefined;
+            liveBrowser = undefined;
+          }
         });
-        if (!made.browser.isConnected() && live === connecting)
+        if (!made.browser.isConnected() && live === connecting) {
           live = undefined;
+          liveBrowser = undefined;
+        }
         return made;
       },
       (error: unknown) => {
-        if (live === connecting) live = undefined;
+        if (live === connecting) {
+          live = undefined;
+          liveBrowser = undefined;
+        }
         throw error;
       }
     );
@@ -577,6 +675,9 @@ export const browserSession = ({
     });
   };
 
+  /** How an action settles: input steps use two frames with no networkidle/popup sleep. */
+  type SettleMode = 'navigate' | 'click' | 'input';
+
   /**
    * Does an action on the current tab, stopping early if it raised a dialog,
    * then waits for the page and returns what it saw. A failed action's error
@@ -585,14 +686,23 @@ export const browserSession = ({
   const act = async (
     live: Live,
     run: (page: Page) => Promise<unknown>,
-    mask?: MaskOptions
+    {
+      mask,
+      settleMode = 'click',
+    }: {
+      readonly mask?: MaskOptions;
+      readonly settleMode?: SettleMode;
+    } = {}
   ): Promise<Seen> => {
     await refuseWhileDialog(live);
     const opens = dialogOpens(live);
     // A tab the action opens becomes current: wait for it rather than the old one.
-    const opened = live.context
-      .waitForEvent('page', { timeout: loadedWithinMs })
-      .catch(() => undefined);
+    const opened =
+      settleMode === 'input'
+        ? undefined
+        : live.context
+            .waitForEvent('page', { timeout: loadedWithinMs })
+            .catch(() => undefined);
     try {
       await Promise.race([run(live.page), opens.shown]);
     } catch (error) {
@@ -601,12 +711,23 @@ export const browserSession = ({
     }
     opens.done();
     if (live.dialog === undefined) {
-      const before = live.page;
-      await Promise.race([settle(before), opened]);
-      // A tab opens a moment after the click that opened it, often after the old page settled.
-      if (live.page === before)
-        await Promise.race([opened, Bun.sleep(popupGraceMs)]);
-      if (live.page !== before) await settle(live.page);
+      if (settleMode === 'input') {
+        await settleQuickly(live.page, {});
+      } else {
+        const before = live.page;
+        await Promise.race([
+          settle(before),
+          ...(opened === undefined ? [] : [opened]),
+        ]);
+        // A tab opens a moment after a click/press that opened it, often after the old page settled.
+        if (
+          settleMode === 'click' &&
+          live.page === before &&
+          opened !== undefined
+        )
+          await Promise.race([opened, Bun.sleep(popupGraceMs)]);
+        if (live.page !== before) await settle(live.page);
+      }
     }
     return seen(live, {}, { mask });
   };
@@ -860,20 +981,19 @@ export const browserSession = ({
     // Masked before any model reads it: refs and roles stay, so steps still act on the real element.
     const snapshot = maskSecrets(taken).value;
     live.snapshots++;
-    const kinds = await Promise.all(
+    const inspected = await Promise.all(
       fieldRefs(snapshot, viewport).map(
-        async (ref) =>
-          [
-            ref,
-            // A field whose kind can't be read counts as a password: never typed by a model.
-            await fieldKind(page.getByRef(ref)).catch(
-              (): FieldKind => 'password'
-            ),
-          ] as const
+        async (ref) => [ref, await inspectField(page.getByRef(ref))] as const
       )
     );
     const of = (kind: FieldKind) =>
-      kinds.flatMap(([ref, each]) => (each === kind ? [ref] : []));
+      inspected.flatMap(([ref, info]) => (info.kind === kind ? [ref] : []));
+    const nonEditable = inspected.flatMap(([ref, info]) =>
+      !info.detached && !info.editable ? [ref] : []
+    );
+    const detached = inspected.flatMap(([ref, info]) =>
+      info.detached ? [ref] : []
+    );
     return observe({
       url: page.url(),
       title: maskSecrets(await page.title().catch(() => '')).value,
@@ -882,14 +1002,37 @@ export const browserSession = ({
       secrets: of('password'),
       codes: of('code'),
       emails: of('email'),
+      nonEditable,
+      detached,
     });
   };
 
-  /** A short settle for the fast loop: a navigation's DOM, two frames, and a combobox's suggestions. */
-  const settleQuickly = async (page: Page, typedInCombobox: boolean) => {
+  /** A short settle for the fast loop and input steps: DOM load, brief transition wait after clicks, two frames, or combobox suggestions. */
+  const settleQuickly = async (
+    page: Page,
+    {
+      typedInCombobox = false,
+      clickedFromUrl,
+    }: {
+      readonly typedInCombobox?: boolean;
+      readonly clickedFromUrl?: string;
+    }
+  ) => {
     await page
       .waitForLoadState('domcontentloaded', { timeout: loadedWithinMs })
       .catch(unlessTimedOut);
+    if (clickedFromUrl !== undefined) {
+      await Promise.race([
+        page
+          .waitForURL((url) => url.href !== clickedFromUrl, {
+            timeout: clickTransitionMs,
+          })
+          .catch(() => undefined),
+        page
+          .waitForLoadState('networkidle', { timeout: clickTransitionMs })
+          .catch(() => undefined),
+      ]);
+    }
     if (typedInCombobox)
       await page
         .getByRole('option')
@@ -918,17 +1061,20 @@ export const browserSession = ({
     let typed: number | undefined;
     await refuseWhileDialog(live);
     const page = live.page;
-    if (act.expect !== undefined && page.url() !== act.expect.url)
+    const beforeUrl = page.url();
+    if (act.expect !== undefined && beforeUrl !== act.expect.url)
       throw new Error(`${staleMark} the page moved on since the decision`);
     const node = act.ref === undefined ? undefined : page.getByRef(act.ref);
     if (node !== undefined && act.expect !== undefined) {
       // A locator's own ariaSnapshot would forget the page's refs: match by role and name instead.
+      // Keep exact matching only for unnamed controls (`""`) so a newly named button still fails stale;
+      // named controls match non-exactly so floating-label/whitespace normalization diffs don't spin stale.
       const role = RoleSchema.parse(act.expect.role);
       const same = await node
         .and(
           page.getByRole(role, {
             name: act.expect.name,
-            exact: true,
+            exact: act.expect.name === '',
           })
         )
         .count();
@@ -954,19 +1100,19 @@ export const browserSession = ({
       switch (act.operation) {
         case 'CLICK':
           return target().click({ timeout: fastActionMs });
-        case 'TYPE_TEXT':
+        case 'TYPE_TEXT': {
+          const text = given(act.text, 'text');
           // A code split over one box per character moves focus on each key.
           if (act.keys === true) {
             await target().click({ timeout: fastActionMs });
             typed = Math.max(await keyDelayMs(), splitCodeKeyDelayMs);
-            return target().pressSequentially(given(act.text, 'text'), {
+            return target().pressSequentially(text, {
               delay: typed,
-              timeout: fastActionMs * 4,
+              timeout: fastActionMs * 4 + text.length * typed,
             });
           }
-          return target().fill(given(act.text, 'text'), {
-            timeout: fastActionMs,
-          });
+          return fillField(page, target(), text, fastActionMs);
+        }
         case 'SELECT':
           await target().selectOption(
             { label: given(act.option, 'an option') },
@@ -996,10 +1142,11 @@ export const browserSession = ({
     const keys = typed === undefined ? {} : { keyDelayMs: typed };
     if (live.dialog !== undefined)
       return withCleared(cleared, await seen(live, keys, { snapshot: false }));
-    await settleQuickly(
-      live.page,
-      act.operation === 'TYPE_TEXT' && act.expect?.role === 'combobox'
-    );
+    await settleQuickly(live.page, {
+      typedInCombobox:
+        act.operation === 'TYPE_TEXT' && act.expect?.role === 'combobox',
+      ...(act.operation === 'CLICK' ? { clickedFromUrl: beforeUrl } : {}),
+    });
     return withCleared(
       cleared,
       await seen(
@@ -1107,8 +1254,10 @@ export const browserSession = ({
   const run = async (live: Live, action: Step): Promise<Seen> => {
     switch (action.kind) {
       case 'open':
-        return act(live, (page) =>
-          page.goto(action.url, { timeout: navigationTimeoutMs })
+        return act(
+          live,
+          (page) => page.goto(action.url, { timeout: navigationTimeoutMs }),
+          { settleMode: 'navigate' }
         );
       case 'snapshot':
         return seen(live, {}, { hidden: action.hidden ?? [] });
@@ -1122,43 +1271,63 @@ export const browserSession = ({
         );
         return withCleared(
           cleared,
-          await act(live, (page) =>
-            action.double === true
-              ? locate(page, action.target).dblclick({
-                  timeout: actionTimeoutMs,
-                })
-              : locate(page, action.target).click({ timeout: actionTimeoutMs })
+          await act(
+            live,
+            (page) =>
+              action.double === true
+                ? locate(page, action.target).dblclick({
+                    timeout: actionTimeoutMs,
+                  })
+                : locate(page, action.target).click({
+                    timeout: actionTimeoutMs,
+                  }),
+            { settleMode: 'click' }
           )
         );
       }
       case 'fill':
-        return act(live, (page) =>
-          locate(page, action.target).fill(action.text, {
-            timeout: actionTimeoutMs,
-          })
+        return act(
+          live,
+          (page) =>
+            fillField(
+              page,
+              locate(page, action.target),
+              action.text,
+              actionTimeoutMs
+            ),
+          { settleMode: 'input' }
         );
       case 'type': {
         const delay = await keyDelayMs();
         // Like fill, it replaces what the field held.
-        const typed = await act(live, async (page) => {
-          const field = locate(page, action.target);
-          // Select what it holds and delete it: unlike fill, this works on any focusable widget.
-          await field.press('ControlOrMeta+a', { timeout: actionTimeoutMs });
-          await field.press('Delete', { timeout: actionTimeoutMs });
-          await field.pressSequentially(action.text, {
-            delay,
-            timeout: actionTimeoutMs,
-          });
-        });
+        const typed = await act(
+          live,
+          async (page) => {
+            const field = locate(page, action.target);
+            // Select what it holds and delete it: unlike fill, this works on any focusable widget.
+            await field.press('ControlOrMeta+a', { timeout: actionTimeoutMs });
+            await field.press('Delete', { timeout: actionTimeoutMs });
+            await field.pressSequentially(action.text, {
+              delay,
+              timeout: actionTimeoutMs + action.text.length * delay,
+            });
+          },
+          { settleMode: 'input' }
+        );
         return { ...typed, keyDelayMs: delay };
       }
       case 'paste':
-        return act(live, (page) => paste(page, locate(page, action.target)));
+        return act(live, (page) => paste(page, locate(page, action.target)), {
+          settleMode: 'input',
+        });
       case 'select':
-        return act(live, (page) =>
-          locate(page, action.target).selectOption([...action.values], {
-            timeout: actionTimeoutMs,
-          })
+        return act(
+          live,
+          (page) =>
+            locate(page, action.target).selectOption([...action.values], {
+              timeout: actionTimeoutMs,
+            }),
+          { settleMode: 'input' }
         );
       case 'check': {
         await refuseWhileDialog(live);
@@ -1167,16 +1336,22 @@ export const browserSession = ({
           : undefined;
         return withCleared(
           cleared,
-          await act(live, (page) =>
-            locate(page, action.target).setChecked(action.checked, {
-              timeout: actionTimeoutMs,
-            })
+          await act(
+            live,
+            (page) =>
+              locate(page, action.target).setChecked(action.checked, {
+                timeout: actionTimeoutMs,
+              }),
+            { settleMode: 'input' }
           )
         );
       }
       case 'hover':
-        return act(live, (page) =>
-          locate(page, action.target).hover({ timeout: actionTimeoutMs })
+        return act(
+          live,
+          (page) =>
+            locate(page, action.target).hover({ timeout: actionTimeoutMs }),
+          { settleMode: 'input' }
         );
       case 'press': {
         const { key, target } = action;
@@ -1194,33 +1369,43 @@ export const browserSession = ({
         }
         return withCleared(
           cleared,
-          await act(live, (page) =>
-            target === undefined
-              ? page.keyboard.press(key)
-              : locate(page, target).press(key, { timeout: actionTimeoutMs })
+          await act(
+            live,
+            (page) =>
+              target === undefined
+                ? page.keyboard.press(key)
+                : locate(page, target).press(key, { timeout: actionTimeoutMs }),
+            { settleMode: 'click' }
           )
         );
       }
       case 'upload':
-        return act(live, (page) =>
-          upload(page, locate(page, action.target), action.paths)
+        return act(
+          live,
+          (page) => upload(page, locate(page, action.target), action.paths),
+          { settleMode: 'click' }
         );
       case 'dialog':
         return answer(live, action.accept, action.text);
       case 'wait': {
         const { text, ms } = action;
-        return act(live, (page) =>
-          text === undefined
-            ? page.waitForTimeout(ms ?? 1_000)
-            : page
-                .getByText(text)
-                .first()
-                .waitFor({ timeout: ms ?? 15_000 })
+        return act(
+          live,
+          (page) =>
+            text === undefined
+              ? page.waitForTimeout(ms ?? 1_000)
+              : page
+                  .getByText(text)
+                  .first()
+                  .waitFor({ timeout: ms ?? 15_000 }),
+          { settleMode: 'input' }
         );
       }
       case 'back':
-        return act(live, (page) =>
-          page.goBack({ timeout: navigationTimeoutMs })
+        return act(
+          live,
+          (page) => page.goBack({ timeout: navigationTimeoutMs }),
+          { settleMode: 'navigate' }
         );
       case 'tabs':
         return seen(live, { tabs: await tabs(live) }, { snapshot: false });
@@ -1355,6 +1540,8 @@ export const browserSession = ({
   };
 
   return {
+    /** Whether the CDP session is currently connected (avoids redundant /json/version probes). */
+    connected: (): boolean => liveBrowser?.isConnected() === true,
     /** Does one step on the current tab, after any step already running. */
     step: (action: Step, ready?: () => Promise<void>): Promise<Seen> =>
       inTurn((live) => run(live, action), ready),
@@ -1369,17 +1556,17 @@ export const browserSession = ({
     ): Promise<Seen> =>
       inTurn(
         (live) =>
-          act(
-            live,
-            (page) => insertSecret(page, locate(page, target), value),
-            vaultSecretMask(value)
-          ),
+          act(live, (page) => insertSecret(page, locate(page, target), value), {
+            mask: vaultSecretMask(value),
+            settleMode: 'input',
+          }),
         ready
       ),
     /** Disconnects; the browser keeps running. */
     close: async () => {
       const current = live;
       live = undefined;
+      liveBrowser = undefined;
       if (current !== undefined) await (await current).browser.close();
     },
   };
