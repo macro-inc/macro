@@ -313,13 +313,13 @@ async fn direct_agent_activation_validation_flag_refusal_and_private_withdrawal(
     let rollout = Arc::new(AtomicBool::new(true));
     let app = app(&pool, rollout.clone());
     let token = request(&app, "owner", "/policy", None).await.1["token"].clone();
-    let command = json!({"if_policy":token,"request_id":Uuid::now_v7(),"change":{"action":"replace_rules","rules":{"schema_version":1,"include":[{"kind":"address","address":"Person+tag@Example.com"},{"kind":"address","address":" person+tag@example.com "}]}}});
+    let command = json!({"if_policy":token,"request_id":Uuid::now_v7(),"change":{"action":"replace_rules","rules":{"schema_version":1,"include":[{"kind":"address","address":"Person+tag@Example.net"},{"kind":"address","address":" person+tag@example.net "}]}}});
     let (status, outcome) = request(&app, "agent", "/policy", Some(command.clone())).await;
     assert_eq!(status, StatusCode::OK, "{outcome}");
     let view = request(&app, "owner", "/policy", None).await.1;
     assert_eq!(
         view["rules"]["include"],
-        json!([{"kind":"address","address":"person+tag@example.com"}])
+        json!([{"kind":"address","address":"person+tag@example.net"}])
     );
     assert_eq!(view["enabled"], true);
     assert_eq!(view["mode"], "selected");
@@ -557,7 +557,7 @@ async fn selected_and_all_primary_reconnect_opt_in_succeeds_over_both_http_endpo
         "request_id": Uuid::now_v7(),
         "change": {
             "action": "replace_rules",
-            "rules": {"schema_version": 1, "include": [{"kind": "address", "address": "vip@client.example.com"}]}
+            "rules": {"schema_version": 1, "include": [{"kind": "address", "address": "vip@client.example"}]}
         }
     });
     let (status, _) = request(&app, "owner", "/policy", Some(set_rules)).await;
@@ -597,7 +597,7 @@ async fn selected_and_all_primary_reconnect_opt_in_succeeds_over_both_http_endpo
         "request_id": Uuid::now_v7(),
         "change": {
             "action": "replace_rules",
-            "rules": {"schema_version": 1, "include": [{"kind": "domain", "domain": "client.example.com"}]}
+            "rules": {"schema_version": 1, "include": [{"kind": "domain", "domain": "client.example"}]}
         }
     });
     let (status, l2_policy) = request(&app, "owner", "/policy", Some(set_rules_l2)).await;

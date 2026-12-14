@@ -140,6 +140,7 @@ fn properties(item: &Tagged) -> Vec<IndexedProperty> {
         .map(|(definition, tags)| IndexedProperty {
             definition_id: definition.to_string(),
             values: tags.iter().map(|tag| tag.to_string()).collect(),
+            status_categories: Vec::new(),
             number_value: None,
             date_value: None,
             status_categories: Vec::new(),

@@ -170,7 +170,7 @@ async fn revision_history_is_owner_only_and_remains_readable_without_authoring_o
     let (team, _link, repo) = setup(&pool).await?;
     let rollout = Arc::new(AtomicBool::new(true));
     let app = app(&pool, rollout.clone());
-    for address in ["first@example.com", "second@example.org"] {
+    for address in ["first@example.net", "second@example.org"] {
         let token = request(&app, "owner", "/policy", None).await.1["token"].clone();
         let command = json!({"if_policy":token,"request_id":Uuid::now_v7(),"change":{"action":"replace_rules","rules":{"schema_version":1,"include":[{"kind":"address","address":address}]}}});
         let (status, outcome) = request(&app, "agent", "/policy", Some(command)).await;
@@ -188,7 +188,7 @@ async fn revision_history_is_owner_only_and_remains_readable_without_authoring_o
     let (status, history) = request(&app, "owner", "/history", None).await;
     assert_eq!(status, StatusCode::OK, "{history}");
     assert_eq!(history["events"].as_array().expect("events").len(), 2);
-    for (revision, address) in [(1, "first@example.com"), (2, "second@example.org")] {
+    for (revision, address) in [(1, "first@example.net"), (2, "second@example.org")] {
         let (status, definition) =
             request(&app, "owner", &format!("/revisions/{revision}"), None).await;
         assert_eq!(status, StatusCode::OK, "{definition}");

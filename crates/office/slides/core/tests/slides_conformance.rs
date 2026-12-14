@@ -630,6 +630,10 @@ fn real_corpus_surgical_text_edit_preserves_all_other_parts_byte_identically() {
     let fixture = repo_root
         .join("crates/engines/pptx/pptx_engine/tests/corpus/wild/dallasfed-fiscal-policy.pptx");
     let bytes = std::fs::read(&fixture).expect("read wild corpus pptx");
+    // Git LFS leaves a pointer in place of the deck unless it was fetched.
+    if pptx_engine::fidelity::corpus::is_lfs_pointer(&bytes) {
+        return;
+    }
 
     let mut assets = FakeAssetStore::new();
     let doc = SlidesEngine.import(&bytes, &mut assets).expect("import");
@@ -811,16 +815,18 @@ fn real_pptx_corpus_noop_roundtrip_and_zero_inline_binaries() {
         files.len()
     );
 
+    // Decks Git LFS left as pointers (not fetched) are skipped.
     let entries: Vec<CorpusEntry> = files
         .iter()
-        .map(|path| {
+        .filter_map(|path| {
             let rel = path
                 .strip_prefix(&corpus_dir)
                 .unwrap_or(path)
                 .to_string_lossy()
                 .into_owned();
             let bytes = std::fs::read(path).unwrap_or_else(|e| panic!("failed reading {rel}: {e}"));
-            CorpusEntry { id: rel, bytes }
+            (!pptx_engine::fidelity::corpus::is_lfs_pointer(&bytes))
+                .then_some(CorpusEntry { id: rel, bytes })
         })
         .collect();
 

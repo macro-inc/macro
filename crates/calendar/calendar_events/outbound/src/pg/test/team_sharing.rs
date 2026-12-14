@@ -147,6 +147,17 @@ async fn routine_sync_keeps_verified_coverage_without_admitting_failed_or_stale_
         }
     }
 
+    // An incremental poll keeps only a certificate at the level Google
+    // snapshots are certified to now.
+    sqlx::query!(
+        "UPDATE calendars SET snapshot_normalization_version=$2 WHERE id=$1",
+        calendar,
+        crate::pg::source_access::GOOGLE_SNAPSHOT_NORMALIZATION_VERSION,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
     // Exercise the real failure/retry lifecycle. A retained, recent certificate
     // must not reopen known-failed coverage merely because its retry starts.
     let grant = repo

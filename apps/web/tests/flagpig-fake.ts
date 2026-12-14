@@ -147,25 +147,31 @@ export function fakeFlagPig(flags: Flags = {}): Plugin {
 /**
  * Changes flags for this page only, on top of what the suite's fake flagPig
  * serves (or instead of it with `only`), for a spec that tests a flag's other
- * side. For suites on the same-origin proxy (`/flagpig`). Call after the
- * spec's own catch-all routes (the last route added answers first) and before
+ * side. With `after`, the page boots with no flags stored and flagPig answers
+ * only once the promise resolves, for a spec that tests flags arriving late.
+ * For suites on the same-origin proxy (`/flagpig`). Call after the spec's own
+ * catch-all routes (the last route added answers first) and before
  * `page.goto`.
  */
 export async function routeFlagPig(
   page: Page,
   overrides: Flags,
-  options: { only?: boolean } = {}
+  options: { only?: boolean; after?: Promise<void> } = {}
 ): Promise<void> {
   const served: Flags = options.only
     ? {}
     : (await (await page.request.get('/flagpig/api/flags')).json()).flags;
   const flags = { ...served, ...overrides };
 
+  // `null` is not an answer, but it keeps `seedScript` from storing one.
+  const stored = options.after ? null : { flags };
+
   await page.addInitScript(
     ([key, answer]) => localStorage.setItem(key, answer),
-    [STORAGE_KEY, JSON.stringify({ flags })] as const
+    [STORAGE_KEY, JSON.stringify(stored)] as const
   );
-  await page.route(/\/flagpig\/api\/flags(\?.*)?$/, (route) =>
-    route.fulfill({ json: { flags } })
-  );
+  await page.route(/\/flagpig\/api\/flags(\?.*)?$/, async (route) => {
+    await options.after;
+    await route.fulfill({ json: { flags } });
+  });
 }

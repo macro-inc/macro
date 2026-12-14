@@ -107,7 +107,8 @@ struct CommandRow {
 }
 
 /// The commands sent to `COMPUTER`, by id, and the sockets whose presence
-/// a command is sent to: the one held for `COMPUTER`, serving `screen.identify`.
+/// a command is sent to: the one held for `COMPUTER`, serving what the harness
+/// sends as it connects (`screen.identify` and `browser.*`).
 struct FakeCommands(Arc<Mutex<HashMap<Uuid, CommandRow>>>, Arc<GuestSockets>);
 
 impl GuestCommandStore for FakeCommands {
@@ -120,7 +121,11 @@ impl GuestCommandStore for FakeCommands {
             .map(|connection| GuestPresence {
                 replica: self.1.replica,
                 connection,
-                capabilities: vec![Capability::ScreenIdentify],
+                capabilities: vec![
+                    Capability::ScreenIdentify,
+                    Capability::BrowserLease,
+                    Capability::BrowserNone,
+                ],
             }))
     }
 
@@ -194,12 +199,14 @@ impl GuestCommandStore for FakeCommands {
 }
 
 /// Keeps what is published, and forwards to the sockets it is given as the
-/// runtime bus would to this replica; nothing is subscribed here.
+/// runtime bus would to this replica; a command's waiters hear what is
+/// published about it from when they subscribe.
 #[derive(Default)]
-struct FakeBus(
-    Arc<Mutex<Vec<(Uuid, CommandEvent)>>>,
-    Option<Arc<GuestSockets>>,
-);
+struct FakeBus {
+    published: Arc<Mutex<Vec<(Uuid, CommandEvent)>>>,
+    sockets: Option<Arc<GuestSockets>>,
+    waiters: Mutex<Vec<(Uuid, tokio::sync::mpsc::UnboundedSender<CommandEvent>)>>,
+}
 
 impl GuestCommandBus for FakeBus {
     type Err = FakeError;
@@ -210,7 +217,7 @@ impl GuestCommandBus for FakeBus {
         presence: &GuestPresence,
         envelope: Envelope,
     ) -> Result<(), FakeError> {
-        if let Some(sockets) = &self.1 {
+        if let Some(sockets) = &self.sockets {
             sockets.send(computer_id, presence.connection, envelope);
         }
         Ok(())
@@ -218,13 +225,21 @@ impl GuestCommandBus for FakeBus {
 
     async fn subscribe(
         &self,
-        _id: Uuid,
+        id: Uuid,
     ) -> Result<futures::stream::BoxStream<'static, CommandEvent>, FakeError> {
-        Ok(futures::stream::pending().boxed())
+        let (waiter, mut events) = tokio::sync::mpsc::unbounded_channel();
+        self.waiters.lock().unwrap().push((id, waiter));
+        Ok(futures::stream::poll_fn(move |cx| events.poll_recv(cx)).boxed())
     }
 
     async fn publish(&self, id: Uuid, event: &CommandEvent) -> Result<(), FakeError> {
-        self.0.lock().unwrap().push((id, event.clone()));
+        self.published.lock().unwrap().push((id, event.clone()));
+        for (waiting, waiter) in self.waiters.lock().unwrap().iter() {
+            if *waiting == id {
+                // The waiter may have finished.
+                let _ = waiter.send(event.clone());
+            }
+        }
         Ok(())
     }
 }
@@ -278,9 +293,12 @@ async fn serve(verdict: ClaimVerdict) -> Served {
         Uuid::from_u128(7),
     )));
     let commands = FakeCommands(Arc::default(), Arc::clone(&sockets));
-    let bus = FakeBus(Arc::default(), Some(Arc::clone(&sockets)));
+    let bus = FakeBus {
+        sockets: Some(Arc::clone(&sockets)),
+        ..FakeBus::default()
+    };
     let rows = Arc::clone(&commands.0);
-    let published = Arc::clone(&bus.0);
+    let published = Arc::clone(&bus.published);
     let presence = Arc::new(RecordedPresence::default());
     let harness_asked = Arc::new(Mutex::new(Vec::new()));
     let asked = Arc::clone(&harness_asked);
@@ -533,17 +551,22 @@ async fn a_socket_without_this_protocols_hello_is_closed() {
     assert!(served.routes.sockets.live().is_empty());
 }
 
-/// Read until the harness sends a frame.
+/// Read until the harness sends a frame. Its pings never stop, so a frame that
+/// is never sent fails the test here instead of hanging it.
 async fn harness_frame(client: &mut Client) -> HarnessFrame {
-    loop {
-        match client.next().await {
-            Some(Ok(tungstenite::Message::Text(text))) => {
-                return serde_json::from_str(text.as_str()).unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            match client.next().await {
+                Some(Ok(tungstenite::Message::Text(text))) => {
+                    return serde_json::from_str(text.as_str()).unwrap();
+                }
+                Some(Ok(tungstenite::Message::Ping(_))) => {}
+                other => panic!("expected a frame, got {other:?}"),
             }
-            Some(Ok(tungstenite::Message::Ping(_))) => {}
-            other => panic!("expected a frame, got {other:?}"),
         }
-    }
+    })
+    .await
+    .expect("a frame from the harness")
 }
 
 fn guest_frame(frame: &GuestFrame) -> tungstenite::Message {

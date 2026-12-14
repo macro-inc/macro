@@ -81,6 +81,7 @@ const catalogTagSets = tagSets.map((set) => ({
       value: String(option.value.value),
     },
     color: option.color ?? null,
+    archived: false,
     createdAt: EPOCH,
     updatedAt: EPOCH,
   })),

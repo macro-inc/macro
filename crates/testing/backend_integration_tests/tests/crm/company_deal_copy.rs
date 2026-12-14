@@ -15,9 +15,7 @@ use entity_access_outbound::PgAccessRepository;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_event_broker_core::NoopMacroEventBroker;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
-use properties_core::{
-    PropertiesService, PropertiesServiceImpl, TagColor, database_cell_writer::DatabaseCellWriter,
-};
+use properties_core::{PropertiesService, PropertiesServiceImpl, TagColor};
 use properties_outbound::properties_pg_repo::PropertiesPgRepo;
 use properties_types::{EntityReference, EntityType, service::property_value::PropertyValue};
 use serde_json::{Value, json};
@@ -176,22 +174,33 @@ async fn company(pool: &PgPool, team: Uuid, hidden: bool) -> Uuid {
     id
 }
 
+/// Stores a property value as the code running at these tests' schemas did:
+/// today's writers also fill columns that later migrations add.
+async fn store_value(
+    pool: &PgPool,
+    entity_type: EntityType,
+    entity: Uuid,
+    definition: Uuid,
+    value: PropertyValue,
+) {
+    sqlx::query!(
+        "INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values) \
+         VALUES ($1, $2, $3, $4, $5) \
+         ON CONFLICT (entity_id, entity_type, property_definition_id) \
+         DO UPDATE SET values = EXCLUDED.values, updated_at = now()",
+        macro_uuid::generate_uuid_v7(),
+        entity.to_string(),
+        entity_type as EntityType,
+        definition,
+        serde_json::to_value(value).unwrap(),
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 async fn value(pool: &PgPool, company: Uuid, definition: Uuid, value: PropertyValue) {
-    let mut tx = pool.begin().await.unwrap();
-    PropertiesPgRepo::new(pool.clone())
-        .upsert_entity_property_in(
-            &mut tx,
-            &EntityReference {
-                entity_type: EntityType::Company,
-                entity_id: company.to_string(),
-                specific_message_id: None,
-            },
-            definition,
-            Some(value),
-        )
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    store_value(pool, EntityType::Company, company, definition, value).await;
 }
 
 /// Stores JSON that no current writer produces.
@@ -375,7 +384,8 @@ async fn copies_company_values_into_one_company_deals_pipeline(pool: PgPool) {
         "SELECT count(*) FROM entity_properties WHERE entity_type = 'COMPANY'"
     );
 
-    migrate(&pool).await.unwrap();
+    // Reads the pipeline through the current service below.
+    migrate_past_cleanup(&pool).await.unwrap();
 
     let [(pipeline, database, table)] = deal_pipelines(&pool, team).await[..] else {
         panic!("one Company deals pipeline");
@@ -1135,27 +1145,11 @@ async fn company_property_reads_hide_retired_deal_definitions_unconditionally(po
     .execute(&pool)
     .await
     .unwrap();
-    {
-        let mut tx = pool.begin().await.unwrap();
-        let repo = PropertiesPgRepo::new(pool.clone());
-        for (def_id, prop_value) in [
-            (deal_stage, PropertyValue::SelectOption(vec![stage_opt])),
-            (region, PropertyValue::Str("North".into())),
-        ] {
-            repo.upsert_entity_property_in(
-                &mut tx,
-                &EntityReference {
-                    entity_type: EntityType::Contact,
-                    entity_id: contact_id.to_string(),
-                    specific_message_id: None,
-                },
-                def_id,
-                Some(prop_value),
-            )
-            .await
-            .unwrap();
-        }
-        tx.commit().await.unwrap();
+    for (def_id, prop_value) in [
+        (deal_stage, PropertyValue::SelectOption(vec![stage_opt])),
+        (region, PropertyValue::Str("North".into())),
+    ] {
+        store_value(&pool, EntityType::Contact, contact_id, def_id, prop_value).await;
     }
 
     migrate_past_cleanup(&pool).await.unwrap();
@@ -1274,30 +1268,21 @@ async fn company_property_reads_hide_retired_deal_definitions_unconditionally(po
     .execute(&pool)
     .await
     .unwrap();
-    {
-        let mut tx = pool.begin().await.unwrap();
-        let repo = PropertiesPgRepo::new(pool.clone());
-        for (def_id, prop_value) in [
-            (
-                unrecorded_deal_stage,
-                PropertyValue::SelectOption(vec![unrecorded_opt]),
-            ),
-            (other_region, PropertyValue::Str("Central".into())),
-        ] {
-            repo.upsert_entity_property_in(
-                &mut tx,
-                &EntityReference {
-                    entity_type: EntityType::Contact,
-                    entity_id: other_contact.to_string(),
-                    specific_message_id: None,
-                },
-                def_id,
-                Some(prop_value),
-            )
-            .await
-            .unwrap();
-        }
-        tx.commit().await.unwrap();
+    for (def_id, prop_value) in [
+        (
+            unrecorded_deal_stage,
+            PropertyValue::SelectOption(vec![unrecorded_opt]),
+        ),
+        (other_region, PropertyValue::Str("Central".into())),
+    ] {
+        store_value(
+            &pool,
+            EntityType::Contact,
+            other_contact,
+            def_id,
+            prop_value,
+        )
+        .await;
     }
 
     let service = properties_service(&pool);

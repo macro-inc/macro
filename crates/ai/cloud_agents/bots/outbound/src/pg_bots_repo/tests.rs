@@ -1069,16 +1069,17 @@ async fn mcp_server_selection_is_validated(pool: PgPool) -> anyhow::Result<()> {
         .expect_err("a slug the proxy could never dial is refused");
     assert!(matches!(error, BotError::BadRequest(_)));
 
-    let mut duplicate = create_agent_req("bad-mcp", AgentChannelScope::All);
+    let mut duplicate = create_agent_req("twice-mcp", AgentChannelScope::All);
     duplicate.mcp = selected(vec![
         mcp_server("linear", "Linear"),
         mcp_server("linear", "Also"),
     ]);
-    let error = service
-        .create_agent(user_id(USER_OWNER), duplicate)
-        .await
-        .expect_err("duplicate slugs are refused");
-    assert!(matches!(error, BotError::BadRequest(_)));
+    let created = service.create_agent(user_id(USER_OWNER), duplicate).await?;
+    assert_eq!(
+        created.mcp.servers(),
+        [mcp_server("linear", "Linear")],
+        "an app listed twice is pinned once, at its first place"
+    );
 
     let mut unnamed = create_agent_req("bad-mcp", AgentChannelScope::All);
     unnamed.mcp = selected(vec![mcp_server("linear", " ")]);

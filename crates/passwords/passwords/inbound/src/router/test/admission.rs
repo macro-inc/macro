@@ -4,7 +4,7 @@ use super::*;
 fn tested_inventory_matches_every_registered_public_method_including_head() {
     use std::collections::BTreeSet;
     let source = include_str!("../../router.rs")
-        .split("/// Internal lifecycle routes")
+        .split(".with_state(")
         .next()
         .unwrap();
     let mut registered = BTreeSet::new();

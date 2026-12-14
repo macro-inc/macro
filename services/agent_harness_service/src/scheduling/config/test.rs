@@ -69,8 +69,8 @@ fn ai_usage_enforcement_defaults_off_and_requires_a_boolean() {
     }
 }
 
-#[test]
-fn settlement_requests_require_billing_enabled() {
+#[tokio::test]
+async fn settlement_requests_require_billing_enabled() {
     use ai_billing_outbound::composition::SettlementRoute;
 
     // Billing off sends no settlement requests.

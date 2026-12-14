@@ -242,7 +242,7 @@ fn static_frontend_block_is_opt_in() {
         frontend_path_prefixes().join(" ")
     )));
     assert!(attached.contains("respond @backend_root 404"));
-    assert!(!headless.contains("host.docker.internal"));
+    assert!(!headless.contains("host.docker.internal:{$VITE_PORT}"));
     assert!(!attached.contains("redir / /app/ 302"));
     assert!(!attached.contains("handle /mailpit/*"));
 

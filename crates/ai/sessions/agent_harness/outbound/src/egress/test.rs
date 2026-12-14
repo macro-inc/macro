@@ -367,7 +367,9 @@ fn the_egress_environment_does_not_print_its_secrets() {
         environment,
         [
             "MACRO_EGRESS_URL".to_owned(),
-            "MACRO_SESSION_TOKEN".to_owned()
+            "MACRO_SESSION_TOKEN".to_owned(),
+            "ANTHROPIC_API_KEY".to_owned(),
+            "OPENCODE_CONFIG_CONTENT".to_owned(),
         ]
     );
 }

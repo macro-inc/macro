@@ -21,10 +21,6 @@ use {
     entity_access_core::service::EntityAccessServiceImpl,
 };
 use {
-    properties_core::database_cell_writer::DatabaseCellWriter,
-    properties_outbound::properties_pg_repo::PropertiesPgRepo,
-};
-use {
     system_properties_core::model::StageOption, system_properties_core::model::SystemPropertyKey,
 };
 
@@ -117,22 +113,23 @@ async fn company(pool: &PgPool, team: Uuid, hidden: bool) -> Uuid {
     id
 }
 
+/// Stores a property value as the code running at these tests' schemas did:
+/// today's writers also fill columns that later migrations add.
 async fn value(pool: &PgPool, company: Uuid, definition: Uuid, value: PropertyValue) {
-    let mut tx = pool.begin().await.unwrap();
-    PropertiesPgRepo::new(pool.clone())
-        .upsert_entity_property_in(
-            &mut tx,
-            &EntityReference {
-                entity_type: EntityType::Company,
-                entity_id: company.to_string(),
-                specific_message_id: None,
-            },
-            definition,
-            Some(value),
-        )
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    sqlx::query!(
+        "INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values) \
+         VALUES ($1, $2, $3, $4, $5) \
+         ON CONFLICT (entity_id, entity_type, property_definition_id) \
+         DO UPDATE SET values = EXCLUDED.values, updated_at = now()",
+        macro_uuid::generate_uuid_v7(),
+        company.to_string(),
+        EntityType::Company as EntityType,
+        definition,
+        serde_json::to_value(value).unwrap(),
+    )
+    .execute(pool)
+    .await
+    .unwrap();
 }
 
 async fn stage(pool: &PgPool, company: Uuid, option: StageOption) {

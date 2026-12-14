@@ -288,7 +288,7 @@ fn loaded_matches_carry_their_parameters_and_the_rest_do_not() {
             .results
             .iter()
             .chain(&loaded.loaded)
-            .all(|tool| tool.parameters == Some(serde_json::json!(true))),
+            .all(|tool| tool.parameters == Some(Schema::default().to_value())),
         "{searched:?} {loaded:?}"
     );
     assert!(

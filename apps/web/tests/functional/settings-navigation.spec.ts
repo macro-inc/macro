@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { routeFlagPig } from '../flagpig-fake';
 
 const fixture = '/tests/functional/settings-navigation/index.html';
 
@@ -125,9 +126,6 @@ for (const theme of ['dark', 'light']) {
         ? route.continue()
         : route.abort();
     });
-    await page.route('**/launcher-flags', (route) =>
-      route.fulfill({ body: 'off' })
-    );
     await openFixture(page, 1440, 900, `${fixture}?launcher&theme=${theme}`);
 
     const workspace = page.locator('[data-launcher-fixture]');
@@ -189,10 +187,11 @@ for (const theme of ['dark', 'light']) {
     }, info) => {
       const flagsResponse = Promise.withResolvers<void>();
       const layoutResponse = Promise.withResolvers<void>();
-      await page.route('**/launcher-flags', async (route) => {
-        await flagsResponse.promise;
-        await route.fulfill({ body: flags === 'off' ? 'off' : 'on' });
-      });
+      await routeFlagPig(
+        page,
+        { 'enable-carousel-create-menu': flags !== 'off' },
+        flags === 'late' ? { after: flagsResponse.promise } : {}
+      );
       // Keep the old first-open chunks pending. The fixed launcher can render
       // without either request. When flags arrive during the first open,
       // keep the current menu and apply the new layout on the next open.
@@ -205,8 +204,6 @@ for (const theme of ['dark', 'light']) {
         await layoutResponse.promise;
         await route.continue();
       });
-
-      if (flags !== 'late') flagsResponse.resolve();
 
       try {
         await openFixture(
