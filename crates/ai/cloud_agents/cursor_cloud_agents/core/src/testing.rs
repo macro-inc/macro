@@ -1,4 +1,4 @@
-//! In-memory port implementations and recorded fixtures, for tests.
+//! In-memory port implementations for tests.
 
 use crate::artifact::{ArtifactListing, FetchedArtifact};
 use crate::event::CursorEvent;
@@ -16,11 +16,11 @@ use futures::Stream;
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 
-/// The recorded-SSE corpus directory. Test-only: `env!("CARGO_MANIFEST_DIR")`
-/// in the library would compile this checkout's absolute path into it, so it
-/// (and every crate above it) would never share a kache entry across machines.
+/// The recorded SSE corpus directory. Keep its absolute path in the unit-test
+/// binary so worktrees can share the library with `test-utils` enabled.
+#[cfg(test)]
 #[must_use]
-pub fn fixtures_dir() -> std::path::PathBuf {
+pub(crate) fn fixtures_dir() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("fixtures")
         .join("real")
@@ -32,16 +32,18 @@ pub fn fixtures_dir() -> std::path::PathBuf {
 /// # Panics
 /// On an unreadable file — fixtures are part of the test suite, and a broken
 /// one should fail loudly.
+#[cfg(test)]
 #[must_use]
-pub fn fixture_sse(name: &str) -> String {
+pub(crate) fn fixture_sse(name: &str) -> String {
     let path = fixtures_dir().join(name);
     std::fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()))
 }
 
 /// Load original complete SSE records without decoding their payloads.
+#[cfg(test)]
 #[must_use]
-pub fn fixture_records(name: &str) -> Vec<NativeRecord> {
+pub(crate) fn fixture_records(name: &str) -> Vec<NativeRecord> {
     crate::replay::records(&fixture_sse(name))
 }
 

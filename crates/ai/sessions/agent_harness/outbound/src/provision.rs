@@ -22,10 +22,7 @@ pub const SIDECAR_PORT: u16 = 8700;
 pub const SESSION_LABEL: &str = "macro.agent_session_id";
 
 /// Readiness recipe baked alongside the harness container.
-const ENSURE_READY_SCRIPT: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../container/ensure_ready.sh"
-));
+const ENSURE_READY_SCRIPT: &str = include_str!("../../container/ensure_ready.sh");
 
 #[cfg(test)]
 mod test;

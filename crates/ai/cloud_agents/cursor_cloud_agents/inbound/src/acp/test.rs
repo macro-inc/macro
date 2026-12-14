@@ -1535,7 +1535,8 @@ async fn load_queues_all_native_history_before_its_response_and_repeats_without_
         status: RunStatus::Finished,
     }]);
     let tx = cursor.script_raw_stream();
-    for event in cursor_cloud_agents_core::testing::fixture_records("file_operations.sse") {
+    let fixture = include_str!("../../../core/fixtures/real/file_operations.sse");
+    for event in cursor_cloud_agents_core::replay::records(fixture) {
         tx.send(event).unwrap();
     }
     drop(tx);

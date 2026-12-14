@@ -13,8 +13,7 @@ use serde::Deserialize;
 mod test;
 
 /// Checked-in size table. UI, justfile, and CI read the same file.
-pub(crate) const SANDBOX_SIZES_JSON: &str =
-    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/sandbox_sizes.json"));
+pub(crate) const SANDBOX_SIZES_JSON: &str = include_str!("../sandbox_sizes.json");
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]

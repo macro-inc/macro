@@ -22,9 +22,10 @@ fn main() -> io::Result<()> {
     files.sort();
 
     let mut source = String::from("&[\n");
-    for (relative, absolute, executable) in files {
+    // Keep absolute checkout paths out of the generated Rust source.
+    for (relative, contents, executable) in files {
         source.push_str(&format!(
-            "TemplateFile {{ path: {relative:?}, contents: include_str!({absolute:?}), executable: {executable} }},\n"
+            "TemplateFile {{ path: {relative:?}, contents: {contents:?}, executable: {executable} }},\n"
         ));
     }
     source.push_str("]\n");
@@ -56,12 +57,9 @@ fn collect(
                 .map_err(io::Error::other)?
                 .to_str()
                 .ok_or_else(|| io::Error::other("non-UTF-8 template path"))?;
-            let absolute = path
-                .to_str()
-                .ok_or_else(|| io::Error::other("non-UTF-8 template path"))?;
             files.push((
                 relative.replace('\\', "/"),
-                absolute.to_owned(),
+                fs::read_to_string(&path)?,
                 metadata.permissions().mode() & 0o111 != 0,
             ));
         } else {
