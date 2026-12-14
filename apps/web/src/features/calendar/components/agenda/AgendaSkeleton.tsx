@@ -31,9 +31,17 @@ export function AgendaSkeletonRows() {
 }
 
 /** Keeps route loading at the same heading, time-column and event-row geometry. */
-export function AgendaSkeleton() {
+export function AgendaSkeleton(props: { immediate?: boolean }) {
   return (
-    <Skeleton.Root label={t('common.loading')} class="w-full overflow-hidden">
+    <Skeleton.Root
+      label={t('common.loading')}
+      delay={props.immediate ? 0 : undefined}
+      class={
+        props.immediate
+          ? 'w-full overflow-hidden animate-none!'
+          : 'w-full overflow-hidden'
+      }
+    >
       <div class="flex flex-col gap-6">
         <For each={[0, 1, 2]}>
           {() => (

@@ -1,6 +1,6 @@
 # SnapPager
 
-Seven persistent calendar slots over a 2,001-position native horizontal snap track.
+Seven persistent calendar slots over a native horizontal snap track.
 
 ```tsx
 import { For } from 'solid-js';
@@ -50,7 +50,7 @@ Keep static page content inert throughout movement; enable only settled controls
   commands advance immediately. Commands supersede active native momentum;
   stale momentum stays suppressed until physical quiet or a fresh contact.
 - Native motion does not write `scrollLeft` while held or moving, except the
-  touch-only safety clamp when a fling outruns the mounted frames.
+  touch safety clamp and rebasing on a complete page at the touch track edge.
   After desktop wheel or mouse motion is quiet, a fractional resting offset
   realigns to the nearest page. Touch keeps mandatory native snapping, and
   queued commands take priority over that correction. Idle track-boundary
@@ -62,5 +62,6 @@ Keep static page content inert throughout movement; enable only settled controls
   request. Settlement callbacks can replace or reset navigation; stale
   continuations do not run afterward.
 - Locking disables paging. Unlocking realigns after native motion ends.
-- The fixed snap markers add 2,001 lightweight DOM nodes. Measure slot updates,
-  natural frames, and caller-owned live-grid range/event updates separately.
+- Desktop keeps 2,001 stationary snap targets. Touch uses 41, recenters
+  at idle after ten pages and can rebase at a fully aligned page near
+  either edge during a long sequence of flings. Neither changes the date.

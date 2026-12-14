@@ -1,3 +1,4 @@
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import {
   type Accessor,
   batch,
@@ -14,8 +15,8 @@ import {
 import { createStore } from 'solid-js/store';
 import './snap-pager.css';
 
-const TRACK_MIDDLE = 1000;
-const TRACK_PAGES = TRACK_MIDDLE * 2 + 1;
+const DESKTOP_RADIUS = 1000;
+const TOUCH_RADIUS = 20;
 const SLOT_COUNT = 7;
 const INITIAL_POSITIONS = [0, -1, 1, -2, 2, -3, 3];
 const QUIET_MS = 350;
@@ -24,7 +25,14 @@ const DIRECTION_LOCK_DISTANCE = 8;
 const HORIZONTAL_DIRECTION_RATIO = 1.5;
 const WHEEL_LINE_HEIGHT = 16;
 // These stationary snap areas never change identity when a calendar slot moves.
-const snapMarkers = Array.from({ length: TRACK_PAGES }, (_, index) => index);
+const DESKTOP_MARKERS = Array.from(
+  { length: DESKTOP_RADIUS * 2 + 1 },
+  (_, index) => index
+);
+const TOUCH_MARKERS = Array.from(
+  { length: TOUCH_RADIUS * 2 + 1 },
+  (_, index) => index
+);
 
 // CSS sizes each page to the viewport's fractional width and places page N at
 // N widths, so offsets use that width. clientWidth rounds it, which put page
@@ -49,11 +57,14 @@ export interface SnapPage {
 }
 
 export type SnapPagerOptions = {
+  touch?: boolean;
   onSettle?: (moved: number) => void;
   onNavigationCancel?: () => void;
 };
 
 export type SnapPagerController = {
+  markers: readonly number[];
+  middle: number;
   pages: Accessor<readonly SnapPage[]>;
   activePage: Accessor<number>;
   position: Accessor<number>;
@@ -74,10 +85,15 @@ export type SnapPagerController = {
   trackOrigin: Accessor<number>;
 };
 
-/** Seven persistent pages on a native, 2,001-position snap track. */
+/** Seven persistent pages on a stationary native snap track. */
 export function createSnapPager(
   options: SnapPagerOptions = {}
 ): SnapPagerController {
+  // WebKit lays out every snap target on each forced grid measurement.
+  // Keep a fixed set for the lifetime of the viewport: changing the set
+  // mid-gesture can make WebKit snap to the wrong page.
+  const touch = options.touch ?? isTouchDevice();
+  const middle = touch ? TOUCH_RADIUS : DESKTOP_RADIUS;
   const [state, setState] = createStore<PagerState>({
     position: 0,
     fractionalPosition: 0,
@@ -156,8 +172,7 @@ export function createSnapPager(
     !locked();
   const logicalLeft = () =>
     viewport
-      ? (TRACK_MIDDLE + fractionalPosition() - trackOrigin()) *
-        pageWidth(viewport)
+      ? (middle + fractionalPosition() - trackOrigin()) * pageWidth(viewport)
       : 0;
 
   const held = () => touchHeld || pointerHeld;
@@ -206,7 +221,7 @@ export function createSnapPager(
       }
       return;
     }
-    let fractional = trackOrigin() + left / pageWidth(element) - TRACK_MIDDLE;
+    let fractional = trackOrigin() + left / pageWidth(element) - middle;
     if (touchGesture) {
       const rendered = pages.map((page) => page.position());
       const bounded = Math.max(
@@ -217,15 +232,24 @@ export function createSnapPager(
         // A compositor fling can outrun the mounted window between samples.
         // Stop at a complete frame, then extend the window before further motion.
         fractional = bounded;
-        left = (TRACK_MIDDLE + bounded - trackOrigin()) * pageWidth(element);
+        left = (middle + bounded - trackOrigin()) * pageWidth(element);
         element.scrollLeft = left;
       }
     }
     const center = Math.round(fractional);
+    // Repeated flings can reach the edge without ever going idle. Rebase
+    // only on a complete page, with room for the next three-slot fling.
+    const atEdge = touch && Math.abs(center - trackOrigin()) >= middle - 3;
+    const realign = atEdge && Math.abs(fractional - center) * width < 1;
     batch(() => {
       assign(center);
-      setFractionalPosition(fractional);
+      setFractionalPosition(realign ? center : fractional);
+      if (realign) setTrackOrigin(center);
     });
+    if (realign) {
+      element.scrollLeft = middle * width;
+      left = element.scrollLeft;
+    }
     if (left !== lastLeft) {
       lastLeft = left;
       lastMoveAt = Date.now();
@@ -250,18 +274,16 @@ export function createSnapPager(
     if (!element?.clientWidth || nativeScrolling() || held() || locked())
       return;
     const relative = position() - trackOrigin();
-    if (Math.abs(relative) < 900) return;
-    // Only idle track boundaries move the physical origin. Markers stay fixed.
+    if (Math.abs(relative) < (touch ? 10 : 900)) return;
     setTrackOrigin(position());
-    element.scrollLeft = TRACK_MIDDLE * pageWidth(element);
+    element.scrollLeft = middle * pageWidth(element);
     lastLeft = element.scrollLeft;
   };
 
   const writeTarget = (target: number) => {
     const element = viewport;
     if (!element?.clientWidth) return;
-    element.scrollLeft =
-      (TRACK_MIDDLE + target - trackOrigin()) * pageWidth(element);
+    element.scrollLeft = (middle + target - trackOrigin()) * pageWidth(element);
     sample();
     lastMoveAt = Date.now();
     startFrame();
@@ -273,7 +295,7 @@ export function createSnapPager(
       width = pageWidth(viewport);
       resizePending = false;
       viewport.scrollLeft =
-        (TRACK_MIDDLE + fractionalPosition() - trackOrigin()) * width;
+        (middle + fractionalPosition() - trackOrigin()) * width;
       lastLeft = viewport.scrollLeft;
     }
     if (needsAlignment && !locked()) {
@@ -493,6 +515,8 @@ export function createSnapPager(
     // A command supersedes motion, but does not release a physical contact.
     if (suppressMomentum || nativeScrolling() || held()) suppressOldMomentum();
     batch(() => {
+      if (touch && Math.abs(target - trackOrigin()) >= middle)
+        setTrackOrigin(target);
       assign(target);
       setFractionalPosition(target);
       setNativeScrolling(false);
@@ -545,7 +569,7 @@ export function createSnapPager(
     const preserved = commandTarget ?? fractionalPosition();
     width = nextWidth;
     resizePending = false;
-    viewport.scrollLeft = (TRACK_MIDDLE + preserved - trackOrigin()) * width;
+    viewport.scrollLeft = (middle + preserved - trackOrigin()) * width;
     lastLeft = viewport.scrollLeft;
     sample();
     if (commandTarget !== undefined) {
@@ -555,6 +579,8 @@ export function createSnapPager(
   };
 
   return {
+    middle,
+    markers: touch ? TOUCH_MARKERS : DESKTOP_MARKERS,
     pages: () => pages,
     activePage,
     position,
@@ -592,7 +618,7 @@ export function createSnapPager(
         setPhase('idle');
       });
       if (viewport?.clientWidth) {
-        viewport.scrollLeft = TRACK_MIDDLE * pageWidth(viewport);
+        viewport.scrollLeft = middle * pageWidth(viewport);
         lastLeft = viewport.scrollLeft;
       }
     },
@@ -635,7 +661,7 @@ export function createSnapPager(
       if (width) {
         initialScroll = true;
         element.scrollLeft =
-          (TRACK_MIDDLE + fractionalPosition() - trackOrigin()) * width;
+          (middle + fractionalPosition() - trackOrigin()) * width;
         lastLeft = element.scrollLeft;
       }
       return () => detach(element);
@@ -696,9 +722,12 @@ export function SnapPagerViewport(props: SnapPagerViewportProps) {
         'snap-pager-locked': controller.locked(),
       }}
     >
-      <div class="snap-pager-rail">
+      <div
+        class="snap-pager-rail"
+        style={{ '--snap-pages': controller.markers.length }}
+      >
         <div class="snap-pager-markers" aria-hidden="true">
-          <For each={snapMarkers}>
+          <For each={controller.markers}>
             {(index) => (
               <div
                 class="snap-pager-marker"
@@ -726,7 +755,7 @@ export function SnapPagerPage(props: SnapPagerPageProps) {
     <div
       class={`snap-pager-page ${props.class ?? ''}`}
       style={{
-        left: `calc(${1000 + props.page.position() - controller.trackOrigin()} * 100% / 2001)`,
+        left: `calc(${controller.middle + props.page.position() - controller.trackOrigin()} * 100% / var(--snap-pages))`,
         // All seven frames stay laid out, including the safety-edge pages.
         // A fast touch fling can reach those pages before the next sample.
       }}

@@ -1,3 +1,4 @@
+import { Telemetry } from '@macro-inc/observability';
 import { z } from 'zod';
 import { frontendInstanceId } from './frontend-instance';
 import { onPerfMark } from './perf-marks';
@@ -15,7 +16,7 @@ import { onPerfMark } from './perf-marks';
  */
 const KEY = 'macro-launch-checkpoint';
 const HEARTBEAT_MS = 15_000;
-// A heartbeat this much later than due was a stall of the page itself.
+const PROBE_MS = 1_000;
 const STALL_THRESHOLD_MS = 2_000;
 // Long enough for this launch's telemetry to leave before the record goes.
 const REPORTED_AFTER_MS = 20_000;
@@ -42,6 +43,8 @@ const launchSchema = z.object({
   cacheOpen: codeName.optional(),
   cacheOpenAtMs: time.optional(),
   longestStallMs: time.optional(),
+  longestStallRoute: codeName.optional(),
+  longestStallPhase: codeName.optional(),
   bundleReloadSource: codeName.optional(),
   bundleReloadFromVersion: z.string().max(64).optional(),
 });
@@ -158,22 +161,57 @@ export function startLaunchCheckpoint({
     write();
   };
 
-  let lastBeat = elapsed();
-  const heartbeat = () => {
-    const at = elapsed();
-    const late = at - lastBeat - HEARTBEAT_MS;
-    lastBeat = at;
-    if (!visible()) return;
-    if (late > STALL_THRESHOLD_MS)
-      checkpoint.current.longestStallMs = Math.max(
-        checkpoint.current.longestStallMs ?? 0,
-        Math.round(late)
-      );
+  let lastProbe = elapsed();
+  let lastHeartbeat = lastProbe;
+  // A phase change can run before the overdue timer. Attribute the gap to
+  // the work that just finished, then consume it so the timer cannot repeat it.
+  const recordStall = (at: number) => {
+    const late = at - lastProbe - PROBE_MS;
+    const current = checkpoint.current;
+    if (
+      late <= STALL_THRESHOLD_MS ||
+      current.exited ||
+      !current.visible ||
+      !visible()
+    )
+      return;
+    lastProbe = at;
+    const duration = Math.round(late);
+    if (duration > (current.longestStallMs ?? 0)) {
+      current.longestStallMs = duration;
+      current.longestStallRoute = current.route;
+      current.longestStallPhase = current.phase;
+    }
     seen();
+    lastHeartbeat = at;
+    Telemetry.recordSample(
+      'native.webview.stall',
+      {
+        'route.id': current.route,
+        'launch.phase': current.phase,
+        'stall.duration_ms': duration,
+      },
+      current.seenAtMs
+    );
+  };
+  const probe = () => {
+    const at = elapsed();
+    recordStall(at);
+    lastProbe = at;
+    // Sample every second, but keep healthy storage writes on the slow beat.
+    if (
+      at - lastHeartbeat >= HEARTBEAT_MS &&
+      visible() &&
+      !checkpoint.current.exited
+    ) {
+      lastHeartbeat = at;
+      seen();
+    }
   };
   const visibility = () => {
     // A hidden page's timers stop; its gap is not a stall.
-    lastBeat = elapsed();
+    lastProbe = elapsed();
+    lastHeartbeat = lastProbe;
     checkpoint.current.visible = visible();
     seen();
   };
@@ -194,6 +232,7 @@ export function startLaunchCheckpoint({
   };
   const phase = (name: string) => {
     if (!codeName.safeParse(name).success) return;
+    recordStall(elapsed());
     const at = now();
     checkpoint.current.phase = name;
     checkpoint.current.phaseAtMs = at;
@@ -206,11 +245,12 @@ export function startLaunchCheckpoint({
   };
   const route = (name: string) => {
     if (!codeName.safeParse(name).success) return;
+    recordStall(elapsed());
     checkpoint.current.route = name;
     seen();
   };
 
-  const beat = timers.setInterval(heartbeat, HEARTBEAT_MS);
+  const beat = timers.setInterval(probe, PROBE_MS);
   const settling = new Set<unknown>();
   const stopMarks = onPerfMark(phase);
   recordRoute = route;

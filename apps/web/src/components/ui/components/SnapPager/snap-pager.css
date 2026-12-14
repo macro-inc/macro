@@ -18,7 +18,7 @@
 
 .snap-pager-rail {
   position: relative;
-  width: 200100%;
+  width: calc(var(--snap-pages) * 100%);
   height: 100%;
   overflow-anchor: none;
 }
@@ -34,12 +34,12 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  width: calc(100% / 2001);
+  width: calc(100% / var(--snap-pages));
   min-width: 0;
 }
 
 .snap-pager-marker {
-  left: calc(var(--snap-marker-position) * 100% / 2001);
+  left: calc(var(--snap-marker-position) * 100% / var(--snap-pages));
   scroll-snap-align: start;
 }
 

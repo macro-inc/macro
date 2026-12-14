@@ -167,6 +167,8 @@ export function previousLaunchAttributes(
         : previous.seenAtMs - previous.cacheOpenAtMs,
     previous_launch_silent_ms: now - previous.seenAtMs,
     previous_launch_longest_stall_ms: previous.longestStallMs,
+    previous_launch_longest_stall_route: previous.longestStallRoute,
+    previous_launch_longest_stall_phase: previous.longestStallPhase,
     previous_launch_bundle_reload_source: previous.bundleReloadSource,
     previous_launch_bundle_reload_from_version:
       previous.bundleReloadFromVersion,

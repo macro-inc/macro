@@ -1,11 +1,16 @@
+import { onPerfMark } from '@app/observability/perf-marks';
 import { paneRoute } from '@app/routes/app-route';
 import type {
   SplitHandle,
   SplitManager,
 } from '@components/app/split-layout/layoutManager';
-import { describe, expect, it, vi } from 'vitest';
+import { calendarKeys } from '@queries/calendar/keys';
+import { QueryClient } from '@tanstack/solid-query';
+import { createRoot, onCleanup } from 'solid-js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultEditorInitialValues } from '../calendar/components/composer/event-form-model';
 import { calendarViewContent, openCalendarView } from './calendar-navigation';
+import { createCalendarOpening } from './calendar-opening';
 
 describe('Calendar view navigation', () => {
   it('builds route-backed component content', () => {
@@ -133,5 +138,87 @@ describe('Calendar view navigation', () => {
 
     expect(openCalendarView({}, { manager: opened })).toBe(true);
     expect(openCalendarView({}, { manager: unavailable })).toBe(false);
+  });
+});
+
+describe('Opening Calendar', () => {
+  function openCalendar(native: boolean) {
+    return createRoot((dispose) => {
+      const client = new QueryClient();
+      const marks: string[] = [];
+      onCleanup(onPerfMark((name) => marks.push(name)));
+      const stage = createCalendarOpening(native ? client : undefined);
+      const read = (queryKey: readonly unknown[]) =>
+        client.fetchQuery({ queryKey, queryFn: async () => [] });
+      return { stage, marks, read, dispose };
+    });
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal('requestAnimationFrame', (fn: FrameRequestCallback) =>
+      setTimeout(fn, 16)
+    );
+    vi.stubGlobal('cancelAnimationFrame', clearTimeout);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('gives touch a paint before each build without marking browser opens', () => {
+    const { stage, marks, dispose } = openCalendar(false);
+    try {
+      expect(stage()).toBe('placeholder');
+      vi.advanceTimersByTime(16);
+      expect(stage()).toBe('placeholder');
+      for (const name of ['shell', 'page', 'grid']) {
+        vi.advanceTimersByTime(17);
+        expect(stage()).toBe(name);
+      }
+      expect(marks).toEqual([]);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('records only the first occurrences fetch during a native open', async () => {
+    const { read, marks, dispose } = openCalendar(true);
+    try {
+      vi.advanceTimersByTime(34);
+      await read(['other']);
+      await read(calendarKeys.occurrences('one', undefined).queryKey);
+      await read(calendarKeys.occurrences('two', undefined).queryKey);
+      vi.advanceTimersByTime(17);
+      expect(marks).toEqual([
+        'calendar.view-loaded',
+        'calendar.skeleton-painted',
+        'calendar.pages-staged',
+        'calendar.occurrences-started',
+        'calendar.occurrences-answered',
+        'calendar.mounted',
+      ]);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('ignores later preloads when opening on fresh data', async () => {
+    const { read, marks, dispose } = openCalendar(true);
+    try {
+      vi.advanceTimersByTime(60);
+      await read(calendarKeys.occurrences('one', undefined).queryKey);
+      expect(marks.at(-1)).toBe('calendar.mounted');
+    } finally {
+      dispose();
+    }
+  });
+
+  it('cancels the pending build on navigation', () => {
+    const { stage, dispose } = openCalendar(true);
+    vi.advanceTimersByTime(16);
+    dispose();
+    vi.advanceTimersByTime(100);
+    expect(stage()).toBe('placeholder');
   });
 });

@@ -31,6 +31,7 @@ describe('SnapPager at a fractional viewport width', () => {
     const pager = createSnapPager();
     const detach = pager.attachViewport(viewport);
     try {
+      expect(pager.markers).toHaveLength(2001);
       expect(viewport.scrollLeft).toBeCloseTo(1000 * WIDTH, 3);
       pager.next();
       expect(pager.phase()).toBe('idle');
@@ -666,3 +667,39 @@ describe('SnapPager gesture settlement', () => {
     }
   });
 });
+
+it.each([-1, 1])(
+  'keeps touch flings on the track before idle recenter (%i)',
+  (direction) => {
+    const viewport = fractionalViewport();
+    const pager = createSnapPager({ touch: true });
+    const detach = pager.attachViewport(viewport);
+    try {
+      expect(pager.markers).toHaveLength(41);
+      viewport.dispatchEvent(new Event('touchstart'));
+      for (let step = 1; step <= 16; step++) {
+        const next = Math.round(viewport.scrollLeft / WIDTH) + direction * 3;
+        expect(pager.markers).toContain(next);
+        viewport.scrollLeft = next * WIDTH;
+        viewport.dispatchEvent(new Event('scroll'));
+        expect(pager.position()).toBe(direction * step * 3);
+        expect(pager.pages()[pager.activePage()].position()).toBe(
+          pager.position()
+        );
+      }
+      expect(pager.trackOrigin()).toBe(direction * 36);
+      window.dispatchEvent(
+        Object.assign(new Event('touchend'), { touches: [] })
+      );
+      vi.advanceTimersByTime(400);
+      expect(pager.position()).toBe(direction * 48);
+      expect(pager.trackOrigin()).toBe(pager.position());
+      expect(viewport.scrollLeft).toBeCloseTo(20 * WIDTH, 3);
+      pager.goTo(-direction * 48);
+      expect(pager.position()).toBe(0);
+      expect(viewport.scrollLeft).toBeCloseTo(20 * WIDTH, 3);
+    } finally {
+      detach();
+    }
+  }
+);

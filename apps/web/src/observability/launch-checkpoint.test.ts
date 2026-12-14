@@ -1,3 +1,4 @@
+import { Telemetry } from '@macro-inc/observability';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { frontendInstanceId } from './frontend-instance';
 import {
@@ -83,6 +84,7 @@ beforeEach(() => {
 afterEach(() => {
   started?.dispose();
   started = undefined;
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -145,26 +147,78 @@ it('keeps the last route, the last phase and how far the cache open got', () => 
   });
 });
 
-it('counts a late heartbeat on screen as a stall, but not a hidden gap or a clock jump', () => {
+it('writes a stall before the slow heartbeat and keeps its phase across navigation', () => {
+  const samples = vi.spyOn(Telemetry, 'recordSample');
   start();
-  advance(15_000);
-  expect(saved().current.longestStallMs).toBeUndefined();
+  recordLaunchRoute('view-calendar');
+  perfMark('calendar.pages-staged');
+  const before = saved().current.seenAtMs;
+  advance(1000);
+  expect(saved().current.seenAtMs).toBe(before);
 
-  advance(15_000, 5_000);
-  expect(saved().current.longestStallMs).toBe(5_000);
+  advance(1000, 4_000);
+  expect(saved().current).toMatchObject({
+    longestStallMs: 4_000,
+    longestStallRoute: 'view-calendar',
+    longestStallPhase: 'calendar.pages-staged',
+  });
+  perfMark('calendar.mounted');
+  recordLaunchRoute('view-home');
+  perfMark('route.matched');
+  advance(1000, 2_000);
+  advance(1000, 2_001);
+  expect(samples.mock.calls.map(([name, fields]) => [name, fields])).toEqual([
+    [
+      'native.webview.stall',
+      {
+        'route.id': 'view-calendar',
+        'launch.phase': 'calendar.pages-staged',
+        'stall.duration_ms': 4_000,
+      },
+    ],
+    [
+      'native.webview.stall',
+      {
+        'route.id': 'view-home',
+        'launch.phase': 'route.matched',
+        'stall.duration_ms': 2_001,
+      },
+    ],
+  ]);
+  expect(saved().current.longestStallPhase).toBe('calendar.pages-staged');
+  expect(saved().current.longestStallRoute).toBe('view-calendar');
+});
 
+it('attributes a stall ending before the timer fires to the previous phase exactly once', () => {
+  const samples = vi.spyOn(Telemetry, 'recordSample');
+  start();
+  perfMark('calendar.view-loaded');
+  monotonicMs += 6_000;
+  perfMark('calendar.mounted');
+  vi.advanceTimersByTime(1_000);
+  expect(saved().current).toMatchObject({
+    longestStallMs: 5_000,
+    longestStallPhase: 'calendar.view-loaded',
+    phase: 'calendar.mounted',
+  });
+  expect(samples).toHaveBeenCalledTimes(1);
+});
+
+it('keeps the slow heartbeat and ignores hidden gaps and wall clock jumps', () => {
+  start();
+  for (let tick = 0; tick < 15; tick++) advance(1_000);
+  expect(saved().current.seenAtMs).toBeGreaterThan(100_000);
   vi.setSystemTime(Date.now() + 60 * 60_000);
-  advance(15_000);
-  expect(saved().current.longestStallMs).toBe(5_000);
+  advance(1_000);
 
   pageVisible = false;
   document.dispatchEvent(new Event('visibilitychange'));
   expect(saved().current.visible).toBe(false);
-  advance(15_000, 60_000);
+  advance(1_000, 60_000);
   pageVisible = true;
   document.dispatchEvent(new Event('visibilitychange'));
-  advance(15_000);
-  expect(saved().current.longestStallMs).toBe(5_000);
+  advance(1_000);
+  expect(saved().current.longestStallMs).toBeUndefined();
 });
 
 it('records losing focus, a clean exit, and a return from the back-forward cache', () => {

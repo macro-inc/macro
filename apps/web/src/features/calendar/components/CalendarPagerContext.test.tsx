@@ -242,7 +242,7 @@ describe('continuous virtual calendar track', () => {
       expect(slots).toHaveLength(7);
       const identities = [...pages.values()].map(({ calendar }) => calendar);
       for (let step = 1; step <= 30; step++) {
-        const left = base + direction * step * 100;
+        const left = viewport.scrollLeft + direction * 100;
         viewport.scrollLeft = left;
         viewport.dispatchEvent(new Event('scroll'));
         await vi.advanceTimersByTimeAsync(32);
@@ -261,7 +261,8 @@ describe('continuous virtual calendar track', () => {
             pager().pageDateInfo(slot.key).view.currentStart.getMonth()
           ).toBe(new Date(2026, 10 + slot.position(), 1).getMonth());
         }
-        expect(viewport.scrollLeft).toBe(left);
+        // A touch sequence can cross the physical edge before going idle.
+        expect(viewport.scrollLeft).toBe(step === 17 ? base : left);
         expect(pager().pager.phase()).not.toBe('idle');
       }
       expect(pager().pager.pages()).toBe(slots);
@@ -513,13 +514,14 @@ describe('deferred layout and native date requests', () => {
 
   it('uses the last date picked during native momentum immediately', async () => {
     const { pager, viewport } = mountCalendar('dayGridMonth');
-    const left = viewport.scrollLeft + 70;
+    const base = viewport.scrollLeft;
+    const left = base + 70;
     viewport.scrollLeft = left;
     viewport.dispatchEvent(new Event('scroll'));
     await vi.advanceTimersByTimeAsync(32);
     pager().gotoDate(new Date(2027, 4, 1));
     pager().gotoDate(new Date(2028, 2, 1));
-    expect(viewport.scrollLeft).toBe(viewport.clientWidth * 1000);
+    expect(viewport.scrollLeft).toBe(base);
     expect(pager().navigationDate()).toEqual(new Date(2028, 2, 1));
     await vi.advanceTimersByTimeAsync(800);
     expect(pager().navigationDate()).toEqual(new Date(2028, 2, 1));

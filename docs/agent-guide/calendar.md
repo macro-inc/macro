@@ -425,9 +425,18 @@ request's included: seen is not answered, so the row stays listed until the
 request is settled. Verify these on desktop and mobile, including a delayed read
 response and a failed write followed by another click.
 
-Grid views mount seven stable slots on a wide virtual track. Slots leaving the
-three-page buffer are assigned new dates during scrolling, without changing
-scrollLeft. No finite-ring edge or settlement-only mount queue gates a swipe.
+Grid views mount seven stable slots. Slots leaving the three-page buffer
+receive new dates during scrolling. Desktop keeps 2,001 stationary snap
+targets. Touch uses 41 and recenters after ten pages at idle. A long sequence
+of swipes can also recenter at a fully aligned page near either edge before
+idle. The physical offset changes together with the origin, preserving the
+visible date. Check repeated flings in both directions, rotate, jump to a
+different year and return to Today in Day, Week and Month.
+
+On touch, opening the route shows the header and grid skeleton immediately.
+The shell, visible page and time grid then build on successive frames.
+The native mobile apps checkpoint this work and the first occurrence fetch.
+
 When the calendar opens, and when its view changes, only the visible slot builds
 its grid; the others follow one per idle moment while the pager is still,
 nearest first, once the visible page has loaded (Safari and the iOS app, which
@@ -447,8 +456,7 @@ Ten exact data ranges stay warm once the visible page has loaded (on the phone
 apps, once the cache has also served a week): the seven slots' periods and three ahead
 of the pool, so opening the calendar reads one range first.
 The pool already retains three periods behind the viewport for a reversal. Reversing direction swaps the lookahead; obsolete observers
-release reads unless another consumer needs them. Only idle movement near the
-virtual track's distant boundary recentres its coordinates. Pending
+release reads unless another consumer needs them. Pending
 event reads leave the grid and its loading state navigable. On the iOS and Android
 apps, the period holding today and the calendar list remain on the device for a
 week; fresh reads replace those restored results. Other periods are not kept, so

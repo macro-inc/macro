@@ -1,6 +1,5 @@
 import { ViewShell } from '@app/components/view-shell';
 import { getPreferredCalendarPeriodView } from '@app/features/calendar/calendar-preferences';
-import { CalendarGridSkeleton } from '@app/features/calendar/components/CalendarGridSkeleton';
 import {
   type CalendarPageId,
   type CalendarPagerContextValue,
@@ -15,7 +14,6 @@ import { createComposerPreviewNavigation } from '@app/features/calendar/core/com
 import type { ComposerRecovery } from '@app/features/calendar/core/composer-session';
 import { CALENDAR_GRID_FULL_HEADER_WIDTH } from '@app/features/calendar/primitives/create-calendar-composer-pinning';
 import { createVisiblePageLoad } from '@app/features/calendar/primitives/create-visible-page-load';
-import type { CalendarPeriodView } from '@app/features/calendar/types';
 import { ViewTour } from '@app/features/tours/ViewTour';
 import { t } from '@app/lib/i18n';
 import { createSizeBreakpoints } from '@app/util/create-size-breakpoints';
@@ -50,6 +48,8 @@ import {
   Suspense,
   Switch,
 } from 'solid-js';
+import { useCalendarOpening } from '../calendar-opening';
+import { CalendarPeriodSkeleton } from '../calendar-view-skeleton';
 import {
   CALENDAR_VIEWPORT_KEY,
   type CalendarViewportContext,
@@ -73,12 +73,6 @@ import { Header } from './Header';
 import { Page } from './Page';
 import { SetupStatus } from './SetupStatus';
 
-function periodDayCount(period: CalendarPeriodView) {
-  if (period === 'timeGridDay') return 1;
-  if (period === 'timeGridThreeDay') return 3;
-  return 7;
-}
-
 /** One period's grid, starting beside what the active page shows by then. */
 function CalendarPeriodPage(props: {
   id: CalendarPageId;
@@ -87,25 +81,32 @@ function CalendarPeriodPage(props: {
   const calendarPager = useCalendarPager();
   // Read once: FullCalendar takes its initial date only when it mounts.
   const initialDate = calendarPager.initialDateFor(props.id);
+  const stage = useCalendarOpening();
 
   return (
     <Suspense
       fallback={
-        <CalendarGridSkeleton
-          dayCount={periodDayCount(getPreferredCalendarPeriodView())}
-        />
+        <CalendarPeriodSkeleton period={getPreferredCalendarPeriodView()} />
       }
     >
-      <Page
-        id={props.id}
-        initialDate={initialDate}
-        useNarrowDayHeaders={props.useNarrowDayHeaders}
-      />
+      <Show
+        when={stage() !== 'shell'}
+        fallback={
+          <CalendarPeriodSkeleton period={calendarPager.periodView()} />
+        }
+      >
+        <Page
+          id={props.id}
+          initialDate={initialDate}
+          useNarrowDayHeaders={props.useNarrowDayHeaders}
+        />
+      </Show>
     </Suspense>
   );
 }
 
 function CalendarPages() {
+  const stage = useCalendarOpening();
   const calendarView = useCalendarView();
   const calendarPager = useCalendarPager();
   const calendarCacheHost = useGraphqlCalendarHost();
@@ -113,7 +114,9 @@ function CalendarPages() {
   // and ranges wait, so opening the calendar reads one range.
   const visibleLoaded = createVisiblePageLoad({
     view: calendarPager.periodView,
-    active: calendarPager.activeData,
+    // Even a fresh cache hit must wait for the first grid to mount before
+    // the deferred load check can release neighbors and range preloads.
+    active: () => (stage() === 'grid' ? calendarPager.activeData() : undefined),
   });
   // On the phone apps every range crosses the native bridge, and a cache that
   // is still starting, or slow to fill, sends each range to the server too:

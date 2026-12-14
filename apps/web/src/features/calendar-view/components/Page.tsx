@@ -96,6 +96,8 @@ import {
   calendarFocusTargetId,
   useCalendarFocus,
 } from '../calendar-focus-target';
+import { useCalendarOpening } from '../calendar-opening';
+import { CalendarPeriodSkeleton } from '../calendar-view-skeleton';
 import { TaskDueDetails } from '../task-due-details';
 import {
   CalendarSessions,
@@ -253,6 +255,7 @@ export function Page(props: {
   initialDate: Date;
   useNarrowDayHeaders: boolean;
 }) {
+  const stage = useCalendarOpening();
   const pager = useCalendarPager();
   const calendarFocus = useCalendarFocus();
   const calendarView = useCalendarView();
@@ -697,18 +700,23 @@ export function Page(props: {
           />
         }
       >
-        <CalendarPageRenderer
-          {...bindings}
-          date={pager.pageDate(props.id)}
-          dateInfo={dateInfo()}
-          interactive={isInteractive()}
+        <Show
+          when={stage() === 'grid'}
+          fallback={<CalendarPeriodSkeleton period={pager.periodView()} />}
         >
-          {(handle) => {
-            setRenderedGrid(handle);
-            onCleanup(() => setRenderedGrid(undefined));
-            return null;
-          }}
-        </CalendarPageRenderer>
+          <CalendarPageRenderer
+            {...bindings}
+            date={pager.pageDate(props.id)}
+            dateInfo={dateInfo()}
+            interactive={isInteractive()}
+          >
+            {(handle) => {
+              setRenderedGrid(handle);
+              onCleanup(() => setRenderedGrid(undefined));
+              return null;
+            }}
+          </CalendarPageRenderer>
+        </Show>
       </Show>
       <Show when={sessionsEnabled() && !isPhoneMonth()}>
         <TimeTrackingProvider>
