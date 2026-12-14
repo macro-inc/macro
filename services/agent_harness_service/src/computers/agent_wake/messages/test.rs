@@ -1,15 +1,27 @@
 use std::sync::{Arc, Mutex};
 
+use agent_approval_events::{
+    AgentApprovalAnsweredMetadata, AgentApprovalDanger, AgentApprovalMacroEvent,
+    AgentApprovalOutcome, AgentApprovalRequestedMetadata,
+};
+use chrono::Utc;
 use hosted_runtimes_core::operator::AgentWake;
 use hosted_runtimes_core::service::ComputerError;
+use macro_event_broker_core::{MacroEvent as _, MacroEventCollection as _, MessageParts};
 use macro_user_id::user_id::MacroUserIdStr;
+use messages_core::models::MessageParent;
+use password_events::{
+    AccessRequestResolution, AccessRequestResolvedMetadata, CredentialChangedMetadata,
+    CredentialNeed, CredentialRequestAnsweredMetadata, CredentialRequestOutcome,
+    CredentialRequestedMetadata, PasswordMacroEvent,
+};
 use sqlx::PgPool;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::{
-    MessageWake, MessageWakes, PgTeammateAudience, PostedMessage, TeammateAudience,
-    wake_for_message,
+    DeclaredMacroEvent, MessageWake, MessageWakes, PgTeammateAudience, PostedMessage,
+    TeammateAudience, direct_wake, wake_for_event, wake_for_message,
 };
 use crate::computers::agent_wake::{AgentWaker, CoalescedWaker, WakeCause};
 
@@ -191,6 +203,244 @@ async fn a_message_outside_channels_without_mentions_looks_nobody_up() {
     wakes.settled().await;
     assert_eq!(*audience.lookups.lock().unwrap(), 0);
     assert!(waker.woken.lock().unwrap().is_empty());
+}
+
+struct WireMessage {
+    topic: String,
+    key: Option<String>,
+    payload: Option<Vec<u8>>,
+}
+
+impl MessageParts for WireMessage {
+    fn topic(&self) -> &str {
+        &self.topic
+    }
+
+    fn key(&self) -> Option<&str> {
+        self.key.as_deref()
+    }
+
+    fn payload(&self) -> Option<&[u8]> {
+        self.payload.as_deref()
+    }
+}
+
+#[tokio::test]
+async fn password_and_approval_answer_events_wake_their_recipient_directly() {
+    let waker = Arc::new(FakeWaker::default());
+    let wakes = MessageWakes::new(Arc::new(CoalescedWaker::new(Arc::clone(&waker))));
+    let audience = FakeAudience::default();
+    let shutdown = CancellationToken::new();
+
+    let credential_answered =
+        DeclaredMacroEvent::Password(PasswordMacroEvent::credential_request_answered(
+            Uuid::now_v7(),
+            CredentialRequestAnsweredMetadata {
+                recipient_user_id: user(ADA),
+                team_id: Uuid::now_v7(),
+                request_id: Uuid::now_v7(),
+                status: CredentialRequestOutcome::Answered,
+                item_id: Some(Uuid::now_v7()),
+            },
+        ));
+    assert_eq!(
+        direct_wake(&credential_answered),
+        Some((user(ADA), WakeCause::CredentialRequestAnswered))
+    );
+    assert_eq!(
+        wake_for_event(&audience, &wakes, &credential_answered, &shutdown).await,
+        MessageWake::Started
+    );
+
+    let access_resolved =
+        DeclaredMacroEvent::Password(PasswordMacroEvent::access_request_resolved(
+            Uuid::now_v7(),
+            AccessRequestResolvedMetadata {
+                recipient_user_id: user(BEA),
+                team_id: Uuid::now_v7(),
+                item_id: Uuid::now_v7(),
+                request_id: Uuid::now_v7(),
+                status: AccessRequestResolution::Approved,
+            },
+        ));
+    assert_eq!(
+        direct_wake(&access_resolved),
+        Some((user(BEA), WakeCause::PasswordAccessResolved))
+    );
+    assert_eq!(
+        wake_for_event(&audience, &wakes, &access_resolved, &shutdown).await,
+        MessageWake::Started
+    );
+
+    let approval_answered = DeclaredMacroEvent::Approval(AgentApprovalMacroEvent::answered(
+        Uuid::now_v7(),
+        AgentApprovalAnsweredMetadata {
+            recipient_user_id: user(CAL),
+            team_id: Uuid::now_v7(),
+            request_id: Uuid::now_v7(),
+            status: AgentApprovalOutcome::Approved,
+        },
+    ));
+    assert_eq!(
+        direct_wake(&approval_answered),
+        Some((user(CAL), WakeCause::ApprovalAnswered))
+    );
+    assert_eq!(
+        wake_for_event(&audience, &wakes, &approval_answered, &shutdown).await,
+        MessageWake::Started
+    );
+
+    wakes.settled().await;
+    assert_eq!(*audience.lookups.lock().unwrap(), 0);
+    let mut woken = waker.woken.lock().unwrap().clone();
+    woken.sort();
+    assert_eq!(woken, vec![ADA.to_owned(), BEA.to_owned(), CAL.to_owned()]);
+}
+
+#[tokio::test]
+async fn non_wake_password_approval_and_message_events_wake_nobody() {
+    let waker = Arc::new(FakeWaker::default());
+    let wakes = MessageWakes::new(Arc::new(CoalescedWaker::new(Arc::clone(&waker))));
+    let audience = FakeAudience {
+        teammates: vec![(user(ADA), WakeCause::ChannelMessage)],
+        ..FakeAudience::default()
+    };
+    let shutdown = CancellationToken::new();
+
+    let irrelevant = [
+        DeclaredMacroEvent::Password(PasswordMacroEvent::credential_changed(
+            Uuid::now_v7(),
+            CredentialChangedMetadata {
+                recipient_user_id: user(ADA),
+                team_id: Uuid::now_v7(),
+                item_id: Uuid::now_v7(),
+            },
+        )),
+        DeclaredMacroEvent::Password(PasswordMacroEvent::credential_requested(
+            Uuid::now_v7(),
+            CredentialRequestedMetadata {
+                agent_user_id: user(ADA),
+                team_id: Uuid::now_v7(),
+                request_id: Uuid::now_v7(),
+                channel_id: Uuid::now_v7(),
+                need: CredentialNeed::Login,
+                host: Some("example.com".to_owned()),
+                purpose: "sign in".to_owned(),
+                expires_at: Utc::now(),
+                addressed_to: vec![user(PERSON)],
+            },
+        )),
+        DeclaredMacroEvent::Approval(AgentApprovalMacroEvent::requested(
+            Uuid::now_v7(),
+            AgentApprovalRequestedMetadata {
+                agent_user_id: user(ADA),
+                team_id: Uuid::now_v7(),
+                request_id: Uuid::now_v7(),
+                channel_id: Uuid::now_v7(),
+                danger: AgentApprovalDanger::IrreversibleSubmit,
+                purpose: "submit form".to_owned(),
+                screenshot: None,
+                expires_at: Utc::now(),
+                addressed_to: vec![user(PERSON)],
+            },
+        )),
+        DeclaredMacroEvent::decode(&WireMessage {
+            topic: "macro.messages".to_owned(),
+            key: Some(Uuid::now_v7().to_string()),
+            payload: Some(
+                serde_json::to_vec(&serde_json::json!({
+                    "event_id": Uuid::now_v7(),
+                    "schema_version": 1,
+                    "event_type": "message.deleted",
+                    "metadata": {
+                        "parent": MessageParent::Channel(Uuid::now_v7()),
+                        "message_id": Uuid::now_v7(),
+                        "thread_id": null,
+                        "root_id": Uuid::now_v7(),
+                        "actor": PERSON,
+                        "deleted_at": Utc::now(),
+                    }
+                }))
+                .unwrap(),
+            ),
+        })
+        .unwrap(),
+    ];
+
+    for event in &irrelevant {
+        assert_eq!(direct_wake(event), None);
+        assert_eq!(
+            wake_for_event(&audience, &wakes, event, &shutdown).await,
+            MessageWake::Started
+        );
+    }
+
+    wakes.settled().await;
+    assert_eq!(*audience.lookups.lock().unwrap(), 0);
+    assert!(waker.woken.lock().unwrap().is_empty());
+}
+
+#[test]
+fn declared_topics_decode_password_and_approval_wire_events_and_reject_bad_payloads() {
+    assert_eq!(
+        DeclaredMacroEvent::topics(),
+        &["macro.messages", "macro.passwords", "macro.agent_approvals"]
+    );
+
+    let password_event = PasswordMacroEvent::credential_request_answered(
+        Uuid::now_v7(),
+        CredentialRequestAnsweredMetadata {
+            recipient_user_id: user(ADA),
+            team_id: Uuid::now_v7(),
+            request_id: Uuid::now_v7(),
+            status: CredentialRequestOutcome::Declined,
+            item_id: None,
+        },
+    );
+    let password_wire = WireMessage {
+        topic: "macro.passwords".to_owned(),
+        key: Some(password_event.key().to_owned()),
+        payload: Some(serde_json::to_vec(password_event.event()).unwrap()),
+    };
+    let decoded_password = DeclaredMacroEvent::decode(&password_wire).unwrap();
+    assert_eq!(
+        direct_wake(&decoded_password),
+        Some((user(ADA), WakeCause::CredentialRequestAnswered))
+    );
+
+    let approval_event = AgentApprovalMacroEvent::answered(
+        Uuid::now_v7(),
+        AgentApprovalAnsweredMetadata {
+            recipient_user_id: user(BEA),
+            team_id: Uuid::now_v7(),
+            request_id: Uuid::now_v7(),
+            status: AgentApprovalOutcome::Declined,
+        },
+    );
+    let approval_wire = WireMessage {
+        topic: "macro.agent_approvals".to_owned(),
+        key: Some(approval_event.key().to_owned()),
+        payload: Some(serde_json::to_vec(approval_event.event()).unwrap()),
+    };
+    let decoded_approval = DeclaredMacroEvent::decode(&approval_wire).unwrap();
+    assert_eq!(
+        direct_wake(&decoded_approval),
+        Some((user(BEA), WakeCause::ApprovalAnswered))
+    );
+
+    let malformed = WireMessage {
+        topic: "macro.passwords".to_owned(),
+        key: Some(ADA.to_owned()),
+        payload: Some(b"{not json".to_vec()),
+    };
+    assert!(DeclaredMacroEvent::decode(&malformed).is_err());
+
+    let unknown_topic = WireMessage {
+        topic: "macro.unknown".to_owned(),
+        key: Some(ADA.to_owned()),
+        payload: Some(b"{}".to_vec()),
+    };
+    assert!(DeclaredMacroEvent::decode(&unknown_topic).is_err());
 }
 
 async fn person(pool: &PgPool, id: &str) {

@@ -1,6 +1,8 @@
 //! Waking an agent teammate's computer for something the teammate must hear
-//! about. [`messages`] handles messages and mentions from the `macro.messages`
-//! consumer. The internal route also accepts explicit wake requests.
+//! about. [`messages`] handles messages and mentions from `macro.messages`,
+//! credential and vault access answers from `macro.passwords`, and approval
+//! answers from `macro.agent_approvals`. The internal route also accepts
+//! explicit wake requests.
 //!
 //! - `POST /internal/computers/agents/{user_id}/wake` `{"cause": "mail_received"}`:
 //!   internal callers only (the internal API key). Answers 202
@@ -56,6 +58,12 @@ pub(crate) enum WakeCause {
     MailReceived,
     /// Its payer, out of AI credits when it was refused, can spend again.
     UsageRestored,
+    /// A person answered its credential request card.
+    CredentialRequestAnswered,
+    /// A person resolved its vault access request.
+    PasswordAccessResolved,
+    /// A person answered its approval request card.
+    ApprovalAnswered,
 }
 
 /// What the wake found.

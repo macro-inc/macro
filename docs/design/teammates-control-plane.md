@@ -755,7 +755,8 @@ sign-ins and restarting the daemon.
   with the gate, the take-over's refusal and the hold unchanged: a take-over
   counts only on `taken` (15 s deadline); a computer with no agent and no
   guest has nothing to tell; hand-backs go from the same worker, latest per
-  computer; a clipboard check has 3 s and anything but `clear` holds the
+  computer, with bounded retry on transient disconnect/failure that cancels
+  immediately on a newer take-over, newer hand-back, or shutdown; a clipboard check has 3 s and anything but `clear` holds the
   clipboard. Span names stay (`computer.screen.tell`, `.driver_file`,
   `.clipboard`), with `screen.outcome`. A hello whose home is
   `switchFailed` is sent `home.rebuild` once per computer and image on a

@@ -1,28 +1,37 @@
-//! Wakes agent teammates for posted messages, from the `macro.messages`
-//! topic: a hibernated teammate's chat stream is closed, so nothing reaches
-//! it until its computer runs again.
+//! Wakes agent teammates for events from `macro.messages`, `macro.passwords`,
+//! and `macro.agent_approvals`: a hibernated teammate's event streams are
+//! closed, so nothing reaches it until its computer runs again.
 //!
-//! A teammate is woken for a message it is mentioned in (any parent), and in
-//! a channel it is in, for a direct message or a reply in a thread it posted
-//! in; never for its own message. Offsets are committed once a message's
-//! wakes have started; the wakes run beside the consumer, bounded and with a
-//! deadline, and are retried a few times. A lookup that fails is tried
-//! again, with backoff, until it succeeds or the consumer shuts down; the
-//! offset is never committed past a message whose teammates were not looked
-//! up, so a restart reads it again.
+//! A teammate is woken for:
+//! - a message it is mentioned in (any parent), and in a channel it is in,
+//!   for a direct message or a reply in a thread it posted in; never for its
+//!   own message (`macro.messages`),
+//! - an answer to its credential request card or a resolution of its vault
+//!   access request (`macro.passwords`),
+//! - an answer to its approval request card (`macro.agent_approvals`).
+//!
+//! Offsets are committed once an event's wakes have started; the wakes run
+//! beside the consumer, bounded and with a deadline, and are retried a few
+//! times. A message audience lookup that fails is tried again, with backoff,
+//! until it succeeds or the consumer shuts down; the offset is never committed
+//! past a message whose teammates were not looked up, so a restart reads it
+//! again.
 
 use std::sync::Arc;
 use std::time::Duration;
 
+use agent_approval_events::{AgentApprovalMacroEvent as Approval, AgentApprovalTopicEvent};
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer, consumer_span, record_span_error};
 use macro_event_broker_core::{
     MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
 };
 use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use macro_user_id::user_id::MacroUserIdStr;
-use messages_core::events::MessagePostedMetadata;
-use messages_core::events::{MessageMacroEvent, MessageTopicEvent};
+use messages_core::events::{
+    MessageMacroEvent as Message, MessagePostedMetadata, MessageTopicEvent,
+};
 use messages_core::models::MessageParent;
+use password_events::{PasswordMacroEvent as Password, PasswordTopicEvent};
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::BorrowedMessage;
 use tokio_retry::{Retry, strategy::ExponentialBackoff};
@@ -38,16 +47,17 @@ mod test;
 
 pub use pg::PgTeammateAudience;
 
-/// Consumer group owning the message offsets of teammate wakes.
+/// Consumer group owning the message, password, and approval offsets of
+/// teammate wakes.
 struct AgentWakeConsumerGroup;
 
 impl GroupName for AgentWakeConsumerGroup {
     const GROUP_NAME: &'static str = "agent-teammate-wake";
-    // A message from before this consumer existed is old news.
+    // Events from before this consumer subscribed to a topic are old news.
     const INITIAL_OFFSET: InitialOffset = InitialOffset::Latest;
 }
 
-macro_event_broker_core::declare_topics!(DeclaredMacroEvent: MessageMacroEvent);
+macro_event_broker_core::declare_topics!(DeclaredMacroEvent: Message, Password, Approval);
 
 type WakeKafkaAdapter = KafkaConsumerAdapter<AgentWakeConsumerGroup, DeclaredMacroEvent>;
 type WakeConsumer = MacroEventConsumerService<DeclaredMacroEvent, WakeKafkaAdapter>;
@@ -150,10 +160,14 @@ impl<Waker: AgentWaker> MessageWakes<Waker> {
                     Ok(Ok(_)) => {}
                     Ok(Err(error)) => tracing::error!(
                         error = ?error,
+                        cause = <&'static str>::from(cause),
                         attempts = WAKE_ATTEMPTS,
-                        "gave up waking an agent teammate for a message"
+                        "gave up waking an agent teammate for an event"
                     ),
-                    Err(_) => tracing::error!("waking an agent teammate for a message timed out"),
+                    Err(_) => tracing::error!(
+                        cause = <&'static str>::from(cause),
+                        "waking an agent teammate for an event timed out"
+                    ),
                 }
             }
             .instrument(tracing::Span::current()),
@@ -228,7 +242,88 @@ pub async fn wake_for_message<Waker: AgentWaker>(
     MessageWake::Started
 }
 
-/// Consume posted messages until `shutdown`, waking the teammates they are for.
+/// The direct teammate wake an event from `macro.passwords` or
+/// `macro.agent_approvals` asks for, if any.
+pub(crate) fn direct_wake(
+    event: &DeclaredMacroEvent,
+) -> Option<(MacroUserIdStr<'static>, WakeCause)> {
+    match event {
+        DeclaredMacroEvent::Password(event) => match &event.event().event {
+            PasswordTopicEvent::CredentialRequestAnswered(metadata) => Some((
+                metadata.recipient_user_id.clone(),
+                WakeCause::CredentialRequestAnswered,
+            )),
+            PasswordTopicEvent::AccessRequestResolved(metadata) => Some((
+                metadata.recipient_user_id.clone(),
+                WakeCause::PasswordAccessResolved,
+            )),
+            PasswordTopicEvent::CredentialChanged(_)
+            | PasswordTopicEvent::CredentialRequested(_) => None,
+        },
+        DeclaredMacroEvent::Approval(event) => match &event.event().event {
+            AgentApprovalTopicEvent::Answered(metadata) => Some((
+                metadata.recipient_user_id.clone(),
+                WakeCause::ApprovalAnswered,
+            )),
+            AgentApprovalTopicEvent::Requested(_) => None,
+        },
+        DeclaredMacroEvent::Message(_) => None,
+    }
+}
+
+/// Start waking the teammates `event` concerns. Returns [`MessageWake::ShutDown`]
+/// only when `shutdown` cancels a retrying message audience lookup, so the
+/// caller leaves that record uncommitted.
+pub async fn wake_for_event<Waker: AgentWaker>(
+    audience: &impl TeammateAudience,
+    wakes: &MessageWakes<Waker>,
+    event: &DeclaredMacroEvent,
+    shutdown: &CancellationToken,
+) -> MessageWake {
+    match event {
+        DeclaredMacroEvent::Message(message_event) => {
+            tracing::Span::current().record(
+                "macro.event.id",
+                tracing::field::display(message_event.event().event_id),
+            );
+            if let MessageTopicEvent::Posted(posted) = &message_event.event().event {
+                let posted = PostedMessage::from(posted);
+                return wake_for_message(audience, wakes, &posted, shutdown)
+                    .instrument(tracing::info_span!(
+                        "computer.wake_for_message",
+                        teammates = tracing::field::Empty,
+                        lookup_attempts = tracing::field::Empty,
+                        outcome = tracing::field::Empty,
+                    ))
+                    .await;
+            }
+            MessageWake::Started
+        }
+        DeclaredMacroEvent::Password(password_event) => {
+            tracing::Span::current().record(
+                "macro.event.id",
+                tracing::field::display(password_event.event().event_id),
+            );
+            if let Some((agent, cause)) = direct_wake(event) {
+                wakes.start(agent, cause).await;
+            }
+            MessageWake::Started
+        }
+        DeclaredMacroEvent::Approval(approval_event) => {
+            tracing::Span::current().record(
+                "macro.event.id",
+                tracing::field::display(approval_event.event().event_id),
+            );
+            if let Some((agent, cause)) = direct_wake(event) {
+                wakes.start(agent, cause).await;
+            }
+            MessageWake::Started
+        }
+    }
+}
+
+/// Consume message, password, and approval events until `shutdown`, waking the
+/// teammates they are for.
 pub async fn run<Waker: AgentWaker>(
     brokers: &str,
     audience: impl TeammateAudience,
@@ -238,7 +333,7 @@ pub async fn run<Waker: AgentWaker>(
     let consumer = KafkaEventConsumer::<AgentWakeConsumerGroup>::from_env(brokers)?;
     let consumer = KafkaConsumerAdapter::<AgentWakeConsumerGroup, ()>::new(consumer)
         .subscribe::<DeclaredMacroEvent>()
-        .map_err(|error| anyhow::anyhow!("failed to subscribe to message events: {error:?}"))?;
+        .map_err(|error| anyhow::anyhow!("failed to subscribe to agent wake events: {error:?}"))?;
     let consumer = WakeConsumer::new(consumer);
     let wakes = MessageWakes::new(waker);
     tracing::info!(
@@ -253,7 +348,7 @@ pub async fn run<Waker: AgentWaker>(
                 let message = match result {
                     Ok(message) => message,
                     Err(error) => {
-                        tracing::error!(error = ?error, "failed to receive message event");
+                        tracing::error!(error = ?error, "failed to receive agent wake event");
                         continue;
                     }
                 };
@@ -261,27 +356,15 @@ pub async fn run<Waker: AgentWaker>(
                 let span = consumer_span(kafka_message, AgentWakeConsumerGroup::GROUP_NAME);
                 let woke = async {
                     match message.decode_payload() {
-                        Ok(DeclaredMacroEvent::MessageMacroEvent(event)) => {
-                            tracing::Span::current()
-                                .record("macro.event.id", tracing::field::display(event.event().event_id));
-                            if let MessageTopicEvent::Posted(posted) = &event.event().event {
-                                let posted = PostedMessage::from(posted);
-                                let woke = wake_for_message(&audience, &wakes, &posted, &shutdown)
-                                    .instrument(tracing::info_span!(
-                                        "computer.wake_for_message",
-                                        teammates = tracing::field::Empty,
-                                        lookup_attempts = tracing::field::Empty,
-                                        outcome = tracing::field::Empty,
-                                    ))
-                                    .await;
-                                if woke == MessageWake::ShutDown {
-                                    return woke;
-                                }
+                        Ok(event) => {
+                            let woke = wake_for_event(&audience, &wakes, &event, &shutdown).await;
+                            if woke == MessageWake::ShutDown {
+                                return woke;
                             }
                         }
                         Err(error) => {
                             record_span_error(&tracing::Span::current(), &error);
-                            tracing::error!(error = ?error, "dropping undecodable message event");
+                            tracing::error!(error = ?error, "dropping undecodable agent wake event");
                         }
                     }
                     commit(&consumer, kafka_message);

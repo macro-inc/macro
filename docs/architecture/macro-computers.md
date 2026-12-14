@@ -231,8 +231,10 @@ attempt, so a busy database never fails a computer or abandons an effect.
   to 20 s for macrod's dial, else the prompt stays queued until macrod dials).
   An agent teammate's computer also wakes for what the teammate must hear
   about: a message that mentions it, a direct message to it, or a reply in a
-  thread it posted in (the harness's `agent-teammate-wake` consumer of
-  `macro.messages`, `computers/agent_wake/messages.rs`); mail; and its own
+  thread it posted in, plus answered credential/approval cards and resolved
+  vault access requests (the harness's `agent-teammate-wake` consumer of
+  `macro.messages`, `macro.passwords`, and `macro.agent_approvals`,
+  `computers/agent_wake/messages.rs`); mail; and its own
   schedules, which the pass wakes within `SCHEDULE_LEAD` of `next_wake_at`.
   The teammate catches up on what it missed once its streams reopen, and a
   one-off reminder that came due while it slept fires late instead of being
