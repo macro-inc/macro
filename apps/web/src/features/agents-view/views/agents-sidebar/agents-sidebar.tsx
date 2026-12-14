@@ -45,7 +45,7 @@ export type DesktopAgentsSidebarProps = ConversationFiltersProps & {
   sort: ConversationSort;
   onSortChange: (sort: ConversationSort) => void;
   activePage?: AgentsPage;
-  /** The viewer's owned agent teammates, above the conversation lists. */
+  /** Above the conversation lists: the pointer to Chat's Macro mates. */
   teammates?: JSX.Element;
   onOpenPage: (page: AgentsPage) => void;
   onCreateAgent: (kind: AgentKind) => void;

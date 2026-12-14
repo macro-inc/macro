@@ -6,9 +6,9 @@ model selector. Transcripts and runtime live in `features/block-agent`.
 ## Start here
 
 - `views/AgentsView.tsx`: query, selection, draft, and navigation ownership.
-- `views/agents-sidebar/`: desktop sidebar and the viewer's owned agent
-  teammates (`/agents/dm/<channelId>`); `phone-list.tsx` + `phone-sidebar.tsx`
-  on phones.
+- `views/agents-sidebar/`: desktop sidebar (agent teammates live in Chat's
+  Macro mates section; `/agents/dm/<channelId>` still opens a DM beside it);
+  `phone-list.tsx` + `phone-sidebar.tsx` on phones.
 - `core/model-selection.ts` + `model-selector.tsx`: the one model selector,
   shared by Home, new chats, sessions, universal input, and routines.
 

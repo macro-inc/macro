@@ -1,15 +1,16 @@
 // Rows, badge, fold and states follow the personified agents list of
-// #12978, here over the viewer's owned agent teammates.
+// #12978, here over the viewer's owned agent teammates (Macro mates).
 import { CollapsibleSection, ViewSidebar } from '@app/components/view-shell';
 import { AgentFaceAvatar } from '@app/features/agent-creator/components/agent-face-avatar';
+import { dismissSidebarAgentDraft } from '@app/features/agent-creator/leave-agent-creator';
 import {
   type AgentDraft,
   agentDrafts,
   dismissAgentDraft,
   forgetAgentDraft,
+  openAgentDraftId,
 } from '@app/features/agent-creator/primitives/agent-drafts';
 import { WorkingDots } from '@app/features/block-agent/ui/WorkingDots';
-import { dmPartnerId } from '@app/features/channels-view/core/teammate-dms';
 import { notRunningLabel } from '@app/features/settings/core/team-agent-setup';
 import { useCanInviteAgents } from '@app/features/settings/primitives/can-invite-agents';
 import {
@@ -17,10 +18,13 @@ import {
   RemoveTeamAgentMenuItem,
 } from '@app/features/settings/views/remove-team-agent';
 import { formatLocale, t } from '@app/lib/i18n';
+import { useSplitLayout } from '@components/app/split-layout/layout';
 import { UserIcon } from '@core/component/UserIcon';
 import { useChannelDirectory } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
 import { agentInitial } from '@core/user/agent-initial';
+import { fireAndForget } from '@core/util/fireAndForget';
+import { openTeamAgentDirectMessage } from '@core/util/open-team-agent-direct-message';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import DotsThreeIcon from '@icon/system/regular/dots-three.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
@@ -50,6 +54,7 @@ import {
   Switch,
 } from 'solid-js';
 import { match } from 'ts-pattern';
+import { useChannelsView } from '../channels-view-context';
 import {
   foldTeammates,
   matchTeammates,
@@ -62,7 +67,9 @@ import {
   teammateListState,
   teammateRows,
   teammateSectionState,
-} from '../../core/teammate-agents';
+} from '../core/teammate-agents';
+import { dmPartnerId } from '../core/teammate-dms';
+import { macroMatesRevealRequest } from '../primitives/macro-mates-reveal';
 
 function presenceLabel(presence: TeammatePresence): string {
   return match(presence)
@@ -275,7 +282,7 @@ function TeammateSkeleton() {
   );
 }
 
-export type TeammateAgentsSectionProps = {
+export type MacroMatesSectionProps = {
   search: string;
   /** The DM on screen, whose teammate's row reads as selected. */
   activeChannelId?: string;
@@ -290,22 +297,12 @@ export type TeammateAgentsSectionProps = {
 };
 
 /**
- * Whether the viewer invites agents from the teammates section's +, so a
- * second create control beside it would compete with it.
+ * Chat's Macro mates section: the viewer's owned agent teammates, as people:
+ * face with a status badge, name, and what they are doing or last said. A row
+ * opens the teammate's DM; + opens the agent creator. Chat's DM lists leave
+ * these DMs out (`listedInChat`), so each is listed once.
  */
-export function useInvitesTeammates(): () => boolean {
-  const enabled = useAgentTeammatesEnabled();
-  const isAdmin = useIsTeamAdmin();
-  const canInvite = useCanInviteAgents(() => isAdmin());
-  return () => enabled() && canInvite();
-}
-
-/**
- * The viewer's owned agent teammates at the top of the Agents sidebar, as
- * people: face with a status badge, name, and what they are doing or last
- * said. A row opens the teammate's DM; + opens the agent creator.
- */
-export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
+export function MacroMatesSection(props: MacroMatesSectionProps) {
   const {
     enabled,
     team,
@@ -433,17 +430,30 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
   };
   const invite = () => props.onInvite();
 
+  // Agents' "Go to Chat" asks for this section: open it and bring it on
+  // screen once, then forget the request.
+  const reveal = (element: HTMLElement) => {
+    createEffect(() => {
+      if (!macroMatesRevealRequest.pending()) return;
+      macroMatesRevealRequest.clear();
+      setOpen(true);
+      requestAnimationFrame(() => element.scrollIntoView({ block: 'nearest' }));
+    });
+  };
+
   return (
     <Show when={sectionState() !== 'hidden'}>
       <CollapsibleSection.Root
         open={open()}
         onOpenChange={setOpen}
+        ref={reveal}
         class="flex shrink-0 flex-col"
         data-teammate-agents=""
+        data-macro-mates=""
       >
         <CollapsibleSection.Header>
           <CollapsibleSection.Trigger class="flex-1">
-            <span>{t('teamAgents.railAgents')}</span>
+            <span>{t('channelSections.macroMates')}</span>
             <Show when={!loading() && !failed()}>
               <span class="text-ink-extra-muted tabular-nums">
                 {new Intl.NumberFormat(formatLocale()).format(
@@ -469,7 +479,7 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
         </CollapsibleSection.Header>
         <CollapsibleSection.Content class="flex flex-col gap-(--sidebar-row-gap)">
           <ViewSidebar.Nav
-            aria-label={t('teamAgents.railYourAgents')}
+            aria-label={t('channelSections.macroMates')}
             aria-busy={loading()}
           >
             <For each={drafts()}>
@@ -568,6 +578,58 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
         agent={toRemove()}
         onClose={() => setToRemove(undefined)}
       />
+    </Show>
+  );
+}
+
+/**
+ * The Macro mates section as Chat shows it: a row opens the teammate's DM as
+ * Chat's selected conversation (on its own page where Chat has no room for
+ * one), and + opens the agent creator there.
+ */
+export function ChannelsMacroMatesSection(props: { class?: string }) {
+  const enabled = useAgentTeammatesEnabled();
+  const { selectedChannel, setSelectedChannel } = useChannelsView();
+  const layout = useSplitLayout();
+  const open = (channelId: string) => {
+    if (
+      setSelectedChannel(
+        { type: 'channel', id: channelId },
+        { focusComposer: true }
+      )
+    )
+      return;
+    layout.openWithSplit(
+      { type: 'channel', id: channelId },
+      { referredFrom: 'channels' }
+    );
+  };
+  return (
+    <Show when={enabled()}>
+      <div class={props.class}>
+        <MacroMatesSection
+          search=""
+          activeChannelId={selectedChannel()?.id}
+          onOpenChannel={open}
+          onInvite={() => open(openAgentDraftId())}
+          onDismissDraft={(draftId) =>
+            dismissSidebarAgentDraft({
+              draftId,
+              displayedChannelId: () => selectedChannel()?.id,
+              dismissDraft: dismissAgentDraft,
+              leaveAgents: () => setSelectedChannel(undefined),
+            })
+          }
+          onOpenTeammate={(agentUserId) =>
+            fireAndForget(
+              openTeamAgentDirectMessage(agentUserId, (content) => {
+                if (content.type === 'channel') open(content.id);
+              }),
+              'channels-view.macro-mate-dm'
+            )
+          }
+        />
+      </div>
     </Show>
   );
 }

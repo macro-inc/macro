@@ -3,7 +3,7 @@ import type { ChannelEntity } from '@app/features/entity/types/entity';
 /** Who a DM is with, as far as Chat's lists are concerned. */
 export type ChatDmPartners = {
   viewerId: string | undefined;
-  /** The team's agent teammates, whose DMs the Agents view lists. */
+  /** The team's agent teammates, whose DMs the Macro mates section lists. */
   teammateIds: ReadonlySet<string>;
   /** A removed agent teammate: an agent account that was deactivated. */
   isRemovedAgent: (userId: string) => boolean;
@@ -36,9 +36,9 @@ export function dmPartnerId(
 }
 
 /**
- * Whether Chat lists a conversation: not a DM with one of the team's agent
- * teammates (the Agents view lists those), nor with a removed one (listed
- * nowhere).
+ * Whether Chat's conversation lists show a conversation: not a DM with one of
+ * the team's agent teammates (Chat's Macro mates section lists those), nor
+ * with a removed one (listed nowhere).
  */
 export function listedInChat(
   channel: Pick<ChannelEntity, 'channelType' | 'participantIds'>,

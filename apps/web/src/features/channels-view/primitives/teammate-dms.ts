@@ -25,7 +25,7 @@ import { channelHasMessages } from '../utils';
 
 /**
  * Whether Chat lists a conversation. A DM with one of the team's agent
- * teammates lives in the Agents view instead, and one with a removed
+ * teammates lives in the Macro mates section instead, and one with a removed
  * teammate (its account deactivated) is listed nowhere.
  */
 export function useListedInChat(): (channel: ChannelEntity) => boolean {

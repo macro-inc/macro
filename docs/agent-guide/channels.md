@@ -96,8 +96,8 @@ is, so the on-screen keyboard stays down. Enter on the conversation already
 open focuses its composer again. Each list asks for focus from its activation
 `reason` (`'keyboard'`, not `'pointer'`). Sending from New message or a new
 DM's first message opens the conversation as a creation (`referredFrom:
-'launcher'`), so its composer keeps the keyboard. The Agents view's teammate
-DMs are separate: opening one focuses its composer.
+'launcher'`), so its composer keeps the keyboard. A Macro mates row's DM
+is separate: opening one focuses its composer.
 
 Esc steps back out. In the composer, the first Esc moves focus to the message
 list; anything in the composer that answers Esc first still does (mention and
@@ -192,10 +192,12 @@ that leaving without sending creates nothing, that the other person's list gains
 the DM only after the send, and that reloading a `pending-dm-` URL opens the
 Chat list on desktop and closes the pane on touch. Agent teammates are the
 exception: they write first, so their DM is created when it opens (see Agent
-teammates in [settings.md](settings.md#agent-teammates)). Owned teammates' DMs are listed in
-the Agents view (see [ai-chat.md](ai-chat.md)), not in Chat's lists: with
-`enable-agent-teammates` on, **Direct messages** and the recent feed leave out
-a DM with one of the team's agent teammates, on desktop and phone, and a DM
+teammates in [settings.md](settings.md#agent-teammates)). Owned teammates are listed in
+Chat's **Macro mates** section (below the sections on desktop, a pill after DMs
+on phones; the Agents sidebar shows a "Go to Chat" pointer there), each row
+opening its DM. With `enable-agent-teammates` on, **Direct messages** and the
+recent feed leave out a DM with one of the team's agent teammates, on desktop
+and phone, so each is listed once, and a DM
 with a removed teammate (its account deactivated) is listed nowhere. Chat
 search still finds them. A removed teammate's DM is read only: a note
 ("<name> was removed from the team. You can still read this conversation.")

@@ -65,6 +65,7 @@ import {
   ChannelThreadsSkeleton,
   ChannelThreadsView,
 } from './components/ChannelThreadsView';
+import { ChannelsMacroMatesSection } from './components/macro-mates-section';
 import { PendingDirectMessageDetail } from './components/PendingDirectMessageDetail';
 import { ChannelsRail } from './components/rail/ChannelsRail';
 import { RailListSkeleton } from './components/rail/ChannelsRailSection';
@@ -185,7 +186,9 @@ function MobileChannelsList(props: {
             searchQuery={mobileSearchText()}
             onClearSearch={() => SearchState.setQuery('')}
             openPreview={mobileLayout() ? undefined : openPreview}
-          />
+          >
+            <ChannelsMacroMatesSection class="px-(--mobile-chrome-gutter) pb-3" />
+          </ChannelsMobileView>
         }
       >
         <MobileSectionsView
@@ -323,7 +326,7 @@ function ChannelsViewRoot(props: {
     (group) => state.sortBy[group],
     localChannels
   );
-  // The lists leave agent teammates' DMs to the Agents view.
+  // The DM lists leave agent teammates' DMs to the Macro mates section.
   const listedInChat = useListedInChat();
   const listSources = chatListSources(sources, listedInChat);
   onMount(() => {

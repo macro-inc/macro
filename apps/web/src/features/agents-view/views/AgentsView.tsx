@@ -53,12 +53,9 @@ import {
 import { RoutinesPage } from '../../routines/routines-page';
 import '../agents-view.css';
 
-import { dismissSidebarAgentDraft } from '@app/features/agent-creator/leave-agent-creator';
 import {
   agentDraft,
-  dismissAgentDraft,
   isAgentDraftId,
-  openAgentDraftId,
 } from '@app/features/agent-creator/primitives/agent-drafts';
 import { changeSessionArchiveState } from '@app/features/block-agent/queries/change-session-archive-state';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
@@ -73,7 +70,6 @@ import { enableAgentUpdates } from '@core/constant/featureFlags';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { writeClipboardData } from '@core/util/dataTransfer';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { openTeamAgentDirectMessage } from '@core/util/open-team-agent-direct-message';
 import { openExternalUrl } from '@core/util/url';
 import type { AgentSessionEntity } from '@entity';
 import { Telemetry } from '@macro-inc/observability';
@@ -116,10 +112,7 @@ import { createAgentRosterSource } from '../queries/agent-roster-source';
 import { agentsTour } from '../tour';
 import { AgentDmPane } from './agent-dm-pane';
 import { DesktopAgentsSidebar } from './agents-sidebar/agents-sidebar';
-import {
-  TeammateAgentsSection,
-  useInvitesTeammates,
-} from './agents-sidebar/teammate-agents-section';
+import { MacroMatesHint } from './agents-sidebar/macro-mates-hint';
 import { ArchivedConversations } from './archived-conversations/archived-conversations';
 import {
   type AgentRequest,
@@ -164,7 +157,6 @@ function AgentsWorkspace(props: AgentsViewProps) {
   const orchestrator = useGlobalBlockOrchestrator();
   const userId = useUserId();
   const updatesFlag = useFeatureFlag(enableAgentUpdates);
-  const invitesTeammates = useInvitesTeammates();
   useWarmAgentSessionQuery(userId);
   const notifications = useGlobalNotificationSource();
   const mode = (): AgentsMode => props.route?.mode ?? 'chat';
@@ -538,13 +530,6 @@ function AgentsWorkspace(props: AgentsViewProps) {
     },
     currentId: () => panel.handle.content().id,
   });
-  // A phone opens a teammate's DM, or the creator, on its own page, with
-  // its sidebar as a sheet.
-  const openChannel = (channelId: string) =>
-    layout.openWithSplit(
-      { type: 'channel', id: channelId },
-      { referredFrom: 'agents' }
-    );
   const actions: ConversationActions = {
     openPullRequest: (pr, event) =>
       pullRequests.open(pr, event, {
@@ -600,24 +585,8 @@ function AgentsWorkspace(props: AgentsViewProps) {
       activePage={selected() || props.dmChannelId ? undefined : page()}
       onOpenPage={openSidebarPage}
       onCreateAgent={(kind) => openPage('agents', kind)}
-      teammates={
-        <TeammateAgentsSection
-          search={search()}
-          activeChannelId={props.dmChannelId}
-          onOpenChannel={teammateDm.show}
-          // The creator is the new teammate's DM, beside the sidebar.
-          onInvite={() => teammateDm.show(openAgentDraftId())}
-          onDismissDraft={(draftId) =>
-            dismissSidebarAgentDraft({
-              draftId,
-              displayedChannelId: () => props.dmChannelId,
-              dismissDraft: dismissAgentDraft,
-              leaveAgents: () => leaveAgentsPage(panel.handle),
-            })
-          }
-          onOpenTeammate={teammateDm.openTeammate}
-        />
-      }
+      // The teammates moved to Chat's Macro mates section; this points there.
+      teammates={<MacroMatesHint />}
       onCreateRoutine={() =>
         layout.popoverSplit({ type: 'component', id: 'routine-compose' })
       }
@@ -993,24 +962,7 @@ function AgentsWorkspace(props: AgentsViewProps) {
                   }
                   roster={rosterSource.roster()}
                   rosterLoading={rosterSource.loading()}
-                  // A phone opens a teammate's DM on its own page.
-                  teammates={
-                    <TeammateAgentsSection
-                      search={search()}
-                      onOpenChannel={openChannel}
-                      onInvite={() => openChannel(openAgentDraftId())}
-                      onOpenTeammate={(agentUserId) =>
-                        fireAndForget(
-                          openTeamAgentDirectMessage(agentUserId, (content) =>
-                            layout.openWithSplit(content, {
-                              referredFrom: 'agents',
-                            })
-                          ),
-                          'agents-view.teammate-dm'
-                        )
-                      }
-                    />
-                  }
+                  teammates={<MacroMatesHint />}
                   search={page() === 'archived' ? archivedSearch() : search()}
                   onSearchChange={
                     page() === 'archived' ? setArchivedSearch : setSearch
@@ -1042,11 +994,7 @@ function AgentsWorkspace(props: AgentsViewProps) {
                   onSelectAgent={(agent) =>
                     mobileAgentRequest.select(userId(), agent.id, agent.kind)
                   }
-                  onCreateAgent={
-                    invitesTeammates()
-                      ? undefined
-                      : () => openPage('agents', 'agent')
-                  }
+                  onCreateAgent={() => openPage('agents', 'agent')}
                   onFocusComposer={() => mobileAgentRequest.focus(userId())}
                   actions={actions}
                   scrollTop={phoneListScroll()[phoneListKey()]}

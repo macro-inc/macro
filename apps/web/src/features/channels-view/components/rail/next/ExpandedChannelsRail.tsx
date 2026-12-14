@@ -42,6 +42,7 @@ import { ChannelsLiveCallsSidebar } from '../../../live-calls-sidebar';
 import { CHANNELS_TOUR } from '../../../tour';
 import type { ChannelSectionKey, ChannelsGroup } from '../../../types';
 import { ConversationsCreateMenu } from '../../ConversationsCreateMenu';
+import { ChannelsMacroMatesSection } from '../../macro-mates-section';
 import { ChannelOption } from '../ChannelOption';
 import {
   type ChannelRailRow,
@@ -1029,6 +1030,11 @@ export function ExpandedChannelsRail(props: { search: ChannelRailSearch }) {
           <ExpandedSearchResults search={props.search} />
         </Show>
       </div>
+      {/* Outside the section stack: its rows aren't conversations the
+          stack windows, and it keeps the stack's section starts unmoved. */}
+      <Show when={!props.search.isOpen()}>
+        <ChannelsMacroMatesSection class="max-h-[40%] shrink-0 overflow-y-auto px-(--sidebar-gutter) pt-(--sidebar-section-gap)" />
+      </Show>
       <SlackImportSidebar />
     </>
   );

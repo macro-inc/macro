@@ -19,6 +19,7 @@ import { useChannelLabelsQuery } from '@queries/channel-labels/channel-labels';
 import { useFavoritesData } from '@queries/favorites/favorites';
 import { queryReadyGate } from '@queries/gate';
 import { useCurrentTeamQuery } from '@queries/team/teams';
+import { useAgentTeammatesEnabled } from '@queries/team-agents/current-team-agents';
 import {
   type Accessor,
   createEffect,
@@ -38,6 +39,7 @@ import {
   memberDiscoveryBudget,
   memberDiscoveryStatus,
 } from '../../../../core/member-discovery';
+import { macroMatesRevealRequest } from '../../../../primitives/macro-mates-reveal';
 import {
   useDirectMessageGroups,
   useListedInChat,
@@ -49,6 +51,7 @@ import {
   ChannelsMobileView,
   type MobileRowsOnScreen,
 } from '../../../ChannelsMobileView';
+import { ChannelsMacroMatesSection } from '../../../macro-mates-section';
 import { sectionNotificationMenus } from '../../hooks/section-notification-menus';
 import { useCollapsedUnreadChannels } from '../collapsed-unread-channels';
 import { SectionChannelsPicker } from '../SectionChannelsDialog';
@@ -88,8 +91,15 @@ export function MobileSectionsView(props: {
     { equals: deepEqual }
   );
   const [selection, setSelection] = createSignal<MobileSectionTab>('all');
-  const keys = () => mobileSectionTabKeys(labels(), state.sectionOrder);
+  const macroMates = useAgentTeammatesEnabled();
+  const keys = () =>
+    mobileSectionTabKeys(labels(), state.sectionOrder, macroMates());
   const selected = () => resolveMobileSectionTab(selection(), keys());
+  // Agents' "Go to Chat" lands on the Macro mates pill.
+  createEffect(() => {
+    if (macroMatesRevealRequest.pending() && macroMates())
+      setSelection('macro_mates');
+  });
   const selectedLabel = () =>
     labels().find((label) => `label:${label.id}` === selected());
   const preferences = () => {
@@ -326,6 +336,7 @@ export function MobileSectionsView(props: {
     if (key === 'all') return t('mobile.all');
     if (key === 'direct_messages')
       return t('channelSections.directMessagesPill');
+    if (key === 'macro_mates') return t('channelSections.macroMates');
     return labels().find((label) => `label:${label.id}` === key)?.name ?? '';
   };
   const choose = (value: string) => {
@@ -399,7 +410,9 @@ export function MobileSectionsView(props: {
           'favorites' as const,
           'direct_messages' as const,
           'team_channels' as const,
-          ...keys().filter((key) => key !== 'all' && key !== 'direct_messages'),
+          ...keys().filter((key): key is `label:${string}` =>
+            key.startsWith('label:')
+          ),
         ]),
       ].filter((item) => item !== key);
       const insertion = order.indexOf('channels');
@@ -408,62 +421,77 @@ export function MobileSectionsView(props: {
       setSelection(key);
     },
   });
+  const sectionTabs = () => (
+    <nav
+      aria-label={t('channelSections.sections')}
+      class="min-w-0 px-(--mobile-chrome-gutter) pb-3"
+    >
+      <PillTabs
+        scrollable
+        class="-ml-(--mobile-chrome-gutter) w-[calc(100%+2*var(--mobile-chrome-gutter))] max-w-none flex-none"
+        contentClass="px-(--mobile-chrome-gutter)"
+        value={selected()}
+        onChange={choose}
+        items={keys().map((key) => ({
+          value: key,
+          onContextMenu: key.startsWith('label:')
+            ? () => openSectionOptions(key.slice('label:'.length))
+            : undefined,
+          label: (
+            <span class="flex items-center gap-1.5">
+              {title(key)}
+              <Show
+                when={
+                  labels().find((label) => `label:${label.id}` === key)?.teamId
+                }
+              >
+                <UsersIcon class="size-3.5 shrink-0" />
+              </Show>
+              <Show
+                when={
+                  labels().find((label) => `label:${label.id}` === key)?.rule
+                }
+              >
+                <FunnelIcon class="size-3.5 shrink-0" />
+              </Show>
+            </span>
+          ),
+        }))}
+      />
+    </nav>
+  );
   return (
     <div class="flex size-full min-h-0 flex-col">
-      <ChannelsMobileView
-        source={source}
-        pinned={props.pinned}
-        openPreview={props.openPreview}
-        searchQuery=""
-        onClearSearch={() => {}}
-        horizontalPins
-        scrollKey={selected()}
-        groups={listGroups()}
-        preferences={preferences()}
-        includePinnedInList={selected() !== 'all'}
-        onRowsOnScreen={(rows) => setRowsOnScreen({ tab: selected(), rows })}
-        onLoadMore={loadMoreMembers()}
+      <Show
+        when={selected() === 'macro_mates'}
+        fallback={
+          <ChannelsMobileView
+            source={source}
+            pinned={props.pinned}
+            openPreview={props.openPreview}
+            searchQuery=""
+            onClearSearch={() => {}}
+            horizontalPins
+            scrollKey={selected()}
+            groups={listGroups()}
+            preferences={preferences()}
+            includePinnedInList={selected() !== 'all'}
+            onRowsOnScreen={(rows) =>
+              setRowsOnScreen({ tab: selected(), rows })
+            }
+            onLoadMore={loadMoreMembers()}
+          >
+            {sectionTabs()}
+          </ChannelsMobileView>
+        }
       >
-        <nav
-          aria-label={t('channelSections.sections')}
-          class="min-w-0 px-(--mobile-chrome-gutter) pb-3"
-        >
-          <PillTabs
-            scrollable
-            class="-ml-(--mobile-chrome-gutter) w-[calc(100%+2*var(--mobile-chrome-gutter))] max-w-none flex-none"
-            contentClass="px-(--mobile-chrome-gutter)"
-            value={selected()}
-            onChange={choose}
-            items={keys().map((key) => ({
-              value: key,
-              onContextMenu: key.startsWith('label:')
-                ? () => openSectionOptions(key.slice('label:'.length))
-                : undefined,
-              label: (
-                <span class="flex items-center gap-1.5">
-                  {title(key)}
-                  <Show
-                    when={
-                      labels().find((label) => `label:${label.id}` === key)
-                        ?.teamId
-                    }
-                  >
-                    <UsersIcon class="size-3.5 shrink-0" />
-                  </Show>
-                  <Show
-                    when={
-                      labels().find((label) => `label:${label.id}` === key)
-                        ?.rule
-                    }
-                  >
-                    <FunnelIcon class="size-3.5 shrink-0" />
-                  </Show>
-                </span>
-              ),
-            }))}
-          />
-        </nav>
-      </ChannelsMobileView>
+        {/* Teammates, not conversations: their own list under the pills. */}
+        <div class="scrollbar-hidden size-full min-h-0 overflow-y-auto overscroll-none">
+          <div aria-hidden="true" class="h-(--mobile-content-inset-top)" />
+          {sectionTabs()}
+          <ChannelsMacroMatesSection class="px-(--mobile-chrome-gutter)" />
+        </div>
+      </Show>
       <Show when={optionsLabel()}>
         {(label) => (
           <MobileSectionOptions

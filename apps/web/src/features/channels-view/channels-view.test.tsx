@@ -210,6 +210,9 @@ vi.mock('./components/PendingDirectMessageDetail', () => ({
 vi.mock('./components/ChannelThreadsView', () => ({
   ChannelThreadsView: () => <div data-testid="channel-threads" />,
 }));
+vi.mock('./components/macro-mates-section', () => ({
+  ChannelsMacroMatesSection: () => null,
+}));
 vi.mock('./components/ChannelsMobileView', () => ({
   ChannelsMobileView: (props: {
     source: ChannelsDataSource;

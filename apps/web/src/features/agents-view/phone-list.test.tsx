@@ -185,7 +185,7 @@ describe('phone Agents list', () => {
       );
     }
   );
-  it('leaves inviting to the teammates section: no New agent bubble beside it', () => {
+  it('shows no New agent bubble without onCreateAgent', () => {
     render(() => <Harness invitesTeammates />);
     expect(screen.queryByRole('button', { name: 'New agent' })).toBeNull();
     expect(screen.queryByRole('group', { name: 'Agents' })).toBeNull();

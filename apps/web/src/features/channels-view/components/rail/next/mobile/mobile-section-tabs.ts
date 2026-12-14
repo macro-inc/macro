@@ -12,17 +12,31 @@ import type { MobileRowsOnScreen } from '../../../ChannelsMobileView';
 /** Rows looked up beyond each end of the screen, as the phone list mounts them. */
 const MOBILE_SECTION_OVERSCAN = 6;
 
-export type MobileSectionTab = 'all' | 'direct_messages' | `label:${string}`;
+export type MobileSectionTab =
+  | 'all'
+  | 'direct_messages'
+  | 'macro_mates'
+  | `label:${string}`;
 
+/**
+ * The phone's section pills: All, DMs, Macro mates (with agent teammates on),
+ * then the sections in their saved order.
+ */
 export function mobileSectionTabKeys(
   labels: readonly ChannelLabel[],
-  order: readonly ChannelSectionKey[]
+  order: readonly ChannelSectionKey[],
+  macroMates = false
 ): MobileSectionTab[] {
   const keys = labels.map((label) => `label:${label.id}` as const);
   const saved = order.filter((key): key is `label:${string}` =>
     keys.some((labelKey) => labelKey === key)
   );
-  return ['all', 'direct_messages', ...new Set([...saved, ...keys])];
+  return [
+    'all',
+    'direct_messages',
+    ...(macroMates ? (['macro_mates'] as const) : []),
+    ...new Set([...saved, ...keys]),
+  ];
 }
 
 /** Deleted sections fall back immediately without retaining an invalid selection. */
@@ -44,6 +58,8 @@ export function channelsForMobileSection(options: {
       (channel) => channel.isParticipant !== false
     );
   }
+  // Macro mates lists teammates, not conversations.
+  if (options.tab === 'macro_mates') return [];
   if (options.tab === 'direct_messages')
     return options.channels.filter(
       (channel) =>

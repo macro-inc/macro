@@ -80,13 +80,13 @@ export function PhoneAgentsList(props: {
   onRetry: () => void;
   onOpenConversation: (row: AgentConversationEntity, event: MouseEvent) => void;
   onSelectAgent: (agent: RosterAgent) => void;
-  /** Absent where agents are invited from the teammates section instead. */
+  /** Absent hides the New agent bubble. */
   onCreateAgent?: () => void;
   actions: ConversationActions;
   onFocusComposer: () => void;
   scrollTop?: number;
   onScrollTopChange?: (top: number) => void;
-  /** The viewer's owned agent teammates, above the conversations. */
+  /** Above the conversations: the pointer to Chat's Macro mates. */
   teammates?: JSX.Element;
 }) {
   const teammates = children(() => props.teammates);

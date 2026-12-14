@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import {
   channelsForMobileSection,
   mobileSectionMemberWindow,
+  mobileSectionTabKeys,
+  resolveMobileSectionTab,
 } from './mobile-section-tabs';
 
 const label = (channelIds: string[]) =>
@@ -111,5 +113,43 @@ describe('channelsForMobileSection', () => {
       }).map((row) => row.id);
     expect(rows([team, secret])).toEqual(['team', 'secret']);
     expect(rows([secret, team])).toEqual(['team', 'secret']);
+  });
+});
+
+describe('mobileSectionTabKeys', () => {
+  const labels = [{ id: 'a' }, { id: 'b' }] as ChannelLabel[];
+
+  it('puts Macro mates after DMs only with agent teammates on', () => {
+    expect(mobileSectionTabKeys(labels, ['label:b'], true)).toEqual([
+      'all',
+      'direct_messages',
+      'macro_mates',
+      'label:b',
+      'label:a',
+    ]);
+    expect(mobileSectionTabKeys(labels, [], false)).toEqual([
+      'all',
+      'direct_messages',
+      'label:a',
+      'label:b',
+    ]);
+  });
+
+  it('falls back to All when Macro mates is turned off while chosen', () => {
+    expect(
+      resolveMobileSectionTab('macro_mates', mobileSectionTabKeys([], []))
+    ).toBe('all');
+  });
+
+  it('lists no conversations under Macro mates', () => {
+    expect(
+      channelsForMobileSection({
+        tab: 'macro_mates',
+        channels: [
+          { id: 'dm', channelType: 'direct_message' } as ChannelEntity,
+        ],
+        labels: [],
+      })
+    ).toEqual([]);
   });
 });

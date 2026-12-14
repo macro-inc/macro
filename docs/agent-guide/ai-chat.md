@@ -501,35 +501,29 @@ remain usable. Wait for named conversation buttons before selecting a session;
 the placeholders are decorative and cannot be focused. Reduced motion disables
 the shimmer.
 
-- On desktop the Agents sidebar lists the agent teammates the viewer owns (their
-  creator while still on the team, else the team's owner) in an
-  **Agents** section above the conversation lists (behind
-  `enable-agent-teammates`): each row shows the teammate's face with a status
-  badge (working, waiting on you, online, setting up, setup failed, offline,
-  no computer), its name, and its live status line while working or else the
-  newest DM line. The most recently active teammates lead; five show before
-  **N more**, and the sidebar search filters them by name. For owners and
+- The agent teammates the viewer owns (their creator while still on the team,
+  else the team's owner) are listed in Chat's **Macro mates** section (behind
+  `enable-agent-teammates`; see [channels.md](channels.md)); the Agents sidebar,
+  desktop and phone, shows "Macro mates now live in Chat" with **Go to Chat**,
+  which opens Chat with that section open and on screen (its pill on phones).
+  Each row shows the teammate's face with a status badge (working, waiting on
+  you, online, setting up, setup failed, offline, no computer), its name, and
+  its live status line while working or else the newest DM line. The most
+  recently active teammates lead; five show before **N more**. For owners and
   admins a row's ⋯ (on hover or focus; always shown on touch) holds **Remove
   agent**, with the Members confirmation; the row goes and an open DM stays,
-  read only. A row opens the
-  teammate's DM in the Agents main pane at `/app/agents/dm/<channelId>`, with
-  the teammate's right sidebar; in a narrow pane that link opens the channel
-  itself. **Invite agent** (`+`, for admins and owners) opens the agent
+  read only. A row opens the teammate's DM as Chat's conversation (a page on
+  phones). **Invite agent** (`+`, for admins and owners) opens the agent
   creator there, as a DM under a temporary `agent-draft-` id, with a row at
   the top of the section showing the agent's face and its name as it is typed
   (**New agent** until named) and "Not added yet". Add replaces the creator
-  with the agent's DM in the same pane, and the row then opens that DM until
-  the teammate's own row has it. The draft is UI state only, never saved:
-  leaving the creator without Add ends it and its row, so do the creator's
-  **Close** (`X`), **Cancel**, Escape, clicking outside its card, or the
-  sidebar row's X (**Dismiss <name>**), and view restoration never captures an
-  unsaved draft URL.
-  Opening the creator closes a teammate's screen split left open beside the
-  last DM. The section's count leaves out agents not added yet. On a
-  phone the section heads the Agents list and its rows and `+` open the DM,
-  or the creator, as a page; for a viewer who can invite, that `+` is the
-  list's one create control (no **New agent** bubble beside it). Owned teammates' DMs are listed here,
-  while Chat's lists omit agent teammates' DMs.
+  with the agent's DM, and the row then opens that DM until the teammate's own
+  row has it. The draft is UI state only, never saved: leaving the creator
+  without Add ends it and its row, so do the creator's **Close** (`X`),
+  **Cancel**, Escape, clicking outside its card, or the row's X (**Dismiss
+  <name>**). The section's count leaves out agents not added yet. Links to
+  `/app/agents/dm/<channelId>` (the Members page's invite) still open a DM in
+  the Agents main pane, with the teammate's right sidebar.
 
 - If session creation fails, the session view shows **Unable to start this agent**
   with the service's reason. Repository access requires a GitHub connection to
