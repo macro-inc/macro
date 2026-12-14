@@ -33,7 +33,10 @@ pub(crate) fn get_presigned_url(
     let signed_url = if !macro_aws_config::is_local_aws() {
         get_signed_url(&constructed_url, options)?
     } else {
-        constructed_url
+        let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
+        let expires_in_seconds = options.date_less_than.saturating_sub(now);
+        macro_aws_config::sign_local_object_get(&constructed_url, expires_in_seconds)?
+            .unwrap_or(constructed_url)
     };
 
     Ok(signed_url)

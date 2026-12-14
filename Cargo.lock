@@ -18102,11 +18102,15 @@ name = "macro_aws_config"
 version = "0.1.0"
 dependencies = [
  "aws-config",
+ "aws-credential-types",
  "aws-sdk-s3",
  "aws-sdk-sqs",
+ "aws-sigv4",
  "macro_env_var",
+ "thiserror 2.0.18",
  "tokio",
  "url",
+ "urlencoding",
  "wiremock",
  "workspace-hack",
 ]
