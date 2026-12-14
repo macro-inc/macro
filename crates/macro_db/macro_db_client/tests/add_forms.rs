@@ -1,6 +1,7 @@
 //! Schema guarantees of the `add_forms` migration: one response per signed-in
 //! person, and what each cascade takes with it.
 
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::{Pool, Postgres};
 use uuid::Uuid;
 
@@ -168,7 +169,7 @@ async fn insert_response(
     Ok(response_id)
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_signed_in_person_responds_once_per_form_and_anonymous_responses_are_unbounded(
     pool: Pool<Postgres>,
 ) {
@@ -217,7 +218,7 @@ async fn a_signed_in_person_responds_once_per_form_and_anonymous_responses_are_u
     assert_eq!(counts, vec![(form.form_id, 3), (other_form.form_id, 1)]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn deleting_an_ordinary_column_removes_its_question_but_managed_columns_are_protected(
     pool: Pool<Postgres>,
 ) {
@@ -264,7 +265,7 @@ async fn deleting_an_ordinary_column_removes_its_question_but_managed_columns_ar
     assert_eq!(submitted_column_id, Some(form.submitted_column_id));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn deleting_a_row_keeps_the_ledger_entry_without_its_row(pool: Pool<Postgres>) {
     insert_user(&pool, OWNER).await;
     insert_user(&pool, RESPONDENT).await;
@@ -299,7 +300,7 @@ async fn deleting_a_row_keeps_the_ledger_entry_without_its_row(pool: Pool<Postgr
     assert_eq!(ledger.row_id, None);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn deleting_the_table_or_database_takes_the_form_and_everything_it_owns(
     pool: Pool<Postgres>,
 ) {
@@ -358,7 +359,7 @@ async fn deleting_the_table_or_database_takes_the_form_and_everything_it_owns(
     assert_eq!(surviving_forms, vec![kept.form_id]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn deleting_the_owner_deletes_their_forms_and_a_respondent_leaves_an_anonymous_entry(
     pool: Pool<Postgres>,
 ) {
@@ -393,7 +394,7 @@ async fn deleting_the_owner_deletes_their_forms_and_a_respondent_leaves_an_anony
     assert_eq!(forms, 0);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn audience_status_and_section_kind_reject_unknown_values(pool: Pool<Postgres>) {
     insert_user(&pool, OWNER).await;
     let form = insert_form(&pool).await;

@@ -1,8 +1,12 @@
 use super::*;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::{Pool, Postgres};
 
 /// `document-one` has versions 1 (older) and 2 (latest).
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("basic_versioned_document")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("basic_versioned_document"))
+)]
 async fn saves_on_top_of_the_latest_version(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let saved = save_document_if_latest(&pool, "document-one", 2).await?;
     let ConditionalSave::Saved {
@@ -20,7 +24,10 @@ async fn saves_on_top_of_the_latest_version(pool: Pool<Postgres>) -> anyhow::Res
     Ok(())
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("basic_versioned_document")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("basic_versioned_document"))
+)]
 async fn refuses_a_save_based_on_an_older_version(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let saved = save_document_if_latest(&pool, "document-one", 1).await?;
     assert_eq!(saved, ConditionalSave::Conflict { latest: 2 });
@@ -33,7 +40,10 @@ async fn refuses_a_save_based_on_an_older_version(pool: Pool<Postgres>) -> anyho
     Ok(())
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("basic_versioned_document")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("basic_versioned_document"))
+)]
 async fn of_two_saves_based_on_one_version_only_one_is_stored(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -62,7 +72,10 @@ async fn of_two_saves_based_on_one_version_only_one_is_stored(
 
 /// A save that waited for the lock still becomes the latest version, as
 /// readers order versions by `createdAt`.
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("basic_versioned_document")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("basic_versioned_document"))
+)]
 async fn the_saved_version_is_the_one_readers_find_latest(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {

@@ -1,7 +1,11 @@
 use super::*;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::{Pool, Postgres};
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("chat_message_info")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("chat_message_info"))
+)]
 async fn returns_persistent_and_ephemeral_chat_message_metadata(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -42,7 +46,10 @@ async fn returns_persistent_and_ephemeral_chat_message_metadata(
     Ok(())
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("chat_message_info")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("chat_message_info"))
+)]
 async fn returns_soft_deleted_chat_message_metadata(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let message = get_chat_message_info(&pool, "chat-deleted", "msg-deleted")
         .await?
@@ -68,7 +75,10 @@ async fn returns_soft_deleted_chat_message_metadata(pool: Pool<Postgres>) -> any
     Ok(())
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("chat_message_info")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("chat_message_info"))
+)]
 async fn returns_none_for_missing_or_mismatched_message_id(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {

@@ -1,4 +1,5 @@
 use entity_kind::EntityType;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use permissions_types::share_permission::access_level::AccessLevel;
 use permissions_types::share_permission::{
     LinkShare, SharePermissionV2, UpdateSharePermissionRequestV2,
@@ -61,7 +62,7 @@ async fn edit(
     .await
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn supplied_unvalidated_team_fields_reject_before_any_writes(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -93,7 +94,7 @@ async fn supplied_unvalidated_team_fields_reject_before_any_writes(
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn edit_share_permission_preserves_update_field_semantics(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {

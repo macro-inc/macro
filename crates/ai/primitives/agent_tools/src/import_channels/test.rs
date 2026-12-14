@@ -1,6 +1,7 @@
 //! Cross-domain composition tests: real reservations, onboarding ledger and channel persistence.
 
 use channels_outbound::pg_channels_repo::PgChannelsRepo;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
 use pagination_types::{Query, SimpleSortMethod};
 use std::{
@@ -172,7 +173,7 @@ async fn archive(repo: &PgImportRepo, channels: &PgChannelsRepo) -> Uuid {
 }
 
 #[sqlx::test(
-    migrations = "../../../macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
         path = "../../../../../comms/channels/fixtures",
         scripts("channels_repo")
@@ -211,7 +212,7 @@ async fn concurrent_onboarding_and_archive_publish_one_canonical_ledger_target(p
 }
 
 #[sqlx::test(
-    migrations = "../../../macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
         path = "../../../../../comms/channels/fixtures",
         scripts("channels_repo")

@@ -127,9 +127,10 @@ pub async fn add_user_history_for_project_tree(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::{Pool, Postgres};
 
-    #[sqlx::test(fixtures(path = "../../fixtures"))]
+    #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS", fixtures(path = "../../fixtures"))]
     async fn test_upsert_item_last_accessed(pool: Pool<Postgres>) -> anyhow::Result<()> {
         // Seed well in the past. The column has millisecond precision, so a row
         // seeded at NOW() can share its timestamp with the upsert that follows.
@@ -168,7 +169,10 @@ mod tests {
         Ok(())
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_history")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_history"))
+    )]
     async fn test_upsert_user_history(pool: Pool<Postgres>) {
         let mut transaction = pool.begin().await.unwrap();
         upsert_user_history(
@@ -219,7 +223,10 @@ mod tests {
         assert_eq!(time.created_at, time.updated_at);
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_history")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_history"))
+    )]
     async fn test_add_user_history_for_project_tree(pool: Pool<Postgres>) -> anyhow::Result<()> {
         let user_id = MacroUserIdStr::parse_from_str("macro|user@user.com").unwrap();
 

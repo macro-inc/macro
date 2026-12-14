@@ -1,3 +1,4 @@
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use std::collections::HashSet;
 
 use super::revert_unconfirmed_agent;
@@ -29,7 +30,7 @@ async fn is_agent(pool: &sqlx::PgPool) -> bool {
         .unwrap()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn an_unproven_agent_flag_is_reverted(pool: sqlx::PgPool) {
     create_agent(&pool).await;
 
@@ -38,7 +39,7 @@ async fn an_unproven_agent_flag_is_reverted(pool: sqlx::PgPool) {
     assert!(!revert_unconfirmed_agent(&pool, EMAIL).await.unwrap());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_minted_key_proves_the_agent(pool: sqlx::PgPool) {
     let user_id = create_agent(&pool).await;
     sqlx::query!(
@@ -55,7 +56,7 @@ async fn a_minted_key_proves_the_agent(pool: sqlx::PgPool) {
     assert!(is_agent(&pool).await);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn confirming_setup_proves_the_agent(pool: sqlx::PgPool) {
     create_agent(&pool).await;
     sqlx::query!(

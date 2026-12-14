@@ -42,9 +42,13 @@ pub async fn get_user_permissions(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::{Pool, Postgres};
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_with_permissions")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_with_permissions"))
+    )]
     async fn test_get_user_permissions(pool: Pool<Postgres>) {
         let permissions = get_user_permissions(&pool, "macro|user@user.com")
             .await

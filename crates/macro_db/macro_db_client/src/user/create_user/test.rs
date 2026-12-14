@@ -1,7 +1,8 @@
 use super::*;
 use crate::user::get::get_user_id_and_stripe_customer_id_by_email;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_local_placeholder_does_not_become_a_billing_customer(pool: sqlx::PgPool) {
     let email = "local@signup.test";
     let user_id = create_user(
@@ -27,7 +28,7 @@ async fn a_local_placeholder_does_not_become_a_billing_customer(pool: sqlx::PgPo
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_real_stripe_customer_remains_available_for_billing(pool: sqlx::PgPool) {
     let email = "billed@signup.test";
     let customer_id = "cus_signup_test";
@@ -54,7 +55,7 @@ async fn a_real_stripe_customer_remains_available_for_billing(pool: sqlx::PgPool
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_second_profile_inherits_agent_status(pool: sqlx::PgPool) {
     let macro_user_id = uuid::Uuid::new_v4().to_string();
     let email = "agent@signup.test";

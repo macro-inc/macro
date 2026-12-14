@@ -1,4 +1,5 @@
 use super::*;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 async fn configure_team_link_access(pool: &sqlx::Pool<sqlx::Postgres>) -> anyhow::Result<()> {
     sqlx::query!(
@@ -59,7 +60,10 @@ async fn configure_team_link_access(pool: &sqlx::Pool<sqlx::Postgres>) -> anyhow
     Ok(())
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("highest_access_level_for_chat")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("highest_access_level_for_chat"))
+)]
 async fn test_batch_public_access_user(pool: sqlx::Pool<sqlx::Postgres>) -> anyhow::Result<()> {
     // SCENARIO: Get access for 'user-public-access-only' on multiple chats
     // This user has no explicit grants but should get public access where available
@@ -88,7 +92,10 @@ async fn test_batch_public_access_user(pool: sqlx::Pool<sqlx::Postgres>) -> anyh
     Ok(())
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("highest_access_level_for_chat")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("highest_access_level_for_chat"))
+)]
 async fn test_batch_user_with_mixed_access(pool: sqlx::Pool<sqlx::Postgres>) -> anyhow::Result<()> {
     // SCENARIO: Get access for 'user-2' who has limited explicit access but benefits from public access
     let chat_ids = vec!["cccccccc-cccc-cccc-cccc-000000000001".to_string()];
@@ -105,7 +112,10 @@ async fn test_batch_user_with_mixed_access(pool: sqlx::Pool<sqlx::Postgres>) -> 
     Ok(())
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("highest_access_level_for_chat")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("highest_access_level_for_chat"))
+)]
 async fn test_batch_team_link_access_for_same_team_user(
     pool: sqlx::Pool<sqlx::Postgres>,
 ) -> anyhow::Result<()> {
@@ -124,7 +134,10 @@ async fn test_batch_team_link_access_for_same_team_user(
     Ok(())
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("highest_access_level_for_chat")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("highest_access_level_for_chat"))
+)]
 async fn test_batch_team_link_denies_other_team_user(
     pool: sqlx::Pool<sqlx::Postgres>,
 ) -> anyhow::Result<()> {
@@ -147,10 +160,13 @@ async fn test_batch_team_link_denies_other_team_user(
     Ok(())
 }
 
-#[sqlx::test(fixtures(
-    path = "../../../../../entities/access/entity_access/fixtures",
-    scripts("typed_owner_team")
-))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../../entities/access/entity_access/fixtures",
+        scripts("typed_owner_team")
+    )
+)]
 async fn typed_owner_team_links_match_batch_access(pool: sqlx::PgPool) -> anyhow::Result<()> {
     let ids: Vec<_> = (31..=37)
         .map(|suffix| format!("90000000-0000-0000-0000-{suffix:012}"))
@@ -174,7 +190,10 @@ async fn typed_owner_team_links_match_batch_access(pool: sqlx::PgPool) -> anyhow
     Ok(())
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("highest_access_level_for_chat")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("highest_access_level_for_chat"))
+)]
 async fn test_batch_empty_input(pool: sqlx::Pool<sqlx::Postgres>) -> anyhow::Result<()> {
     // SCENARIO: Test with empty chat_ids vector
     let chat_ids: Vec<String> = vec![];
@@ -189,7 +208,10 @@ async fn test_batch_empty_input(pool: sqlx::Pool<sqlx::Postgres>) -> anyhow::Res
     Ok(())
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("highest_access_level_for_chat")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("highest_access_level_for_chat"))
+)]
 async fn test_batch_nonexistent_chats(pool: sqlx::Pool<sqlx::Postgres>) -> anyhow::Result<()> {
     // SCENARIO: Test with chat IDs that don't exist
     let chat_ids = vec!["nonexistent-1".to_string(), "nonexistent-2".to_string()];

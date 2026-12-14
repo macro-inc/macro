@@ -203,9 +203,13 @@ pub async fn get_user_history(db: &Pool<Postgres>, user_id: &str) -> anyhow::Res
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::{Pool, Postgres};
 
-    #[sqlx::test(fixtures(path = "../fixtures", scripts("simple_history")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../fixtures", scripts("simple_history"))
+    )]
     async fn test_get_user_history_simple(pool: Pool<Postgres>) -> anyhow::Result<()> {
         let recent = get_user_history(&pool, "macro|user@user.com").await?;
         assert_eq!(recent.len(), 3);

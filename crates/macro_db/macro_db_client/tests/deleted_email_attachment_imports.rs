@@ -1,3 +1,4 @@
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::{Pool, Postgres};
 
 const OWNER: &str = "macro|owner@example.com";
@@ -64,7 +65,7 @@ async fn delete_document(pool: &Pool<Postgres>, id: &str) -> anyhow::Result<()> 
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn deleting_an_imported_document_marks_every_attachment_it_came_from(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -81,7 +82,7 @@ async fn deleting_an_imported_document_marks_every_attachment_it_came_from(
 
 // Only a permanent delete removes the link; a document in the Trash keeps it
 // and can be restored, and emptying the Trash later deletes it for good.
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_document_moved_to_the_trash_is_marked_only_when_deleted_for_good(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -100,7 +101,7 @@ async fn a_document_moved_to_the_trash_is_marked_only_when_deleted_for_good(
 
 // A message deleted at the provider takes its attachments and their links;
 // the documents stay, so no attachment left is marked.
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn deleting_a_message_marks_no_attachment(pool: Pool<Postgres>) -> anyhow::Result<()> {
     seed(&pool).await?;
 
@@ -113,7 +114,7 @@ async fn deleting_a_message_marks_no_attachment(pool: Pool<Postgres>) -> anyhow:
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn removing_a_link_while_its_document_stays_marks_nothing(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {

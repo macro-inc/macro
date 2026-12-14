@@ -1,5 +1,6 @@
 use super::super::lifecycle::test::{claim, expire, fixture, fixture_parts};
 use super::*;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use slack_integration_core::ports::{ExecutionRepo, ImportRepo};
 
 fn checkpoint(part_index: u32, record_index: u32) -> Checkpoint {
@@ -56,7 +57,7 @@ async fn insert_message(batch: &mut FencedBatch<'_, '_>, message: &HistoricalMes
     .unwrap();
 }
 
-#[sqlx::test(migrations = "../../../macro_db/macro_db_client/migrations")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn shape_only_target_binding_is_fenced_and_immutable(pool: PgPool) {
     let (repo, team, event) = fixture(&pool, None).await;
     let running = claim(&repo, &event).await;
@@ -77,7 +78,7 @@ async fn shape_only_target_binding_is_fenced_and_immutable(pool: PgPool) {
     assert!(bind_target(&mut tx, &running.lease, channel).await.is_err());
 }
 
-#[sqlx::test(migrations = "../../../macro_db/macro_db_client/migrations")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn concurrent_jobs_share_first_committed_message_mapping(pool: PgPool) {
     let (repo, team, event) = fixture(&pool, Some(1)).await;
     let first = claim(&repo, &event).await;
@@ -194,7 +195,7 @@ async fn concurrent_jobs_share_first_committed_message_mapping(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrations = "../../../macro_db/macro_db_client/migrations")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn checkpoints_cross_part_boundaries_without_counting_twice(pool: PgPool) {
     let (repo, team, event) = fixture_parts(&pool, Some(2), 2).await;
     let running = claim(&repo, &event).await;
@@ -255,7 +256,7 @@ async fn checkpoints_cross_part_boundaries_without_counting_twice(pool: PgPool) 
     );
 }
 
-#[sqlx::test(migrations = "../../../macro_db/macro_db_client/migrations")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn skipped_records_checkpoint_replay_and_reclaim(pool: PgPool) {
     let (repo, team, event) = fixture(&pool, Some(3)).await;
     let running = claim(&repo, &event).await;
@@ -327,7 +328,7 @@ async fn skipped_records_checkpoint_replay_and_reclaim(pool: PgPool) {
     assert!(repo.pending_search(50).await.unwrap().is_empty());
 }
 
-#[sqlx::test(migrations = "../../../macro_db/macro_db_client/migrations")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn mappings_messages_counters_and_search_rollback_together(pool: PgPool) {
     let (repo, team, event) = fixture(&pool, Some(1)).await;
     let running = claim(&repo, &event).await;
@@ -400,7 +401,7 @@ async fn mappings_messages_counters_and_search_rollback_together(pool: PgPool) {
     assert_eq!(repo.pending_search(50).await.unwrap().len(), 1);
 }
 
-#[sqlx::test(migrations = "../../../macro_db/macro_db_client/migrations")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn duplicates_keep_first_mapping_and_partial_failure_keeps_search(pool: PgPool) {
     let (repo, team, event) = fixture(&pool, Some(3)).await;
     let running = claim(&repo, &event).await;
@@ -460,7 +461,7 @@ async fn duplicates_keep_first_mapping_and_partial_failure_keeps_search(pool: Pg
     );
 }
 
-#[sqlx::test(migrations = "../../../macro_db/macro_db_client/migrations")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn stale_search_ack_cannot_clear_new_dirty_generation(pool: PgPool) {
     let (repo, team, event) = fixture(&pool, Some(3)).await;
     let running = claim(&repo, &event).await;
@@ -529,7 +530,7 @@ async fn stale_search_ack_cannot_clear_new_dirty_generation(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrations = "../../../macro_db/macro_db_client/migrations")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn invalid_checkpoints_and_late_fence_roll_back(pool: PgPool) {
     let (repo, team, event) = fixture(&pool, Some(3)).await;
     let running = claim(&repo, &event).await;

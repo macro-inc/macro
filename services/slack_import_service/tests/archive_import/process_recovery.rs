@@ -1,6 +1,7 @@
 //! SIGKILL the actual worker binary, not an in-process future or mock importer.
 //! PostgreSQL triggers in this isolated database make the kill boundaries exact.
 
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use std::process::{Child, Stdio};
 
 use macro_rpc::test_support::InternalRpcAuthority;
@@ -263,19 +264,19 @@ async fn recover(pool: PgPool, boundary: &str) {
 }
 
 #[ignore = "requires local PostgreSQL and preloaded localstack/localstack:4"]
-#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn process_death_after_lease(pool: PgPool) {
     recover(pool, "kill-after-lease").await;
 }
 
 #[ignore = "requires local PostgreSQL and preloaded localstack/localstack:4"]
-#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn process_death_after_committed_batch(pool: PgPool) {
     recover(pool, "kill-after-batch").await;
 }
 
 #[ignore = "requires local PostgreSQL and preloaded localstack/localstack:4"]
-#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn process_death_after_queue_publication(pool: PgPool) {
     recover(pool, "kill-after-publication").await;
 }

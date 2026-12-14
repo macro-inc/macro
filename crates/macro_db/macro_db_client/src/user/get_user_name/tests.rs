@@ -1,6 +1,7 @@
 #[allow(unused_imports)]
 use super::*;
 use crate::user::get_user_name::{get_user_names, get_user_names_with_email};
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserId;
 use non_empty::NonEmpty;
@@ -19,7 +20,10 @@ fn parse_user_ids(
     .map_err(|e| anyhow::anyhow!("Empty user_ids: {}", e))
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("user_names_with_email")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("user_names_with_email"))
+)]
 async fn test_get_user_names_with_email_basic(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let user_profile_ids = parse_user_ids(vec![
         "macro|user_profile_1@macro.com",
@@ -45,7 +49,10 @@ async fn test_get_user_names_with_email_basic(pool: Pool<Postgres>) -> anyhow::R
     Ok(())
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("user_names_with_email")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("user_names_with_email"))
+)]
 async fn test_get_user_names_with_email_fallback_to_contact(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -64,7 +71,10 @@ async fn test_get_user_names_with_email_fallback_to_contact(
     Ok(())
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("user_names_with_email")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("user_names_with_email"))
+)]
 async fn test_get_user_names_with_email_contact_only(pool: Pool<Postgres>) -> anyhow::Result<()> {
     // User not in User table, only in email_contacts
     let user_profile_ids = parse_user_ids(vec!["macro|contact@example.com"])?;
@@ -81,7 +91,10 @@ async fn test_get_user_names_with_email_contact_only(pool: Pool<Postgres>) -> an
     Ok(())
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("user_names_with_email")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("user_names_with_email"))
+)]
 async fn test_get_user_names_with_email_mixed(pool: Pool<Postgres>) -> anyhow::Result<()> {
     // Mix of users with names, N/A fallback, and contact-only
     let user_profile_ids = parse_user_ids(vec![
@@ -115,7 +128,10 @@ async fn test_get_user_names_with_email_mixed(pool: Pool<Postgres>) -> anyhow::R
 
 const VIEWER: &str = "macro|user_profile_1@macro.com";
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("user_names_with_email")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("user_names_with_email"))
+)]
 async fn test_get_user_names_with_email_reads_an_unknown_id_as_no_account(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -135,7 +151,10 @@ async fn test_get_user_names_with_email_reads_an_unknown_id_as_no_account(
     Ok(())
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("user_names_with_email")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("user_names_with_email"))
+)]
 async fn an_id_with_no_account_takes_its_name_from_the_viewers_contacts(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -163,7 +182,10 @@ async fn an_id_with_no_account_takes_its_name_from_the_viewers_contacts(
     Ok(())
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("user_names_with_email")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("user_names_with_email"))
+)]
 async fn deduplicates_requested_user_ids(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let user_profile_ids = parse_user_ids(vec![
         "macro|user_profile_1@macro.com",
@@ -182,7 +204,10 @@ async fn deduplicates_requested_user_ids(pool: Pool<Postgres>) -> anyhow::Result
 
 /// only fallback to using email contact names if the user has neither first nor last name set
 /// in macro. don't use the email contact last name with the macro first name if exists.
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("user_names_with_email")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("user_names_with_email"))
+)]
 async fn uses_macro_names_if_either_first_or_last_present(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -213,7 +238,7 @@ async fn uses_macro_names_if_either_first_or_last_present(
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn test_get_user_name_without_info_row(pool: Pool<Postgres>) -> anyhow::Result<()> {
     // The macro_user_info row is created lazily by the first name write, so a
     // brand-new user has none — the lookup must report "no name yet", not
@@ -233,7 +258,10 @@ async fn test_get_user_name_without_info_row(pool: Pool<Postgres>) -> anyhow::Re
 /// joins the viewer's mailboxes per requested id expects to visit all of them,
 /// and searches every mailbox's contacts for the address instead. The lookup
 /// must keep probing contacts by the viewer's own mailboxes and the address.
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("user_names_with_email")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("user_names_with_email"))
+)]
 async fn address_book_names_are_read_through_the_viewers_mailboxes(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -301,7 +329,10 @@ async fn address_book_names_are_read_through_the_viewers_mailboxes(
     Ok(())
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("user_names_with_email")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("user_names_with_email"))
+)]
 async fn test_get_user_names_includes_accounts_without_a_name(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -327,7 +358,10 @@ async fn test_get_user_names_includes_accounts_without_a_name(
     Ok(())
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("user_names_with_email")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("user_names_with_email"))
+)]
 async fn a_deactivated_account_reads_as_deactivated_and_others_as_active(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {

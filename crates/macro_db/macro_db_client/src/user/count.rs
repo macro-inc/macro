@@ -39,9 +39,13 @@ pub async fn count_user_items(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::{Pool, Postgres};
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("count")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("count"))
+    )]
     async fn test_count_user_items(pool: Pool<Postgres>) -> anyhow::Result<()> {
         let count = count_user_items(&pool, "macro|user@user.com", true).await?;
 

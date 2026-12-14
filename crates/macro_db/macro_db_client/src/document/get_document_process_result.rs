@@ -48,9 +48,13 @@ pub async fn get_document_process_content(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::{Pool, Postgres};
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("document_process_results")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("document_process_results"))
+    )]
     async fn test_get_document_process_content(pool: Pool<Postgres>) {
         // document doesn't exist
         let content = get_document_process_content(&pool, "document-one", "job-type")
@@ -68,7 +72,10 @@ mod tests {
         );
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("document_process_results")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("document_process_results"))
+    )]
     async fn test_get_document_process_content_from_job_id(pool: Pool<Postgres>) {
         // document doesn't exist
         let content = get_document_process_content_from_job_id(&pool, "job-one", "document-one")

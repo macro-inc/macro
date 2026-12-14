@@ -337,10 +337,14 @@ mod tests {
     #[allow(unused_imports)]
     use super::*;
     use chrono::TimeZone;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use model_owner::Owner;
     use sqlx::{Pool, Postgres};
 
-    #[sqlx::test(fixtures(path = "../../../fixtures", scripts("basic_user_with_documents")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../../fixtures", scripts("basic_user_with_documents"))
+    )]
     async fn test_create_document_no_id(pool: Pool<Postgres>) -> anyhow::Result<()> {
         sqlx::query!(
             r#"INSERT INTO "Project" ("id", "name", "userId") VALUES ($1, $2, $3)"#,
@@ -418,7 +422,10 @@ mod tests {
         Ok(())
     }
 
-    #[sqlx::test(fixtures(path = "../../../fixtures", scripts("basic_user_with_documents")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../../fixtures", scripts("basic_user_with_documents"))
+    )]
     async fn test_create_document_with_id(pool: Pool<Postgres>) -> anyhow::Result<()> {
         sqlx::query!(
             r#"INSERT INTO "Project" ("id", "name", "userId") VALUES ($1, $2, $3)"#,
@@ -503,7 +510,10 @@ mod tests {
     }
 
     // should return appropriate error if we try to insert a document with a duplicate ID
-    #[sqlx::test(fixtures(path = "../../../fixtures", scripts("basic_user_with_documents")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../../fixtures", scripts("basic_user_with_documents"))
+    )]
     async fn test_insert_document_with_duplicate_id(pool: Pool<Postgres>) -> anyhow::Result<()> {
         let test_id = "duplicate-document-id";
         let user_id = MacroUserIdStr::parse_from_str("macro|user@user.com").unwrap();

@@ -1,3 +1,4 @@
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use permissions_types::share_permission::LinkShare;
 use permissions_types::share_permission::access_level::AccessLevel;
 use permissions_types::share_permission::channel_share_permission::ChannelSharePermission;
@@ -5,7 +6,10 @@ use sqlx::{Pool, Postgres};
 
 use super::*;
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("channel_share_permissions")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("channel_share_permissions"))
+)]
 async fn fresh_permission_reads_distinguish_team_share_levels(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -44,7 +48,10 @@ async fn fresh_permission_reads_distinguish_team_share_levels(
     Ok(())
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("channel_share_permissions")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("channel_share_permissions"))
+)]
 async fn get_document_share_permission_reads_link_fields(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -112,7 +119,10 @@ async fn get_document_share_permission_reads_link_fields(
     Ok(())
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("channel_share_permissions")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("channel_share_permissions"))
+)]
 async fn get_chat_share_permission_reads_link_fields(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let public_permission = get_chat_share_permission(&pool, "c1").await?;
     assert_eq!(public_permission.id, "sp-c1");

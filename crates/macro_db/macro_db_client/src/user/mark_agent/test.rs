@@ -1,3 +1,4 @@
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use std::collections::HashSet;
 
 use super::mark_agent;
@@ -5,7 +6,7 @@ use crate::user::create_user::create_user;
 
 const EMAIL: &str = "agent@signup.test";
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn marks_the_account_with_that_email_as_an_agent(pool: sqlx::PgPool) {
     create_user(
         &pool,

@@ -1,4 +1,5 @@
 use super::*;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 async fn insert_user(pool: &Pool<Postgres>, id: &str) -> anyhow::Result<()> {
     let macro_user_id = macro_uuid::generate_uuid_v7();
@@ -48,7 +49,7 @@ async fn insert_link(pool: &Pool<Postgres>, macro_id: &str, email: &str) -> anyh
     Ok(link_id)
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn insert_then_list_children(pool: Pool<Postgres>) -> anyhow::Result<()> {
     insert_user(&pool, "macro|primary@x.com").await?;
     insert_user(&pool, "macro|child-a@x.com").await?;
@@ -66,7 +67,7 @@ async fn insert_then_list_children(pool: Pool<Postgres>) -> anyhow::Result<()> {
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn insert_is_idempotent(pool: Pool<Postgres>) -> anyhow::Result<()> {
     insert_user(&pool, "macro|primary@x.com").await?;
     insert_user(&pool, "macro|child@x.com").await?;
@@ -81,7 +82,7 @@ async fn insert_is_idempotent(pool: Pool<Postgres>) -> anyhow::Result<()> {
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn delete_edge_removes_row(pool: Pool<Postgres>) -> anyhow::Result<()> {
     insert_user(&pool, "macro|primary@x.com").await?;
     insert_user(&pool, "macro|child@x.com").await?;
@@ -96,7 +97,7 @@ async fn delete_edge_removes_row(pool: Pool<Postgres>) -> anyhow::Result<()> {
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn edge_exists_reflects_delegation(pool: Pool<Postgres>) -> anyhow::Result<()> {
     insert_user(&pool, "macro|primary@x.com").await?;
     insert_user(&pool, "macro|child@x.com").await?;
@@ -116,7 +117,7 @@ async fn edge_exists_reflects_delegation(pool: Pool<Postgres>) -> anyhow::Result
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn scoped_edge_does_not_grant_other_links(pool: Pool<Postgres>) -> anyhow::Result<()> {
     insert_user(&pool, "macro|primary@x.com").await?;
     insert_user(&pool, "macro|child@x.com").await?;
@@ -133,7 +134,7 @@ async fn scoped_edge_does_not_grant_other_links(pool: Pool<Postgres>) -> anyhow:
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn deleting_link_cascades_scoped_edge(pool: Pool<Postgres>) -> anyhow::Result<()> {
     insert_user(&pool, "macro|primary@x.com").await?;
     insert_user(&pool, "macro|child@x.com").await?;
@@ -155,7 +156,7 @@ async fn deleting_link_cascades_scoped_edge(pool: Pool<Postgres>) -> anyhow::Res
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn get_primaries_for_child_returns_all_grantees(pool: Pool<Postgres>) -> anyhow::Result<()> {
     insert_user(&pool, "macro|primary-a@x.com").await?;
     insert_user(&pool, "macro|primary-b@x.com").await?;
@@ -202,7 +203,7 @@ async fn get_primaries_for_child_returns_all_grantees(pool: Pool<Postgres>) -> a
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn get_primaries_for_link_honors_scope(pool: Pool<Postgres>) -> anyhow::Result<()> {
     insert_user(&pool, "macro|primary-a@x.com").await?;
     insert_user(&pool, "macro|primary-b@x.com").await?;
@@ -225,7 +226,7 @@ async fn get_primaries_for_link_honors_scope(pool: Pool<Postgres>) -> anyhow::Re
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn insert_edge_within_transaction_commits(pool: Pool<Postgres>) -> anyhow::Result<()> {
     insert_user(&pool, "macro|primary@x.com").await?;
     insert_user(&pool, "macro|child@x.com").await?;
@@ -242,7 +243,7 @@ async fn insert_edge_within_transaction_commits(pool: Pool<Postgres>) -> anyhow:
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn self_referential_edge_rejected(pool: Pool<Postgres>) -> anyhow::Result<()> {
     insert_user(&pool, "macro|primary@x.com").await?;
     let link = insert_link(&pool, "macro|primary@x.com", "primary@x.com").await?;

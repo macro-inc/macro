@@ -80,10 +80,14 @@ pub async fn revert_delete_document(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use macro_user_id::cowlike::CowLike;
     use sqlx::{Pool, Postgres};
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_with_document")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_with_document"))
+    )]
     async fn test_revert_delete_document(pool: Pool<Postgres>) -> anyhow::Result<()> {
         revert_delete_document(&pool, "document-one", None).await?;
 
@@ -112,7 +116,10 @@ mod tests {
         Ok(())
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_with_document")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_with_document"))
+    )]
     async fn test_revert_delete_document_nested_deleted_parent(
         pool: Pool<Postgres>,
     ) -> anyhow::Result<()> {
@@ -151,7 +158,10 @@ mod tests {
         Ok(())
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_with_document")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_with_document"))
+    )]
     async fn test_revert_delete_document_nested_not_deleted_parent(
         pool: Pool<Postgres>,
     ) -> anyhow::Result<()> {
@@ -190,7 +200,10 @@ mod tests {
         Ok(())
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_with_document")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_with_document"))
+    )]
     async fn revert_delete_document_clears_entity_deleted_at(
         pool: Pool<Postgres>,
     ) -> anyhow::Result<()> {
@@ -237,7 +250,10 @@ mod tests {
         Ok(())
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_with_document")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_with_document"))
+    )]
     async fn revert_delete_document_succeeds_without_entity_row(
         pool: Pool<Postgres>,
     ) -> anyhow::Result<()> {

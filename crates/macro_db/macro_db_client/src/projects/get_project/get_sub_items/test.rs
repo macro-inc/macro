@@ -1,7 +1,11 @@
 use super::*;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::{Pool, Postgres};
 
-#[sqlx::test(fixtures(path = "../../../../fixtures", scripts("users", "sub_projects")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("users", "sub_projects"))
+)]
 async fn test_bulk_get_all_sub_project_ids(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let project_ids = vec!["p1".to_string(), "p2".to_string(), "p99".to_string()];
 
@@ -22,7 +26,10 @@ async fn test_bulk_get_all_sub_project_ids(pool: Pool<Postgres>) -> anyhow::Resu
 
 /// A cycle stored in `"parentId"` (`p1 -> p1a -> p1`) before MacroDB refused
 /// them ends the walk instead of running until the statement times out.
-#[sqlx::test(fixtures(path = "../../../../fixtures", scripts("users", "sub_projects")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("users", "sub_projects"))
+)]
 async fn sub_projects_of_a_folder_in_a_cycle_end(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let mut transaction = pool.begin().await?;
     sqlx::query!(r#"ALTER TABLE "Project" DISABLE TRIGGER USER"#)

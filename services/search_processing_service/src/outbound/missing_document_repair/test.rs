@@ -1,4 +1,5 @@
 use super::*;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 const OWNER: &str = "macro|owner@example.com";
 
@@ -60,7 +61,7 @@ fn ids(documents: &[LiveDocument]) -> Vec<&str> {
         .collect()
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn live_documents_are_paged_in_id_order_after_the_cursor(pool: PgPool) {
     seed_owner(&pool).await;
     for (id, file_type) in [
@@ -96,7 +97,7 @@ async fn live_documents_are_paged_in_id_order_after_the_cursor(pool: PgPool) {
     assert!(past_the_end.is_empty());
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_full_index_reads_the_version_each_file_type_is_indexed_from(pool: PgPool) {
     seed_owner(&pool).await;
     for (id, file_type) in [

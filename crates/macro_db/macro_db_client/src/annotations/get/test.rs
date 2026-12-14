@@ -1,8 +1,12 @@
 use super::*;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("message_annotations")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("message_annotations"))
+)]
 async fn reads_geometry_with_shared_root_ids_and_unthreaded_highlights(pool: PgPool) {
     let anchors = get_pdf_anchors(&pool, "document-with-comments")
         .await
@@ -28,7 +32,10 @@ async fn reads_geometry_with_shared_root_ids_and_unthreaded_highlights(pool: PgP
     assert!(highlights.iter().all(|h| h.highlight_rects.len() == 1));
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("message_annotations")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("message_annotations"))
+)]
 async fn document_without_annotations_is_empty(pool: PgPool) {
     assert!(
         get_pdf_anchors(&pool, "empty-document")
@@ -38,7 +45,10 @@ async fn document_without_annotations_is_empty(pool: PgPool) {
     );
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("message_annotations")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("message_annotations"))
+)]
 async fn pdf_save_flags_do_not_delete_the_discussion(pool: PgPool) {
     sqlx::query!(
         r#"UPDATE "PdfPlaceableCommentAnchor" SET "wasDeleted" = true

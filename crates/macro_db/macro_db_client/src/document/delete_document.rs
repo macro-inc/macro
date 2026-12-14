@@ -215,10 +215,14 @@ pub async fn get_shas_for_deletion(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use macro_user_id::cowlike::CowLike;
     use sqlx::{Pool, Postgres};
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("docx_example")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("docx_example"))
+    )]
     async fn test_get_shas_for_deletion(pool: Pool<Postgres>) {
         let mut shas = get_shas_for_deletion(pool.clone(), "document-one")
             .await
@@ -273,7 +277,10 @@ mod tests {
             .unwrap()
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_with_document")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_with_document"))
+    )]
     async fn delete_document_removes_entity_row(pool: Pool<Postgres>) {
         let document_id = insert_uuid_document(&pool).await;
         insert_entity_row(&pool, document_id).await;
@@ -285,7 +292,10 @@ mod tests {
         assert_eq!(count_entity_rows(&pool, document_id).await, 0);
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_with_document")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_with_document"))
+    )]
     async fn delete_document_succeeds_without_entity_row(pool: Pool<Postgres>) {
         let document_id = insert_uuid_document(&pool).await;
 

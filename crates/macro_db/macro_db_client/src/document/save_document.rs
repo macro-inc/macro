@@ -230,9 +230,13 @@ mod test;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::{Pool, Postgres};
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_with_documents")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_with_documents"))
+    )]
     async fn test_save_document(pool: Pool<Postgres>) -> anyhow::Result<()> {
         let document_metadata = save_document(
             &pool,
@@ -253,7 +257,10 @@ mod tests {
 
         Ok(())
     }
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("docx_example")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("docx_example"))
+    )]
     async fn test_save_docx_document(pool: Pool<Postgres>) {
         // document exists
         let document_metadata = save_document(

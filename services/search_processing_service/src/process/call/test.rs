@@ -1,7 +1,8 @@
 use super::*;
 use crate::process::test_support::fake_opensearch;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
-#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn an_event_for_a_call_that_is_gone_removes_it_from_search(pool: sqlx::PgPool) {
     let call_id = Uuid::now_v7();
     let (opensearch, requests) = fake_opensearch().await;

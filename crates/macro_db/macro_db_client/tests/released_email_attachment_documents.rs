@@ -1,3 +1,4 @@
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::{Pool, Postgres};
 
 const OWNER: &str = "macro|owner@example.com";
@@ -60,7 +61,7 @@ async fn queued(pool: &Pool<Postgres>) -> anyhow::Result<Vec<String>> {
 // A document still linked elsewhere is queued too: under concurrent deletes
 // only the worker, once they commit, can tell whether a link is left. So is
 // one already in the Trash, which stops being an attachment as well.
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn deleting_a_message_queues_every_document_it_unlinks(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -83,7 +84,7 @@ async fn deleting_a_message_queues_every_document_it_unlinks(
 
 // Touching the row locks it, so the worker's claim skips it until the delete
 // commits instead of deciding while a link is still being removed.
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_document_already_queued_is_queued_again_at_its_new_release(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -113,7 +114,7 @@ async fn a_document_already_queued_is_queued_again_at_its_new_release(
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn removing_an_inbox_queues_every_document_it_imported(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -134,7 +135,7 @@ async fn removing_an_inbox_queues_every_document_it_imported(
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn purging_a_document_queues_nothing(pool: Pool<Postgres>) -> anyhow::Result<()> {
     seed(&pool).await?;
 

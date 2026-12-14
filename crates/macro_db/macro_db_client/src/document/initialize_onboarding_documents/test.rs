@@ -1,4 +1,5 @@
 use super::*;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use permissions_types::share_permission::SharePermissionV2;
@@ -51,7 +52,10 @@ async fn assert_owned_document_rows(
     Ok(())
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("basic_user_with_documents")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("basic_user_with_documents"))
+)]
 async fn create_onboarding_documents_registers_entity_and_owner_grant(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -84,7 +88,10 @@ async fn create_onboarding_documents_registers_entity_and_owner_grant(
     Ok(())
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("basic_user_with_documents")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("basic_user_with_documents"))
+)]
 async fn create_onboarding_docx_registers_entity_and_owner_grant(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {

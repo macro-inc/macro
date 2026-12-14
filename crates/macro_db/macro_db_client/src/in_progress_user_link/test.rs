@@ -1,4 +1,5 @@
 use super::*;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::{Pool, Postgres};
 
 const DIGEST: [u8; 32] = [7; 32];
@@ -16,7 +17,7 @@ async fn insert_macro_user(pool: &Pool<Postgres>, id: Uuid) -> anyhow::Result<()
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn set_linked_email_then_get(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let macro_user_id = macro_uuid::generate_uuid_v7();
     insert_macro_user(&pool, macro_user_id).await?;
@@ -39,7 +40,7 @@ async fn set_linked_email_then_get(pool: Pool<Postgres>) -> anyhow::Result<()> {
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn google_link_records_requested_and_granted_scopes(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -84,7 +85,7 @@ async fn google_link_records_requested_and_granted_scopes(
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn count_excludes_expired_links(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let macro_user_id = macro_uuid::generate_uuid_v7();
     insert_macro_user(&pool, macro_user_id).await?;
@@ -117,7 +118,7 @@ async fn count_excludes_expired_links(pool: Pool<Postgres>) -> anyhow::Result<()
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn recording_a_grant_on_a_released_attempt_reports_the_row_missing(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -149,7 +150,7 @@ async fn recording_a_grant_on_a_released_attempt_reports_the_row_missing(
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn delete_clears_row(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let macro_user_id = macro_uuid::generate_uuid_v7();
     insert_macro_user(&pool, macro_user_id).await?;
@@ -164,7 +165,7 @@ async fn delete_clears_row(pool: Pool<Postgres>) -> anyhow::Result<()> {
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_refused_attempt_waits_for_its_identity_release_only_if_it_linked_one(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -217,7 +218,7 @@ async fn a_refused_attempt_waits_for_its_identity_release_only_if_it_linked_one(
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_lapsed_attempt_that_linked_an_identity_is_left_for_its_release(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -255,7 +256,7 @@ async fn a_lapsed_attempt_that_linked_an_identity_is_left_for_its_release(
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_new_google_attempt_releases_only_the_unfinished_google_ones(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {

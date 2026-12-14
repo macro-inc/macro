@@ -1,4 +1,5 @@
 use super::*;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 #[tokio::test]
 async fn test_generate_upsert() {
@@ -262,7 +263,7 @@ fn saved_pdf_message(file_type: FileType, version: &str) -> SearchExtractorMessa
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
         path = "../../../../../../crates/macro_db/macro_db_client/fixtures",
         scripts("basic_versioned_document")
@@ -472,7 +473,7 @@ fn fake_opensearch(endpoint: &str) -> OpensearchClient {
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
         path = "../../../../../../crates/macro_db/macro_db_client/fixtures",
         scripts("basic_versioned_document")
@@ -501,7 +502,7 @@ async fn a_message_for_a_version_the_pdf_is_not_served_from_changes_nothing(pool
 /// version, so its new version indexes the version it is served from.
 #[cfg(all(feature = "pdf", not(feature = "no_pdf")))]
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
         path = "../../../../../../crates/macro_db/macro_db_client/fixtures",
         scripts("basic_versioned_document")
@@ -538,7 +539,7 @@ async fn a_new_version_of_a_pdf_missing_from_the_index_indexes_its_served_versio
 /// A repair that cannot tell whether the PDF is indexed leaves it to the
 /// backfill: the version event itself changes nothing, so it does not fail.
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
         path = "../../../../../../crates/macro_db/macro_db_client/fixtures",
         scripts("basic_versioned_document")
@@ -570,7 +571,7 @@ async fn a_new_pdf_version_whose_index_cannot_answer_still_succeeds(pool: sqlx::
 
 #[cfg(all(feature = "pdf", not(feature = "no_pdf")))]
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
         path = "../../../../../../crates/macro_db/macro_db_client/fixtures",
         scripts("basic_versioned_document")
@@ -656,7 +657,7 @@ fn indexed_content(bulk: &[serde_json::Value]) -> Vec<&str> {
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../../fixtures", scripts("text_documents"))
 )]
 async fn html_in_a_legacy_charset_is_indexed_by_its_text(pool: sqlx::PgPool) {
@@ -682,7 +683,7 @@ async fn html_in_a_legacy_charset_is_indexed_by_its_text(pool: sqlx::PgPool) {
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../../fixtures", scripts("text_documents"))
 )]
 async fn html_with_invalid_utf8_is_indexed_instead_of_failing(pool: sqlx::PgPool) {
@@ -706,7 +707,7 @@ async fn html_with_invalid_utf8_is_indexed_instead_of_failing(pool: sqlx::PgPool
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../../fixtures", scripts("text_documents"))
 )]
 async fn valid_utf8_html_is_indexed_unchanged(pool: sqlx::PgPool) {
@@ -724,7 +725,7 @@ async fn valid_utf8_html_is_indexed_unchanged(pool: sqlx::PgPool) {
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../../fixtures", scripts("text_documents"))
 )]
 async fn a_binary_file_named_as_html_is_indexed_by_name_only(pool: sqlx::PgPool) {
@@ -747,7 +748,7 @@ async fn a_binary_file_named_as_html_is_indexed_by_name_only(pool: sqlx::PgPool)
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../../fixtures", scripts("text_documents"))
 )]
 async fn legacy_markdown_with_invalid_utf8_is_indexed(pool: sqlx::PgPool) {
@@ -775,7 +776,7 @@ fn indexed_parent(bulk: &[serde_json::Value]) -> &serde_json::Value {
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../../fixtures", scripts("email_attachment_documents"))
 )]
 async fn a_full_index_marks_only_email_attachments(pool: sqlx::PgPool) {
@@ -850,7 +851,7 @@ const STORED_MARKDOWN: &[u8] =
     b"{\"root\":{\"children\":[{\"$\":{\"id\":\"n1\",\"searchText\":\"older notes\"}}]}}";
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../../fixtures", scripts("text_documents"))
 )]
 async fn a_document_the_parser_fails_on_is_not_indexed_from_stored_content(pool: sqlx::PgPool) {
@@ -890,7 +891,7 @@ async fn a_document_the_parser_fails_on_is_not_indexed_from_stored_content(pool:
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../../fixtures", scripts("text_documents"))
 )]
 async fn a_document_the_sync_service_does_not_hold_is_indexed_from_stored_content(
@@ -927,7 +928,7 @@ async fn a_document_the_sync_service_does_not_hold_is_indexed_from_stored_conten
 /// Stored content with no text writes no chunk, so the document is indexed by
 /// name only: it stays findable, and an edit finds its parent.
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../../fixtures", scripts("text_documents"))
 )]
 async fn stored_content_without_text_is_indexed_by_name_only(pool: sqlx::PgPool) {
@@ -972,7 +973,7 @@ async fn stored_content_without_text_is_indexed_by_name_only(pool: sqlx::PgPool)
 /// chunk: a document edited in the app keeps its body in the sync service, so
 /// an empty file does not mean the body is empty.
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../../fixtures", scripts("text_documents"))
 )]
 async fn an_empty_stored_file_is_indexed_by_name_and_keeps_its_chunks(pool: sqlx::PgPool) {
@@ -1011,7 +1012,7 @@ async fn an_empty_stored_file_is_indexed_by_name_and_keeps_its_chunks(pool: sqlx
 /// A document the sync service holds no copy of and whose stored file is gone
 /// is indexed by name and keeps its chunks.
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../../fixtures", scripts("text_documents"))
 )]
 async fn a_document_neither_the_sync_service_nor_storage_holds_is_indexed_by_name(
@@ -1054,7 +1055,7 @@ async fn a_document_neither_the_sync_service_nor_storage_holds_is_indexed_by_nam
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../../fixtures", scripts("text_documents"))
 )]
 async fn a_404_that_is_not_lexicals_answer_is_not_indexed_from_stored_content(pool: sqlx::PgPool) {
@@ -1080,7 +1081,7 @@ async fn a_404_that_is_not_lexicals_answer_is_not_indexed_from_stored_content(po
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../../fixtures", scripts("text_documents"))
 )]
 async fn a_rebuild_indexes_a_document_the_parser_fails_on_from_stored_content(pool: sqlx::PgPool) {
@@ -1120,7 +1121,7 @@ async fn a_rebuild_indexes_a_document_the_parser_fails_on_from_stored_content(po
 /// when that file is gone the parse is retried instead of the document being
 /// written into the rebuild by name.
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../../fixtures", scripts("text_documents"))
 )]
 async fn a_rebuild_retries_a_failed_parse_whose_stored_file_is_gone(pool: sqlx::PgPool) {
@@ -1177,7 +1178,7 @@ fn kept_by_delete(body: &str) -> (String, Vec<String>) {
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../../fixtures", scripts("text_documents"))
 )]
 async fn a_reindexed_text_file_deletes_every_chunk_but_the_one_it_wrote(pool: sqlx::PgPool) {
@@ -1369,7 +1370,7 @@ fn live_paragraphs_chunk_in_order_from_their_first_block() {
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
         path = "../../../../../../crates/macro_db/macro_db_client/fixtures",
         scripts("basic_versioned_document")
@@ -1430,7 +1431,7 @@ async fn a_word_room_change_indexes_the_live_paragraphs_by_block(pool: sqlx::PgP
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
         path = "../../../../../../crates/macro_db/macro_db_client/fixtures",
         scripts("basic_versioned_document")
@@ -1458,7 +1459,7 @@ async fn a_word_room_change_without_a_live_copy_leaves_the_index_alone(pool: sql
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
         path = "../../../../../../crates/macro_db/macro_db_client/fixtures",
         scripts("basic_versioned_document")
@@ -1492,7 +1493,7 @@ async fn a_late_conversion_of_a_word_document_with_a_live_copy_indexes_the_live_
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
         path = "../../../../../../crates/macro_db/macro_db_client/fixtures",
         scripts("basic_versioned_document")
@@ -1525,7 +1526,7 @@ async fn a_conversion_of_a_word_document_without_a_live_copy_indexes_its_pdf(poo
 /// never wrote its PDF) is indexed by name, as the app lists it, and keeps its
 /// chunks.
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
         path = "../../../../../../crates/macro_db/macro_db_client/fixtures",
         scripts("basic_versioned_document")
@@ -1574,7 +1575,7 @@ async fn a_document_whose_stored_file_is_gone_is_indexed_by_name(pool: sqlx::PgP
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
         path = "../../../../../../crates/macro_db/macro_db_client/fixtures",
         scripts("basic_versioned_document")
@@ -1615,7 +1616,7 @@ async fn a_stored_file_storage_cannot_read_is_an_error_to_retry(pool: sqlx::PgPo
 /// PDF's pages once the conversion writes it: that upload sends this message.
 #[cfg(all(feature = "pdf", not(feature = "no_pdf")))]
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
         path = "../../../../../../crates/macro_db/macro_db_client/fixtures",
         scripts("basic_versioned_document")

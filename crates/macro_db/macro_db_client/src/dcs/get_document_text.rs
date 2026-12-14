@@ -191,9 +191,13 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::{Pool, Postgres};
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("dcs_document_text")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("dcs_document_text"))
+    )]
     async fn test_get_document_text(pool: Pool<Postgres>) -> anyhow::Result<()> {
         let document_text = get_pdf_docx_document_text(pool.clone(), "document-one").await?;
         assert_eq!(document_text.content, "This is a test document".to_string());
@@ -201,7 +205,10 @@ mod tests {
         Ok(())
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("dcs_document_text")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("dcs_document_text"))
+    )]
     async fn test_document_text_extraction_status_incomplete(
         pool: Pool<Postgres>,
     ) -> anyhow::Result<()> {
@@ -211,7 +218,10 @@ mod tests {
         Ok(())
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("dcs_document_text")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("dcs_document_text"))
+    )]
     async fn test_document_text_extraction_status_empty(
         pool: Pool<Postgres>,
     ) -> anyhow::Result<()> {
@@ -221,7 +231,10 @@ mod tests {
         Ok(())
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("dcs_document_text")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("dcs_document_text"))
+    )]
     async fn test_document_text_extraction_status_insufficient(
         pool: Pool<Postgres>,
     ) -> anyhow::Result<()> {
@@ -231,7 +244,10 @@ mod tests {
         Ok(())
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("dcs_document_text")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("dcs_document_text"))
+    )]
     async fn test_document_text_extraction_status_complete(
         pool: Pool<Postgres>,
     ) -> anyhow::Result<()> {

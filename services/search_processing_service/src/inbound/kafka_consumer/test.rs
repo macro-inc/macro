@@ -1,3 +1,4 @@
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use std::sync::{Arc, Mutex};
 
 use chrono::Utc;
@@ -3948,7 +3949,7 @@ async fn property_write_opensearch() -> opensearch_client::OpensearchClient {
 /// Freshness reads `outcome:indexed`, so a property write that changes nothing
 /// in the index, because the entity's type has no search index or the entity
 /// is not indexed yet, must not count as one.
-#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn property_writes_that_change_nothing_indexed_are_not_counted_as_indexed(
     pool: sqlx::PgPool,
 ) {
@@ -3994,7 +3995,7 @@ async fn property_writes_that_change_nothing_indexed_are_not_counted_as_indexed(
 
 /// The repair rides on a property event whose own work is done, so a queue
 /// that refuses or fails the full index leaves the event handled, not failed.
-#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_repair_that_cannot_queue_leaves_the_property_event_handled(pool: sqlx::PgPool) {
     let opensearch = std::sync::Arc::new(property_write_opensearch().await);
     let email_indexer = property_email_indexer(&pool, &opensearch);
@@ -4025,7 +4026,7 @@ async fn a_repair_that_cannot_queue_leaves_the_property_event_handled(pool: sqlx
 /// name only, so its first edit's repair converges: the next edit finds its
 /// parent and queues nothing.
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../fixtures", scripts("api_created_empty_task"))
 )]
 async fn an_empty_task_indexed_by_name_is_not_queued_again(pool: sqlx::PgPool) {

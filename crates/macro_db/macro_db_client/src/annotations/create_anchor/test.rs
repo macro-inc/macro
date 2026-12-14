@@ -1,7 +1,11 @@
 use super::*;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("message_annotations")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("message_annotations"))
+)]
 async fn standalone_highlight_remains_unthreaded_until_a_message_attaches_it(pool: PgPool) {
     let request = serde_json::from_value(serde_json::json!({
         "fileType": "pdf", "anchorType": "highlight", "page": 3,

@@ -1,5 +1,6 @@
 use super::*;
 use crate::composition::reference_reconciliation::WorkerReferenceReconciler;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use {
     slack_integration_core::ports::ReferenceReconciler,
     slack_integration_core::slack::mrkdwn::MrkdwnConverter,
@@ -21,7 +22,7 @@ fn reconciler(pool: &PgPool) -> WorkerReferenceReconciler {
     WorkerReferenceReconciler::new(pool.clone(), ImportLimits::default())
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn patches_intents_and_search_rollback_at_every_boundary(pool: PgPool) {
     let team = team(&pool).await;
     let context = claim(&pool, team, ConversationKind::PublicChannel, 1).await;
@@ -121,7 +122,7 @@ async fn patches_intents_and_search_rollback_at_every_boundary(pool: PgPool) {
     assert_eq!(counts(&pool).await.2, 1);
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn cancelled_partial_import_rechecks_access_and_never_reopens_fallbacks(pool: PgPool) {
     let team = team(&pool).await;
     let context = claim(&pool, team, ConversationKind::PrivateChannel, 2).await;
@@ -190,12 +191,12 @@ async fn cancelled_partial_import_rechecks_access_and_never_reopens_fallbacks(po
     );
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn forward_conversation_order_and_split_parts(pool: PgPool) {
     linked_conversations(pool, ["C1", "C2"]).await;
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn reverse_conversation_order_and_split_parts(pool: PgPool) {
     linked_conversations(pool, ["C2", "C1"]).await;
 }
@@ -350,7 +351,7 @@ async fn linked_conversations(pool: PgPool, order: [&str; 2]) {
     );
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn later_duplicate_job_cannot_patch_first_committed_body(pool: PgPool) {
     let team = team(&pool).await;
     let first = claim(&pool, team, ConversationKind::PublicChannel, 1).await;

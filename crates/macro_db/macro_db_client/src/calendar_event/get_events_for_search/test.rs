@@ -1,4 +1,5 @@
 use super::*;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 const OWNER: &str = "macro|search-share-owner@example.com";
 const MEMBER: &str = "macro|search-share-member@example.com";
@@ -94,7 +95,7 @@ async fn share_with_channel(pool: &Pool<Postgres>, event_id: Uuid, channel_id: U
     .unwrap();
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn shared_ids_cover_live_shares_the_member_holds_no_copy_of(pool: Pool<Postgres>) {
     let shared = insert_event(&pool, OWNER, "shared@example.com", "default").await;
     let attended = insert_event(&pool, OWNER, "attended@example.com", "public").await;
@@ -178,7 +179,7 @@ fn exchange_uid(uid: &str) -> String {
     )
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn shared_ids_leave_out_a_meeting_held_under_a_wrapped_uid(pool: Pool<Postgres>) {
     const MEETING: &str = "shared@example.com";
     const OUTLOOK_MEETING: &str = "outlook@example.com";
@@ -253,7 +254,7 @@ async fn shared_ids_leave_out_a_meeting_held_under_a_wrapped_uid(pool: Pool<Post
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn only_a_seat_on_the_meeting_keeps_a_shared_row_join_link(pool: Pool<Postgres>) {
     const MEETING: &str = "shared@example.com";
     let shared = insert_event(&pool, OWNER, MEETING, "default").await;
@@ -349,7 +350,7 @@ async fn only_a_seat_on_the_meeting_keeps_a_shared_row_join_link(pool: Pool<Post
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn search_metadata_reaches_a_channel_share_without_its_join_link(pool: Pool<Postgres>) {
     let shared = insert_event(&pool, OWNER, "shared@example.com", "default").await;
     let private = insert_event(&pool, OWNER, "private@example.com", "private").await;

@@ -1,4 +1,5 @@
 use super::*;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use shared_types::item::Item;
 use sqlx::{Pool, Postgres};
 
@@ -15,7 +16,10 @@ fn item_ids(items: &[Item]) -> Vec<String> {
         .collect()
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("recently_deleted_large")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("recently_deleted_large"))
+)]
 async fn a_large_trash_pages_through_items_trashed_together(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -87,7 +91,10 @@ async fn a_large_trash_pages_through_items_trashed_together(
     Ok(())
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("recently_deleted_large")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("recently_deleted_large"))
+)]
 async fn a_trash_that_exactly_fills_the_page_has_no_next_page(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {

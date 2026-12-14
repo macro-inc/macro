@@ -1,7 +1,11 @@
 use super::*;
 use entity_kind::{AppearanceColor, AppearanceIcon, EntityAppearance};
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("basic_user_with_documents")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("basic_user_with_documents"))
+)]
 async fn content_save_returns_the_stored_appearance(pool: PgPool) -> anyhow::Result<()> {
     let appearance = EntityAppearance {
         icon: Some(AppearanceIcon::Macro {

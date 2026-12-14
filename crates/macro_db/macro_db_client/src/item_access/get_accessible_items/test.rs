@@ -1,4 +1,5 @@
 use super::*;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use uuid::Uuid;
 
 const DOCUMENTS_BY_ID_SQL: &str = include_str!("documents_by_id.sql");
@@ -50,7 +51,7 @@ async fn team_member_documents(pool: &Pool<Postgres>) -> anyhow::Result<usize> {
 /// grants is the cheapest plan on paper. It is also the plan the planner picks,
 /// wrongly, for a caller with many small sources. The statements may run as
 /// cached prepared statements, so their generic plans must keep the shape too.
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn documents_are_looked_up_by_granted_id_not_scanned(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -179,7 +180,7 @@ async fn seed_checked_documents(pool: &Pool<Postgres>) -> sqlx::Result<()> {
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_lookup_reads_only_the_documents_its_caller_has_not_had_checked(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -268,7 +269,7 @@ async fn a_lookup_reads_only_the_documents_its_caller_has_not_had_checked(
 /// Grants and Trash state are read on every lookup, so a revoked share, a
 /// document moved to or restored from the Trash, and a new share count at once.
 /// Who owns a checked document counts only once its check expires.
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn grants_and_the_trash_count_at_once_and_owners_are_reused(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -316,7 +317,7 @@ async fn grants_and_the_trash_count_at_once_and_owners_are_reused(
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_caller_over_the_lookup_limit_gets_every_document(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -339,7 +340,7 @@ async fn a_caller_over_the_lookup_limit_gets_every_document(
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_document_granted_through_several_sources_is_listed_once(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -478,7 +479,7 @@ async fn seed_search_documents(pool: &Pool<Postgres>) -> sqlx::Result<()> {
 /// some of them, but it lists every document the caller can open and does not
 /// own, as the lookup that checks owners does, with grants, membership and the
 /// Trash counting at once.
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn search_lists_every_document_the_caller_can_open_and_does_not_own(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -534,7 +535,7 @@ async fn search_lists_every_document_the_caller_can_open_and_does_not_own(
 /// The caller's own documents hold most of their grants, so the shares are
 /// read from their own small index, generic plan or not, and never from
 /// Document or a scan.
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn search_reads_shares_from_their_index(pool: Pool<Postgres>) -> anyhow::Result<()> {
     seed_team_documents(&pool, 2_000).await?;
     sqlx::raw_sql(&format!(
@@ -639,7 +640,7 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for RecordedFields {
 
 /// A caller's id is their email address, and spans leave the service for the
 /// trace store: nothing search's access lookups record may carry it.
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn access_lookups_never_record_the_callers_address(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {

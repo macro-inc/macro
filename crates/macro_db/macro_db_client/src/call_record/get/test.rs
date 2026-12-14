@@ -1,4 +1,5 @@
 use super::*;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 
 const REQUESTER: &str = "macro|call-list-requester@corp.test";
@@ -139,7 +140,7 @@ fn assert_visibility(call_ids: &[Uuid], call_id: Uuid, visible: bool, case: &str
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn filters_link_shared_call_records_by_owner_team(pool: PgPool) -> anyhow::Result<()> {
     for user_id in [
         REQUESTER,
@@ -182,7 +183,7 @@ async fn filters_link_shared_call_records_by_owner_team(pool: PgPool) -> anyhow:
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn preserves_explicit_access_and_status_filtering(pool: PgPool) -> anyhow::Result<()> {
     insert_user(&pool, REQUESTER).await?;
     insert_user(&pool, OWNER_WITHOUT_TEAM).await?;
@@ -222,7 +223,7 @@ async fn preserves_explicit_access_and_status_filtering(pool: PgPool) -> anyhow:
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn standalone_record_metadata_and_search_payload_do_not_require_a_channel(
     pool: PgPool,
 ) -> anyhow::Result<()> {
@@ -248,7 +249,7 @@ async fn standalone_record_metadata_and_search_payload_do_not_require_a_channel(
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn standalone_search_requires_individual_access_even_with_team_or_public_sharing(
     pool: PgPool,
 ) -> anyhow::Result<()> {
@@ -358,7 +359,7 @@ async fn visible_calls(
     Ok(ids)
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn each_grant_and_link_share_shape_under_every_status_filter(
     pool: PgPool,
 ) -> anyhow::Result<()> {
@@ -459,7 +460,7 @@ async fn explain_accessible_call_ids(
 /// grant on it with every one of the caller's sources: seconds for a caller in
 /// a few thousand channels. Under custom and generic plans alike, the grants
 /// must be read by source and each granted call looked up by id.
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn grants_are_read_by_source_and_granted_calls_looked_up_by_id(
     pool: PgPool,
 ) -> anyhow::Result<()> {

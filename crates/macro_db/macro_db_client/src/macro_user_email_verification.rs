@@ -45,6 +45,7 @@ pub async fn upsert_macro_user_email_verification(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::{Pool, Postgres};
     use uuid::Uuid;
 
@@ -81,7 +82,7 @@ mod tests {
         Ok(macro_user_email_verification)
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
     async fn test_upsert(pool: Pool<Postgres>) -> anyhow::Result<()> {
         // create macro user
         sqlx::query!(

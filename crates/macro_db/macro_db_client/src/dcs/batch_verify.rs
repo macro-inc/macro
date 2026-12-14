@@ -34,9 +34,13 @@ pub async fn batch_verify(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::{Pool, Postgres};
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("document_text_verify")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("document_text_verify"))
+    )]
     async fn test_batch_verify(pool: Pool<Postgres>) -> anyhow::Result<()> {
         let attachments = batch_verify(
             &pool,

@@ -1,4 +1,5 @@
 use super::*;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::{Pool, Postgres};
 
 const OWNER: &str = "macro|owner@example.com";
@@ -34,7 +35,7 @@ fn ids() -> Vec<String> {
     [LIVE, TRASHED, MISSING].map(str::to_owned).to_vec()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn trashed_chat_previews_only_for_its_owner(pool: Pool<Postgres>) -> anyhow::Result<()> {
     insert_chats(&pool).await?;
     let owner = MacroUserIdStr::try_from(OWNER.to_owned())?;

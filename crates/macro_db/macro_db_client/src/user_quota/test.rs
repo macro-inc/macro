@@ -1,7 +1,11 @@
 use super::*;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::{Pool, Postgres};
 
-#[sqlx::test(fixtures(path = "../../fixtures", scripts("user_quota")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("user_quota"))
+)]
 async fn test_get_user_quota(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let user_id = MacroUserId::parse_from_str("macro|user@user.com")?.lowercase();
 

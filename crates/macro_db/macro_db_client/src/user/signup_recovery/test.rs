@@ -1,3 +1,4 @@
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use std::collections::HashSet;
 
 use sqlx::PgPool;
@@ -8,7 +9,7 @@ use crate::macro_user::confirm_macro_user_signup;
 use crate::user::create_user::create_user;
 use crate::user::get::get_jwt_user_info_by_email;
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn create_user_starts_unconfirmed_and_confirm_transitions_once(pool: PgPool) {
     let account_id = Uuid::now_v7();
     let email = "aborted@example.com";
@@ -64,7 +65,7 @@ async fn create_user_starts_unconfirmed_and_confirm_transitions_once(pool: PgPoo
     assert!(jwt_after.signup_confirmed);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn rekey_unconfirmed_signup_cascades_all_fk_tables_and_reconciles_flags(pool: PgPool) {
     let old_id = Uuid::now_v7();
     let new_id = Uuid::now_v7();
@@ -158,7 +159,7 @@ async fn rekey_unconfirmed_signup_cascades_all_fk_tables_and_reconciles_flags(po
     assert_eq!(cascaded_user_link, new_id);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn rekey_refuses_when_any_non_cascading_fusionauth_reference_exists(pool: PgPool) {
     // Each case inserts a row into one of the tables holding macro_user.id or
     // fusionauth_user_id without ON UPDATE CASCADE, verifying both detection
@@ -374,7 +375,7 @@ async fn rekey_refuses_when_any_non_cascading_fusionauth_reference_exists(pool: 
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn rekey_unconfirmed_signup_refuses_confirmed_account(pool: PgPool) {
     let old_id = Uuid::now_v7();
     let new_id = Uuid::now_v7();
@@ -411,7 +412,7 @@ async fn rekey_unconfirmed_signup_refuses_confirmed_account(pool: PgPool) {
     assert_eq!(found.macro_user_id, old_id);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn find_existing_signup_account_detects_profileless_orphan_macro_user(pool: PgPool) {
     let orphan_id = Uuid::now_v7();
     let email = "orphan@example.com";
@@ -438,7 +439,7 @@ async fn find_existing_signup_account_detects_profileless_orphan_macro_user(pool
     assert!(found.profile.is_none());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn find_existing_signup_account_flags_protected_accounts(pool: PgPool) {
     let shared_id = Uuid::now_v7();
     let shared_email = "shared@example.com";
@@ -555,7 +556,7 @@ async fn find_existing_signup_account_flags_protected_accounts(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn orphan_cleanup_lock_serializes_concurrent_callers_and_releases_on_drop(pool: PgPool) {
     let account_id = Uuid::now_v7();
 

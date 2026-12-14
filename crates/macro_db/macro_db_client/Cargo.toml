@@ -41,6 +41,7 @@ chat_message = { workspace = true }
 system_properties_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
+macro_db_migrator = { workspace = true }
 message_id = { workspace = true }
 messages_core = {workspace = true, features = ["annotations"], default-features = false}
 messages_outbound = {workspace = true, features = ["annotations"], default-features = false}

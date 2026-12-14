@@ -201,9 +201,13 @@ pub async fn get_user_documents(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::{Pool, Postgres};
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_with_lots_of_documents")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_with_lots_of_documents"))
+    )]
     async fn test_get_user_documents(pool: Pool<Postgres>) {
         let appearance = entity_kind::EntityAppearance {
             icon: Some(entity_kind::AppearanceIcon::Emoji {
@@ -269,7 +273,10 @@ mod tests {
         assert_eq!(documents.1, 7);
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_with_lots_of_documents")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_with_lots_of_documents"))
+    )]
     async fn test_get_user_documents_with_filters(pool: Pool<Postgres>) {
         let documents = get_user_documents(
             &pool,

@@ -40,9 +40,13 @@ pub async fn set_onboarding_status(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::{Pool, Postgres};
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("users")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("users"))
+    )]
     async fn test_get_onboarding_status(pool: Pool<Postgres>) {
         let is_onboarded1 = get_onboarding_status(&pool, "macro|user@user.com")
             .await

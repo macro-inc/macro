@@ -72,9 +72,10 @@ pub async fn get_blocked_emails(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::{Pool, Postgres};
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
     async fn test_bulk_upsert_block_email(pool: Pool<Postgres>) -> anyhow::Result<()> {
         sqlx::query!(
             r#"
@@ -97,7 +98,7 @@ mod tests {
         Ok(())
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
     async fn test_upsert_block_email(pool: Pool<Postgres>) -> anyhow::Result<()> {
         sqlx::query!(
             r#"
@@ -114,7 +115,7 @@ mod tests {
         Ok(())
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
     async fn test_get_blocked_emails(pool: Pool<Postgres>) -> anyhow::Result<()> {
         sqlx::query!(
             r#"

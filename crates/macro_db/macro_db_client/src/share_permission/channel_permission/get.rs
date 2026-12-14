@@ -35,9 +35,13 @@ pub async fn get_channel_share_permissions_by_channel_id(
 #[cfg(test)]
 mod tests {
     use crate::share_permission::channel_permission::get::get_channel_share_permissions_by_channel_id;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use permissions_types::share_permission::access_level::AccessLevel;
 
-    #[sqlx::test(fixtures(path = "../../../fixtures", scripts("channel_share_permissions")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../../fixtures", scripts("channel_share_permissions"))
+    )]
     async fn test_get_channel_share_permissions_by_channel_id_c1(
         pool: sqlx::Pool<sqlx::Postgres>,
     ) -> anyhow::Result<()> {
@@ -68,7 +72,10 @@ mod tests {
         Ok(())
     }
 
-    #[sqlx::test(fixtures(path = "../../../fixtures", scripts("channel_share_permissions")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../../fixtures", scripts("channel_share_permissions"))
+    )]
     async fn test_get_channel_share_permissions_by_channel_id_c2(
         pool: sqlx::Pool<sqlx::Postgres>,
     ) -> anyhow::Result<()> {
@@ -99,7 +106,10 @@ mod tests {
         Ok(())
     }
 
-    #[sqlx::test(fixtures(path = "../../../fixtures", scripts("channel_share_permissions")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../../fixtures", scripts("channel_share_permissions"))
+    )]
     async fn test_get_channel_share_permissions_by_channel_id_nonexistent(
         pool: sqlx::Pool<sqlx::Postgres>,
     ) -> anyhow::Result<()> {

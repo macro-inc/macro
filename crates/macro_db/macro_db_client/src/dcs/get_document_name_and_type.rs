@@ -39,9 +39,13 @@ pub async fn get_document_name_and_type(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::{Pool, Postgres};
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("dcs_basic_user_with_documents")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("dcs_basic_user_with_documents"))
+    )]
     async fn test_get_document_name(pool: Pool<Postgres>) -> anyhow::Result<()> {
         let (document_name, document_type) =
             get_document_name_and_type(pool.clone(), "document-one").await?;

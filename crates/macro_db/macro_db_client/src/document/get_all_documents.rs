@@ -224,8 +224,12 @@ pub async fn get_all_document_ids_paginated(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_with_lots_of_documents")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_with_lots_of_documents"))
+    )]
     async fn test_get_all_documents(pool: Pool<Postgres>) -> anyhow::Result<()> {
         let documents = get_all_documents(&pool, 3, 0).await?;
 

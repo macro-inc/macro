@@ -2,6 +2,7 @@
 //! SQLx creates a database per test; Docker creates a private LocalStack container.
 //! Search acceptance is deliberately controlled, not an OpenSearch end-to-end test.
 
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use std::{
     process::Command,
     sync::{
@@ -568,7 +569,7 @@ async fn assert_no_notification_or_activity_rows(pool: &PgPool) {
 }
 
 #[ignore = "requires Docker with localstack/localstack:4 and a local PostgreSQL test role"]
-#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn sealed_uploads_queue_replay_and_search_completion_barrier(pool: PgPool) {
     let (_container, endpoint) = LocalStack::start().await;
     let Resources { storage, queue, .. } = resources(&endpoint).await;

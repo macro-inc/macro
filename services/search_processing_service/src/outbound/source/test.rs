@@ -2,6 +2,7 @@ use super::*;
 use crate::domain::jobs::JobProgress;
 use crate::domain::ports::{PropertyBackfillIndexer, SearchEventPublisher};
 use crate::domain::service::{BackfillOrchestrator, BackfillService};
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use std::sync::{Arc, Mutex};
 use tokio_util::sync::CancellationToken;
 
@@ -87,7 +88,7 @@ async fn empty_channel_scope_never_reads_or_publishes() {
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
         path = "../../../../../crates/comms/messages/fixtures",
         scripts("channels")

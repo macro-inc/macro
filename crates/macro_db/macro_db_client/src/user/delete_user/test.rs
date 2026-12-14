@@ -1,8 +1,9 @@
 use super::delete_user;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 const ACCOUNT: uuid::Uuid = uuid::uuid!("00000000-0000-4000-8000-00000000000e");
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn deletes_a_profile_whose_stored_id_has_capitals(pool: sqlx::PgPool) {
     sqlx::query!(
         "INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, 'e', 'E@example.com', 'cus_fixture_e')",
@@ -31,7 +32,7 @@ async fn deletes_a_profile_whose_stored_id_has_capitals(pool: sqlx::PgPool) {
     assert_eq!(remaining, 0);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn keeps_a_profile_of_another_account(pool: sqlx::PgPool) {
     let other_account = uuid::uuid!("00000000-0000-4000-8000-00000000000f");
     sqlx::query!(
@@ -55,7 +56,7 @@ async fn keeps_a_profile_of_another_account(pool: sqlx::PgPool) {
     assert!(matches!(deleted, Err(sqlx::Error::RowNotFound)));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_profile_delete_chosen_as_a_deadlock_victim_is_retried(pool: sqlx::PgPool) {
     sqlx::query!(
         "INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, 'e', 'e@example.com', 'cus_fixture_e')",

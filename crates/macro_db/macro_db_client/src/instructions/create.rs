@@ -171,9 +171,13 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::{Pool, Postgres, Row};
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_with_documents")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_with_documents"))
+    )]
     async fn test_create_instructions_document_success(pool: Pool<Postgres>) -> anyhow::Result<()> {
         let user_id = MacroUserIdStr::parse_from_str("macro|user@user.com").unwrap();
 
@@ -234,7 +238,10 @@ mod tests {
         }
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_with_documents")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_with_documents"))
+    )]
     async fn test_create_instructions_document_duplicate_user(
         pool: Pool<Postgres>,
     ) -> anyhow::Result<()> {
@@ -282,7 +289,10 @@ mod tests {
         Ok(())
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_with_documents")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_with_documents"))
+    )]
     async fn test_create_instructions_document_replaces_stale_mapping(
         pool: Pool<Postgres>,
     ) -> anyhow::Result<()> {
@@ -329,7 +339,10 @@ mod tests {
         Ok(())
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_with_documents")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_with_documents"))
+    )]
     async fn test_create_instructions_document_different_users(
         pool: Pool<Postgres>,
     ) -> anyhow::Result<()> {

@@ -23,5 +23,6 @@ tokio = { workspace = true, features = ["sync", "rt", "macros", "time"] }
 tracing = { workspace = true }
 
 [dev-dependencies]
+macro_db_migrator = { workspace = true }
 serial_test = "3.3.1"
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }

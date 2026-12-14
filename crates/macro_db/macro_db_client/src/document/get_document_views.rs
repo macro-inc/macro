@@ -44,9 +44,13 @@ pub async fn get_document_view_count(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::{Pool, Postgres};
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("user_history")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("user_history"))
+    )]
     async fn test_get_document_views(pool: Pool<Postgres>) -> anyhow::Result<()> {
         let views = get_document_views(&pool, &"document-one").await?;
 

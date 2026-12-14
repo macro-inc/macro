@@ -108,11 +108,15 @@ pub async fn list_documents_with_access(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use permissions_types::share_permission::access_level::AccessLevel;
     use shared_types::document::list::DocumentListFilters;
     use sqlx::{Pool, Postgres};
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("list_documents_with_access")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("list_documents_with_access"))
+    )]
     async fn test_list_documents_with_access_owned_documents(
         pool: Pool<Postgres>,
     ) -> anyhow::Result<()> {
@@ -142,7 +146,10 @@ mod tests {
         Ok(())
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("list_documents_with_access")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("list_documents_with_access"))
+    )]
     async fn test_list_documents_with_file_type_filter(pool: Pool<Postgres>) -> anyhow::Result<()> {
         let filters = DocumentListFilters {
             file_types: Some(vec!["md".to_string()]),
@@ -171,7 +178,10 @@ mod tests {
         Ok(())
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("list_documents_with_access")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("list_documents_with_access"))
+    )]
     async fn test_list_documents_with_pagination(pool: Pool<Postgres>) -> anyhow::Result<()> {
         let filters = DocumentListFilters::default();
 

@@ -1,4 +1,5 @@
 use super::*;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::{Pool, Postgres};
 
 const OWNER: &str = "macro|alice@company.test";
@@ -46,7 +47,7 @@ async fn insert_data_source_link(pool: &Pool<Postgres>, macro_id: &str, email: &
     link_id
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn promote_dedups_to_single_link_with_two_edges(pool: Pool<Postgres>) -> anyhow::Result<()> {
     insert_user(&pool, OWNER, "alice@company.test").await;
     insert_user(&pool, CONNECTOR, "bob@company.test").await;
@@ -105,7 +106,7 @@ async fn promote_dedups_to_single_link_with_two_edges(pool: Pool<Postgres>) -> a
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn promote_normalizes_mailbox_email_for_fusionauth_webhook(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -147,7 +148,7 @@ async fn promote_normalizes_mailbox_email_for_fusionauth_webhook(
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn promote_is_atomic_on_rollback(pool: Pool<Postgres>) -> anyhow::Result<()> {
     insert_user(&pool, OWNER, "alice@company.test").await;
     insert_user(&pool, CONNECTOR, "bob@company.test").await;
@@ -173,7 +174,7 @@ async fn promote_is_atomic_on_rollback(pool: Pool<Postgres>) -> anyhow::Result<(
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn promote_errors_when_link_missing(pool: Pool<Postgres>) -> anyhow::Result<()> {
     insert_user(&pool, OWNER, "alice@company.test").await;
     insert_user(&pool, CONNECTOR, "bob@company.test").await;
@@ -209,7 +210,7 @@ async fn promote_errors_when_link_missing(pool: Pool<Postgres>) -> anyhow::Resul
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn promote_marks_mailbox_and_teardown_removes_everything(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -251,7 +252,7 @@ async fn promote_marks_mailbox_and_teardown_removes_everything(
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn delete_promoted_mailbox_user_is_noop_for_real_account(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {

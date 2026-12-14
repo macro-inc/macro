@@ -57,10 +57,14 @@ pub async fn get_document_list(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::{Pool, Postgres};
     use std::collections::HashSet;
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_with_lots_of_documents")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_with_lots_of_documents"))
+    )]
     async fn test_get_document_search(pool: Pool<Postgres>) {
         let documents = get_document_list(pool.clone(), &"macro|user@user.com")
             .await

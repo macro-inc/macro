@@ -1,7 +1,11 @@
 use super::*;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("message_annotations")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("message_annotations"))
+)]
 async fn exports_shared_bodies_original_authors_resolution_and_geometry(pool: PgPool) {
     let data = get_complete_pdf_modification_data(&pool, "document-with-comments", None)
         .await
@@ -47,7 +51,10 @@ async fn exports_shared_bodies_original_authors_resolution_and_geometry(pool: Pg
     }));
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("message_annotations")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("message_annotations"))
+)]
 async fn deleted_bodies_are_not_exported_but_root_location_survives(pool: PgPool) {
     use {messages_core::models::MessageParent, messages_core::ports::MessageRepository};
     let repo = messages_outbound::pg_message_repo::PgMessageRepository::new(pool.clone());
@@ -73,7 +80,10 @@ async fn deleted_bodies_are_not_exported_but_root_location_survives(pool: PgPool
     assert_eq!(thread.comments[0].content, "Reply from a collaborator");
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("message_annotations")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("message_annotations"))
+)]
 async fn highlight_on_a_deleted_discussion_exports_without_comments(pool: PgPool) {
     sqlx::query(
         "UPDATE comms_message_threads SET deleted_at = now() \
@@ -90,7 +100,10 @@ async fn highlight_on_a_deleted_discussion_exports_without_comments(pool: PgPool
     assert!(highlights.values().flatten().all(|h| h.thread.is_none()));
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("message_annotations")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("message_annotations"))
+)]
 async fn empty_document_keeps_non_comment_modification_data(pool: PgPool) {
     let initial = PdfModificationData {
         bookmarks: vec![serde_json::json!({"label":"Saved bookmark"})],

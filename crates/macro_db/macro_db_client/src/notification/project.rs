@@ -28,9 +28,13 @@ pub async fn get_project_notification_users(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::{Pool, Postgres};
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("project-notifications")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("project-notifications"))
+    )]
     async fn test_get_project_notification_users(pool: Pool<Postgres>) -> anyhow::Result<()> {
         let mut users = get_project_notification_users(&pool, "p1").await?;
         users.sort();

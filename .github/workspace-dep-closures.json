@@ -23992,6 +23992,7 @@
       "crates/platform/events/macro_event_broker",
       "crates/platform/events/macro_event_broker/core",
       "crates/platform/events/macro_event_topics",
+      "crates/platform/http/macro_cors",
       "crates/platform/http/macro_tower_layers",
       "crates/platform/http/upstream_error",
       "crates/search/feeds/activity",

@@ -625,9 +625,13 @@ pub async fn get_document_sha(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::{Pool, Postgres};
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_with_documents")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_with_documents"))
+    )]
     async fn test_get_document_owner(pool: Pool<Postgres>) {
         // document doesn't exist
         let not_found = get_basic_document(&pool, "random-uuid").await;
@@ -647,7 +651,10 @@ mod tests {
         );
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_with_documents")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_with_documents"))
+    )]
     async fn test_get_document(pool: Pool<Postgres>) {
         // document doesn't exist
         let no_document_found = get_document(&pool, "random-uuid").await;
@@ -672,7 +679,10 @@ mod tests {
         );
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_with_documents")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_with_documents"))
+    )]
     async fn test_get_document_null_file_type(pool: Pool<Postgres>) {
         // document exists
         let document_metadata = get_document(&pool, "document-four").await.unwrap();
@@ -690,7 +700,10 @@ mod tests {
         );
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_with_documents")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_with_documents"))
+    )]
     async fn test_get_document_version_null_file_type(pool: Pool<Postgres>) {
         // document exists
         let document_metadata = get_document_version(&pool, "document-four", 2)
@@ -710,7 +723,10 @@ mod tests {
         );
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_with_documents")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_with_documents"))
+    )]
     async fn test_get_document_sha(pool: Pool<Postgres>) {
         // document doesn't exist
         let no_document_found = get_document(&pool, "random-uuid").await;
@@ -728,7 +744,10 @@ mod tests {
         assert_eq!(sha, "sha-one".to_string());
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("docx_example")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("docx_example"))
+    )]
     async fn test_get_document_bom(pool: Pool<Postgres>) {
         let no_document_found = get_document_bom(pool.clone(), "random-uuid").await;
         assert!(no_document_found.is_err());
@@ -764,14 +783,20 @@ mod tests {
         );
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_versioned_document")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_versioned_document"))
+    )]
     async fn test_get_document_version_id(pool: Pool<Postgres>) -> anyhow::Result<()> {
         let document_version = get_document_version_id(&pool, "document-one").await?;
         assert_eq!(document_version, (1, false));
         Ok(())
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_with_documents")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_with_documents"))
+    )]
     async fn test_get_document_version_id_null_file_type(
         pool: Pool<Postgres>,
     ) -> anyhow::Result<()> {

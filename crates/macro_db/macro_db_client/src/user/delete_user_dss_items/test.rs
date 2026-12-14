@@ -2,6 +2,7 @@ use super::{
     delete_chats::delete_user_chats, delete_documents::delete_user_documents,
     delete_projects::delete_user_projects,
 };
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::{PgConnection, PgPool};
 
 const USER_ID: &str = "macro|cleanup@example.com";
@@ -72,7 +73,10 @@ async fn delete_and_check(db: &mut sqlx::Transaction<'_, sqlx::Postgres>) -> any
     Ok(())
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("user_deletion_owners")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("user_deletion_owners"))
+)]
 async fn owner_cleanup_is_scoped_and_transactional(pool: PgPool) -> anyhow::Result<()> {
     let before = snapshot(&mut *pool.acquire().await?).await?;
     assert_eq!(before.len(), 51);
@@ -90,7 +94,10 @@ async fn owner_cleanup_is_scoped_and_transactional(pool: PgPool) -> anyhow::Resu
     Ok(())
 }
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("user_deletion_owners")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("user_deletion_owners"))
+)]
 async fn quota_counts_only_live_user_owned_documents(pool: PgPool) -> anyhow::Result<()> {
     let user_id = macro_user_id::user_id::MacroUserId::parse_from_str(USER_ID)?.lowercase();
     let quota = crate::user_quota::get_user_quota(&pool, &user_id).await?;
@@ -100,10 +107,13 @@ async fn quota_counts_only_live_user_owned_documents(pool: PgPool) -> anyhow::Re
     Ok(())
 }
 
-#[sqlx::test(fixtures(
-    path = "../../../fixtures",
-    scripts("basic_user_with_lots_of_documents")
-))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../fixtures",
+        scripts("basic_user_with_lots_of_documents")
+    )
+)]
 async fn legacy_non_uuid_items_are_still_deleted(pool: PgPool) -> anyhow::Result<()> {
     let mut transaction = pool.begin().await?;
     let mut documents = delete_user_documents(&mut transaction, "macro|user@user.com").await?;

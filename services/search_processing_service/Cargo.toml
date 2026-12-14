@@ -126,6 +126,7 @@ documents_core = {workspace = true, default-features = false, optional = true}
 service_urls = {workspace = true}
 
 [dev-dependencies]
+macro_db_migrator = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace"] }
 opentelemetry_sdk = { workspace = true, features = ["metrics", "trace", "testing"] }
 tracing-opentelemetry = { workspace = true }

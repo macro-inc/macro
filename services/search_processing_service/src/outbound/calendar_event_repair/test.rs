@@ -1,6 +1,7 @@
 use super::*;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
-#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn lookup_returns_only_events_still_present_in_calendar_events(pool: PgPool) {
     let link_id = Uuid::now_v7();
     let present = Uuid::now_v7();

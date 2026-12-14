@@ -1,3 +1,4 @@
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use permissions_types::share_permission::access_level::AccessLevel;
 use permissions_types::share_permission::channel_share_permission::ChannelSharePermission;
 use permissions_types::share_permission::{LinkShare, SharePermissionV2};
@@ -46,7 +47,7 @@ async fn get_stored_share_permission(
     .await?)
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn create_share_permission_writes_link_columns(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let mut transaction = pool.begin().await?;
 
@@ -106,7 +107,7 @@ async fn create_share_permission_writes_link_columns(pool: Pool<Postgres>) -> an
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn generic_creation_does_not_copy_explicit_team_sharing(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
@@ -131,7 +132,7 @@ async fn generic_creation_does_not_copy_explicit_team_sharing(
     Ok(())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn create_share_permission_defaults_enabled_links_to_view(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {

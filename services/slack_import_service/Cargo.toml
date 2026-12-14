@@ -50,6 +50,7 @@ service_urls = {workspace = true}
 
 [dev-dependencies]
 aws-sdk-s3 = { workspace = true }
+macro_db_migrator = { workspace = true }
 macro_rpc = { workspace = true, features = ["test-support"] }
 reqwest = { workspace = true }
 sha2 = { workspace = true }

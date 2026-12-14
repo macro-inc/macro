@@ -20,6 +20,8 @@ lists what this group may depend on. `just hakari` reports edges that break it.
 ## Gotchas
 
 - The migrations path, `crates/macro_db/macro_db_client/migrations`, is wired
-  into CODEOWNERS, `just` recipes, CI actions, Docker, `xtask_local` and every
-  `#[sqlx::test(migrations = ...)]`. Moving it means updating all of them.
+  into CODEOWNERS, `just` recipes, CI actions, Docker, `xtask_local` and
+  `macro_db_migrator`. Current-schema tests share its `MACRO_DB_MIGRATIONS`
+  static. Bare `#[sqlx::test]` in `macro_db_client` embeds the full migration
+  history in each test that takes a database argument.
 - Applied migration files never change; see the `sqlx-migration` skill.

@@ -32,11 +32,15 @@ pub async fn get_instructions_document(
 mod tests {
     use super::*;
     use crate::instructions::create::create_instructions_document;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     #[allow(unused_imports)]
     use macro_user_id::cowlike::CowLike;
     use sqlx::{Pool, Postgres};
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_with_documents")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_with_documents"))
+    )]
     async fn test_get_instructions_document_exists(pool: Pool<Postgres>) -> anyhow::Result<()> {
         let user_id = MacroUserIdStr::parse_from_str("macro|user@user.com").unwrap();
 
@@ -54,7 +58,10 @@ mod tests {
         Ok(())
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_with_documents")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_with_documents"))
+    )]
     async fn test_get_instructions_document_not_exists(pool: Pool<Postgres>) -> anyhow::Result<()> {
         let user_id = MacroUserIdStr::parse_from_str("macro|user@user.com").unwrap();
 
@@ -66,7 +73,10 @@ mod tests {
         Ok(())
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_with_documents")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_with_documents"))
+    )]
     async fn test_get_instructions_document_different_users(
         pool: Pool<Postgres>,
     ) -> anyhow::Result<()> {
@@ -99,7 +109,10 @@ mod tests {
         Ok(())
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_with_documents")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_with_documents"))
+    )]
     async fn test_get_instructions_document_nonexistent_user(
         pool: Pool<Postgres>,
     ) -> anyhow::Result<()> {

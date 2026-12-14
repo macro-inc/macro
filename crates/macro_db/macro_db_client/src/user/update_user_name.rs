@@ -39,10 +39,11 @@ pub async fn update_user_name(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::PgPool;
     use uuid::Uuid;
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
     async fn test_update_name_none_and_some_fields(pool: PgPool) -> anyhow::Result<()> {
         // Insert a new user
         let user_id = Uuid::new_v4();

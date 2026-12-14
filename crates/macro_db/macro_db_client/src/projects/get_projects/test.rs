@@ -1,7 +1,11 @@
 use super::*;
 use chrono::NaiveDateTime;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
-#[sqlx::test(fixtures(path = "../../../fixtures", scripts("recently_deleted")))]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("recently_deleted"))
+)]
 async fn returns_old_deleted_projects_with_owners(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let cutoff = NaiveDateTime::parse_from_str("2020-01-01 00:00:00", "%Y-%m-%d %H:%M:%S")?;
     let mut projects = get_projects_to_delete(&pool, &cutoff).await?;

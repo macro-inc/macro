@@ -168,9 +168,13 @@ pub async fn create_blank_docx(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::{Pool, Postgres};
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("basic_user_with_documents")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("basic_user_with_documents"))
+    )]
     async fn test_create_document(pool: Pool<Postgres>) -> anyhow::Result<()> {
         // document
         let document_metadata = create_blank_docx(

@@ -49,9 +49,13 @@ pub async fn get_legacy_users(db: &sqlx::PgPool) -> anyhow::Result<Vec<(String, 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::{Pool, Postgres};
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("update_legacy_user")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("update_legacy_user"))
+    )]
     async fn test_update_legacy_user_simple(pool: Pool<Postgres>) -> anyhow::Result<()> {
         update_legacy_user_id(&pool, "legacy|user2@user.com", "macro|user2@user.com").await?;
 
@@ -71,7 +75,10 @@ mod tests {
         Ok(())
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("update_legacy_user")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("update_legacy_user"))
+    )]
     async fn test_update_legacy_user_with_documnets(pool: Pool<Postgres>) -> anyhow::Result<()> {
         update_legacy_user_id(&pool, "legacy|user@user.com", "macro|user@user.com").await?;
 

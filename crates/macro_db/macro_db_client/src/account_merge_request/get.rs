@@ -59,9 +59,10 @@ pub async fn check_merge_request_for_to_merge_macro_user_id(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::{Pool, Postgres};
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
     async fn test_get_merge_request_info(pool: Pool<Postgres>) -> anyhow::Result<()> {
         // create macro user
         sqlx::query!(
@@ -129,7 +130,10 @@ mod tests {
         Ok(())
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("account_merge_request")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("account_merge_request"))
+    )]
     pub async fn test_check_merge_request_for_to_merge_macro_user_id(
         pool: Pool<Postgres>,
     ) -> anyhow::Result<()> {

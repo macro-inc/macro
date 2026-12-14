@@ -26,6 +26,7 @@ macro_authorization_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 chrono = { workspace = true }
+macro_db_migrator = { workspace = true }
 macro_user_id = { workspace = true }
 model_user = { workspace = true }
 rootcause = { workspace = true }

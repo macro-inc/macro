@@ -116,9 +116,13 @@ pub async fn validate_user_accessible_items(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use std::collections::HashSet;
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("get_user_accessible_items_explicit")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("get_user_accessible_items_explicit"))
+    )]
     async fn test_validate_accessible_items(pool: Pool<Postgres>) -> anyhow::Result<()> {
         let user_id = "user-1";
 
@@ -276,7 +280,10 @@ mod tests {
         Ok(())
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("get_user_accessible_items_implicit")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("get_user_accessible_items_implicit"))
+    )]
     async fn test_accessible_items_hierarchical(pool: Pool<Postgres>) -> anyhow::Result<()> {
         let user_id = "user-1"; // This user has implicit access to items owned by user-2
 
@@ -321,7 +328,10 @@ mod tests {
         Ok(())
     }
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("get_user_accessible_items_nested")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("get_user_accessible_items_nested"))
+    )]
     async fn test_accessible_items_deep_hierarchy(pool: Pool<Postgres>) -> anyhow::Result<()> {
         let user_id = "user-1"; // This user has implicit access via the top-level project
 
@@ -371,10 +381,13 @@ mod tests {
     }
 
     // ensure a user doesn't get access to items they shouldn't.
-    #[sqlx::test(fixtures(
-        path = "../../fixtures",
-        scripts("get_user_accessible_items_unaccessible")
-    ))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(
+            path = "../../fixtures",
+            scripts("get_user_accessible_items_unaccessible")
+        )
+    )]
     async fn test_accessible_items_isolation(pool: Pool<Postgres>) -> anyhow::Result<()> {
         let user_id = "user-4"; // This user has no permissions to any items in the fixture.
 

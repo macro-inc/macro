@@ -40,4 +40,5 @@ import_core = {workspace = true, default-features = false, optional = true}
 import_outbound = {workspace = true, default-features = false, optional = true}
 
 [dev-dependencies]
+macro_db_migrator = { workspace = true }
 tokio = { workspace = true }

@@ -1,3 +1,4 @@
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use std::sync::{Arc, Mutex};
 
 use axum::{
@@ -49,7 +50,7 @@ async fn fake_task_opensearch() -> (Arc<OpensearchClient>, RecordedRequests) {
     )
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn disconnected_link_with_no_live_rows_deletes_all_indexed_events_for_link(pool: PgPool) {
     let link_id = Uuid::now_v7();
     let (opensearch, requests) = fake_task_opensearch().await;
@@ -80,7 +81,7 @@ async fn disconnected_link_with_no_live_rows_deletes_all_indexed_events_for_link
     );
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn reconnected_link_excludes_newly_synced_live_events_from_delete_by_query(pool: PgPool) {
     let link_id = Uuid::now_v7();
     let live_event_id = Uuid::now_v7();
@@ -144,7 +145,7 @@ async fn reconnected_link_excludes_newly_synced_live_events_from_delete_by_query
     );
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn adopting_preexisting_running_task_skips_refresh_and_marks_adopted(pool: PgPool) {
     let link_id = Uuid::now_v7();
     let requests = RecordedRequests::default();

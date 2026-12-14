@@ -105,9 +105,13 @@ pub async fn remove_channel_share_permissions(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use permissions_types::share_permission::access_level::AccessLevel;
 
-    #[sqlx::test(fixtures(path = "../../../fixtures", scripts("channel_share_permissions")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../../fixtures", scripts("channel_share_permissions"))
+    )]
     async fn test_upsert_channel_share_permissions(
         pool: sqlx::Pool<sqlx::Postgres>,
     ) -> anyhow::Result<()> {

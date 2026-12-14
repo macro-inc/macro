@@ -1,4 +1,5 @@
 use super::*;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 fn ids(ids: &[&str]) -> Vec<String> {
     ids.iter().map(|id| id.to_string()).collect()
@@ -9,7 +10,7 @@ fn set(ids: &[&str]) -> HashSet<String> {
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
         path = "../../../../../crates/macro_db/macro_db_client/fixtures",
         scripts("chat_message_info")
@@ -35,7 +36,7 @@ async fn a_lookup_returns_the_messages_and_chats_that_still_have_rows(pool: PgPo
     );
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn an_empty_lookup_finds_nothing(pool: PgPool) {
     let rows = PgChatRows::new(pool);
 

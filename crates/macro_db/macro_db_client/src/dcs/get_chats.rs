@@ -49,9 +49,13 @@ pub async fn get_chats(db: &Pool<Postgres>, user_id: &str) -> anyhow::Result<Vec
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::{Pool, Postgres};
 
-    #[sqlx::test(fixtures(path = "../../fixtures", scripts("chat_example")))]
+    #[sqlx::test(
+        migrator = "MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("chat_example"))
+    )]
     async fn test_get_chats(pool: Pool<Postgres>) -> anyhow::Result<()> {
         let chats = get_chats(&pool, "macro|user@user.com").await?;
         assert_eq!(chats.len(), 3);
