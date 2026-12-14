@@ -4,6 +4,7 @@ import { beginInteraction } from '@app/observability/flow';
 import { useMaybeBlockId, useMaybeBlockName } from '@core/block';
 import { ScopedPortal } from '@core/component/ScopedPortal';
 import { toast } from '@core/component/Toast/Toast';
+import { ENABLE_MARKDOWN_COMMENTS } from '@core/constant/featureFlags';
 import { IS_MAC } from '@core/constant/isMac';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -57,7 +58,10 @@ import {
 } from 'solid-js';
 import type { SetStoreFunction, Store } from 'solid-js/store';
 import { LexicalWrapperContext } from '../../context/LexicalWrapperContext';
-import { CREATE_DRAFT_COMMENT_COMMAND } from '../../plugins/comments/commentPlugin';
+import {
+  COMMENT_ON_BLOCK_COMMAND,
+  CREATE_DRAFT_COMMENT_COMMAND,
+} from '../../plugins/comments/commentPlugin';
 import {
   $canTransformMenuBlock,
   $collectNestedGroup,
@@ -265,12 +269,20 @@ export function DraggableBlockMenu(props: {
   const canComment = createMemo(() => {
     const ed = editor();
     const keys = props.state.menuKeys;
-    if ((blockName && blockName !== 'md') || !ed?.hasNode(CommentNode) || !keys)
+    if (
+      !ENABLE_MARKDOWN_COMMENTS ||
+      (blockName && blockName !== 'md') ||
+      !ed?.hasNode(CommentNode) ||
+      !keys
+    )
       return false;
     return ed.getEditorState().read(() => {
       const blocks = $getMenuBlocks(keys);
-      if (blocks.length !== keys.length || !blocks.every($isTextMenuBlock))
-        return false;
+      if (blocks.length !== keys.length) return false;
+      // One block with a durable id takes a comment on the whole block,
+      // text or not; several blocks share a comment on their text.
+      if (blocks.length === 1 && $getId(blocks[0])) return true;
+      if (!blocks.every($isTextMenuBlock)) return false;
       return !!$getWholeBlockTextRange(blocks)?.getTextContent().trim();
     });
   });
@@ -520,10 +532,17 @@ export function DraggableBlockMenu(props: {
     editBlocks(
       'comment',
       (ed, blocks) => {
+        if (
+          blocks.length === 1 &&
+          ed.dispatchCommand(COMMENT_ON_BLOCK_COMMAND, blocks[0].getKey())
+        )
+          return;
         const range = $getWholeBlockTextRange(blocks);
-        if (!range) return;
-        $setSelection(range);
-        if (!ed.dispatchCommand(CREATE_DRAFT_COMMENT_COMMAND, undefined)) {
+        if (range) $setSelection(range);
+        if (
+          !range ||
+          !ed.dispatchCommand(CREATE_DRAFT_COMMENT_COMMAND, undefined)
+        ) {
           toast.failure(t('markdownEditor.commentStartFailed'));
           restoreFocus = true;
         }
