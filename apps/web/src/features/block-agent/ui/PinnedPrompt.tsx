@@ -1,26 +1,29 @@
 /**
  * The latest prompt, pinned over the top of the transcript while the reply
- * below it is read. The pin is the prompt's own bubble: once the bubble
- * scrolls up to the top it sticks there and shrinks into a one-line pill,
- * frame by frame with the scroll, and grows back into place when the reader
- * scrolls up to it or taps the pill. With reduced motion the pill only fades.
+ * below it is read. It has two states: the bubble in place, or the one-line
+ * pill pinned at the top. It switches only once the bubble has scrolled
+ * completely out of view, and back as soon as any of it returns (a tap on
+ * the pill scrolls back to it). Each switch plays a timed morph between the bubble and
+ * the pill that always runs to its end; scroll position picks the state,
+ * never a frame of the morph. With reduced motion the pill only fades.
  */
 import ArrowUpIcon from '@icon/system/regular/arrow-up.svg?component-solid';
 import { UserMessageBubbleSurface } from '@ui';
 import { createEffect, on, onCleanup } from 'solid-js';
-import { pinFrame, pinProgress, type Rect } from '../state/pinned-prompt';
+import {
+  morphSource,
+  pinFrame,
+  type Rect,
+  shouldPin,
+  stepPin,
+} from '../state/pinned-prompt';
 
-/**
- * Least scroll over which the bubble turns into the pill; a taller bubble
- * takes until its bottom reaches the pill.
- */
-const MIN_MORPH_DISTANCE = 56;
 /** The bubble's corner radius (`rounded-3xl`). */
 const BUBBLE_RADIUS = 24;
-/** A tapped pill growing back into the bubble it came from. */
-const RETURN_MS = 320;
-/** How long a tap waits for the prompt's row to mount before giving up. */
-const RETURN_WAIT_MS = 600;
+/** How long the bubble takes to turn into the pill, or back. */
+const MORPH_MS = 280;
+/** Room above the view's top edge for the pill's shadow. */
+const SHADOW_ROOM = 12;
 
 export function PinnedPrompt(props: {
   /** The transcript the pill floats over; holds the prompt's row. */
@@ -28,7 +31,9 @@ export function PinnedPrompt(props: {
   /** The prompt row's `data-prompt-row` key. */
   promptKey: string;
   text: string;
-  /** The pill's distance from the transcript's top, below any floating header. */
+  /** Where the visible transcript starts, below any floating header. */
+  viewTop: number;
+  /** The pill's distance from the transcript's top. */
   top: number;
   /** Whether the prompt is above the view, for when its row is not mounted. */
   isAboveView: () => boolean;
@@ -43,10 +48,12 @@ export function PinnedPrompt(props: {
   let line: HTMLDivElement | undefined;
   let frame = 0;
   let pinned = false;
+  // 0: the bubble in place; 1: the pill. Moved only by `stepPin`.
+  let progress = 0;
+  let lastFrame: number | undefined;
   // The bubble hidden under the morph, and the one whose content it copies.
   let hiddenBubble: HTMLElement | undefined;
   let copiedBubble: HTMLElement | undefined;
-  let returning: { tapped: number; started?: number } | undefined;
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 
   const schedule = () => {
@@ -109,52 +116,42 @@ export function PinnedPrompt(props: {
     const from = bubble
       ? relative(bubble.getBoundingClientRect(), box)
       : undefined;
-    let progress = from
-      ? pinProgress(
-          from.top,
-          pin.top,
-          Math.max(from.height - pin.height, MIN_MORPH_DISTANCE)
-        )
-      : Number(props.isAboveView());
+    const goal = shouldPin(from, props.viewTop, props.isAboveView()) ? 1 : 0;
 
     if (reducedMotion?.matches) {
-      returning = undefined;
+      progress = goal;
+      lastFrame = undefined;
       showBubble();
       content.style.opacity = '0';
       line.style.opacity = '1';
       place(ghost, pin, pin.height / 2, 1);
       ghost.style.display = '';
-      ghost.style.opacity = progress >= 1 ? '1' : '0';
-      setInteractive(ghost, progress >= 1);
-      setPinned(progress >= 1);
+      ghost.style.opacity = goal ? '1' : '0';
+      setInteractive(ghost, goal === 1);
+      setPinned(goal === 1);
       return;
     }
     ghost.style.opacity = '';
 
-    // A tap jumps the transcript back to the prompt; the pill then grows
-    // back into the bubble instead of vanishing.
-    if (returning) {
-      if (!from) {
-        if (now - returning.tapped < RETURN_WAIT_MS) {
-          progress = 1;
-          schedule();
-        } else returning = undefined;
-      } else {
-        returning.started ??= now;
-        const t = (now - returning.started) / RETURN_MS;
-        if (t >= 1) returning = undefined;
-        else {
-          progress = Math.max(progress, 1 - (1 - (1 - t) ** 3));
-          schedule();
-        }
-      }
-    }
+    progress = stepPin(
+      progress,
+      goal,
+      lastFrame === undefined ? 0 : now - lastFrame,
+      MORPH_MS
+    );
+    // Keep the clock running until the morph lands, whatever scroll does.
+    if (progress !== goal) {
+      lastFrame = now;
+      schedule();
+    } else lastFrame = undefined;
 
     if (progress <= 0) return hide();
-    // Like a sticky header, the bubble stops at the pin's line and shrinks
-    // there into the pill rather than rising past it and coming back down.
-    const start = from ? { ...from, top: Math.max(from.top, pin.top) } : pin;
-    const shape = pinFrame(start, BUBBLE_RADIUS, pin, progress);
+    const shape = pinFrame(
+      morphSource(from, pin, props.viewTop),
+      BUBBLE_RADIUS,
+      pin,
+      progress
+    );
     place(ghost, shape.rect, shape.radius, shape.shadowOpacity);
     content.style.opacity = String(shape.contentOpacity);
     line.style.opacity = String(shape.lineOpacity);
@@ -174,6 +171,7 @@ export function PinnedPrompt(props: {
         () => props.promptKey,
         () => props.text,
         () => props.top,
+        () => props.viewTop,
         props.layoutTick,
       ],
       () => {
@@ -219,7 +217,13 @@ export function PinnedPrompt(props: {
   );
 
   return (
-    <div class="pointer-events-none absolute inset-0 z-10 overflow-hidden">
+    <div
+      class="pointer-events-none absolute inset-0 z-10 overflow-hidden"
+      // The morph never draws over a floating header above the view.
+      style={{
+        'clip-path': `inset(${Math.max(0, props.viewTop - SHADOW_ROOM)}px 0 0 0)`,
+      }}
+    >
       {/* Where the pill lands, laid out like the bubble: right-aligned in the
           message column, inside the list's own px-2. */}
       <div
@@ -247,7 +251,6 @@ export function PinnedPrompt(props: {
           aria-label={`Scroll to the latest prompt: ${props.text}`}
           class="absolute left-0 top-0 overflow-hidden bg-surface text-ink text-left will-change-transform [contain:layout_paint] transition-opacity duration-150 not-touch:hover:overlay-hover not-touch:active:overlay-active"
           onClick={() => {
-            returning = { tapped: performance.now() };
             props.onSelect();
             schedule();
           }}

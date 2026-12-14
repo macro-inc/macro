@@ -118,7 +118,7 @@ export function Transcript(props: { searchTarget?: AgentMessageTarget }) {
   });
   // The prompt the reply below answers, pinned once it scrolls out of view so
   // a long reply never sends the reader hunting back up for what they asked.
-  // Its bubble turns into the pin as it scrolls away (`ui/PinnedPrompt`).
+  // Its bubble turns into the pin once it has left the view (`ui/PinnedPrompt`).
   const prompt = createMemo(() => {
     const latest = latestPrompt(messages());
     if (!latest) return undefined;
@@ -126,9 +126,10 @@ export function Transcript(props: { searchTarget?: AgentMessageTarget }) {
     return { key: `${message.agentSessionId}:${message.key}`, text };
   });
   const [promptPinned, setPromptPinned] = createSignal(false);
-  // Below the floating touch header, where the transcript's own inset starts.
-  const pinTop = () =>
-    isTouchDevice() ? (splitPanel?.contentOffsetTop() ?? 0) + 8 : 8;
+  // Where the visible transcript starts: below the floating touch header.
+  const viewTop = () =>
+    isTouchDevice() ? (splitPanel?.contentOffsetTop() ?? 0) : 0;
+  const pinTop = () => viewTop() + 8;
   // Sending takes the reader to their prompt and the start of the reply, even
   // from far up the transcript; a reply streaming in on its own keeps their place.
   const sentKey = createMemo(() => sentPromptKey(messages()));
@@ -268,6 +269,7 @@ export function Transcript(props: { searchTarget?: AgentMessageTarget }) {
             container={transcriptEl()}
             promptKey={current().key}
             text={current().text}
+            viewTop={viewTop()}
             top={pinTop()}
             isAboveView={() =>
               isAboveView(

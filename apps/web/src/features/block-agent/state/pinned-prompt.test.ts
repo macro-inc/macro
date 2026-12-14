@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
   isAboveView,
   latestPrompt,
+  morphSource,
   pinFrame,
-  pinProgress,
   sentPromptKey,
+  shouldPin,
+  stepPin,
 } from './pinned-prompt';
 
 const message = (
@@ -113,13 +115,82 @@ describe('isAboveView', () => {
   });
 });
 
-describe('pinProgress', () => {
-  it('runs from the bubble at the pin to a distance above it', () => {
-    expect(pinProgress(300, 60, 56)).toBe(0);
-    expect(pinProgress(60, 60, 56)).toBe(0);
-    expect(pinProgress(32, 60, 56)).toBeCloseTo(0.5);
-    expect(pinProgress(4, 60, 56)).toBe(1);
-    expect(pinProgress(-400, 60, 56)).toBe(1);
+describe('shouldPin', () => {
+  it('pins only once the whole bubble has left the view', () => {
+    // In full view, and partly scrolled away: stays in place.
+    expect(shouldPin({ top: 200, height: 80 }, 0, false)).toBe(false);
+    expect(shouldPin({ top: -79, height: 80 }, 0, false)).toBe(false);
+    // Its bottom at or past the view's top edge: pinned.
+    expect(shouldPin({ top: -80, height: 80 }, 0, false)).toBe(true);
+    expect(shouldPin({ top: -900, height: 80 }, 0, false)).toBe(true);
+  });
+
+  it('measures from below a floating header on phones', () => {
+    expect(shouldPin({ top: -10, height: 80 }, 64, false)).toBe(false);
+    expect(shouldPin({ top: -16, height: 80 }, 64, true)).toBe(true);
+  });
+
+  it('unpins as soon as any of the bubble is back in view', () => {
+    expect(shouldPin({ top: -79, height: 80 }, 0, true)).toBe(false);
+  });
+
+  it('never pins a prompt a short transcript cannot scroll away', () => {
+    // A bubble that grows while a reply streams under it is still in view.
+    for (const height of [40, 400, 4000])
+      expect(shouldPin({ top: 16, height }, 0, false)).toBe(false);
+  });
+
+  it('falls back to row order while the bubble is not laid out', () => {
+    expect(shouldPin(undefined, 0, true)).toBe(true);
+    expect(shouldPin(undefined, 0, false)).toBe(false);
+  });
+});
+
+describe('stepPin', () => {
+  it('runs on time alone and always lands on its target', () => {
+    let progress = 0;
+    for (let frame = 0; frame < 30; frame++)
+      progress = stepPin(progress, 1, 16, 280);
+    expect(progress).toBe(1);
+    for (let frame = 0; frame < 30; frame++)
+      progress = stepPin(progress, 0, 16, 280);
+    expect(progress).toBe(0);
+  });
+
+  it('never overshoots, even after a long frame', () => {
+    expect(stepPin(0.9, 1, 1000, 280)).toBe(1);
+    expect(stepPin(0.1, 0, 1000, 280)).toBe(0);
+  });
+
+  it('turns around from where it is when the target flips', () => {
+    const half = stepPin(0, 1, 140, 280);
+    expect(half).toBeCloseTo(0.5);
+    expect(stepPin(half, 0, 70, 280)).toBeCloseTo(0.25);
+  });
+
+  it('holds still at its target and jumps there without a duration', () => {
+    expect(stepPin(1, 1, 16, 280)).toBe(1);
+    expect(stepPin(0, 0, 16, 280)).toBe(0);
+    expect(stepPin(0.4, 1, 0, 0)).toBe(1);
+  });
+});
+
+describe('morphSource', () => {
+  const pin = { left: 140, top: 8, width: 160, height: 36 };
+
+  it('starts a bubble far above the view just past its top edge', () => {
+    expect(
+      morphSource({ left: 100, top: -2000, width: 200, height: 80 }, pin, 0)
+    ).toEqual({ left: 100, top: -80, width: 200, height: 80 });
+  });
+
+  it('follows a bubble that is partly back in view', () => {
+    const bubble = { left: 100, top: -20, width: 200, height: 80 };
+    expect(morphSource(bubble, pin, 0)).toEqual(bubble);
+  });
+
+  it('starts as the pin just above the view without a bubble', () => {
+    expect(morphSource(undefined, pin, 64)).toEqual({ ...pin, top: 28 });
   });
 });
 

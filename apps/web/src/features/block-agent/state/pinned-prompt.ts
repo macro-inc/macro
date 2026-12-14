@@ -1,6 +1,6 @@
 /**
  * The prompt a long reply answers, for the banner pinned over the transcript
- * once that prompt scrolls out of view, and the prompt this client just sent,
+ * once that prompt has scrolled completely out of view, and the prompt this client just sent,
  * which the transcript scrolls to. Plain functions of the fold; the
  * transcript wraps them in memos.
  */
@@ -60,18 +60,54 @@ export function isAboveView(
 export type Rect = { left: number; top: number; width: number; height: number };
 
 /**
- * How far the prompt has turned into the pinned line, 0 to 1, as a function
- * of scroll alone: 0 while the prompt's bubble starts below the pin's top
- * (in full view), 1 once it has risen `distance` above it. Scrolling back
- * runs it in reverse, so the morph tracks the finger frame by frame.
+ * Whether the prompt should be pinned: only once its bubble has left the
+ * view completely (its bottom at or above the view's top edge), and no
+ * longer once any of it is back in view. A bubble that is only partly
+ * scrolled away stays in place, so a transcript that can't scroll the
+ * prompt out (a short reply, the end of a stream) never pins it. Without
+ * a laid-out bubble (its row is virtualized away) the row order decides.
  */
-export function pinProgress(
-  bubbleTop: number,
-  pinTop: number,
-  distance: number
+export function shouldPin(
+  bubble: { top: number; height: number } | undefined,
+  viewTop: number,
+  aboveView: boolean
+): boolean {
+  if (!bubble) return aboveView;
+  return bubble.top + bubble.height <= viewTop;
+}
+
+/**
+ * Advance the morph `elapsed` ms toward `target` (0: the bubble in place,
+ * 1: the pin). Time alone moves it, never scroll position, so it always
+ * runs to its end; a flip of the target mid-way turns it around from where
+ * it is.
+ */
+export function stepPin(
+  progress: number,
+  target: 0 | 1,
+  elapsed: number,
+  duration: number
 ): number {
-  if (distance <= 0) return bubbleTop < pinTop ? 1 : 0;
-  return clamp01((pinTop - bubbleTop) / distance);
+  if (duration <= 0) return target;
+  const step = Math.max(0, elapsed) / duration;
+  return target > progress
+    ? Math.min(target, progress + step)
+    : Math.max(target, progress - step);
+}
+
+/**
+ * The bubble-side end of the morph. The bubble is out of view when the
+ * morph starts (or still partly there when it grows back), so a bubble
+ * far above the view starts just past the view's top edge, not from where
+ * it scrolled to; an unmounted one starts as the pin itself, just above it.
+ */
+export function morphSource(
+  bubble: Rect | undefined,
+  pin: Rect,
+  viewTop: number
+): Rect {
+  if (!bubble) return { ...pin, top: viewTop - pin.height };
+  return { ...bubble, top: Math.max(bubble.top, viewTop - bubble.height) };
 }
 
 /** One frame of the morph from the bubble in the transcript to the pin. */
