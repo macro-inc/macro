@@ -1,0 +1,53 @@
+{
+  "version": "2.5.1",
+  "targets": {
+    "aarch64-darwin": {
+      "triple": "aarch64-apple-darwin",
+      "hash": "sha256-ASxX6zHCn27inVdb9wqP1bJ9zoagyJRHpAYZscUXqAk=",
+      "binaries": {
+        "kache": "sha256-96YaD/sLmVXzeyxonldn13zdLrAex2C2ZqPoLnwnGhU=",
+        "kache-engine": "sha256-7xScVcUnEIpPTgXqp90W+M0St4BkiELzd2VfpfC/7lM="
+      }
+    },
+    "aarch64-linux": {
+      "triple": "aarch64-unknown-linux-musl",
+      "hash": "sha256-GD9saQBv43dBvQwt61Z0eBU0n3dgaVJi28pxsbuD3pM=",
+      "binaries": {
+        "kache": "sha256-XNuwwlnD5k3QOJNoBav03Q9o/MSVFBPtdWIXdboiPDs=",
+        "kache-engine": "sha256-IBxmh3oJGA+1l45bxBLD7yXYJWYXBO2LvX08TpfKHnk="
+      }
+    },
+    "aarch64-windows": {
+      "triple": "aarch64-pc-windows-msvc",
+      "hash": "sha256-myvXwpMbnGGm/iSlau0zXtaCRUp72AZmSg/6JAMf/Ms=",
+      "binaries": {
+        "kache.exe": "sha256-ULmfnWUfMb4kxKh07MzuuJ24Kn4wmdsj4tZXk4a9o14=",
+        "kache-engine.exe": "sha256-9gXPd6BxoCdMIzEosY2Mpjm/a9VbLhhJAeI2gckVVEY="
+      }
+    },
+    "x86_64-darwin": {
+      "triple": "x86_64-apple-darwin",
+      "hash": "sha256-3Ph6sMyuuhQCysmzccIh7lB+xODqq5OZxCRToXj7jIs=",
+      "binaries": {
+        "kache": "sha256-vJA8YUJFwCGjfUeZW0GIaN8SVm5Dqri2kkNV61OPuPI=",
+        "kache-engine": "sha256-YvG1rKVroCwKJSV0xkkvp3f5jIMdQonE67yuItUw81U="
+      }
+    },
+    "x86_64-linux": {
+      "triple": "x86_64-unknown-linux-musl",
+      "hash": "sha256-r4xPIFveZs9lDv012dkS+dYx46GcvkEIUGABhsudAPE=",
+      "binaries": {
+        "kache": "sha256-kvFX4iIzeT2VbBlYlbR822ro8fpJAR0rNXujHnpfZdI=",
+        "kache-engine": "sha256-9oyu9lhd+im8+5c4+VZI0XxWbtjKADZFHM8NJPFvLfA="
+      }
+    },
+    "x86_64-windows": {
+      "triple": "x86_64-pc-windows-msvc",
+      "hash": "sha256-7SQDGt2NQgXa8XMSa2/PURAiheJaUqqdbswSJvLoTjI=",
+      "binaries": {
+        "kache.exe": "sha256-txvWvuvEtYw/v6fFgekFBuoPCr8dnA4F7qrwH1CaCRM=",
+        "kache-engine.exe": "sha256-PSqZgSLxZcC8Bt0LwZ5FwvNO4miCyNiIAmmZF7EzQCY="
+      }
+    }
+  }
+}

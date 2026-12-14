@@ -33,9 +33,9 @@ for arg in "$@"; do
   prev=$arg
 done
 if [ -z "${KACHE_PRESERVE_INCREMENTAL+set}" ] && [ -n "$incremental" ] && [ -n "$name" ] && [ -n "$extra" ] && [ -n "$out_dir" ]; then
-  shopt -s nullglob
-  built=("$out_dir"/*"$name$extra"*)
-  if [ ${#built[@]} -gt 0 ]; then
+  # Cargo emits dep-info for both checks and builds. Probe the exact unit
+  # instead of globbing thousands of files in target/debug/deps.
+  if [ -f "$out_dir/$name$extra.d" ]; then
     export KACHE_PRESERVE_INCREMENTAL=true
   fi
 fi

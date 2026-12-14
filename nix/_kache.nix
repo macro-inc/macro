@@ -6,25 +6,9 @@
   lib,
 }:
 let
-  version = "2.1.1";
-  targets = {
-    x86_64-linux = {
-      triple = "x86_64-unknown-linux-musl";
-      hash = "sha256-dgMCLueLSKmv3pBVsN8n5cLO8TUaVPot5rT94PN64iw=";
-    };
-    aarch64-linux = {
-      triple = "aarch64-unknown-linux-musl";
-      hash = "sha256-Rm8K70iF9SkTWbPBvAyZdoJGNBlMW2fhzuKk/jA1FVo=";
-    };
-    x86_64-darwin = {
-      triple = "x86_64-apple-darwin";
-      hash = "sha256-aWJ8/sMBeqUh0GqEr8bF50c0RoZ4vWZZ2Sr9V9mk9Fc=";
-    };
-    aarch64-darwin = {
-      triple = "aarch64-apple-darwin";
-      hash = "sha256-1FM7qjxXvlHV8jkLcFUcqdbCqDoZMyZvoKVwU3dOCPY=";
-    };
-  };
+  release = builtins.fromJSON (builtins.readFile ./kache-release.json);
+  inherit (release) version;
+  targets = lib.filterAttrs (name: _: !(lib.hasSuffix "-windows" name)) release.targets;
   target =
     targets.${stdenvNoCC.hostPlatform.system}
       or (throw "kache: no release binary for ${stdenvNoCC.hostPlatform.system}");

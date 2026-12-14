@@ -108,7 +108,19 @@ so edits to unrelated shell hooks leave native archives reusable.
 `kache clean --cache` empties the cache (a bare `kache clean` offers to delete
 idle `target/` directories instead). kache also deletes the `target/` of a
 worktree that no longer exists. To build without it, `export RUSTC_WRAPPER=`
-(or point it at `sccache`, which CI uses) after entering the shell.
+after entering the shell.
+
+After a kache upgrade, finish running builds and re-enter the local shell.
+If you installed the login service, rerun `kache daemon install` so it points
+to the new binary. Otherwise, run `kache daemon restart`. Verify the version
+and a local restore with `kache doctor --probe`. Keep the existing cache.
+New keys can miss once.
+
+Check `kache stats --full` for frequent evictions. The default limit is 5%
+of the cache volume, bounded between 5 and 100 GiB. To set a fixed cap on
+a large volume, use `kache config set --global cache.local_max_size 512GiB`.
+Choose a size that leaves room for builds. A fixed cap overrides
+`cache.local_max_share`.
 
 A crate the browser loads keeps its `cdylib` in a thin `<crate>_wasm` wrapper
 (`pub use <crate>::*;`, built with `wasm-pack --out-name <crate>`), never on the
