@@ -135,3 +135,50 @@ describe('DesktopTabStrip keyboard', () => {
     expect(document.activeElement).toBe(field);
   });
 });
+
+describe('DesktopTabStrip drag reorder', () => {
+  beforeEach(() => {
+    // jsdom has no layout: lay the tabs out 100px apart in strip order.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: Element) {
+        const index = screen.queryAllByRole('tab').indexOf(this as HTMLElement);
+        return new DOMRect(Math.max(index, 0) * 100, 0, 96, 32);
+      }
+    );
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function drag(from: HTMLElement, toX: number) {
+    fireEvent.mouseDown(from, { button: 0, clientX: 20, clientY: 16 });
+    fireEvent.mouseMove(document, { clientX: toX, clientY: 16 });
+    fireEvent.mouseUp(document, { button: 0, clientX: toX, clientY: 16 });
+  }
+
+  it('moves a dragged tab to where it is dropped', () => {
+    const { tabManager, tabs } = setup();
+    const ids = tabManager.tabs().map((tab) => tab.id);
+
+    drag(tabs()[0]!, 230);
+
+    expect(tabManager.tabs().map((tab) => tab.id)).toEqual([
+      ids[1],
+      ids[2],
+      ids[0],
+    ]);
+    expect(activeIndex(tabManager)).toBe(2);
+  });
+
+  it('does not drag the tab from inside its name field', () => {
+    const { tabManager, tabs } = setup();
+    const ids = tabManager.tabs().map((tab) => tab.id);
+    tabs()[0]!.focus();
+    fireEvent.keyDown(tabs()[0]!, { key: 'F2' });
+
+    drag(screen.getByRole('textbox'), 230);
+
+    expect(tabManager.tabs().map((tab) => tab.id)).toEqual(ids);
+  });
+});

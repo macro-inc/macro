@@ -14,9 +14,16 @@ import PlusIcon from '@icon/system/regular/plus.svg';
 import SquareSplitIcon from '@icon/system/regular/square-split-horizontal.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { ContextMenu } from '@kobalte/core/context-menu';
+import {
+  closestCenter,
+  createSortable,
+  DragDropProvider,
+  DragDropSensors,
+  SortableProvider,
+} from '@thisbeyond/solid-dnd';
 import { Button, cn, Tooltip, TruncatedText } from '@ui';
 import { createEffect, createSignal, For, on, Show } from 'solid-js';
-import type { DesktopTab, TabManager } from './tab-manager';
+import type { DesktopTab, DesktopTabId, TabManager } from './tab-manager';
 
 /** The strip's tabs in order, for moving focus between them. */
 function tabsBeside(tab: HTMLElement): HTMLElement[] {
@@ -31,6 +38,8 @@ function TabItem(props: { tabManager: TabManager; tab: DesktopTab }) {
   const paneCount = () => props.tabManager.tabPaneCount(props.tab);
   const closable = () => props.tabManager.tabs().length > 1;
   const [renaming, setRenaming] = createSignal(false);
+  // Drag a tab along the strip to reorder it (`DesktopTabStrip`'s provider).
+  const sortable = createSortable(props.tab.id);
   // "Rename Tab" from the menu waits for the menu to finish closing, so its
   // focus return to the tab doesn't blur the name field straight away.
   let renameAfterMenu = false;
@@ -112,7 +121,11 @@ function TabItem(props: { tabManager: TabManager; tab: DesktopTab }) {
     <ContextMenu>
       <ContextMenu.Trigger class="contents">
         <div
-          ref={ref}
+          ref={(element) => {
+            ref = element;
+            sortable.ref(element);
+          }}
+          {...sortable.dragActivators}
           role="tab"
           aria-selected={active()}
           tabIndex={active() ? 0 : -1}
@@ -120,8 +133,14 @@ function TabItem(props: { tabManager: TabManager; tab: DesktopTab }) {
             'group flex h-8 min-w-[76px] max-w-72 flex-initial basis-72 items-center gap-1.5 rounded-md p-1 pl-2.5 text-xs select-none outline-none keyboard-focus:focus-visible:outline-2 keyboard-focus:focus-visible:outline-solid keyboard-focus:focus-visible:-outline-offset-2 keyboard-focus:focus-visible:outline-edge-focus',
             active()
               ? 'bg-active text-ink'
-              : 'text-ink-muted not-touch:hover:bg-hover not-touch:hover:text-ink'
+              : 'text-ink-muted not-touch:hover:bg-hover not-touch:hover:text-ink',
+            sortable.isActiveDraggable && 'relative z-10 opacity-80'
           )}
+          style={
+            sortable.transform.x
+              ? { transform: `translateX(${sortable.transform.x}px)` }
+              : undefined
+          }
           onClick={() => props.tabManager.activateTab(props.tab.id)}
           onKeyDown={handleKeyDown}
           onDblClick={(event) => {
@@ -154,6 +173,8 @@ function TabItem(props: { tabManager: TabManager; tab: DesktopTab }) {
           >
             <span
               class="flex min-w-0 flex-1 select-text"
+              // Pressing in the field selects text; it doesn't drag the tab.
+              onMouseDown={(event) => event.stopPropagation()}
               onClick={(event) => event.stopPropagation()}
               onDblClick={(event) => event.stopPropagation()}
               onAuxClick={(event) => event.stopPropagation()}
@@ -265,9 +286,28 @@ export function DesktopTabStrip() {
             // their titles, so tab widths don't change as a title changes.
             style={{ 'flex-basis': tabListBasis(tabManager().tabs().length) }}
           >
-            <For each={tabManager().tabs()}>
-              {(tab) => <TabItem tabManager={tabManager()} tab={tab} />}
-            </For>
+            <DragDropProvider
+              collisionDetector={closestCenter}
+              onDragEnd={({ draggable, droppable }) => {
+                if (!droppable || draggable.id === droppable.id) return;
+                const tabs = tabManager().tabs();
+                tabManager().moveTab(
+                  draggable.id as DesktopTabId,
+                  tabs.findIndex((tab) => tab.id === droppable.id)
+                );
+              }}
+            >
+              <DragDropSensors />
+              <SortableProvider
+                ids={tabManager()
+                  .tabs()
+                  .map((tab) => tab.id)}
+              >
+                <For each={tabManager().tabs()}>
+                  {(tab) => <TabItem tabManager={tabManager()} tab={tab} />}
+                </For>
+              </SortableProvider>
+            </DragDropProvider>
           </div>
           <Button
             variant="ghost"

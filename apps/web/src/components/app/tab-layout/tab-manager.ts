@@ -28,6 +28,7 @@ import {
 import { match } from 'ts-pattern';
 import { createClosedTabHistory } from './closed-tab-history';
 import { disarmOpenInNewTabIntent } from './open-in-tab-intent';
+import { moveItem } from './tab-order';
 import { readPersistedTabs, writePersistedTabs } from './tab-persistence';
 
 export type DesktopTabId = string & { readonly DesktopTabId: unique symbol };
@@ -475,6 +476,20 @@ export function createTabManager(options: TabManagerOptions) {
       const trimmed = name?.trim() || undefined;
       if (trimmed === tab.name) return;
       setTab({ ...tab, name: trimmed });
+    },
+
+    /**
+     * Drag-reorder in the strip: moves the tab to `toIndex`. Only the order
+     * changes; the active tab and its panes stay as they are.
+     */
+    moveTab(id: DesktopTabId, toIndex: number): void {
+      setTabs((list) =>
+        moveItem(
+          list,
+          list.findIndex((tab) => tab.id === id),
+          toIndex
+        )
+      );
     },
 
     /** Live pane count for the strip's split indicator. */
