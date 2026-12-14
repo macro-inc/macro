@@ -197,6 +197,7 @@ fn context_for(message: Uuid, thread: Uuid, provider_id: &str, is_sent: bool) ->
             thread_inbox_visible: true,
             is_signal: false,
             version: None,
+            provider_is_draft: false,
         }),
         viewers: HashSet::new(),
     }

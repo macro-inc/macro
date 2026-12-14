@@ -182,6 +182,10 @@ pub struct ProjectedMessage {
     pub thread_inbox_visible: bool,
     pub is_signal: bool,
     pub version: Option<String>,
+    /// The provider still holds the message as a draft (its stored mailbox
+    /// state). While Macro has queued a send, its own row is no longer a draft
+    /// but the provider's still is, until the provider sends it.
+    pub provider_is_draft: bool,
 }
 
 pub struct ProjectionContext {
@@ -919,7 +923,7 @@ fn correspondence(context: &ProjectionContext) -> CorrespondenceProjection {
     };
     let message = &current.message;
     result.is_sent = message.is_sent;
-    if message.is_draft {
+    if message.is_draft || is_waiting_to_be_sent(current) {
         return result;
     }
     let addresses: Vec<_> = if message.is_sent {
@@ -959,6 +963,14 @@ fn correspondence(context: &ProjectionContext) -> CorrespondenceProjection {
         });
     }
     result
+}
+
+/// A send Macro has queued that the provider hasn't made yet: Macro's row is
+/// no longer a draft, but the provider still holds the message as one. It is
+/// no more correspondence than a draft, whichever of the owner's addresses it
+/// is from.
+fn is_waiting_to_be_sent(current: &ProjectedMessage) -> bool {
+    !current.message.is_sent && current.provider_is_draft
 }
 
 /// The owner's address-book entries as contacts: each distinct, non-generic

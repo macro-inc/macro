@@ -459,7 +459,8 @@ impl PgMailboxSync {
             return Ok(None);
         };
         let facts = sqlx::query!(r#"
-            SELECT f.in_inbox,f.in_trash,f.in_junk,f.is_present,t.inbox_visible,t.is_signal,m.provider_version
+            SELECT f.in_inbox,f.in_trash,f.in_junk,f.is_present,t.inbox_visible,t.is_signal,m.provider_version,
+                COALESCE((m.mailbox_state->>'is_draft')::boolean,false) AS "provider_is_draft!"
             FROM email_messages m JOIN email_message_mailbox_facts f ON f.id = m.id JOIN email_threads t ON t.id = m.thread_id
             WHERE m.id = $1 AND m.link_id = $2
         "#,message_id,link_id).fetch_optional(&self.db).await.map_err(db_error)?;
@@ -486,6 +487,7 @@ impl PgMailboxSync {
             thread_inbox_visible: facts.inbox_visible,
             is_signal: facts.is_signal,
             version: facts.provider_version,
+            provider_is_draft: facts.provider_is_draft,
         }))
     }
 }

@@ -37,6 +37,7 @@ fn context() -> ProjectionContext {
             thread_inbox_visible: true,
             is_signal: true,
             version: Some("v1".into()),
+            provider_is_draft: false,
         }),
         viewers: HashSet::from([
             owner,
@@ -345,6 +346,53 @@ fn correspondence_connects_own_and_tagged_addresses_and_junk_or_trash_connects_n
         let crm: Vec<_> = result.contacts.iter().map(|c| c.email.as_str()).collect();
         assert_eq!(crm, ["pal+news@example.com", "pal@example.com"]);
     }
+}
+
+/// `context()` holding a mail from `from` to a colleague: neither a draft nor
+/// sent by Macro's row, and `provider_is_draft` by the provider's state.
+fn unsent_mail(from: &str, provider_is_draft: bool) -> ProjectionContext {
+    let mut context = context();
+    let current = context.message.as_mut().unwrap();
+    current.provider_is_draft = provider_is_draft;
+    current.in_inbox = !provider_is_draft;
+    let message = &mut current.message;
+    message.is_draft = false;
+    message.is_sent = false;
+    message.from = Some(ContactInfo {
+        email: from.into(),
+        ..Default::default()
+    });
+    message.to = vec![ContactInfo {
+        email: "pal@example.com".into(),
+        ..Default::default()
+    }];
+    context
+}
+
+#[test]
+fn queued_mail_from_the_owners_address_connects_nobody() {
+    let result = correspondence(&unsent_mail("Owner@example.com", true));
+
+    assert_eq!(result.connections, []);
+    assert!(result.contacts.is_empty());
+}
+
+#[test]
+fn queued_mail_from_an_alias_of_the_owner_connects_nobody() {
+    // Not the link's address: any address the owner sends from.
+    let result = correspondence(&unsent_mail("owner.alias@example.com", true));
+
+    assert_eq!(result.connections, []);
+    assert!(result.contacts.is_empty());
+}
+
+#[test]
+fn a_received_note_to_self_connects_the_owner_as_before() {
+    let result = correspondence(&unsent_mail("Owner@example.com", false));
+
+    assert_eq!(result.connections, people(&["owner@example.com"]));
+    // The owner is never sent to CRM.
+    assert!(result.contacts.is_empty());
 }
 
 #[tokio::test]
