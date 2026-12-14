@@ -290,9 +290,8 @@ it('says the company’s visibility couldn’t be read, and reads it again when 
   await pickAcme();
 
   const control = await screen.findByRole('button', {
-    name: 'Who can see this: Couldn’t load. Try again',
+    name: 'Who can see this: Try again',
   });
-  expect(control.textContent).toBe('Couldn’t load. Try again');
   control.focus();
   await userEvent.keyboard('{Enter}');
   expect(retry).toHaveBeenCalledOnce();

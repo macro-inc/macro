@@ -294,7 +294,6 @@ export default {
   openLinkedin: 'Open LinkedIn',
   saveLinkedin: 'Save',
   linkedinPlaceholder: 'linkedin.com/in/name',
-  linkedinOptional: 'LinkedIn, like linkedin.com/in/name',
   linkedinInvalid:
     'Enter a LinkedIn profile link, such as linkedin.com/in/name.',
   role: 'Role',
@@ -303,7 +302,6 @@ export default {
   removeRole: 'Remove role',
   saveRole: 'Save',
   rolePlaceholder: 'Owner',
-  roleOptional: 'Role, like Owner',
   roleRequired: 'Enter a role.',
   roleAtLimit: {
     one: 'Up to {{count}} character.',

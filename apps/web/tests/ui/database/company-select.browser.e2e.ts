@@ -243,21 +243,59 @@ for (const phone of [true, false]) {
           await page.waitForTimeout(300);
           expect(await dialogOpen(), message).toBe('true');
 
-          if (!phone) continue;
           await pressAbove();
           await expect.poll(dialogOpen, { message }).toBe('false');
         }
 
-      // A pick in the visibility menu, which sits outside the sheet, keeps it.
-      if ((await dialogOpen()) !== 'true')
-        await press(page.getByRole('button', { name: 'Open New contact' }));
-      await press(page.getByRole('button', { name: /^Who can see this/ }));
+      const visibility = page.getByRole('button', {
+        name: /^Who can see this/,
+      });
+      const pressOutside = () =>
+        phone ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
+      const reopenDialog = async () => {
+        if ((await dialogOpen()) !== 'true')
+          await press(page.getByRole('button', { name: 'Open New contact' }));
+        await expect(visibility).toBeVisible();
+      };
+
+      // A pick in the visibility menu, which sits outside the sheet, keeps it,
+      // and the next press above closes it.
+      await reopenDialog();
+      await press(visibility);
       await expect(page.getByRole('menu')).toBeVisible();
       await nextFrames(page);
       await press(page.getByRole('menuitemradio').last());
       await expect(page.getByRole('menu')).toBeHidden();
       await page.waitForTimeout(300);
       expect(await dialogOpen()).toBe('true');
+      await pressOutside();
+      await expect.poll(dialogOpen, { message: 'after a pick' }).toBe('false');
+
+      if (phone) return;
+      // Focus back on the visibility button, after Escape closes its menu or
+      // by Tab, leaves one click above to close the dialog, even once a few
+      // frames have passed for anything focus opens on the button.
+      await reopenDialog();
+      await press(visibility);
+      await expect(page.getByRole('menu')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('menu')).toBeHidden();
+      await expect(visibility).toBeFocused();
+      await nextFrames(page);
+      expect(await dialogOpen()).toBe('true');
+      await pressOutside();
+      await expect.poll(dialogOpen, { message: 'after Escape' }).toBe('false');
+
+      await reopenDialog();
+      // The dialog opens on its first field.
+      await expect(page.getByRole('textbox', { name: 'Email' })).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(trigger).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(visibility).toBeFocused();
+      await nextFrames(page);
+      await pressOutside();
+      await expect.poll(dialogOpen, { message: 'after Tab' }).toBe('false');
     } finally {
       await context.close();
     }

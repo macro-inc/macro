@@ -450,7 +450,7 @@ export function CreateContactModal(props: {
                     size="sm"
                     aria-label={t('crm.role')}
                     aria-describedby={roleNotice() ? roleMessageId : undefined}
-                    placeholder={t('crm.roleOptional')}
+                    placeholder={t('crm.role')}
                     class="ph-no-capture -ml-1.5 min-w-0 flex-1 px-1.5 text-sm"
                     value={role()}
                     disabled={createContactMutation.isPending}
@@ -537,7 +537,7 @@ export function CreateContactModal(props: {
                     variant="bare"
                     size="sm"
                     aria-label={t('crm.linkedin')}
-                    placeholder={t('crm.linkedinOptional')}
+                    placeholder={t('crm.linkedin')}
                     aria-invalid={linkedinProblem()}
                     aria-describedby={
                       linkedinProblem() ? linkedinMessageId : undefined

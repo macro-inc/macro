@@ -38,7 +38,7 @@ export type NewRecordCompanyVisibility =
  * record's own control. A person at a private company follows it, so they
  * show as Just me and Team says why it can't be chosen. Until the company's
  * visibility is read the control claims neither and doesn't open; a failed
- * read says so and reads again when pressed. It stays one button throughout,
+ * read offers Try again, which reads again. It stays one button throughout,
  * so focus stays on it.
  */
 export function CreateVisibilityMenu(props: {
@@ -62,9 +62,7 @@ export function CreateVisibilityMenu(props: {
   const shown = (): RecordPrivacy => (inherited() ? 'private' : props.value);
   const label = () => {
     if (checking()) return t('crmRecord.privacyLoading');
-    const choice = failed()
-      ? t('crmRecord.privacyLoadFailed')
-      : visibilityLabel(shown());
+    const choice = failed() ? t('crm.tryAgain') : visibilityLabel(shown());
     return t('crmRecord.privacyChoice', { choice });
   };
   return (
@@ -83,7 +81,6 @@ export function CreateVisibilityMenu(props: {
         size="sm"
         class="max-w-full min-w-0 rounded-full"
         aria-label={label()}
-        tooltip={t('crmRecord.privacyMenu')}
         disabled={props.disabled}
         // Not `disabled`, which would drop focus from a control that is
         // only waiting for its answer.
@@ -91,6 +88,7 @@ export function CreateVisibilityMenu(props: {
         aria-disabled={checking() || undefined}
         data-disabled={checking() ? '' : undefined}
       >
+        <span class="shrink-0">{t('crmRecord.privacyLabel')}</span>
         <Switch
           fallback={
             <>
@@ -113,7 +111,7 @@ export function CreateVisibilityMenu(props: {
           </Match>
           <Match when={failed()}>
             <ArrowCounterClockwiseIcon class="size-3 shrink-0" />
-            <span class="truncate">{t('crmRecord.privacyLoadFailed')}</span>
+            <span class="truncate">{t('crm.tryAgain')}</span>
           </Match>
         </Switch>
       </Dropdown.Trigger>
@@ -122,9 +120,6 @@ export function CreateVisibilityMenu(props: {
         aria-label={t('crmRecord.privacyMenu')}
       >
         <Dropdown.Group>
-          <Dropdown.GroupLabel>
-            {t('crmRecord.privacyMenu')}
-          </Dropdown.GroupLabel>
           <VisibilityChoice
             visibility="team"
             current={shown()}

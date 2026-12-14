@@ -289,19 +289,21 @@ the chosen company's visibility first, so for any move of such a person it asks
 to try again when that read can't check the rollout. With the flag off
 it leaves private companies out for a Team person and locks the company of a
 person private only through their company. New companies and people start as
-Team. With the flag on, **New company** and **New contact** offer **Who can see
-this** (Team or Just me) and send `visibility: PRIVATE` on the GraphQL create,
-which stores the record private in the same transaction under the visibility
-route's locks and checks: only the person's own session (a program gets
+Team. With the flag on, **New company** and **New contact** offer a button
+reading **Who can see this:** and the choice (Team or Just me), and send
+`visibility: PRIVATE` on the GraphQL create, which stores the record private
+in the same transaction under the visibility route's locks and checks: only the
+person's own session (a program gets
 `PRIVATE_RECORDS_UNAVAILABLE`, an unread flag
 `PRIVATE_RECORDS_AVAILABILITY_UNKNOWN`), and a creator without CRM access is
 refused. A Team create sends no `visibility`, so an older server still takes it.
 **New contact** reads the chosen company's visibility: a person at a private
 company follows it, shows as Just me with Team disabled (`inherited`), and is
 sent without a visibility. Until that read answers, the control claims neither
-(a skeleton, `aria-disabled`, it doesn't open); a failed read shows **Couldn’t
-load. Try again**, and pressing it reads again. It stays one button, so focus
-stays on it. A create meanwhile sends the chosen visibility, and the server
+(a skeleton, `aria-disabled`, it doesn't open); a failed read shows **Try
+again** after the label, and pressing it reads again. It stays one button, so
+focus stays on it. A create meanwhile sends the chosen
+visibility, and the server
 keeps a person at a private company private through it. A private person filed by email domain joins an
 existing company at that domain (their own private one, or a Team one) but
 never creates one: a new Team company would show teammates the domain, so

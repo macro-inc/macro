@@ -292,8 +292,10 @@ The role, LinkedIn and phone editors type through the field components in
 `PhoneNumberInput`), which New contact uses too: it offers a role, one number
 (while phone numbers are on) and a profile in the details panel's order, checks
 them with `core/new-contact.ts` as the editors check theirs, and sends them on
-the create. New company and New contact show **Who can see this**
-(`CreateVisibilityMenu`) while private records are on; a person's dialog reads
+the create. New company and New contact show **Who can see this:** and the
+choice (`CreateVisibilityMenu`) while private records are on. The button names
+what it sets, so it has no tooltip: one would reopen above the dialog when focus
+returns to the button and take the next click outside. A person's dialog reads
 the chosen company's visibility, so a private company's person shows as Just me
 with Team disabled and is sent without a visibility. A Team create sends no
 `visibility` field, which an older server would refuse.
