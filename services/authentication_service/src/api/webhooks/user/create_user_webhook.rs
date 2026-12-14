@@ -11,7 +11,7 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use rand::Rng;
+use rand::RngExt;
 use {
     macro_authorization_inbound::InternalOnly,
     macro_authorization_inbound::MacroAuthorizationExtractor,

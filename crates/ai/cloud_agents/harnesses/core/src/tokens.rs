@@ -1,6 +1,6 @@
 //! Pairing code, device secret, and harness token generation.
 
-use rand::{Rng, RngCore};
+use rand::{Rng, RngExt};
 
 /// Unambiguous, uppercase pairing-code alphabet (no `0/O`, `1/I/L`, `U/V`).
 const CODE_ALPHABET: &[u8] = b"23456789ABCDEFGHJKMNPQRSTWXYZ";

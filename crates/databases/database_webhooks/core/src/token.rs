@@ -1,6 +1,6 @@
 //! Webhook tokens: `mdbw_<prefix>_<secret>`, kept only as a SHA-256.
 
-use rand::RngCore;
+use rand::Rng;
 use sha2::{Digest, Sha256};
 
 const SECRET_BYTES: usize = 32;

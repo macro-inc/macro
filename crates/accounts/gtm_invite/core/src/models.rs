@@ -4,7 +4,7 @@ use std::{fmt, str::FromStr};
 
 use chrono::{DateTime, Duration, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
-use rand::{Rng, distr::Alphanumeric};
+use rand::{RngExt, distr::Alphanumeric};
 use rate_limit_core::models::RateLimitExceeded;
 use uuid::Uuid;
 

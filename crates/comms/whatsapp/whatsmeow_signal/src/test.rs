@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use rand::SeedableRng;
-use rand::rngs::StdRng;
+use rand_signal::SeedableRng;
+use rand_signal::rngs::StdRng;
 use whatsmeow::signal::{
     CiphertextType, CurveSignatures, PreKeyBundle, SenderKeyName, SignalAddress, SignalError,
     SignalProtocol, SignalProtocolStore,

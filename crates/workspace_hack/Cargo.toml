@@ -131,7 +131,7 @@ proc-macro2 = { version = "1.0.106", features = ["span-locations"] }
 prost = { version = "0.12.6", features = ["prost-derive"] }
 quote = { version = "1.0.45" }
 rand-274715c4dabd11b0 = { package = "rand", version = "0.9.4" }
-rand-93f6ce9d446188ac = { package = "rand", version = "0.10.1" }
+rand-93f6ce9d446188ac = { package = "rand", version = "0.10.4" }
 rand-c38e5c1d305a1b54 = { package = "rand", version = "0.8.6", features = ["small_rng"] }
 rand_chacha = { version = "0.9.0", default-features = false, features = ["std"] }
 rand_core-274715c4dabd11b0 = { package = "rand_core", version = "0.9.5", default-features = false, features = ["os_rng", "std"] }
@@ -318,7 +318,7 @@ proc-macro2 = { version = "1.0.106", features = ["span-locations"] }
 prost = { version = "0.12.6", features = ["prost-derive"] }
 quote = { version = "1.0.45" }
 rand-274715c4dabd11b0 = { package = "rand", version = "0.9.4" }
-rand-93f6ce9d446188ac = { package = "rand", version = "0.10.1" }
+rand-93f6ce9d446188ac = { package = "rand", version = "0.10.4" }
 rand-c38e5c1d305a1b54 = { package = "rand", version = "0.8.6", features = ["small_rng"] }
 rand_chacha = { version = "0.9.0", default-features = false, features = ["std"] }
 rand_core-274715c4dabd11b0 = { package = "rand_core", version = "0.9.5", default-features = false, features = ["os_rng", "std"] }

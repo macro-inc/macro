@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use email_api_client_core::models::EmailApiError;
 use email_types::email::service::pubsub::{DetailedError, FailureReason};
-use rand::Rng;
+use rand::RngExt;
 
 #[cfg(test)]
 mod test;

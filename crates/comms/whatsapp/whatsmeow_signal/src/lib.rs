@@ -27,8 +27,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
 use libsignal_core::curve::{PrivateKey, PublicKey};
-use rand::SeedableRng;
-use rand::rngs::StdRng;
+use rand_signal::SeedableRng;
+use rand_signal::rngs::StdRng;
 use whatsmeow::signal::{
     CiphertextMessage, CiphertextType, CurveSignatures, PreKeyBundle, SenderKeyName, SignalAddress,
     SignalError, SignalProtocol, SignalProtocolStore,

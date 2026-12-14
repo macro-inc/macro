@@ -14,8 +14,8 @@ use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use libsignal_core::curve::KeyPair;
-use rand::SeedableRng;
-use rand::rngs::StdRng;
+use rand_signal::SeedableRng;
+use rand_signal::rngs::StdRng;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use whatsmeow::signal::{

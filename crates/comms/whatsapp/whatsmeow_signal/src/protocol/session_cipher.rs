@@ -9,7 +9,7 @@
 // keys. See NOTICE.
 
 use libsignal_core::curve::{KeyPair, PublicKey};
-use rand::{CryptoRng, Rng};
+use rand_signal::{CryptoRng, Rng};
 use whatsmeow::signal::SignalAddress;
 
 use super::consts::MAX_FORWARD_JUMPS;

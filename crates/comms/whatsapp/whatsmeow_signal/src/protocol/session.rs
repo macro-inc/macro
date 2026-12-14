@@ -8,7 +8,7 @@
 // `SignalProtocolStore`. See NOTICE.
 
 use libsignal_core::curve::{KeyPair, PublicKey};
-use rand::{CryptoRng, Rng};
+use rand_signal::{CryptoRng, Rng};
 use whatsmeow::signal::{PreKeyBundle, SignalAddress};
 
 use super::error::{Result, SignalProtocolError};

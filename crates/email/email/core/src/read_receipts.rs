@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
 use entity_access_core::models::{EntityAccessReceipt, EntityType, ViewAccessLevel};
 use lol_html::{HtmlRewriter, Settings, element};
 use macro_user_id::user_id::MacroUserIdStr;
-use rand::RngCore;
+use rand::Rng;
 use rootcause::Report;
 use std::future::Future;
 use uuid::Uuid;

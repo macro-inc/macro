@@ -6,7 +6,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use libsignal_core::curve::KeyPair;
-use rand::rngs::StdRng;
+use rand_signal::rngs::StdRng;
 use whatsmeow::signal::{
     CurveSignatures, DJB_TYPE, PreKeyBundle, SenderKeyName, SignalAddress, SignalProtocolStore,
 };

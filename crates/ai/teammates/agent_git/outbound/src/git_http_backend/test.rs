@@ -70,7 +70,7 @@ async fn drain(mut body: GitBody) -> Vec<u8> {
 
 #[tokio::test]
 async fn git_enforces_remaining_input_bytes_before_publishing_objects() {
-    use rand::RngCore;
+    use rand::Rng;
     let storage = tempfile::tempdir().unwrap();
     let (directories, agent) = target(storage.path()).await;
     let source = tempfile::tempdir().unwrap();
@@ -355,7 +355,7 @@ fn git_processes_in(repo: &std::path::Path) -> Vec<rustix::process::Pid> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_deadline_kills_every_git_process_of_a_fetch_whose_client_stopped_reading() {
-    use rand::RngCore;
+    use rand::Rng;
     let storage = tempfile::tempdir().unwrap();
     let directories = RepoDirectories::new(storage.path().to_path_buf());
     let agent = MacroUserIdStr::try_from("macro|agent@example.com".to_owned()).unwrap();

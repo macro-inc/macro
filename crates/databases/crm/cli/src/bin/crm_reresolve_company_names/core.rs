@@ -16,7 +16,7 @@ use std::{
 
 use crm_core::company_metadata_resolver::{CompanyMetadataResolver, DomainResolution};
 use futures::{StreamExt as _, stream};
-use rand::{Rng, SeedableRng as _, rngs::StdRng};
+use rand::{Rng, RngExt as _, rngs::StdRng};
 use rootcause::{Report, bail};
 use serde::{Deserialize, Serialize};
 use tokio::{
@@ -455,7 +455,7 @@ pub(crate) async fn dry_run(
     let mut interrupted = pin!(interrupted);
     let mut summary = DryRunSummary::default();
     let mut sample = Sample::new(options.sample_size);
-    let mut rng = StdRng::from_os_rng();
+    let mut rng: StdRng = rand::make_rng();
     let pacer = Mutex::new(pacer(options.per_second));
     let mut cursor = options.after;
     let ended = loop {

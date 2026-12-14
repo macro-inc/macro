@@ -20,7 +20,7 @@ use http_body_util::Full;
 use http_body_util::combinators::UnsyncBoxBody;
 use macro_user_id::email::ReadEmailParts;
 use macro_user_id::user_id::MacroUserIdStr;
-use rand::RngCore;
+use rand::Rng;
 use sha2::{Digest, Sha256};
 use std::fmt;
 use std::sync::Arc;

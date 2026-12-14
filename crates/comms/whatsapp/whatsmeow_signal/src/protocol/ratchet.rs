@@ -8,7 +8,7 @@
 // stored in full, never as seeds. See NOTICE.
 
 use libsignal_core::curve::{KeyPair, PrivateKey, PublicKey};
-use rand::{CryptoRng, Rng};
+use rand_signal::{CryptoRng, Rng};
 
 use super::crypto;
 use super::error::Result;

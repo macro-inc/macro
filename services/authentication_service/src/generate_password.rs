@@ -1,4 +1,4 @@
-use rand::Rng;
+use rand::RngExt;
 use rand::seq::SliceRandom;
 
 /// Generates a random 20 character password

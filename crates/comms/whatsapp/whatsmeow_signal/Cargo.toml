@@ -14,7 +14,7 @@ hkdf = { workspace = true }
 hmac = { workspace = true }
 libsignal-core = { workspace = true }
 prost = { workspace = true }
-rand = { workspace = true }
+rand-signal = { workspace = true }
 rootcause = { workspace = true }
 sha2 = { workspace = true }
 subtle = { workspace = true }

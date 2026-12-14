@@ -67,7 +67,7 @@ impl GuestCredential {
     /// A fresh random credential.
     pub fn generate() -> Self {
         let mut bytes = zeroize::Zeroizing::new([0_u8; CREDENTIAL_SECRET_BYTES]);
-        rand::RngCore::fill_bytes(&mut rand::rng(), bytes.as_mut_slice());
+        rand::Rng::fill_bytes(&mut rand::rng(), bytes.as_mut_slice());
         let secret = zeroize::Zeroizing::new(hex::encode(bytes.as_slice()));
         let prefix = &secret[..CREDENTIAL_PREFIX_CHARS];
         Self(format!("{CREDENTIAL_SCHEME}{prefix}_{}", secret.as_str()))

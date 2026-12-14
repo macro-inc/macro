@@ -10,7 +10,7 @@
 // record, as go.mau.fi/libsignal does. See NOTICE.
 
 use libsignal_core::curve::KeyPair;
-use rand::{CryptoRng, Rng};
+use rand_signal::{CryptoRng, Rng};
 use whatsmeow::signal::SenderKeyName;
 
 use super::consts;

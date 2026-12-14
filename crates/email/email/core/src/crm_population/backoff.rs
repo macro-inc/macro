@@ -3,7 +3,7 @@
 //! A waiting message stays in its mailbox's message group, so the wait holds
 //! back that mailbox's other populations and nothing else.
 
-use rand::Rng;
+use rand::RngExt;
 use std::time::Duration;
 
 /// How a refused or failed population waits: the first wait, doubled per

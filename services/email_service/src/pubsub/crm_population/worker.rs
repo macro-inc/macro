@@ -3,7 +3,7 @@ use crate::composition::workers::CrmServiceType;
 use crate::pubsub::worker_lifecycle::run_until_cancelled;
 use crate::util::redis::RedisClient;
 use email_core::crm_population::FleetAdmission;
-use rand::Rng;
+use rand::RngExt;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;

@@ -881,7 +881,11 @@ psl = "2.1"
 protox = "0.10"
 quote = "1"
 pulldown-cmark = { version = "0.13", default-features = false }
-rand = "0.9.0"
+rand = "0.10.4"
+# libsignal-core is on rand 0.9; keep whatsmeow_signal's RNG on the same major
+# version so it satisfies libsignal-core's Rng + CryptoRng bounds and preserves
+# its recorded interop transcript.
+rand-signal = { package = "rand", version = "0.9.4" }
 ratatui = "0.30"
 # uses vendored to fix lambda builds failing.
 rdkafka = { version = "0.37", default-features = false, features = [

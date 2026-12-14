@@ -1,6 +1,6 @@
 //! Bot token generation utilities.
 
-use rand::RngCore;
+use rand::Rng;
 
 const TOKEN_SECRET_BYTES: usize = 32;
 const TOKEN_PREFIX_BYTES: usize = 6;

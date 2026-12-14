@@ -3,7 +3,7 @@
 use super::super::fake_gmail::{PauseAt, Reply};
 use super::super::world::{MESSAGES, THREADS};
 use super::{Action, Config, Sim, Step};
-use rand::Rng;
+use rand::RngExt;
 
 impl Sim<'_> {
     pub(super) fn random_reply(&mut self, ok: f64) -> Reply {

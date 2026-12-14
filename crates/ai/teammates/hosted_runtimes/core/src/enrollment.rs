@@ -188,7 +188,7 @@ impl GuestSecret {
     /// A fresh random secret.
     pub fn generate() -> Self {
         let mut bytes = zeroize::Zeroizing::new([0_u8; GUEST_SECRET_BYTES]);
-        rand::RngCore::fill_bytes(&mut rand::rng(), bytes.as_mut_slice());
+        rand::Rng::fill_bytes(&mut rand::rng(), bytes.as_mut_slice());
         Self(hex::encode(bytes.as_slice()))
     }
 

@@ -8,7 +8,7 @@
 //! [`CAPACITY`] backfill writes hold one at a time, however many tasks run.
 
 use crate::util::redis::RedisClient;
-use rand::Rng;
+use rand::RngExt;
 use std::sync::LazyLock;
 use std::time::Duration;
 use uuid::Uuid;

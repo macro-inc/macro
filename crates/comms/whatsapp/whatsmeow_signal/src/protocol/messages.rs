@@ -16,7 +16,7 @@
 use hmac::{Hmac, Mac};
 use libsignal_core::curve::{PrivateKey, PublicKey};
 use prost::Message;
-use rand::{CryptoRng, Rng};
+use rand_signal::{CryptoRng, Rng};
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
 

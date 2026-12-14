@@ -27,7 +27,7 @@ use email_types::email::service::message::Message;
 use email_types::email::service::thread::Thread;
 use futures::stream::{self, StreamExt};
 use macro_user_id::email::EmailStr;
-use rand::Rng;
+use rand::{Rng, RngExt};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
