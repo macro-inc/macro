@@ -3,6 +3,7 @@ export default {
   tablist: 'Tabs',
   newTab: 'New Tab',
   closeTab: 'Close Tab',
+  reopenClosedTab: 'Reopen Closed Tab',
   renameTab: 'Rename Tab',
   resetTabName: 'Reset Tab Name',
   // The name field shown while renaming a title bar tab.

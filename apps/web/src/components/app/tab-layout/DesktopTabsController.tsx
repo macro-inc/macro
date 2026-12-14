@@ -41,6 +41,19 @@ export function registerTabHotkeys(tabManager: TabManager) {
     runWithInputFocused: true,
   });
 
+  // Cmd+Shift+T (Ctrl+Shift+T off macOS), as in a browser.
+  registerHotkey({
+    hotkeyToken: TOKENS.tabs.reopenClosed,
+    hotkey: 'shift+cmd+t',
+    scopeId: 'global',
+    description: () => t('tabs.reopenClosedTab'),
+    keyDownHandler: () => {
+      tabManager.reopenClosedTab();
+      return true;
+    },
+    runWithInputFocused: true,
+  });
+
   // Ctrl+W, as in a browser. On macOS the native File > Close Tab menu item
   // owns Cmd+W (`close-tab-shortcut.ts`); Linux has no app menu, so the page
   // handles it. It never closes the window, since nothing did before.

@@ -25,6 +25,7 @@ function mountWithTabs(count: number) {
     activateNextTab: vi.fn(),
     closeTab: vi.fn(),
     newTab: vi.fn(),
+    reopenClosedTab: vi.fn(),
   };
   createRoot((dispose) => {
     disposers.push(dispose);
@@ -74,5 +75,11 @@ describe('window tab hotkeys off macOS', () => {
     const single = mountWithTabs(1);
     press('w');
     expect(single.closeTab).not.toHaveBeenCalled();
+  });
+
+  test('Ctrl+Shift+T reopens the last closed tab', () => {
+    const tabs = mountWithTabs(1);
+    press('T', { shiftKey: true });
+    expect(tabs.reopenClosedTab).toHaveBeenCalledOnce();
   });
 });
