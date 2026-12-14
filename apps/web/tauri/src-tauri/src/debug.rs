@@ -8,7 +8,7 @@ pub enum CopyCookieOutcome {
 }
 
 /// side effects mutates the persisted cookie storage by writing to the destination
-#[tracing::instrument(ret, skip(handle), level = tracing::Level::DEBUG)]
+#[tracing::instrument(skip(handle), level = tracing::Level::DEBUG)]
 pub fn debug_copy_cookies_to_origin<R: Runtime>(
     handle: &AppHandle<R>,
     src: Url,
