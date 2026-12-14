@@ -60,9 +60,11 @@ export function CompanyGridLayout(props: LayoutProps) {
         <Show when={isCrmCompanyEntity(props.entity) && props.entity.hidden}>
           <ArchivedRecordBadge />
         </Show>
+        {/* The domain takes only the room the name leaves, so a name is cut
+            only once its domain is gone. */}
         <Show when={primaryDomain()}>
           {(domain) => (
-            <span class="truncate shrink-[2] min-w-0 text-xs font-normal text-ink-extra-muted">
+            <span class="min-w-0 flex-1 basis-0 truncate text-xs font-normal text-ink-extra-muted">
               {domain()}
             </span>
           )}

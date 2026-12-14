@@ -17,7 +17,7 @@ import { contactRowDetail } from '../core/contact';
 import { CrmListRow } from './record-row';
 
 /** People row: name and email, role, company, and last interaction. */
-function ContactGridLayout(props: LayoutProps) {
+export function ContactGridLayout(props: LayoutProps) {
   const contact = () =>
     isCrmContactEntity(props.entity) ? props.entity : undefined;
   return (
@@ -57,9 +57,11 @@ function ContactGridLayout(props: LayoutProps) {
         <Show when={'hidden' in props.entity && props.entity.hidden}>
           <ArchivedRecordBadge />
         </Show>
+        {/* The email takes only the room the name leaves, so a name is cut
+            only once its email is gone. */}
         <Show when={contact()?.email !== contact()?.name && contact()?.email}>
           {(email) => (
-            <span class="truncate shrink-[2] min-w-0 text-xs font-normal text-ink-extra-muted">
+            <span class="min-w-0 flex-1 basis-0 truncate text-xs font-normal text-ink-extra-muted">
               {email()}
             </span>
           )}
