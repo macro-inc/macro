@@ -2,6 +2,7 @@ import { formatLocale, t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { ConnectorIcon } from '@core/connectors/ConnectorIcon';
 import { createConnectAction } from '@core/connectors/connect-action';
+import { settingsTarget } from '@core/signal/settingsTab';
 import { fireAndForget } from '@core/util/fireAndForget';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import {
@@ -13,9 +14,13 @@ import {
 } from '@queries/connectors';
 import { useEmailLinksQuery } from '@queries/email/link';
 import { Button, cn, confirmDialog } from '@ui';
-import { createSignal, For, type JSX, Show } from 'solid-js';
+import { createEffect, createSignal, For, type JSX, on, Show } from 'solid-js';
 import { ConnectAction } from '../integration-ui';
-import { previousAppRows, previousAppsActionable } from './previous-apps';
+import {
+  PREVIOUS_APPS_TARGET,
+  previousAppRows,
+  previousAppsActionable,
+} from './previous-apps';
 
 /**
  * The apps the user connected through a setup Macro no longer runs, on
@@ -31,6 +36,13 @@ export function PreviousAppsCard(props: { onOpenEmailSettings: () => void }) {
   const emailLinks = useEmailLinksQuery();
   const forget = useForgetPreviousAppsMutation();
   const [open, setOpen] = createSignal(false);
+  // A notice elsewhere that opens this card (PREVIOUS_APPS_TARGET) expects
+  // it expanded, so the user lands on Reauthenticate.
+  createEffect(
+    on(settingsTarget, (request) => {
+      if (request?.target === PREVIOUS_APPS_TARGET) setOpen(true);
+    })
+  );
   const linkedEmail = () =>
     new Set<string>(
       emailLinks.isSuccess
@@ -62,6 +74,7 @@ export function PreviousAppsCard(props: { onOpenEmailSettings: () => void }) {
     <Show when={previousAppsActionable(rows())}>
       <section
         aria-label={t('settingsIntegrations.previousAppsTitle')}
+        data-settings-target={PREVIOUS_APPS_TARGET}
         class="rounded-xl border border-ink/10"
       >
         <button

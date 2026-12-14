@@ -1,4 +1,10 @@
 import { formatLocale, t } from '@app/lib/i18n';
+import {
+  type SettingsTab,
+  useSettingsState,
+} from '@core/constant/SettingsState';
+import type { SettingsTarget } from '@core/signal/settingsTab';
+import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import WarningIcon from '@icon/system/regular/warning-circle.svg';
 import XIcon from '@phosphor/x.svg';
 import {
@@ -11,6 +17,7 @@ import { Button } from '@ui/components/Button';
 import { cn } from '@ui/utils/classname';
 import { Show } from 'solid-js';
 import { useOutageDismissal } from './outage-dismissal';
+import { PREVIOUS_APPS_TARGET } from './previous-apps';
 
 /** Where a dismissal of the reconnect notice is remembered. */
 export const REPLACED_DISMISSAL_KEY = 'macro:connections-reconnect:dismissed';
@@ -47,6 +54,25 @@ export function previousAppsToReconnect<
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** Opens a Settings page, optionally pointing out a control on it. */
+export type OpenSettings = (tab: SettingsTab, target?: SettingsTarget) => void;
+
+/** Where the outage notice leads: Settings → Integrations. */
+export function openIntegrations(openSettings: OpenSettings): void {
+  openSettings('Connected');
+}
+
+/**
+ * Where the reconnect notice leads: Settings → Integrations, on the previous
+ * apps card, expanded, with its first action (Reauthenticate) focused.
+ */
+export function openPreviousApps(openSettings: OpenSettings): void {
+  openSettings('Connected', {
+    target: PREVIOUS_APPS_TARGET,
+    focusSelector: 'ul button',
+  });
+}
+
 /**
  * A calm notice on Agents, agent sessions, Home and at the top of Integrations
  * about the user's connections, from what the server says about them.
@@ -60,13 +86,22 @@ export function previousAppsToReconnect<
  * dismisses it (anywhere, which hides it everywhere, until the apps change).
  * Integrations itself shows the card instead (`previousApps={false}`).
  * Nothing shows until the list loads.
+ *
+ * Outside Integrations (`previousApps` not false) each notice is a button
+ * that opens Settings → Integrations: the reconnect notice on the card.
  */
 export function ConnectorsOutageBanner(props: {
   class?: string;
   dismissible?: boolean;
   /** Point to the previous apps card; false where the card itself shows. */
   previousApps?: boolean;
+  /** Opens Settings; defaults to the app's settings (tests inject one). */
+  openSettings?: OpenSettings;
 }) {
+  const onIntegrations = props.previousApps === false;
+  const openSettings = onIntegrations
+    ? undefined
+    : (props.openSettings ?? useSettingsState().openSettings);
   const connectors = useConnectors({ background: true });
   const previous = usePreviousApps({ background: true });
   const outage = () =>
@@ -82,11 +117,13 @@ export function ConnectorsOutageBanner(props: {
         dismissible={props.dismissible}
         loading={!connectors.ready()}
         outage={outage()}
+        onOpen={openSettings && (() => openIntegrations(openSettings))}
       />
       <ReplacedNotice
         class={props.class}
         loading={!previous.isSuccess}
         apps={reconnect()}
+        onOpen={openSettings && (() => openPreviousApps(openSettings))}
       />
     </>
   );
@@ -97,6 +134,7 @@ function OutageBanner(props: {
   dismissible?: boolean;
   loading: boolean;
   outage: { id: string; message: string | undefined } | undefined;
+  onOpen?: () => void;
 }) {
   const dismissal = useOutageDismissal(
     () => ({
@@ -114,6 +152,7 @@ function OutageBanner(props: {
         class={props.class}
         message={props.outage?.message}
         onDismiss={props.dismissible ? dismissal.dismiss : undefined}
+        onOpen={props.onOpen}
       />
     </Show>
   );
@@ -123,6 +162,7 @@ function ReplacedNotice(props: {
   class?: string;
   loading: boolean;
   apps: readonly Pick<PreviousApp, 'name' | 'slug'>[];
+  onOpen?: () => void;
 }) {
   const dismissal = useOutageDismissal(
     () => ({
@@ -139,6 +179,7 @@ function ReplacedNotice(props: {
         apps={props.apps}
         class={props.class}
         onDismiss={dismissal.dismiss}
+        onOpen={props.onOpen}
       />
     </Show>
   );
@@ -152,15 +193,21 @@ const keepKeyboard = (event: MouseEvent) => event.preventDefault();
 
 /**
  * The outage notice itself, ungated: the server's `message`, or the default
- * copy. With `onDismiss`, it has a close button.
+ * copy. With `onDismiss`, it has a close button; with `onOpen`, the notice
+ * is a button that calls it.
  */
 export function ConnectorsOutageNotice(props: {
   class?: string;
   message?: string;
   onDismiss?: () => void;
+  onOpen?: () => void;
 }) {
   return (
-    <ConnectorsNotice class={props.class} onDismiss={props.onDismiss}>
+    <ConnectorsNotice
+      class={props.class}
+      onDismiss={props.onDismiss}
+      onOpen={props.onOpen}
+    >
       {props.message || t('settingsIntegrations.connectionsOutage')}
     </ConnectorsNotice>
   );
@@ -171,6 +218,7 @@ export function ReplacedConnectionsNotice(props: {
   apps: readonly Pick<PreviousApp, 'name'>[];
   class?: string;
   onDismiss?: () => void;
+  onOpen?: () => void;
 }) {
   const names = () =>
     new Intl.ListFormat(formatLocale(), {
@@ -178,7 +226,11 @@ export function ReplacedConnectionsNotice(props: {
       type: 'unit',
     }).format(props.apps.map((app) => app.name));
   return (
-    <ConnectorsNotice class={props.class} onDismiss={props.onDismiss}>
+    <ConnectorsNotice
+      class={props.class}
+      onDismiss={props.onDismiss}
+      onOpen={props.onOpen}
+    >
       {t('settingsIntegrations.previousAppsNotice', { apps: names() })}
     </ConnectorsNotice>
   );
@@ -187,8 +239,22 @@ export function ReplacedConnectionsNotice(props: {
 function ConnectorsNotice(props: {
   class?: string;
   onDismiss?: () => void;
+  onOpen?: () => void;
   children: string;
 }) {
+  const Content = () => (
+    <>
+      <span
+        aria-hidden="true"
+        class="flex size-6 shrink-0 items-center justify-center rounded-full bg-warning/20 text-amber-ink"
+      >
+        <WarningIcon class="size-4" />
+      </span>
+      <span class="min-w-0 flex-1 text-pretty text-sm leading-6 text-ink group-hover:underline">
+        {props.children}
+      </span>
+    </>
+  );
   return (
     <div
       role="status"
@@ -197,15 +263,28 @@ function ConnectorsNotice(props: {
         props.class
       )}
     >
-      <span
-        aria-hidden="true"
-        class="flex size-6 shrink-0 items-center justify-center rounded-full bg-warning/20 text-amber-ink"
+      <Show
+        when={props.onOpen}
+        fallback={
+          <div class="flex min-w-0 flex-1 items-start gap-3">
+            <Content />
+          </div>
+        }
       >
-        <WarningIcon class="size-4" />
-      </span>
-      <p class="min-w-0 flex-1 text-pretty text-sm leading-6 text-ink">
-        {props.children}
-      </p>
+        {(onOpen) => (
+          <button
+            type="button"
+            class="group flex min-w-0 flex-1 items-start gap-3 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            onClick={() => onOpen()()}
+          >
+            <Content />
+            <CaretRightIcon
+              aria-hidden="true"
+              class="size-4 shrink-0 self-center text-ink-muted"
+            />
+          </button>
+        )}
+      </Show>
       <Show when={props.onDismiss}>
         <Button
           variant="ghost"

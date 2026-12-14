@@ -1,5 +1,11 @@
 import type { PreviousApp } from '@queries/connectors';
 
+/**
+ * The previous apps card on Settings → Integrations as a settings target:
+ * the reconnect notice elsewhere opens it, expanded, on its first action.
+ */
+export const PREVIOUS_APPS_TARGET = 'previous-apps';
+
 /** The native mail provider whose sync replaces each email or calendar app. */
 const EMAIL_APPS: ReadonlyMap<string, 'GMAIL' | 'OUTLOOK'> = new Map([
   ['gmail', 'GMAIL'],

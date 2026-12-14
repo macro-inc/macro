@@ -7,11 +7,21 @@ import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  ConnectorsOutageBanner,
+  ConnectorsOutageBanner as Banner,
   connectionsOutage,
+  type OpenSettings,
   previousAppsToReconnect,
   REPLACED_DISMISSAL_KEY,
 } from './outage-banner';
+
+const openSettings = vi.fn<OpenSettings>();
+
+/** The banner, opening a fake Settings. */
+function ConnectorsOutageBanner(
+  props: Omit<Parameters<typeof Banner>[0], 'openSettings'>
+) {
+  return <Banner {...props} openSettings={openSettings} />;
+}
 
 const [list, setList] = createSignal<readonly Connector[]>([]);
 const [ready, setReady] = createSignal(true);
@@ -70,6 +80,7 @@ beforeEach(() => {
   setList([]);
   setReady(true);
   setPrevious([]);
+  openSettings.mockReset();
 });
 afterEach(cleanup);
 
@@ -191,5 +202,34 @@ describe('ConnectorsOutageBanner', () => {
     setList([connector('jira', 'Jira', { notices: [{ kind: 'outage' }] })]);
     render(() => <ConnectorsOutageBanner dismissible />);
     expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('opens the previous apps card on Integrations, on its first Reauthenticate', () => {
+    setPrevious(TO_RECONNECT);
+    render(() => <ConnectorsOutageBanner dismissible />);
+
+    fireEvent.click(screen.getByRole('button', { name: RECONNECT }));
+
+    expect(openSettings).toHaveBeenCalledWith('Connected', {
+      target: 'previous-apps',
+      focusSelector: 'ul button',
+    });
+  });
+
+  it('opens Integrations from the outage notice', () => {
+    setList([connector('jira', 'Jira', { notices: [{ kind: 'outage' }] })]);
+    render(() => <ConnectorsOutageBanner />);
+
+    fireEvent.click(screen.getByRole('button', { name: DEFAULT_OUTAGE }));
+
+    expect(openSettings).toHaveBeenCalledWith('Connected');
+  });
+
+  it('links nowhere on Integrations itself', () => {
+    setList([connector('jira', 'Jira', { notices: [{ kind: 'outage' }] })]);
+    render(() => <Banner previousApps={false} />);
+
+    expect(screen.getByRole('status')).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 });
