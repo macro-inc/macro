@@ -760,6 +760,7 @@ describe('the column layout of a task list', () => {
         'dueDate',
         'initiative',
         'assignees',
+        'tags',
         'timestamp',
         'createdBy',
       ];

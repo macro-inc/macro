@@ -1,5 +1,6 @@
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { openDocument } from '@core/component/LexicalMarkdown/component/core/BlockLink';
+import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
 import { EntityDisplayName } from '@property/component/EntityDisplayName';
@@ -10,10 +11,13 @@ import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { TaskDependencyErrorPill } from '@property/views/task-dependency-error-pill';
 import type { EntityReference } from '@service-properties/generated/schemas/entityReference';
 import { createCallback } from '@solid-primitives/rootless';
-import { Dropdown, Tooltip } from '@ui';
+import { cn, Dropdown, Tooltip } from '@ui';
+import deepEqual from 'fast-deep-equal';
 import { createMemo, For, mapArray, Show } from 'solid-js';
 import type { EntityData } from '../types/entity';
+import { getTaskStatus } from '../utils/task-properties';
 import { soupPropertyToProperty } from './property-helpers';
+import { useTaskReferenceLookup } from './task-reference-lookup';
 
 /** Stored reference values, rendered with the shared property preview cache. */
 export function EntityReferenceProperties(props: {
@@ -33,10 +37,19 @@ export function EntityReferenceProperties(props: {
       SYSTEM_PROPERTY_IDS.BLOCKING,
     ].filter((id) => props.propertyIds.includes(id));
   };
+  // Each reference keeps one object for as long as it is shown: this runs again
+  // when the layout changes which columns draw (`propertyIds`) and whenever the
+  // entity updates, and `mapArray` below keys by object, so fresh objects would
+  // rebuild every pill and start its read again (a flash).
+  let known = new Map<string, { reference: EntityReference; label: string }>();
   const references = createMemo(() => {
     const properties =
       'properties' in props.entity ? props.entity.properties : [];
-    return (properties ?? []).flatMap((property) => {
+    const next = new Map<
+      string,
+      { reference: EntityReference; label: string }
+    >();
+    const list = (properties ?? []).flatMap((property) => {
       if (
         !props.propertyIds.includes(property.definition.id) ||
         failedDefinitions().includes(property.definition.id)
@@ -44,22 +57,41 @@ export function EntityReferenceProperties(props: {
         return [];
       const value = soupPropertyToProperty(property);
       if (value.valueType !== 'ENTITY') return [];
-      return (value.value ?? []).map((reference) => ({
-        reference,
-        label: value.displayName,
-      }));
+      return (value.value ?? []).map((reference) => {
+        const key = `${property.definition.id}:${reference.entity_type}:${reference.entity_id}`;
+        const previous = known.get(key);
+        const item =
+          previous && previous.label === value.displayName
+            ? previous
+            : { reference, label: value.displayName };
+        next.set(key, item);
+        return item;
+      });
     });
+    known = next;
+    return list;
   });
 
-  const displays = mapArray(references, (value) => ({
-    ...value,
-    display: usePropertyEntityDisplay(
+  const lookup = useTaskReferenceLookup();
+  const displays = mapArray(references, (value) => {
+    const display = usePropertyEntityDisplay(
       () => value.reference.entity_id,
       () => value.reference.entity_type
-    ),
-  }));
-  const accessible = () =>
-    displays().filter((value) => value.display.hasPreviewAccess());
+    );
+    // A pill stays mounted while its read reloads: the preview is briefly
+    // unreadable whenever it refreshes or a row is rebuilt, and that is not
+    // a loss of access. A task the list has loaded is known to be visible.
+    const visible = createMemo<boolean>((previous) => {
+      if (
+        value.reference.entity_type === 'TASK' &&
+        lookup?.(value.reference.entity_id)
+      )
+        return true;
+      return display.isLoading() ? previous : display.hasPreviewAccess();
+    }, false);
+    return { ...value, display, visible };
+  });
+  const accessible = () => displays().filter((value) => value.visible());
 
   // A closing menu hands focus back to the overflow control. After a menu row
   // opened a record, that focus would make this list's split the active one
@@ -173,51 +205,96 @@ function ReferencePill(props: {
   const captureSplitIntent = (event: PointerEvent | KeyboardEvent) => {
     shiftHeld = event.shiftKey;
   };
+  // A referenced task shows its status, as the task's own row does.
+  const lookup = useTaskReferenceLookup();
+  const referencedTask = () =>
+    props.reference.entity_type === 'TASK'
+      ? lookup?.(props.reference.entity_id)
+      : undefined;
+  // A task's pill sits beside the row's title: a step smaller than the other
+  // reference pills. The label stays text-xs and the icon 14px.
+  const small = () => props.reference.entity_type === 'TASK';
+  // The status icon's source: the list's loaded row first (no read), else the
+  // preview this pill already reads (its rich variant carries the Status; the
+  // light one only `completed`). One icon box either way: only the icon swaps.
+  const taskState = createMemo(
+    () => {
+      const task = referencedTask();
+      if (task)
+        return {
+          status: getTaskStatus(task),
+          completed: task.subType.is_completed,
+          blocked: task.isBlocked,
+        };
+      return display.taskState();
+    },
+    undefined,
+    { equals: deepEqual }
+  );
+  // The name last known: kept while the read reloads, so the pill neither
+  // blanks nor shows a skeleton for a name it already had.
+  const shownName = createMemo<string>(
+    (previous) => {
+      const task = referencedTask();
+      if (display.isLoading()) return task?.name || previous;
+      return display.name();
+    },
+    props.reference.entity_type === 'TASK' ? (referencedTask()?.name ?? '') : ''
+  );
+  const pending = () => display.isLoading() && !shownName();
   const content = () => (
     <>
       <span class="flex size-3.5 shrink-0 items-center justify-center [&_svg]:size-3.5">
-        {display.icon()}
+        <Show when={taskState()} fallback={display.icon()}>
+          {(state) => (
+            <TaskStatusIcon
+              status={state().status}
+              completed={state().completed}
+              blocked={state().blocked}
+              size="fill"
+              decorative
+            />
+          )}
+        </Show>
       </span>
       <Show when={!props.compact}>
         <EntityDisplayName
-          name={display.name()}
-          loading={display.isLoading()}
+          name={shownName()}
+          loading={pending()}
           class="min-w-0"
         />
       </Show>
     </>
   );
   return (
-    <Show when={display.hasPreviewAccess()}>
-      <Show
-        when={!props.menu}
-        fallback={
-          <Dropdown.Item
-            disabled={display.isLoading()}
-            onPointerUp={captureSplitIntent}
-            onKeyDown={captureSplitIntent}
-            onSelect={() => open(shiftHeld)}
-          >
-            {content()}
-          </Dropdown.Item>
-        }
-      >
-        <Tooltip label={`${props.label}: ${display.name()}`}>
-          <button
-            type="button"
-            class={propertyPillClasses({
-              variant: 'outline',
-              size: 'sm',
-              class: 'max-w-32',
-            })}
-            aria-label={`${props.label}: ${display.name()}`}
-            disabled={display.isLoading()}
-            {...navHandlers}
-          >
-            {content()}
-          </button>
-        </Tooltip>
-      </Show>
+    <Show
+      when={!props.menu}
+      fallback={
+        <Dropdown.Item
+          disabled={pending()}
+          onPointerUp={captureSplitIntent}
+          onKeyDown={captureSplitIntent}
+          onSelect={() => open(shiftHeld)}
+        >
+          {content()}
+        </Dropdown.Item>
+      }
+    >
+      <Tooltip label={`${props.label}: ${shownName()}`}>
+        <button
+          type="button"
+          class={propertyPillClasses({
+            variant: 'outline',
+            size: small() ? 'xs' : 'sm',
+            class: cn('max-w-32', small() && 'h-5.5 px-1.5'),
+          })}
+          aria-label={`${props.label}: ${shownName()}`}
+          disabled={pending()}
+          {...navHandlers}
+        >
+          {content()}
+        </button>
+      </Tooltip>
     </Show>
   );
 }

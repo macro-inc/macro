@@ -26,6 +26,7 @@ import {
 } from '@property/context/PropertiesContext';
 import type { TaskDependencyLoad } from '@property/context/task-dependency-load';
 import { useStartDateEnabled } from '@property/hooks/useStartDateEnabled';
+import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { EntityRowTags } from '@property/tags';
 import type { Property, PropertyApiValues } from '@property/types';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
@@ -177,6 +178,18 @@ function TaskTreeDropColumn(props: { line?: TaskDropLine; flipKey?: string }) {
 }
 
 export function TaskGridLayout(props: TaskGridLayoutProps) {
+  // The Tags column shows the task's tags, so the title's own give way.
+  const tagsInColumn = () => props.columns.some(({ id }) => id === 'tags');
+  // The Parent task column names the parent, so the title's own pill (and the
+  // detached-parent one in the tree) shows only while the column is hidden.
+  const parentInColumn = () =>
+    props.columns.some(({ id }) => id === 'parentTask');
+  const titleReferenceIds = () =>
+    parentInColumn()
+      ? props.referencePropertyIds?.filter(
+          (id) => id !== SYSTEM_PROPERTY_IDS.PARENT_TASK
+        )
+      : props.referencePropertyIds;
   const entity = () => props.entity;
   const contentFlipKey = () =>
     props.treeFlipKey === undefined
@@ -241,6 +254,9 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
     },
     get onFilterByProject() {
       return props.onFilterByProject;
+    },
+    get onFilterByTag() {
+      return props.onFilterByTag;
     },
   };
 
@@ -388,7 +404,13 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                       }}
                     </Show>
 
-                    <Show when={props.referencePropertyIds}>
+                    <Show
+                      when={
+                        titleReferenceIds()?.length
+                          ? titleReferenceIds()
+                          : undefined
+                      }
+                    >
                       {(ids) => (
                         <EntityReferenceProperties
                           entity={props.entity}
@@ -404,7 +426,10 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                       properties={entity().properties}
                       collapse={collapseController.collapser}
                       onFilterByTag={props.onFilterByTag}
-                      class="ml-auto"
+                      class={cn(
+                        'ml-auto',
+                        tagsInColumn() && 'task-tags-in-column'
+                      )}
                     />
                   </div>
                 </PriorityCollapseOverflowSensor>

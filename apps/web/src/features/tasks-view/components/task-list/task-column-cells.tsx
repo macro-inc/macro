@@ -4,10 +4,13 @@ import {
   buildStartDateDefaultProperty,
   soupPropertyToProperty,
 } from '@entity/extractors-property';
+import { EntityReferenceProperties } from '@entity/extractors-property/entity-reference-properties';
 import { getTaskDueDate, isTaskClosed } from '@entity/utils/task-properties';
 import CalendarIcon from '@icon/system/regular/calendar.svg';
 import ClockIcon from '@icon/system/regular/clock.svg';
 import ProjectIcon from '@icon/system/regular/cube.svg';
+import TaskIcon from '@icon/system/regular/list-checks.svg';
+import TagIcon from '@icon/system/regular/tag-simple.svg';
 import UserPlusIcon from '@icon/system/regular/user-plus.svg';
 import UsersIcon from '@icon/system/regular/users.svg';
 import { ListPropertyValue } from '@property/component/ListPropertyValue';
@@ -15,9 +18,11 @@ import { usePropertiesContext } from '@property/context/PropertiesContext';
 import { propertyFromPendingDefinition } from '@property/core/pending-properties';
 import { startDueEditorFor } from '@property/editors/popover/start-due-editor-for';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
+import { EntityRowTags } from '@property/tags';
 import type { Property } from '@property/types';
 import { isDateProperty } from '@property/utils';
 import { formatStartDueCompact, startDueOf } from '@property/utils/start-due';
+import { EntityType } from '@service-properties/generated/schemas/entityType';
 import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
 import { cn } from '@ui/utils/classname';
 import {
@@ -57,6 +62,7 @@ export type TaskCellRow = {
   readonly hasNotifications: boolean;
   readonly onFilterByAssignee?: (userId: string) => void;
   readonly onFilterByProject?: (projectId: string) => void;
+  readonly onFilterByTag?: (optionId: string) => void;
 };
 
 type IconComponent = Component<ComponentProps<'svg'>>;
@@ -253,6 +259,41 @@ export const TASK_COLUMN_RENDERERS: Record<
         </PropertySlot>
       );
     },
+  },
+  tags: {
+    header: { narrowIcon: TagIcon },
+    Cell: (props) => (
+      <Entity.Slot
+        placement="tags"
+        data-column="tags"
+        data-flip-key={taskColumnFlipKey(props.row.entity.id, 'tags')}
+        class="task-tags-cell ms-2 flex min-w-0 items-center overflow-hidden text-xs"
+      >
+        <EntityRowTags
+          entityId={props.row.entity.id}
+          entityType={EntityType.TASK}
+          properties={props.row.entity.properties}
+          onFilterByTag={props.row.onFilterByTag}
+        />
+      </Entity.Slot>
+    ),
+  },
+  parentTask: {
+    header: { narrowIcon: TaskIcon },
+    Cell: (props) => (
+      <Entity.Slot
+        placement="parentTask"
+        data-column="parentTask"
+        data-flip-key={taskColumnFlipKey(props.row.entity.id, 'parentTask')}
+        class="ms-2 flex min-w-0 items-center overflow-hidden text-xs"
+      >
+        <EntityReferenceProperties
+          entity={props.row.entity}
+          propertyIds={[SYSTEM_PROPERTY_IDS.PARENT_TASK]}
+          compact={false}
+        />
+      </Entity.Slot>
+    ),
   },
   timestamp: {
     header: {

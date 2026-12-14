@@ -93,6 +93,7 @@ export default {
   display: 'Display',
   displayOptions: 'Display options',
   groupBy: 'Group by',
+  parentTask: 'Parent task',
   columns: 'Columns',
   resetColumns: 'Reset to default',
   resizeColumn: 'Resize {{label}}',

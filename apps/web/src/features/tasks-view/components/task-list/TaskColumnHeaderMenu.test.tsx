@@ -144,6 +144,7 @@ it('hides the column it opened on, and offers no Hide on the title', async () =>
   expect(header.order()).toEqual([
     'dueDate',
     'assignees',
+    'tags',
     'timestamp',
     'createdBy',
   ]);
@@ -186,7 +187,14 @@ it('adds a hidden column, a custom property too, right after the column it opene
     within(submenu)
       .getAllByRole('menuitem')
       .map((item) => item.textContent)
-  ).toEqual(['Project', 'Updated', 'Created by', 'Sprint']);
+  ).toEqual([
+    'Project',
+    'Tags',
+    'Parent task',
+    'Updated',
+    'Created by',
+    'Sprint',
+  ]);
 
   await header.pick(within(submenu).getByRole('menuitem', { name: 'Sprint' }));
   expect(header.order()).toEqual(['dueDate', 'property:sprint', 'assignees']);
@@ -236,6 +244,7 @@ it('opens on Shift+F10 and the menu key from a focused header, and gives the foc
     'dueDate',
     'assignees',
     'initiative',
+    'tags',
     'timestamp',
     'createdBy',
   ]);

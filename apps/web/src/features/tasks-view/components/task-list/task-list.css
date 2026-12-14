@@ -6,6 +6,7 @@
   --task-col-created-by: 7rem;
   --task-col-timestamp: 5rem;
   --task-col-initiative: 8rem;
+  --task-col-tags: 11rem;
 }
 
 /* Tree layout: one indent step. */
@@ -320,6 +321,7 @@
 /* Narrow containers: collapse property values to icons. */
 @container u-list (max-width: 840px) {
   .task-grid-row {
+    --task-col-tags: 0rem;
     --task-col-status: 2rem;
     --task-col-priority: 2rem;
     --task-col-assignees: 3rem;
@@ -363,6 +365,31 @@
 @container u-list (max-width: 600px) {
   .task-grid-row.task-grid-icon-creator.project-grid-row {
     --task-col-timestamp: 0rem;
+  }
+}
+
+/* Tags: while the Tags column shows, the title's own tags give way to it.
+   A narrow container collapses the column, and the title's tags return. */
+.task-tags-in-column {
+  display: none;
+}
+
+@container u-list (max-width: 840px) {
+  .task-grid-icon-creator .task-tags-cell {
+    display: none;
+  }
+
+  .task-tags-in-column {
+    display: flex;
+  }
+
+  /* A list with chosen columns never narrows its columns. */
+  .task-list-table .task-tags-cell {
+    display: flex;
+  }
+
+  .task-list-table .task-tags-in-column {
+    display: none;
   }
 }
 

@@ -55,8 +55,16 @@ const DEFAULT_ORDER = [
   'dueDate',
   'initiative',
   'assignees',
+  'tags',
   'timestamp',
   'createdBy',
+];
+
+/** Every built-in column, shown or not: Parent task is off until chosen. */
+const OFFERED_ORDER = [
+  ...DEFAULT_ORDER.slice(0, DEFAULT_ORDER.indexOf('tags') + 1),
+  'parentTask',
+  ...DEFAULT_ORDER.slice(DEFAULT_ORDER.indexOf('tags') + 1),
 ];
 
 const disposers: (() => void)[] = [];
@@ -170,6 +178,7 @@ it('stores a full layout at the first toggle, and reset removes it', () => {
   expect(state.columns).toEqual([
     { id: 'dueDate' },
     { id: 'assignees' },
+    { id: 'tags' },
     { id: 'timestamp' },
     { id: 'createdBy' },
   ]);
@@ -179,6 +188,7 @@ it('stores a full layout at the first toggle, and reset removes it', () => {
   expect(shownIds(columns)).toEqual([
     'dueDate',
     'assignees',
+    'tags',
     'timestamp',
     'createdBy',
     'initiative',
@@ -236,7 +246,7 @@ it('gives the other columns their widths on screen in the first resize of an unm
 
   // A width on screen is clamped like any other; Created by had none.
   expect(columns.shown().map((column) => column.width)).toEqual([
-    200, 120, 64, 64, 136,
+    200, 120, 64, 176, 64, 136,
   ]);
   expect(state.columns).toBeUndefined();
 
@@ -251,6 +261,7 @@ it('gives the other columns their widths on screen in the first resize of an unm
     { id: 'dueDate', width: 210 },
     { id: 'initiative', width: 120 },
     { id: 'assignees', width: 64 },
+    { id: 'tags' },
     { id: 'timestamp', width: 64 },
     { id: 'createdBy' },
   ]);
@@ -264,6 +275,7 @@ it('sizes the title in a preview and stores it first, with the widths on screen 
     dueDate: 144,
     initiative: 136,
     assignees: 152,
+    tags: 176,
     timestamp: 80,
     createdBy: 32,
   };
@@ -275,7 +287,7 @@ it('sizes the title in a preview and stores it first, with the widths on screen 
   expect(columns.titleWidth()).toBe(420);
   expect(shownIds(columns)).toEqual(DEFAULT_ORDER);
   expect(columns.shown().map((column) => column.width)).toEqual([
-    144, 136, 152, 80, 32,
+    144, 136, 152, 176, 80, 32,
   ]);
   expect(state.columns).toBeUndefined();
 
@@ -286,6 +298,7 @@ it('sizes the title in a preview and stores it first, with the widths on screen 
     { id: 'dueDate', width: 144 },
     { id: 'initiative', width: 136 },
     { id: 'assignees', width: 152 },
+    { id: 'tags', width: 176 },
     { id: 'timestamp', width: 80 },
     { id: 'createdBy', width: 32 },
   ]);
@@ -376,6 +389,7 @@ it('follows a previewed width, and changes only as it crosses the breakpoint', (
     dueDate: 144,
     initiative: 136,
     assignees: 152,
+    tags: 176,
     timestamp: 80,
     createdBy: 32,
   };
@@ -402,7 +416,7 @@ it('ignores the widths on screen once the list is modified, and for a column it 
   columns.previewWidth('dueDate', 200, drawn);
 
   expect(columns.shown().map((column) => column.width)).toEqual([
-    200, 136, 152, 96,
+    200, 136, 152, 176, 96,
   ]);
 
   columns.setWidth('dueDate', 200, drawn);
@@ -411,6 +425,7 @@ it('ignores the widths on screen once the list is modified, and for a column it 
     { id: 'dueDate', width: 200 },
     { id: 'initiative' },
     { id: 'assignees' },
+    { id: 'tags' },
     { id: 'timestamp' },
   ]);
 });
@@ -425,6 +440,7 @@ it('moves a column beside another', () => {
     'dueDate',
     'initiative',
     'assignees',
+    'tags',
     'timestamp',
   ]);
 });
@@ -436,7 +452,12 @@ it('never gives a host that hides Project or assignees those columns', () => {
 
   expect(availableIds(columns)).not.toContain('initiative');
   expect(availableIds(columns)).not.toContain('assignees');
-  expect(shownIds(columns)).toEqual(['dueDate', 'timestamp', 'createdBy']);
+  expect(shownIds(columns)).toEqual([
+    'dueDate',
+    'tags',
+    'timestamp',
+    'createdBy',
+  ]);
 
   columns.toggle('initiative');
 
@@ -460,9 +481,15 @@ it('keeps a column its host hides in the layout the first edit stores', () => {
     { id: 'dueDate' },
     { id: 'initiative' },
     { id: 'assignees' },
+    { id: 'tags' },
     { id: 'timestamp' },
   ]);
-  expect(shownIds(columns)).toEqual(['dueDate', 'assignees', 'timestamp']);
+  expect(shownIds(columns)).toEqual([
+    'dueDate',
+    'assignees',
+    'tags',
+    'timestamp',
+  ]);
 });
 
 it('offers a column added to the registry, and shows it by default when the entry says so', () => {
@@ -484,8 +511,8 @@ it('offers a column added to the registry, and shows it by default when the entr
     builtins: [...TASK_BUILTIN_COLUMNS, estimate, reviewer],
   });
 
-  expect(availableIds(columns).slice(0, 7)).toEqual([
-    ...DEFAULT_ORDER,
+  expect(availableIds(columns).slice(0, 9)).toEqual([
+    ...OFFERED_ORDER,
     'estimate',
     'reviewer',
   ]);
@@ -558,7 +585,7 @@ it('offers the built-in columns, then the custom properties a row does not draw,
   const { columns } = setup();
 
   expect(availableIds(columns)).toEqual([
-    ...DEFAULT_ORDER,
+    ...OFFERED_ORDER,
     'property:effort',
     'property:sprint',
   ]);

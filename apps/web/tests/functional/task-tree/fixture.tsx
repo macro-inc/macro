@@ -230,15 +230,20 @@ function boardSource(): TasksDataSource {
 }
 
 // `?columns=8` is a stored layout of that many columns: the built-in ones,
-// then the custom properties.
+// then the custom properties. Tags and Parent task come last, so each count
+// the specs use keeps the columns it had before those two existed.
+const LATER_BUILTIN_COLUMNS: readonly string[] = ['tags', 'parentTask'];
 const columnCount = Number(search.get('columns'));
 const columns =
   columnCount > 0
     ? [
-        ...TASK_BUILTIN_COLUMNS.map((column) => ({ id: column.id })),
+        ...TASK_BUILTIN_COLUMNS.filter(
+          ({ id }) => !LATER_BUILTIN_COLUMNS.includes(id)
+        ).map((column) => ({ id: column.id })),
         ...CUSTOM_PROPERTIES.map(({ id }) => ({
           id: taskPropertyColumnId(id),
         })),
+        ...LATER_BUILTIN_COLUMNS.map((id) => ({ id })),
       ].slice(0, columnCount)
     : undefined;
 

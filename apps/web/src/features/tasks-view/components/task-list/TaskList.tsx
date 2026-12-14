@@ -36,6 +36,7 @@ import {
   type TaskEntityWithProperties,
 } from '@entity';
 import { soupPropertyToProperty } from '@entity/extractors-property';
+import { TaskReferenceLookupContext } from '@entity/extractors-property/task-reference-lookup';
 import CheckIcon from '@icon/system/regular/check.svg';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property';
@@ -489,6 +490,8 @@ export function TaskList(props: TaskListProps) {
   );
   const [assigningProjectTasks, setAssigningProjectTasks] =
     createSignal<string[]>();
+  // The loaded tasks by id. A parent task's pill also draws its status from
+  // here (`TaskReferenceLookupContext`).
   const tasksById = createMemo(() => {
     const tasks = new Map<string, TaskEntityWithProperties>();
     for (const row of visibleRows()) {
@@ -1154,8 +1157,10 @@ export function TaskList(props: TaskListProps) {
   );
 
   return (
-    <TaskTreeLinesContext.Provider value={treeLines}>
-      {view()}
-    </TaskTreeLinesContext.Provider>
+    <TaskReferenceLookupContext.Provider value={(id) => tasksById().get(id)}>
+      <TaskTreeLinesContext.Provider value={treeLines}>
+        {view()}
+      </TaskTreeLinesContext.Provider>
+    </TaskReferenceLookupContext.Provider>
   );
 }

@@ -10,6 +10,8 @@ import { UserIcon } from '@core/component/UserIcon';
 import { fileTypeToBlockName } from '@core/constant/allBlocks';
 import { useChannelName } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
+import { SYSTEM_PROPERTY_IDS } from '@property/constants';
+import type { TaskStatus } from '@property/utils/task-status';
 import {
   isAccessiblePreviewItem,
   isDatabaseRowPreviewItem,
@@ -17,12 +19,14 @@ import {
 } from '@queries/preview';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import { createLazyMemo } from '@solid-primitives/memo';
+import deepEqual from 'fast-deep-equal';
 import { type Accessor, createMemo, type JSX, untrack } from 'solid-js';
 import { match } from 'ts-pattern';
 import { useProjectIdentityQuery } from '../../projects/queries/project-identity';
 import { AgentPortrait } from '../agent-assignee/AgentPortrait';
 import { isAgentAssigneeId } from '../agent-assignee/agent-assignee';
 import { entityTypeToItemType } from '../utils';
+import { getSelectedTaskStatus } from '../utils/typeGuards';
 import { usePropertyUserDisplay } from './usePropertyUserDisplay';
 
 const PREVIEWABLE_ENTITY_TYPES: EntityType[] = [
@@ -62,6 +66,14 @@ type PropertyEntityDisplayResult = {
   isLoading: Accessor<boolean>;
   /** Whether the current preview confirms access to the referenced entity. */
   hasPreviewAccess: Accessor<boolean>;
+  /**
+   * A referenced task's state from the preview this hook already reads: its
+   * Status once the rich read has landed, `completed` from the light read
+   * before that, and whether it is blocked. Undefined for anything else.
+   */
+  taskState: Accessor<
+    { status?: TaskStatus; completed?: boolean; blocked?: boolean } | undefined
+  >;
   /** Block or file type for linking (null if not linkable) */
   blockOrFileType: Accessor<string | null>;
   /** URL params for navigation (e.g., message ID for threads) */
@@ -124,6 +136,29 @@ export function usePropertyEntityDisplay(
   // Keep subscription ownership separate from its value: a live result must
   // not dispose and reacquire the preview that produced it.
   const preview = () => previewSource()?.();
+  const taskState = createMemo(
+    () => {
+      const item = preview();
+      if (
+        !item ||
+        !isAccessiblePreviewItem(item) ||
+        item.type !== 'document' ||
+        item.subType?.type !== 'task'
+      )
+        return undefined;
+      const property = item.documentMetadata?.properties.find(
+        (candidate) =>
+          candidate.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS
+      );
+      return {
+        status: property ? getSelectedTaskStatus(property) : undefined,
+        completed: item.subType.is_completed,
+        blocked: item.documentMetadata?.isBlocked,
+      };
+    },
+    undefined,
+    { equals: deepEqual }
+  );
   const hasPreviewAccess = () => {
     const item = preview();
     return !!item && isAccessiblePreviewItem(item);
@@ -357,6 +392,7 @@ export function usePropertyEntityDisplay(
     icon,
     isLoading,
     hasPreviewAccess,
+    taskState,
     blockOrFileType,
     nativeProjectId,
     databaseRowTarget,

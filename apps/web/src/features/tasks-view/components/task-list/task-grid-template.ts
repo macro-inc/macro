@@ -18,6 +18,8 @@ export type TaskGridColumnId =
   | 'priority'
   | 'initiative'
   | 'assignees'
+  | 'tags'
+  | 'parentTask'
   | 'dueDate'
   | 'createdBy'
   | 'timestamp';
@@ -29,6 +31,8 @@ const COLUMN_WIDTHS: Record<TaskGridColumnId, string> = {
   priority: 'var(--task-col-priority, 7rem)',
   initiative: 'var(--task-col-initiative, 8rem)',
   assignees: 'var(--task-col-assignees, 7rem)',
+  tags: 'var(--task-col-tags, 11rem)',
+  parentTask: 'var(--task-col-parent-task, 10rem)',
   dueDate: 'var(--task-col-due-date, 8.5rem)',
   createdBy: 'var(--task-col-created-by, 7rem)',
   timestamp: 'var(--task-col-timestamp, 5rem)',
@@ -101,6 +105,7 @@ export const DEFAULT_TASK_GRID_COLUMNS = [
   'dueDate',
   'initiative',
   'assignees',
+  'tags',
   'createdBy',
   'timestamp',
 ] as const satisfies readonly TaskGridColumnId[];

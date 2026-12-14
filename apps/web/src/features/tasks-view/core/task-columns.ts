@@ -56,6 +56,8 @@ export type TaskColumnKind =
   | 'project'
   | 'entity'
   | 'link'
+  | 'tags'
+  | 'parent'
   | 'text';
 
 /**
@@ -87,6 +89,10 @@ export const TASK_COLUMN_WIDTHS: Record<
   project: { min: 120, max: 280, default: 136 },
   entity: { min: 96, max: 360, default: 160 },
   link: { min: 96, max: 360, default: 176 },
+  // Tag chips, then "+N" for the rest.
+  tags: { min: 112, max: 400, default: 176 },
+  // A task pill: its status icon, a few words of its name.
+  parent: { min: 120, max: 260, default: 160 },
   text: { min: 96, max: 480, default: 176 },
 };
 
@@ -166,6 +172,26 @@ export const TASK_BUILTIN_COLUMNS = [
     defaultShown: true,
     hiddenBy: 'hideTaskAssignees',
     people: { nameMinWidth: ASSIGNEES_NAME_MIN_WIDTH, unmodified: 'name' },
+  },
+  {
+    id: 'tags',
+    get label() {
+      return t('viewMenus.tags');
+    },
+    ...columnWidths('tags'),
+    // Tags drew at the end of the title before this column: it takes them
+    // over while it shows (`TaskGridLayout`).
+    defaultShown: true,
+  },
+  {
+    id: 'parentTask',
+    get label() {
+      return t('viewMenus.parentTask');
+    },
+    ...columnWidths('parent'),
+    // Off until chosen: a subtask's row already nests under its parent in the
+    // tree layout. No sort: tasks have no parent sort.
+    defaultShown: false,
   },
   {
     id: 'timestamp',

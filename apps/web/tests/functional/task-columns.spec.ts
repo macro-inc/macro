@@ -16,8 +16,15 @@ const BUILTIN_COLUMNS = [
   'Due date',
   'Project',
   'Assignees',
+  'Tags',
   'Updated',
   'Created by',
+];
+/** The Display menu's built-in pills: Parent task is off until chosen. */
+const BUILTIN_PILLS = [
+  ...BUILTIN_COLUMNS.slice(0, 4).map((name) => `${name} on`),
+  'Parent task off',
+  ...BUILTIN_COLUMNS.slice(4).map((name) => `${name} on`),
 ];
 
 const [STAGE] = CUSTOM_PROPERTIES;
@@ -281,12 +288,7 @@ test('the column list loads when the menu first opens, and the device keeps the 
   // The built-in columns in the list's order, then the custom ones by name.
   await expect
     .poll(() => columnPills(page))
-    .toEqual([
-      ...BUILTIN_COLUMNS.map((name) => `${name} on`),
-      'Estimate off',
-      'Stage off',
-      'Team off',
-    ]);
+    .toEqual([...BUILTIN_PILLS, 'Estimate off', 'Stage off', 'Team off']);
   expect(reads.definitions).toBe(1);
   await expect(reset).toBeDisabled();
 
@@ -299,12 +301,7 @@ test('the column list loads when the menu first opens, and the device keeps the 
   await columnPill(page, 'Due date').click();
   await columnPill(page, 'Stage').click();
   // Each pill keeps its place; only its state changes.
-  const chosen = [
-    ...BUILTIN_COLUMNS.map((name) => `${name} on`),
-    'Estimate off',
-    'Stage on',
-    'Team off',
-  ];
+  const chosen = [...BUILTIN_PILLS, 'Estimate off', 'Stage on', 'Team off'];
   await expect.poll(() => columnPills(page)).toEqual(chosen);
   // A column shown again goes last in the list. The select column has no
   // text, and Created by, now a column of its default width, shows its label.
@@ -313,6 +310,7 @@ test('the column list loads when the menu first opens, and the device keeps the 
     'Task',
     'Project',
     'Assignees',
+    'Tags',
     'Updated',
     'Created by',
     'Due date',
@@ -329,12 +327,7 @@ test('the column list loads when the menu first opens, and the device keeps the 
   await reset.click();
   await expect
     .poll(() => columnPills(page))
-    .toEqual([
-      ...BUILTIN_COLUMNS.map((name) => `${name} on`),
-      'Estimate off',
-      'Stage off',
-      'Team off',
-    ]);
+    .toEqual([...BUILTIN_PILLS, 'Estimate off', 'Stage off', 'Team off']);
   await expect(reset).toBeDisabled();
   expect(await columnHeaders(page)).toEqual(todaysHeaders);
   expect(await taskRows(page)).toEqual(LIST_ROWS);
@@ -381,6 +374,8 @@ const menuItem = (page: Page, name: string) =>
 test('a custom property shows as a column with its value, and dragging its header edge resizes it', async ({
   page,
 }) => {
+  // Room for a drag past the last column's edge, which ends the list.
+  await page.setViewportSize({ width: 1440, height: 720 });
   await openFixture(page, COLUMNS_FLAG);
   await openDisplayMenu(page);
   await columnPill(page, 'Stage').click();
@@ -434,6 +429,7 @@ test('dragging the Assignees header before the first column moves it there', asy
       'assignees',
       'dueDate',
       'initiative',
+      'tags',
       'timestamp',
       'createdBy',
     ]);
@@ -520,6 +516,7 @@ test("a column header's right-click menu sorts, hides, moves and adds columns, a
       'assignees',
       'initiative',
       STAGE_COLUMN,
+      'tags',
       'timestamp',
       'createdBy',
     ]);
@@ -542,8 +539,9 @@ test("a column header's right-click menu sorts, hides, moves and adds columns, a
       'content',
       'assignees',
       'initiative',
-      'timestamp',
       STAGE_COLUMN,
+      'timestamp',
+      'tags',
       'createdBy',
     ]);
   await expect(updated).toBeFocused();

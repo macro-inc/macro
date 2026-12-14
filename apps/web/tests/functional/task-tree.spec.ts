@@ -1304,7 +1304,7 @@ test('dragging the edge of the Due date header resizes the column in every row, 
         return hit === each ? 'takes the pointer' : each.ariaLabel;
       })
     )
-  ).toEqual(Array(6).fill('takes the pointer'));
+  ).toEqual(Array(7).fill('takes the pointer'));
   // The handle is on the column's right edge.
   const endsAt = Math.round(edge.x + edge.width);
   const dueDateRight = dueDateBefore[0].left + dueDateBefore[0].width;
@@ -1421,6 +1421,7 @@ test('dragging the Assignees header before Due date moves the column in the head
     'assignees',
     'dueDate',
     'initiative',
+    'tags',
     'timestamp',
     'createdBy',
   ];

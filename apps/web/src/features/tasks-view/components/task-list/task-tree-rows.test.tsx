@@ -917,6 +917,45 @@ it('names the parent only on a subtask whose parent is not a row of the list', a
   expect(nameLookups.join()).not.toContain('"parent"');
 });
 
+it('moves the parent pill from the title to the Parent task column while it shows, and keeps each pill as other columns change', async () => {
+  await setTaskColumnsFlag(true);
+  signIn();
+  const list = await mountTaskList(
+    [task('parent'), task('child', 'parent'), task('orphan', OUTSIDE_PARENT)],
+    'tree'
+  );
+  const parentPills = (taskId: string) =>
+    // A pill is named for its property, then the task it points to.
+    within(list.row(taskId)).queryAllByRole('button', {
+      name: (name) => name.startsWith(`${SYSTEM_PROPERTY_IDS.PARENT_TASK}: `),
+    });
+  const placesOf = (taskId: string) =>
+    parentPills(taskId).map((pill) =>
+      pill.closest('[data-column]')?.getAttribute('data-column')
+    );
+
+  // The column is off by default: only a subtask whose parent is not a row
+  // names it, in its title.
+  await waitFor(() => expect(placesOf('orphan')).toEqual(['content']));
+  expect(placesOf('child')).toEqual([]);
+
+  list.storeColumns([{ id: 'parentTask' }, { id: 'dueDate' }]);
+  // The column names every subtask's parent, and the title no longer does.
+  await waitFor(() => expect(placesOf('orphan')).toEqual(['parentTask']));
+  await waitFor(() => expect(placesOf('child')).toEqual(['parentTask']));
+
+  const pills = [...parentPills('child'), ...parentPills('orphan')];
+  list.storeColumns([
+    { id: 'parentTask' },
+    { id: 'dueDate' },
+    { id: 'assignees' },
+  ]);
+  await waitFor(() => expect(list.columns('child').row).toContain('assignees'));
+  const after = [...parentPills('child'), ...parentPills('orphan')];
+  expect(after).toHaveLength(2);
+  after.forEach((pill, index) => expect(pill).toBe(pills[index]));
+});
+
 it('draws the rows as before in the list layout: no thread line and no level', async () => {
   const list = await mountTaskList(FAMILY, 'list');
 
@@ -1217,6 +1256,7 @@ it.each([
       'dueDate',
       'initiative',
       'assignees',
+      'tags',
       'timestamp',
       'createdBy',
     ];
@@ -1224,13 +1264,13 @@ it.each([
     expect(list.chosenColumns.enabled()).toBe(flag);
     expect(list.chosenColumns.modified()).toBe(false);
     // One resize handle for the title and one per column, and none without the flag.
-    expect(list.view.queryAllByRole('separator')).toHaveLength(flag ? 6 : 0);
+    expect(list.view.queryAllByRole('separator')).toHaveLength(flag ? 7 : 0);
     // The grid as it was before a person could choose columns.
     expect(list.gridTemplate(false)).toEqual({
       'grid-template-columns':
-        '1rem minmax(0, 100%) var(--task-col-due-date, 8.5rem) var(--task-col-initiative, 8rem) var(--task-col-assignees, 7rem) var(--task-col-timestamp, 5rem) var(--task-col-created-by, 7rem)',
+        '1rem minmax(0, 100%) var(--task-col-due-date, 8.5rem) var(--task-col-initiative, 8rem) var(--task-col-assignees, 7rem) var(--task-col-tags, 11rem) var(--task-col-timestamp, 5rem) var(--task-col-created-by, 7rem)',
       'grid-template-areas':
-        '"indicator content dueDate initiative assignees timestamp createdBy"',
+        '"indicator content dueDate initiative assignees tags timestamp createdBy"',
     });
   }
 );
@@ -1241,7 +1281,14 @@ it('leaves out the Project and Assignees columns a host hides, in the header and
     hideTaskAssignees: true,
   });
 
-  const columns = ['indicator', 'content', 'dueDate', 'timestamp', 'createdBy'];
+  const columns = [
+    'indicator',
+    'content',
+    'dueDate',
+    'tags',
+    'timestamp',
+    'createdBy',
+  ];
   expect(list.columns('only')).toEqual({ header: columns, row: columns });
 });
 
@@ -1448,6 +1495,7 @@ it('moves the focused column one place on Alt+Right and keeps the focus, which s
     { id: 'initiative' },
     { id: 'dueDate' },
     { id: 'assignees' },
+    { id: 'tags' },
     { id: 'timestamp' },
     { id: 'createdBy' },
   ]);
@@ -1464,6 +1512,7 @@ it('moves the focused column one place on Alt+Right and keeps the focus, which s
     'initiative',
     'assignees',
     'dueDate',
+    'tags',
     'timestamp',
     'createdBy',
   ]);
@@ -1521,6 +1570,7 @@ it('opens the header menu on Shift+F10, and a move from it keeps the focus in th
     'initiative',
     'dueDate',
     'assignees',
+    'tags',
     'timestamp',
     'createdBy',
   ]);
