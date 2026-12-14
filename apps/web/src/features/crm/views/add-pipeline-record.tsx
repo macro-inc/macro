@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -477,8 +478,8 @@ export function AddPipelineRecordDialog(
               class="size-4 shrink-0 text-ink-muted"
             />
             <input
-              aria-label="Domain"
-              placeholder="Domain (optional), like acme.com"
+              aria-label={t('crm.domain')}
+              placeholder={t('crm.domain')}
               autocomplete="off"
               spellcheck={false}
               data-1p-ignore
@@ -539,8 +540,8 @@ export function AddPipelineRecordDialog(
                 class="size-4 shrink-0 text-ink-muted"
               />
               <input
-                aria-label="Email"
-                placeholder="Email, like jane@example.com"
+                aria-label={t('crm.email')}
+                placeholder={t('crm.email')}
                 type="email"
                 autocomplete="off"
                 spellcheck={false}
