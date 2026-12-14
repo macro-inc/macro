@@ -1,4 +1,5 @@
 use super::*;
+use email_links_core::ports::LinkReads;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 
@@ -37,14 +38,14 @@ async fn held_inbox(db: &PgPool, owner: &str) -> Link {
     .execute(db)
     .await
     .unwrap();
-    email_db_client::links::get::fetch_link_by_email(
-        db,
-        "team@example.com",
-        email_types::service::link::UserProvider::Gmail,
-    )
-    .await
-    .unwrap()
-    .unwrap()
+    email_links_outbound::PgEmailLinks::new(db.clone())
+        .link_by_email(
+            "team@example.com",
+            email_types::service::link::UserProvider::Gmail,
+        )
+        .await
+        .unwrap()
+        .unwrap()
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

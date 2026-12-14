@@ -606,6 +606,7 @@ impl SearchAdapters for TestSearchAdapters {
     type Emails = <TestPgSearchAdapters as SearchAdapters>::Emails;
     type Correspondents = <TestPgSearchAdapters as SearchAdapters>::Correspondents;
     type OperatorNames = <TestPgSearchAdapters as SearchAdapters>::OperatorNames;
+    type EmailLinks = <TestPgSearchAdapters as SearchAdapters>::EmailLinks;
     type AgentSessions = <TestPgSearchAdapters as SearchAdapters>::AgentSessions;
     type Channels = <TestPgSearchAdapters as SearchAdapters>::Channels;
     type ChannelMessages = <TestPgSearchAdapters as SearchAdapters>::ChannelMessages;
@@ -637,6 +638,10 @@ impl SearchAdapters for TestSearchAdapters {
 
     fn operator_names(&self) -> Self::OperatorNames {
         self.0.operator_names()
+    }
+
+    fn email_links(&self) -> Self::EmailLinks {
+        self.0.email_links()
     }
 
     fn agent_sessions(&self) -> Self::AgentSessions {

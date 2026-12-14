@@ -2,6 +2,7 @@
 
 use super::persistence_error::InboxPersistenceError;
 use email_core::mailbox::catalog::InboxAccessRepository;
+use email_links_core::ports::{InboxDirectory, LinkReads};
 use email_types::service::link::Link;
 use uuid::Uuid;
 
@@ -9,7 +10,9 @@ impl InboxAccessRepository for super::inbox_catalog::PgInboxCatalog {
     type Err = InboxPersistenceError;
 
     async fn inbox(&self, link: Uuid) -> Result<Option<Link>, Self::Err> {
-        Ok(email_db_client::links::get::fetch_link_by_id(&self.0, link).await?)
+        Ok(email_links_outbound::PgEmailLinks::new(self.0.clone())
+            .link_by_id(link)
+            .await?)
     }
 
     async fn delegated(&self, caller: &str, owner: &str, link: Uuid) -> Result<bool, Self::Err> {
@@ -17,6 +20,8 @@ impl InboxAccessRepository for super::inbox_catalog::PgInboxCatalog {
     }
 
     async fn accessible_inboxes(&self, caller: &str) -> Result<Vec<Link>, Self::Err> {
-        Ok(email_db_client::links::get::fetch_inboxes_for_macro_id(&self.0, caller).await?)
+        Ok(email_links_outbound::PgEmailLinks::new(self.0.clone())
+            .accessible_inboxes(caller)
+            .await?)
     }
 }

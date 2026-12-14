@@ -14,6 +14,7 @@ use bytes::Bytes;
 use email_db_client::attachments::provider::upload_filters::{
     ATTACHMENT_MIME_TYPE_FILTERS, ATTACHMENT_WHITELISTED_DOMAINS,
 };
+use email_links_core::ports::LinkReads;
 use email_service::util::upload_attachment::{
     UploadAttachmentError, determine_file_metadata, s3_error_code,
 };
@@ -402,14 +403,16 @@ impl AttachmentBackfillStore for PgAttachmentBackfillStore {
         &self,
         macro_id: &MacroUserIdStr<'_>,
     ) -> Result<Vec<PendingAttachment>, Report> {
-        let link =
-            email_db_client::links::get::fetch_link_by_macro_id(&self.pool, macro_id.as_ref())
-                .await
-                .map_err(|err| match err.downcast_ref::<sqlx::Error>() {
-                    Some(sqlx_err) => sanitize_sqlx_error("fetching email link", sqlx_err),
-                    None => report!("fetching email link failed"),
-                })?
-                .ok_or_else(|| report!("no email link found for user"))?;
+        let link = email_links_outbound::PgEmailLinks::new(self.pool.clone())
+            .link_by_macro_id(macro_id.as_ref())
+            .await
+            .map_err(|err| match err {
+                email_links_outbound::EmailLinksError::Database(sqlx_err) => {
+                    sanitize_sqlx_error("fetching email link", &sqlx_err)
+                }
+                _ => report!("fetching email link failed"),
+            })?
+            .ok_or_else(|| report!("no email link found for user"))?;
 
         if link.provider != UserProvider::Gmail {
             return Err(report!("latest email link for user is not a Gmail link"));

@@ -4,6 +4,7 @@ mod test;
 use contacts_core::models::list::InboxSource;
 use contacts_core::models::messages::ContactConnection;
 use contacts_core::ports::{ContactListIngress as _, ContactsIngress as _};
+use email_links_core::ports::LinkReads;
 use email_service::composition::{ContactsProducer, contacts_producer};
 use email_service::outbound::inbox_source::inbox_source;
 use feature_flags_outbound::{FeatureFlagsClient, FlagSettings, FlagsSource};
@@ -127,10 +128,10 @@ impl ContactsBackfillStore for PgContactsBackfillStore {
         &self,
         macro_id: &MacroUserIdStr<'_>,
     ) -> Result<Option<BackfillLink>, Report> {
-        let link =
-            email_db_client::links::get::fetch_link_by_macro_id(&self.pool, macro_id.as_ref())
-                .await
-                .map_err(|_| report!("failed to query email link from PostgreSQL"))?;
+        let link = email_links_outbound::PgEmailLinks::new(self.pool.clone())
+            .link_by_macro_id(macro_id.as_ref())
+            .await
+            .map_err(|_| report!("failed to query email link from PostgreSQL"))?;
 
         Ok(link.map(|link| BackfillLink {
             id: link.id,

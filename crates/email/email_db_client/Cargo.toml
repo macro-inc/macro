@@ -7,11 +7,9 @@ version = "0.1.0"
 [dependencies]
 anyhow = { workspace = true }
 chrono = { workspace = true }
-doppleganger = { workspace = true }
 email_utils = { workspace = true }
 futures = { workspace = true }
 item_filters = { workspace = true }
-macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
 email_types = { workspace = true }
 serde_json = { workspace = true }
@@ -21,4 +19,6 @@ tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace_hack" }
 
 [dev-dependencies]
+email_links_core = { workspace = true }
+email_links_outbound = { workspace = true }
 macro_db_migrator = { workspace = true }

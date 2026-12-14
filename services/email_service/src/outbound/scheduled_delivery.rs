@@ -9,6 +9,7 @@ use anyhow::Context;
 use chrono::Utc;
 use email_api_client_core::models::{EmailApiError, PreparedSendMessage, SendRequest, SentIds};
 use email_core::ports::EmailMessageEnqueuer as _;
+use email_links_core::ports::LinkReads;
 use email_types::service::{attachment::AttachmentDraft, link::Link, message::MessageToSend};
 use macro_user_id::cowlike::CowLike as _;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -102,7 +103,9 @@ where
 
     #[tracing::instrument(skip(self), err)]
     async fn reconcile_deletion(&self, link_id: Uuid, message_id: Uuid) -> anyhow::Result<()> {
-        let Some(link) = email_db_client::links::get::fetch_link_by_id(&self.db, link_id).await?
+        let Some(link) = email_links_outbound::PgEmailLinks::new(self.db.clone())
+            .link_by_id(link_id)
+            .await?
         else {
             return Ok(());
         };
@@ -130,7 +133,9 @@ where
         link_id: Uuid,
         message_id: Uuid,
     ) -> anyhow::Result<Option<ClaimedDelivery<ScheduledClaim>>> {
-        let Some(link) = email_db_client::links::get::fetch_link_by_id(&self.db, link_id).await?
+        let Some(link) = email_links_outbound::PgEmailLinks::new(self.db.clone())
+            .link_by_id(link_id)
+            .await?
         else {
             return Ok(None);
         };

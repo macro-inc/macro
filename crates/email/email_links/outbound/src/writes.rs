@@ -1,5 +1,9 @@
+//! Writes to one link's credentials and lifecycle.
+
 use sqlx::PgPool;
 use sqlx::types::Uuid;
+
+use crate::error::EmailLinksError;
 
 #[cfg(test)]
 mod test;
@@ -21,11 +25,11 @@ async fn begin_health_write(
 /// Re-homes a link's `fusionauth_user_id`. Used after a shared mailbox's Google grant is
 /// relocated onto a dedicated FusionAuth user so token resolution follows it there.
 #[tracing::instrument(skip(pool), err)]
-pub async fn update_link_fusionauth_user_id(
+pub(crate) async fn update_link_fusionauth_user_id(
     pool: &PgPool,
     link_id: Uuid,
     fusionauth_user_id: &str,
-) -> anyhow::Result<()> {
+) -> Result<(), EmailLinksError> {
     let result = sqlx::query!(
         r#"
         UPDATE email_links
@@ -39,7 +43,7 @@ pub async fn update_link_fusionauth_user_id(
     .await?;
 
     if result.rows_affected() == 0 {
-        anyhow::bail!("no email_links row found for link_id {link_id}");
+        return Err(EmailLinksError::NotFound(link_id));
     }
 
     Ok(())
@@ -50,7 +54,10 @@ pub async fn update_link_fusionauth_user_id(
 /// needs-reauth, letting callers fire a one-time notification on that edge.
 /// Returns `false` when it was already flagged or no such link exists.
 #[tracing::instrument(skip(pool), err)]
-pub async fn set_link_needs_reauth(pool: &PgPool, link_id: Uuid) -> anyhow::Result<bool> {
+pub(crate) async fn set_link_needs_reauth(
+    pool: &PgPool,
+    link_id: Uuid,
+) -> Result<bool, EmailLinksError> {
     let mut tx = begin_health_write(pool).await?;
     let row = sqlx::query!(
         r#"
@@ -77,7 +84,10 @@ pub async fn set_link_needs_reauth(pool: &PgPool, link_id: Uuid) -> anyhow::Resu
 /// Clears a link's reauth flag once its token is healthy again. A no-op when the
 /// flag isn't set, so it is cheap to call on every successful token fetch.
 #[tracing::instrument(skip(pool), err)]
-pub async fn clear_link_needs_reauth(pool: &PgPool, link_id: Uuid) -> anyhow::Result<()> {
+pub(crate) async fn clear_link_needs_reauth(
+    pool: &PgPool,
+    link_id: Uuid,
+) -> Result<(), EmailLinksError> {
     let mut tx = begin_health_write(pool).await?;
     sqlx::query!(
         r#"
@@ -96,30 +106,43 @@ pub async fn clear_link_needs_reauth(pool: &PgPool, link_id: Uuid) -> anyhow::Re
     Ok(())
 }
 
-/// Updates the sync active status for a link by its ID.
-/// Also updates the updated_at timestamp to the current time.
+/// Marks a link as being deleted and stops its sync. A marked link never resumes syncing:
+/// reconnecting the same mailbox refuses it until the purge has removed the row.
 ///
-/// A no-op when the status already matches, so a repeat call never rewrites
-/// the row. Never re-enables sync on a link that is being deleted.
+/// Idempotent and cheap to repeat: an already-marked link keeps its original `deleting_at`
+/// and the row is not rewritten. A no-op for a missing link.
 #[tracing::instrument(skip(pool), err)]
-pub async fn update_link_sync_status(
+pub(crate) async fn mark_link_deleting(
     pool: &PgPool,
     link_id: Uuid,
-    is_sync_active: bool,
-) -> anyhow::Result<()> {
+) -> Result<(), EmailLinksError> {
     sqlx::query!(
         r#"
         UPDATE email_links
-        SET is_sync_active = $2, updated_at = NOW()
-        WHERE id = $1
-          AND is_sync_active IS DISTINCT FROM $2
-          AND (NOT $2 OR deleting_at IS NULL)
+        SET deleting_at = COALESCE(deleting_at, NOW()),
+            is_sync_active = false,
+            updated_at = NOW()
+        WHERE id = $1 AND (deleting_at IS NULL OR is_sync_active)
         "#,
-        link_id,
-        is_sync_active
+        link_id
     )
     .execute(pool)
     .await?;
 
     Ok(())
+}
+
+/// Deletes the link once the purge has removed everything under it, in the purge's
+/// transaction, and only when it is marked as being deleted. Returns the rows removed.
+pub async fn delete_marked_link(
+    conn: &mut sqlx::PgConnection,
+    link_id: Uuid,
+) -> Result<u64, EmailLinksError> {
+    Ok(sqlx::query!(
+        "DELETE FROM email_links WHERE id = $1 AND deleting_at IS NOT NULL",
+        link_id
+    )
+    .execute(conn)
+    .await?
+    .rows_affected())
 }

@@ -5,6 +5,7 @@ pub(crate) mod worker;
 
 use email_backfill_core::BackfillJobStore;
 use email_backfill_outbound::PgBackfillJobStore;
+use email_links_core::ports::LinkReads;
 use email_types::service::{
     backfill::{
         BackfillJob, BackfillJobStatus, BackfillOperation, BackfillPubsubMessage, InitPayload,
@@ -72,7 +73,9 @@ impl BackfillJobRepository for PgBackfillJobs {
     }
 
     async fn inbox(&self, link: Uuid) -> Result<Option<Link>, Self::Err> {
-        Ok(email_db_client::links::get::fetch_link_by_id(&self.0, link).await?)
+        Ok(email_links_outbound::PgEmailLinks::new(self.0.clone())
+            .link_by_id(link)
+            .await?)
     }
 
     async fn insert(

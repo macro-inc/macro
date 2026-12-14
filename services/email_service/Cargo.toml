@@ -142,6 +142,8 @@ email_db_client = { workspace = true }
 email_inbox_state_core = { workspace = true }
 email_inbox_state_outbound = { workspace = true }
 email_service_rpc = { workspace = true }
+email_links_core = { workspace = true }
+email_links_outbound = { workspace = true }
 email_sfs_mappings_core = { workspace = true }
 email_sfs_mappings_outbound = { workspace = true }
 email_thread_summary_core = { workspace = true }

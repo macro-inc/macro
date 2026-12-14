@@ -1,18 +1,21 @@
+//! Where a Gmail link's incremental sync resumes.
+
 use doppleganger::Mirror;
 use email_types::gmail::history::{GmailHistory, GmailHistoryDb};
 use sqlx::PgPool;
 use sqlx::types::Uuid;
 
-use crate::links::types::DbUserProvider;
+use crate::error::EmailLinksError;
+use crate::types::DbUserProvider;
 
 #[tracing::instrument(skip(pool, email_address), err)]
-pub async fn fetch_history_id_for_link(
+pub(crate) async fn fetch_history_id_for_link(
     pool: &PgPool,
     email_address: &str,
     provider: email_types::service::link::UserProvider,
-) -> anyhow::Result<Option<String>> {
+) -> Result<Option<String>, EmailLinksError> {
     if email_address.is_empty() {
-        anyhow::bail!("Email address cannot be empty");
+        return Err(EmailLinksError::Empty("Email address"));
     }
 
     let normalized_email = email_address.to_lowercase();
@@ -35,12 +38,14 @@ pub async fn fetch_history_id_for_link(
     Ok(result.map(|r| r.history_id))
 }
 
+/// Stores the history id a Gmail link's next incremental sync starts from,
+/// through the caller's pool, connection or transaction.
 #[tracing::instrument(skip(executor), err)]
 pub async fn upsert_gmail_history<'e, E>(
     executor: E,
     link_id: Uuid,
     history_id: &str,
-) -> anyhow::Result<()>
+) -> Result<(), EmailLinksError>
 where
     E: sqlx::Executor<'e, Database = sqlx::Postgres>,
 {

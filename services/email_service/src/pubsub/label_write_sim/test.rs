@@ -7,6 +7,7 @@ use super::wiring;
 use super::world::{
     INBOX, MESSAGES, STARRED, THREADS, UNREAD, WORK, World, on_worker_stacks, owner,
 };
+use email_links_core::ports::LinkReads;
 use email_thread_id::EmailThreadId;
 use sqlx::PgPool;
 
@@ -335,7 +336,8 @@ scenario!(
         sim.act(Action::Archive(T1, true), false).await.unwrap();
         sim.deliver_all(Queue::Ops, Reply::RateLimited).await;
         let backfill = sim.world.backfill.clone();
-        let link = email_db_client::links::get::fetch_link_by_id(&sim.world.db, sim.world.link_id)
+        let link = email_links_outbound::PgEmailLinks::new(sim.world.db.clone())
+            .link_by_id(sim.world.link_id)
             .await
             .unwrap()
             .unwrap();
@@ -646,7 +648,8 @@ async fn crossing_bulk_writes_each_send_where_they_are_newest_and_fall_back_on_r
     };
     let archive = write(false, archive, [M1A, M1B, M1C, M2A, M2B]);
     let unarchive = write(true, unarchive, [M2A, M2B, M1A, M1B, M1C]);
-    let link = email_db_client::links::get::fetch_link_by_id(&sim.world.db, sim.world.link_id)
+    let link = email_links_outbound::PgEmailLinks::new(sim.world.db.clone())
+        .link_by_id(sim.world.link_id)
         .await
         .unwrap()
         .unwrap();

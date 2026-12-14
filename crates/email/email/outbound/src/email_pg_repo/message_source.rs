@@ -1,5 +1,7 @@
 use super::EmailPgRepo;
 use email_core::{draft_attachments::AttachmentError, mailbox::MailboxKey, message_source::*};
+use email_links_core::ports::LinkReads;
+use email_links_outbound::PgEmailLinks;
 use uuid::Uuid;
 fn failed<E>(_: E) -> AttachmentError {
     AttachmentError::Infrastructure
@@ -22,7 +24,8 @@ impl MessageSourceRepository for EmailPgRepo {
         else {
             return Ok(None);
         };
-        let link = email_db_client::links::get::fetch_link_by_id(&self.pool, row.link_id)
+        let link = PgEmailLinks::new(self.pool.clone())
+            .link_by_id(row.link_id)
             .await
             .map_err(failed)?
             .ok_or(AttachmentError::NotFound)?;

@@ -6,6 +6,7 @@ use agent_session_core::search::AgentSessionSearchMetadataService;
 use calendar_events_core::ports::CalendarEventLabelReader;
 use channels_outbound::pg_channel_search::PgChannelSearch;
 use crm_core::search_service::CrmSearchService;
+use email_links_outbound::PgEmailLinks;
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use favorites_outbound::pg_favorites_repo::PgFavoritesRepo;
@@ -61,6 +62,7 @@ where
     type Emails = EmailSearchPgSource;
     type Correspondents = EmailCorrespondentsPgSource;
     type OperatorNames = OperatorNamesPgSource;
+    type EmailLinks = PgEmailLinks;
     type AgentSessions = AgentSessionSearchMetadataSource;
     type Channels = PgChannelSearch;
     type ChannelMessages = PgChannelMessageSearch;
@@ -107,6 +109,10 @@ where
             people: self.people_names.clone(),
             calendar: self.calendar_event_labels.clone(),
         }
+    }
+
+    fn email_links(&self) -> PgEmailLinks {
+        PgEmailLinks::new((*self.db).clone())
     }
 
     fn agent_sessions(&self) -> AgentSessionSearchMetadataSource {

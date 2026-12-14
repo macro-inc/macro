@@ -1,3 +1,5 @@
+//! Row shapes of `email_links`.
+
 use chrono::{DateTime, Utc};
 use doppleganger::Doppleganger;
 use email_types::service::link::UserProvider;
@@ -7,7 +9,8 @@ use sqlx::{Type, types::Uuid};
 #[derive(Type, Debug, Clone, Copy, Doppleganger)]
 #[sqlx(type_name = "email_user_provider_enum", rename_all = "UPPERCASE")]
 #[dg(backward = email_types::email::service::link::UserProvider)]
-pub enum DbUserProvider {
+pub(crate) enum DbUserProvider {
+    /// Gmail.
     Gmail,
     /// Microsoft Outlook and Microsoft 365.
     Outlook,
@@ -15,29 +18,19 @@ pub enum DbUserProvider {
     Imap,
 }
 
-impl DbUserProvider {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            DbUserProvider::Gmail => "GMAIL",
-            DbUserProvider::Outlook => "OUTLOOK",
-            DbUserProvider::Imap => "IMAP",
-        }
-    }
-}
-
 #[derive(Debug, Clone)]
-pub struct DbLink {
-    pub id: Uuid,
-    pub macro_id: String,
-    pub fusionauth_user_id: String,
-    pub email_address: String,
-    pub provider: DbUserProvider,
-    pub is_sync_active: bool,
-    pub is_primary: bool,
-    pub needs_reauth: bool,
-    pub last_sync_error_at: Option<DateTime<Utc>>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+pub(crate) struct DbLink {
+    pub(crate) id: Uuid,
+    pub(crate) macro_id: String,
+    pub(crate) fusionauth_user_id: String,
+    pub(crate) email_address: String,
+    pub(crate) provider: DbUserProvider,
+    pub(crate) is_sync_active: bool,
+    pub(crate) is_primary: bool,
+    pub(crate) needs_reauth: bool,
+    pub(crate) last_sync_error_at: Option<DateTime<Utc>>,
+    pub(crate) created_at: DateTime<Utc>,
+    pub(crate) updated_at: DateTime<Utc>,
 }
 
 impl From<email_types::email::service::link::Link> for DbLink {

@@ -12,7 +12,7 @@ use sqlx::{Pool, Postgres};
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn upsert_link_in_transaction_persists_divergent_ids(
     pool: Pool<Postgres>,
-) -> anyhow::Result<()> {
+) -> Result<(), rootcause::Report> {
     let child_macro_id = "macro|child@personal.test";
     let primary_fusion_id = "11111111-1111-1111-1111-111111111111";
     let child_email = "child@personal.test";
@@ -37,7 +37,7 @@ async fn upsert_link_in_transaction_persists_divergent_ids(
 
     // Invisible outside the transaction until commit.
     assert!(
-        crate::links::get::fetch_link_by_id(&pool, inserted.id)
+        crate::reads::fetch_link_by_id(&pool, inserted.id)
             .await?
             .is_none()
     );

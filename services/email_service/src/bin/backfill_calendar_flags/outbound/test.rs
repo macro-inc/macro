@@ -105,7 +105,7 @@ fn subscriber_filters_targets_strictly_even_under_trace() {
             "postgres://user:secret@db.example.com/macrodb"
         );
         tracing::trace!(
-            target: "email_db_client::links",
+            target: "email_links_outbound::reads",
             "macro|alice@example.com"
         );
     });

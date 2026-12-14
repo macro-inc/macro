@@ -2,6 +2,7 @@
 
 use super::persistence_error::InboxPersistenceError;
 use anyhow::Context;
+use email_links_core::ports::LinkReads;
 use email_types::{
     gmail::inbox_sync::{
         GmailMessagePayload, GooglePublicKeys, InboxSyncOperation, InboxSyncPubsubMessage,
@@ -62,11 +63,10 @@ impl InboxAddressLookup for PgPushInboxes {
         email_address: &str,
         provider: UserProvider,
     ) -> Result<Option<Uuid>, Self::Err> {
-        Ok(
-            email_db_client::links::get::fetch_link_by_email(&self.0, email_address, provider)
-                .await?
-                .map(|link| link.id),
-        )
+        Ok(email_links_outbound::PgEmailLinks::new(self.0.clone())
+            .link_by_email(email_address, provider)
+            .await?
+            .map(|link| link.id))
     }
 }
 

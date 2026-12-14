@@ -1,8 +1,10 @@
 //! Postgres persistence for message open tracking.
 use chrono::{DateTime, Utc};
 use email_core::read_receipts::{MessageReadReceipt, ReadReceiptRepository, ReadReceiptToken};
+use email_links_core::ports::InboxDirectory;
+use email_links_outbound::PgEmailLinks;
 use macro_user_id::user_id::MacroUserIdStr;
-use rootcause::{Report, prelude::IntoRootcause};
+use rootcause::Report;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -75,14 +77,12 @@ impl ReadReceiptRepository for ReadReceiptPgRepository {
 
     #[tracing::instrument(skip(self, user), err)]
     async fn accessible_inboxes(&self, user: &MacroUserIdStr<'_>) -> Result<Vec<Uuid>, Report> {
-        Ok(
-            email_db_client::links::get::fetch_inboxes_for_macro_id(&self.0, user.as_ref())
-                .await
-                .into_rootcause()?
-                .into_iter()
-                .map(|link| link.id)
-                .collect(),
-        )
+        Ok(PgEmailLinks::new(self.0.clone())
+            .accessible_inboxes(user.as_ref())
+            .await?
+            .into_iter()
+            .map(|link| link.id)
+            .collect())
     }
 
     #[tracing::instrument(skip(self, link_ids), err)]

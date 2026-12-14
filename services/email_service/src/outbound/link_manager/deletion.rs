@@ -10,6 +10,7 @@ use authentication_service_rpc::client::AuthRpcClient;
 use connection_gateway_client::client::ConnectionGatewayClient;
 use contacts_core::ports::ContactListIngress;
 use email_api_client_core::models::EmailApiError;
+use email_links_core::ports::{LinkHistory, LinkWrites};
 use email_types::{
     api::refresh::RefreshEmailEvent,
     service::{cache::TokenCacheKey, link::Link},
@@ -37,7 +38,9 @@ impl LinkDeletionRepository for PgLinkDeletion {
     type Connection = PromotedCleanup;
 
     async fn mark_link_deleting(&self, link: Uuid) -> anyhow::Result<()> {
-        email_db_client::links::delete::mark_link_deleting(&self.0, link).await
+        Ok(email_links_outbound::PgEmailLinks::new(self.0.clone())
+            .mark_deleting(link)
+            .await?)
     }
     async fn cancel_active_jobs(&self, link: Uuid) -> anyhow::Result<usize> {
         use email_backfill_core::BackfillJobStore;
@@ -47,7 +50,9 @@ impl LinkDeletionRepository for PgLinkDeletion {
             .map_err(crate::outbound::backfill_jobs::store_error)
     }
     async fn set_deleted_at(&self, link: Uuid, reason: &str) -> anyhow::Result<()> {
-        email_db_client::links_history::update::set_deleted_at(&self.0, link, reason).await
+        Ok(email_links_outbound::PgEmailLinks::new(self.0.clone())
+            .record_deleted(link, reason)
+            .await?)
     }
     async fn acquire(&self) -> Result<Self::Connection, Self::AcquireError> {
         self.0.acquire().await.map(PromotedCleanup)

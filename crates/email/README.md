@@ -21,10 +21,13 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`email_backfill`](email_backfill/AGENTS.md) | Part of the Email feature: backfill jobs, their initialization lease and their completion effects. |
 | [`email_backfill/core`](email_backfill/core/AGENTS.md) (package `email_backfill_core`) | Part of `email_backfill`: the `BackfillJobStore` port and the lease and completion rules. No I/O. |
 | [`email_backfill/outbound`](email_backfill/outbound/AGENTS.md) (package `email_backfill_outbound`) | Part of `email_backfill`: the Postgres job store. |
-| [`email_db_client`](email_db_client/AGENTS.md) | Part of the Email feature: SQLx access to MacroDB's email tables — messages, threads, contacts, labels, links, attachments and CRM cleanup — plus legacy ingestion helpers still to move into per-table families. |
+| [`email_db_client`](email_db_client/AGENTS.md) | Part of the Email feature: SQLx access to MacroDB's email tables — messages, threads, contacts, labels, attachments and CRM cleanup — plus legacy ingestion helpers still to move into per-table families. |
 | [`email_inbox_state`](email_inbox_state/AGENTS.md) | Part of the Email feature: per-inbox settings and contacts sync tokens. |
 | [`email_inbox_state/core`](email_inbox_state/core/AGENTS.md) (package `email_inbox_state_core`) | Part of `email_inbox_state`: the settings and sync token ports. No I/O. |
 | [`email_inbox_state/outbound`](email_inbox_state/outbound/AGENTS.md) (package `email_inbox_state_outbound`) | Part of `email_inbox_state`: the Postgres store. |
+| [`email_links`](email_links/AGENTS.md) | Part of the Email feature: connected inboxes (`email_links`), their history and Gmail history cursors. |
+| [`email_links/core`](email_links/core/) (package `email_links_core`) | Part of `email_links`: the ports and read models. No I/O. |
+| [`email_links/outbound`](email_links/outbound/) (package `email_links_outbound`) | Part of `email_links`: `PgEmailLinks` and the transaction-scoped link writes over Postgres. |
 | [`email_reply_writer`](email_reply_writer/AGENTS.md) | Part of Email: writes Mail's Draft reply with a model, hosted by the agent harness (plan check, metering). |
 | [`email_reply_writer/core`](email_reply_writer/core/) (package `email_reply_writer_core`) | Part of `email_reply_writer`: the writer service, model choice and prompt. No I/O. |
 | [`email_reply_writer/inbound`](email_reply_writer/inbound/) (package `email_reply_writer_inbound`) | Part of `email_reply_writer`: the internal `POST /email_reply/draft` route. |

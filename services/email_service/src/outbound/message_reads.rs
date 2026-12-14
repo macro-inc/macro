@@ -1,6 +1,7 @@
 //! Existing synced-mail queries, with their results and errors left intact.
 
 use email_core::message_reads::MessageReadRepository;
+use email_links_core::ports::{InboxDirectory, LinkReads};
 use email_types::service::message::{MessageSenderInfo, ParsedMessage, ThreadHistoryInfo};
 use std::collections::HashMap;
 use uuid::Uuid;
@@ -50,21 +51,21 @@ impl MessageReadRepository for PgMessageReads {
     }
 
     async fn readable_inbox_ids(&self, caller: &str) -> Result<Vec<Uuid>, Self::Err> {
-        Ok(
-            email_db_client::links::get::fetch_inboxes_for_macro_id(&self.0, caller)
-                .await?
-                .into_iter()
-                .map(|link| link.id)
-                .collect(),
-        )
+        Ok(email_links_outbound::PgEmailLinks::new(self.0.clone())
+            .accessible_inboxes(caller)
+            .await
+            .map_err(anyhow::Error::from)?
+            .into_iter()
+            .map(|link| link.id)
+            .collect())
     }
 
     async fn newest_owned_inbox(&self, caller: &str) -> Result<Option<Uuid>, Self::Err> {
-        Ok(
-            email_db_client::links::get::fetch_link_by_macro_id(&self.0, caller)
-                .await?
-                .map(|link| link.id),
-        )
+        Ok(email_links_outbound::PgEmailLinks::new(self.0.clone())
+            .link_by_macro_id(caller)
+            .await
+            .map_err(anyhow::Error::from)?
+            .map(|link| link.id))
     }
 
     async fn senders(

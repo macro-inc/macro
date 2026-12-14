@@ -1,4 +1,5 @@
 use crate::api::search::simple::SearchError;
+use email_links_core::ports::InboxDirectory;
 use item_filters::CalendarEventFilters;
 use search_service_core::adapters::SearchAdapters;
 use search_types::calendar_event::CalendarEventSearchScope;
@@ -54,9 +55,12 @@ pub(in crate::api::search) async fn filter_calendar_events<Adapters: SearchAdapt
 
     let response = match scope {
         CalendarEventSearchScope::Own => {
-            let inboxes = email_db_client::links::get::fetch_inboxes_for_macro_id(&ctx.db, user_id)
+            let inboxes = ctx
+                .adapters
+                .email_links()
+                .accessible_inboxes(user_id)
                 .await
-                .map_err(SearchError::InternalError)?;
+                .map_err(|error| SearchError::InternalError(error.into()))?;
             FilterCalendarEventResponse {
                 calendar_event_ids,
                 link_ids: inboxes.iter().map(|l| l.id.to_string()).collect(),

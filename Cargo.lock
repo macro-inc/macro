@@ -4214,7 +4214,8 @@ dependencies = [
  "document_storage_rpc",
  "doppler-config",
  "email_core",
- "email_db_client",
+ "email_links_core",
+ "email_links_outbound",
  "email_outbound",
  "email_service_rpc",
  "email_types",
@@ -6467,7 +6468,8 @@ dependencies = [
  "doppler-config",
  "email_api_client_core",
  "email_api_client_outbound",
- "email_db_client",
+ "email_links_core",
+ "email_links_outbound",
  "email_types",
  "email_utils",
  "google_token",
@@ -11514,13 +11516,13 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "chrono",
- "doppleganger",
+ "email_links_core",
+ "email_links_outbound",
  "email_types",
  "email_utils",
  "futures",
  "item_filters",
  "macro_db_migrator",
- "macro_user_id",
  "macro_uuid",
  "serde_json",
  "sqlx",
@@ -11742,6 +11744,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "email_links_core"
+version = "0.1.0"
+dependencies = [
+ "email_types",
+ "macro_user_id",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "email_links_outbound"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "doppleganger",
+ "email_links_core",
+ "email_types",
+ "macro_db_migrator",
+ "macro_user_id",
+ "macro_uuid",
+ "rootcause",
+ "sqlx",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "email_outbound"
 version = "0.1.0"
 dependencies = [
@@ -11761,6 +11793,8 @@ dependencies = [
  "email_api_client_outbound",
  "email_core",
  "email_db_client",
+ "email_links_core",
+ "email_links_outbound",
  "email_thread_summary_core",
  "email_thread_summary_outbound",
  "email_types",
@@ -11963,6 +11997,8 @@ dependencies = [
  "email_inbound",
  "email_inbox_state_core",
  "email_inbox_state_outbound",
+ "email_links_core",
+ "email_links_outbound",
  "email_outbound",
  "email_service_rpc",
  "email_sfs_mappings_core",
@@ -26106,6 +26142,7 @@ dependencies = [
  "channels_core",
  "chrono",
  "crm_core",
+ "email_links_core",
  "entity_access_core",
  "futures",
  "item_filters",
@@ -26141,6 +26178,7 @@ dependencies = [
  "crm_core",
  "document_sub_type",
  "email_db_client",
+ "email_links_core",
  "email_thread_summary_core",
  "email_types",
  "entity_access_core",
@@ -26193,6 +26231,8 @@ dependencies = [
  "contacts_core",
  "crm_core",
  "email_db_client",
+ "email_links_core",
+ "email_links_outbound",
  "entity_access_core",
  "entity_access_outbound",
  "entity_kind",
@@ -26362,6 +26402,8 @@ dependencies = [
  "dotenvy",
  "email_core",
  "email_db_client",
+ "email_links_core",
+ "email_links_outbound",
  "email_outbound",
  "email_types",
  "email_utils",

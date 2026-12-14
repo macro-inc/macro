@@ -3,6 +3,7 @@
 use crate::composition::workers::CrmServiceType;
 use chrono::{DateTime, Utc};
 use email_db_client::crm_cleanup::{candidates, job};
+use email_links_core::ports::LinkReads;
 use email_types::service::{
     crm_cleanup::{
         CrmCleanupCandidate, CrmCleanupJob, CrmCleanupJobStatus, CrmCleanupOperation,
@@ -65,7 +66,9 @@ impl CleanupCandidates for PgCrmCleanup {
 
 impl CleanupMailbox for PgCrmCleanup {
     async fn fetch_link_by_id(&self, link: Uuid) -> anyhow::Result<Option<Link>> {
-        email_db_client::links::get::fetch_link_by_id(&self.0, link).await
+        Ok(email_links_outbound::PgEmailLinks::new(self.0.clone())
+            .link_by_id(link)
+            .await?)
     }
     async fn link_has_any_message_with(&self, link: Uuid, email: &str) -> anyhow::Result<bool> {
         email_db_client::contacts::get::link_has_any_message_with(&self.0, link, email).await

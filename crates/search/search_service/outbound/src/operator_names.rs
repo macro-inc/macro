@@ -3,6 +3,8 @@
 //! names through the directory the app composes ([`SearchPeopleNames`]), and
 //! the caller's own organizers through the calendar's reader.
 
+use email_links_core::ports::InboxDirectory;
+use email_links_outbound::PgEmailLinks;
 use std::sync::Arc;
 
 use calendar_events_core::ports::CalendarEventLabelReader;
@@ -84,10 +86,10 @@ impl OperatorNameSource for OperatorNamesPgSource {
         &self,
         user: &MacroUserId<Lowercase<'_>>,
     ) -> Result<Vec<InboxAddress>, Report> {
-        let links =
-            email_db_client::links::get::fetch_inboxes_for_macro_id(&self.db, user.as_ref())
-                .await
-                .map_err(|error| rootcause::report!("{error:#}"))?;
+        let links = PgEmailLinks::new((*self.db).clone())
+            .accessible_inboxes(user.as_ref())
+            .await
+            .map_err(|error| rootcause::Report::new(error).into_dynamic())?;
         Ok(links
             .into_iter()
             .map(|link| InboxAddress {

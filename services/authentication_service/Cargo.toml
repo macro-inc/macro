@@ -61,7 +61,8 @@ email_service_rpc = { workspace = true }
 sfs_types = { workspace = true }
 static_file_service_client = { workspace = true }
 agent_credentials = { workspace = true, features = ["postgres"] }
-email_db_client = { workspace = true }
+email_links_core = { workspace = true }
+email_links_outbound = { workspace = true }
 email_validator = { workspace = true }
 entity_access_outbound = { workspace = true, default-features = true }
 fusionauth = { workspace = true }

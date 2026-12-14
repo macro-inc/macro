@@ -1,4 +1,5 @@
 use super::*;
+use email_links_core::ports::LinkReads;
 use email_types::gmail::gmail_ops::ModifyMessageLabelsPayload;
 use email_types::gmail::gmail_ops::{GmailMessageRef, ModifyMessageLabelsBatchPayload};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -107,7 +108,8 @@ async fn thread_state(pool: &PgPool) -> (bool, bool) {
 }
 
 async fn link(pool: &PgPool) -> Link {
-    email_db_client::links::get::fetch_link_by_id(pool, Uuid::from_u128(0xa1))
+    email_links_outbound::PgEmailLinks::new(pool.clone())
+        .link_by_id(Uuid::from_u128(0xa1))
         .await
         .unwrap()
         .unwrap()

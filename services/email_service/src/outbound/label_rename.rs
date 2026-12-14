@@ -1,6 +1,7 @@
 //! Label rename adapters reuse mailbox access and the inbox-sync catalog.
 use email_api_client_core::models::EmailApiError;
 use email_core::mailbox::{MailboxError, label_rename::*, settings::MailboxSettingsRepository};
+use email_links_core::ports::LinkReads;
 use email_types::service::label::Label;
 use feature_flags_core::FeatureFlags;
 use feature_flags_outbound::FeatureFlagsClient;
@@ -70,7 +71,8 @@ impl LabelRenameAccess for PgLabelRenameAccess {
         link: Uuid,
     ) -> Result<LabelRenameInbox, MailboxError> {
         let mailbox = self.mailbox.accessible(actor, link).await?;
-        let link = email_db_client::links::get::fetch_link_by_id(&self.db, link)
+        let link = email_links_outbound::PgEmailLinks::new(self.db.clone())
+            .link_by_id(link)
             .await
             .map_err(|_| MailboxError::Persistence)?
             .ok_or(EmailApiError::NotFound)?;

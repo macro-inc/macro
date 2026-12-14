@@ -4,7 +4,8 @@
 use std::sync::Arc;
 
 use email_db_client::contacts::get::fetch_contact_names_by_link_ids_and_emails;
-use email_db_client::links::get::fetch_search_inboxes_for_macro_id;
+use email_links_core::ports::InboxDirectory;
+use email_links_outbound::PgEmailLinks;
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use opensearch_client::OpensearchClient;
 use opensearch_types::search::emails::{
@@ -30,7 +31,8 @@ impl EmailCorrespondentSource for EmailCorrespondentsPgSource {
         &self,
         user: &MacroUserId<Lowercase<'_>>,
     ) -> Result<Vec<SearchInbox>, Report> {
-        let links = fetch_search_inboxes_for_macro_id(&self.db, user.as_ref())
+        let links = PgEmailLinks::new((*self.db).clone())
+            .search_inboxes(user.as_ref())
             .await
             .map_err(|error| rootcause::report!("{error:#}"))?;
         Ok(links

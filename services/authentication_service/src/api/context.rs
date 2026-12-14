@@ -358,6 +358,8 @@ pub(crate) struct ApiContext {
     pub mobile_welcome_email_claims:
         onboarding_outbound::pg_mobile_welcome_email_claims::PgMobileWelcomeEmailClaims,
     pub email_service_client: Arc<email_outbound::EmailServiceHttpClient>,
+    /// Reads connected inboxes (`email_links`).
+    pub email_links: email_links_outbound::PgEmailLinks,
     pub ses_client: Arc<ses_client::Ses>,
     pub notification_ingress_service: Arc<NotificationIngressType>,
     pub sqs_client: Arc<sqs_client::SQS>,

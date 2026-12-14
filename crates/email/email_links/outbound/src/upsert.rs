@@ -1,8 +1,12 @@
+//! Connecting an inbox: its link row and default settings, in the caller's
+//! transaction.
+
 use doppleganger::Mirror;
 use email_types::email::service;
 use sqlx::types::Uuid;
 
-use crate::links::types::DbUserProvider;
+use crate::error::EmailLinksError;
+use crate::types::DbUserProvider;
 
 #[cfg(test)]
 mod test;
@@ -15,7 +19,7 @@ struct LinkId {
 /// Upserts a link record with the provided Link struct.
 /// If a record with matching fusionauth_user_id, email_address, and provider already exists,
 /// updates the existing record with values from the provided Link.
-/// Returns the ID of the inserted or updated link and a boolean indicating if a new record was created.
+/// Returns the link as stored: its id and `is_primary` come from the row.
 ///
 /// Fails when the existing record is being deleted: reviving it would resume sync on a link
 /// whose data is mid-purge. Once the purge removes the row, a retry inserts a fresh link.
@@ -23,9 +27,9 @@ struct LinkId {
 pub async fn upsert_link(
     conn: &mut sqlx::PgConnection,
     service_link: service::link::Link,
-) -> anyhow::Result<service::link::Link> {
+) -> Result<service::link::Link, EmailLinksError> {
     if service_link.fusionauth_user_id.is_empty() {
-        anyhow::bail!("FusionAuth User ID cannot be empty");
+        return Err(EmailLinksError::Empty("FusionAuth User ID"));
     }
 
     let service::link::Link {
@@ -69,9 +73,7 @@ pub async fn upsert_link(
         .await?;
 
     let Some(result) = result else {
-        anyhow::bail!(
-            "email link for {fusionauth_user_id} is being deleted; retry once it is gone"
-        );
+        return Err(EmailLinksError::BeingDeleted { fusionauth_user_id });
     };
 
     let service_link = service::link::Link {

@@ -4,11 +4,13 @@ use super::PgMailboxSync;
 use email_core::mailbox::link_manager::purge::{
     LinkPurgeRepository, LinkPurgeTransaction, PurgeContact, PurgeMessage,
 };
-use email_db_client::links::delete;
+use email_links_core::ports::LinkWrites;
+use email_links_outbound::PgEmailLinks;
 use sqlx::{Postgres, Transaction};
 use std::num::NonZeroU32;
 use uuid::Uuid;
 
+mod statements;
 #[cfg(test)]
 mod test;
 
@@ -18,10 +20,12 @@ pub struct PgLinkPurgeTransaction(Transaction<'static, Postgres>);
 impl LinkPurgeRepository for PgMailboxSync {
     type Transaction = PgLinkPurgeTransaction;
     async fn mark_link_deleting(&self, link_id: Uuid) -> anyhow::Result<()> {
-        delete::mark_link_deleting(&self.db, link_id).await
+        Ok(PgEmailLinks::new(self.db.clone())
+            .mark_deleting(link_id)
+            .await?)
     }
     async fn begin_batch(&self, link_id: Uuid) -> anyhow::Result<Self::Transaction> {
-        delete::begin_purge_batch(&self.db, link_id)
+        statements::begin_purge_batch(&self.db, link_id)
             .await
             .map(PgLinkPurgeTransaction)
     }
@@ -35,7 +39,7 @@ impl LinkPurgeTransaction for PgLinkPurgeTransaction {
         limit: NonZeroU32,
     ) -> anyhow::Result<Vec<PurgeMessage>> {
         Ok(
-            delete::select_purge_messages(&mut self.0, link_id, thread_cursor, limit)
+            statements::select_purge_messages(&mut self.0, link_id, thread_cursor, limit)
                 .await?
                 .into_iter()
                 .map(|row| PurgeMessage {
@@ -46,43 +50,43 @@ impl LinkPurgeTransaction for PgLinkPurgeTransaction {
         )
     }
     async fn delete_message_labels(&mut self, ids: &[Uuid]) -> anyhow::Result<()> {
-        delete::delete_message_labels(&mut self.0, ids)
+        statements::delete_message_labels(&mut self.0, ids)
             .await
             .map(|_| ())
     }
     async fn delete_message_recipients(&mut self, ids: &[Uuid]) -> anyhow::Result<()> {
-        delete::delete_message_recipients(&mut self.0, ids)
+        statements::delete_message_recipients(&mut self.0, ids)
             .await
             .map(|_| ())
     }
     async fn detach_message_files(&mut self, ids: &[Uuid]) -> anyhow::Result<()> {
-        delete::detach_message_files(&mut self.0, ids)
+        statements::detach_message_files(&mut self.0, ids)
             .await
             .map(|_| ())
     }
     async fn delete_message_attachments(&mut self, ids: &[Uuid]) -> anyhow::Result<()> {
-        delete::delete_message_attachments(&mut self.0, ids)
+        statements::delete_message_attachments(&mut self.0, ids)
             .await
             .map(|_| ())
     }
     async fn delete_scheduled_messages(&mut self, ids: &[Uuid]) -> anyhow::Result<()> {
-        delete::delete_scheduled_messages(&mut self.0, ids)
+        statements::delete_scheduled_messages(&mut self.0, ids)
             .await
             .map(|_| ())
     }
     async fn delete_message_rows(&mut self, ids: &[Uuid]) -> anyhow::Result<u64> {
-        delete::delete_message_rows(&mut self.0, ids).await
+        statements::delete_message_rows(&mut self.0, ids).await
     }
     async fn delete_thread_history(&mut self, link_id: Uuid, ids: &[Uuid]) -> anyhow::Result<()> {
-        delete::delete_thread_history(&mut self.0, link_id, ids)
+        statements::delete_thread_history(&mut self.0, link_id, ids)
             .await
             .map(|_| ())
     }
     async fn delete_thread_rows(&mut self, link_id: Uuid, ids: &[Uuid]) -> anyhow::Result<u64> {
-        delete::delete_thread_rows(&mut self.0, link_id, ids).await
+        statements::delete_thread_rows(&mut self.0, link_id, ids).await
     }
     async fn threads(&mut self, link_id: Uuid, limit: NonZeroU32) -> anyhow::Result<Vec<Uuid>> {
-        delete::select_purge_threads(&mut self.0, link_id, limit).await
+        statements::select_purge_threads(&mut self.0, link_id, limit).await
     }
     async fn contacts(
         &mut self,
@@ -91,7 +95,7 @@ impl LinkPurgeTransaction for PgLinkPurgeTransaction {
         limit: NonZeroU32,
     ) -> anyhow::Result<Vec<PurgeContact>> {
         Ok(
-            delete::select_purge_contacts(&mut self.0, link_id, email_cursor, limit)
+            statements::select_purge_contacts(&mut self.0, link_id, email_cursor, limit)
                 .await?
                 .into_iter()
                 .map(|row| PurgeContact {
@@ -102,10 +106,10 @@ impl LinkPurgeTransaction for PgLinkPurgeTransaction {
         )
     }
     async fn delete_contact_rows(&mut self, ids: &[Uuid]) -> anyhow::Result<u64> {
-        delete::delete_contact_rows(&mut self.0, ids).await
+        statements::delete_contact_rows(&mut self.0, ids).await
     }
     async fn delete_marked_link(&mut self, link_id: Uuid) -> anyhow::Result<u64> {
-        let deleted = delete::delete_marked_link(&mut self.0, link_id).await?;
+        let deleted = email_links_outbound::delete_marked_link(&mut self.0, link_id).await?;
         // The removal finished, so nothing sends its delete again. After the
         // link's own row: a sweep that queued one waits on that row's lock.
         if deleted > 0 {

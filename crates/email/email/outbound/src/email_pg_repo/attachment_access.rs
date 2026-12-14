@@ -1,5 +1,7 @@
 use super::EmailPgRepo;
 use email_core::{attachment_access::*, draft_attachments::AttachmentError, mailbox::MailboxKey};
+use email_links_core::ports::LinkReads;
+use email_links_outbound::PgEmailLinks;
 use uuid::Uuid;
 fn failed<E>(_: E) -> AttachmentError {
     AttachmentError::Infrastructure
@@ -10,7 +12,8 @@ impl AttachmentReadRepository for EmailPgRepo {
         id: Uuid,
     ) -> Result<Option<AttachmentReadRecord>, AttachmentError> {
         let Some(row)=sqlx::query!("SELECT a.message_id,m.thread_id,m.link_id,l.sync_generation,l.grant_generation FROM email_attachments a JOIN email_messages m ON m.id = a.message_id JOIN email_links l ON l.id = m.link_id WHERE a.id = $1",id).fetch_optional(&self.pool).await.map_err(failed)? else {return Ok(None)};
-        let link = email_db_client::links::get::fetch_link_by_id(&self.pool, row.link_id)
+        let link = PgEmailLinks::new(self.pool.clone())
+            .link_by_id(row.link_id)
             .await
             .map_err(failed)?
             .ok_or(AttachmentError::NotFound)?;
