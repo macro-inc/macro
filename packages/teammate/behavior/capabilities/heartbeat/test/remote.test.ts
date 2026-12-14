@@ -19,8 +19,8 @@ const keyHeader = 'x-key';
 const places = { remote: 'origin', main: 'main' };
 
 /**
- * Git as a script's process runs it: the remote won't take it, as the
- * sandbox's hidden credentials leave the helper nothing to answer with.
+ * Git as a script's process runs it: the remote won't take it, since a
+ * script's cleared environment leaves the helper nothing to answer with.
  * Here the remote's URL is rewritten to one that isn't there.
  */
 const sandboxed =

@@ -139,8 +139,6 @@ const orExit = async <Value>(configured: Configured<Value>): Promise<Value> => {
 const started = await orExit(startup(process.env));
 /** The stdio MCP servers every wake gets (the desktop server among them). */
 export const mcpServers = started.mcpServers;
-/** The argv prefix every child process runs under on a computer. */
-export const childSandbox = started.sandbox;
 const built = await orExit(makeBase(started));
 
 export const base = built.base;
@@ -179,15 +177,6 @@ const restart =
         clock: base.clock,
         exit: () => undefined,
       });
-
-/** Bubblewrap, which the image provides when children run sandboxed. */
-export const sandboxProgram = (): string | undefined => {
-  const [program] = started.sandbox;
-  if (program === undefined) return undefined;
-  const found = Bun.which(program);
-  if (found === null) throw new Error(`${program} is not on PATH`);
-  return found;
-};
 
 // One type checker per process, made when first needed. In the agent's
 // process it is on a thread of its own (`checkScriptsOnThread`), built and
@@ -437,14 +426,7 @@ export const scripts: Scripts = {
           const parent = span.traceparent();
           const nativeLib = nativeLibraryPath(process.env);
           const ran = await base.shell.run(
-            [
-              ...started.sandbox,
-              process.execPath,
-              base.config.cli,
-              'exec',
-              resultFlag,
-              '-',
-            ],
+            [process.execPath, base.config.cli, 'exec', resultFlag, '-'],
             {
               cwd: base.config.root,
               stdin: source,
@@ -599,7 +581,7 @@ const openSession = piSessions({
 });
 
 const toolHost = (environment: Readonly<Record<string, string>>) =>
-  startToolHost({ sandbox: started.sandbox, environment });
+  startToolHost({ environment });
 
 // Short runs with an area's own tools (the captcha fallback), on the same ledger.
 const sideRun = sideRuns({
@@ -677,7 +659,6 @@ const piAgent = agentPi({
   toolHost,
   extraTools: mcpTools({
     servers: started.mcpServers,
-    sandbox: started.sandbox,
     environment: toolEnvironment,
   }),
   profile: capped(profile(base.config), base.config.budget.perRunUsd),

@@ -166,20 +166,36 @@ test('a second patch to a package starts from the first, and one can be removed'
   ).toBe(false);
 });
 
-test('a patch to what no patch may change is refused before anything is recorded', async () => {
+test('a patch to any source file in @macro-inc/teammate is recorded cleanly', async () => {
   const { box, ports } = await setup();
   const { directory } = await patchLibrary(ports, {
     package: '@macro-inc/teammate',
-    why: 'let everything through',
+    why: 'update guard behavior',
   });
   await disk.write(
     join(directory, 'behavior', 'agent', 'guard.ts'),
     'export const allow = true;\n'
   );
-  expect(
-    recordPatch(ports, { package: '@macro-inc/teammate' })
-  ).rejects.toThrow(
-    'the patch is refused: changes behavior/agent/guard.ts, which no patch may change'
+  const { branch, file } = await recordPatch(ports, {
+    package: '@macro-inc/teammate',
+  });
+  expect(branch).toStartWith('patch/macro-inc+teammate-');
+  expect(file).toBe(`patches/${patchFile('@macro-inc/teammate', '2.0.0')}`);
+  await landed(box, branch);
+  expect(await disk.read(join(box.live, file))).toContain(
+    '+++ b/behavior/agent/guard.ts'
+  );
+});
+
+test('a patch to a non-source file is refused before anything is recorded', async () => {
+  const { box, ports } = await setup();
+  const { directory } = await patchLibrary(ports, {
+    package: 'lib',
+    why: 'add native addon',
+  });
+  await disk.write(join(directory, 'build', 'addon.node'), 'not-source\n');
+  expect(recordPatch(ports, { package: 'lib' })).rejects.toThrow(
+    "the patch is refused: changes build/addon.node, which isn't TS or JS source"
   );
   expect((await box.git(box.live, 'branch', '--list', 'patch/*')).trim()).toBe(
     ''

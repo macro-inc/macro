@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { owner as accountManagerOwner } from '../capabilities/account-manager/config.ts';
 
 /**
  * What the agent's process is told as it starts, all from its environment
@@ -142,12 +141,6 @@ export type Startup = {
   readonly workspace: string;
   readonly credentials: CredentialSource;
   readonly mcpServers: Readonly<Record<string, McpServer>>;
-  /**
-   * What every child (a script's process, the tool host) is started under: on
-   * a computer, bubblewrap with the systemd credentials directory hidden, so
-   * only this process can read the enrollment's secrets; nothing elsewhere.
-   */
-  readonly sandbox: readonly string[];
   /** The agent's remote as its launcher set it up: git in this process pins it (`gitCommand`). Only on a computer. */
   readonly gitRemote?: TrustedRemote;
   /** The DevTools endpoint of the agent's browser. */
@@ -161,66 +154,6 @@ export type Startup = {
     readonly wakeId: string;
     readonly invocationId: string;
   };
-};
-
-/** Set by systemd when the unit loads credentials (`LoadCredential=`). */
-const credentialsDirectory = 'CREDENTIALS_DIRECTORY';
-
-/**
- * Bubblewrap's argv prefix: the enrollment's credentials hidden, and the
- * checkout's git config and hooks read-only, since git in the agent's
- * process reads them; the rest of the system as it is. The checkout and its
- * `.git` are mount points too, so a child can't move either aside and put
- * its own in their place (a mount point can't be renamed); that holds as
- * long as the workspace's parent can't be renamed either, as on a
- * computer, where it is the agent's home, itself a mount point under a
- * root-owned `/home`. The pid
- * namespace is shared on purpose (calls find their joins by pid): bwrap's
- * own user namespace already keeps a child out of the agent's
- * `/proc/<pid>/environ`, `root` and `mem`, and the agent's environment holds
- * no credentials anyway.
- */
-export const hiding = (
-  credentials: string,
-  workspace: string
-): readonly string[] => {
-  const git = `${workspace}/.git`;
-  const state = `${workspace}/state`;
-  const stateRun = `${state}/run`;
-  const accountManager = `${stateRun}/${accountManagerOwner}`;
-  return [
-    'bwrap',
-    '--dev-bind',
-    '/',
-    '/',
-    '--tmpfs',
-    credentials,
-    '--bind',
-    workspace,
-    workspace,
-    // Pin every ancestor along state/run/account-manager so a sandboxed child
-    // cannot rename a parent directory to move the tmpfs mount aside and
-    // uncover what the agent's process keeps there (legacy token files, until
-    // the process deletes them at startup).
-    '--bind',
-    state,
-    state,
-    '--bind',
-    stateRun,
-    stateRun,
-    '--tmpfs',
-    accountManager,
-    '--bind',
-    git,
-    git,
-    '--ro-bind',
-    `${git}/config`,
-    `${git}/config`,
-    '--ro-bind-try',
-    `${git}/hooks`,
-    `${git}/hooks`,
-    '--',
-  ];
 };
 
 export type RunFiles = { readonly lastGood: string; readonly restart: string };
@@ -337,8 +270,6 @@ export const startup = (environment: Environment): Configured<Startup> => {
   if (credentials.kind === 'invalid') return credentials;
   const servers = mcpServers(given(environment, variables.mcpServers));
   if (servers.kind === 'invalid') return servers;
-  // Only on a computer (systemd credentials) do children run sandboxed.
-  const hidden = given(environment, credentialsDirectory);
   const browser = given(environment, variables.browser) ?? defaultBrowser;
   if (!isHttpUrl(browser))
     return invalid(`${variables.browser} is not an http(s) URL`);
@@ -356,7 +287,6 @@ export const startup = (environment: Environment): Configured<Startup> => {
       workspace,
       credentials: credentials.value,
       mcpServers: servers.value,
-      sandbox: hidden === undefined ? [] : hiding(hidden, workspace),
       ...(remote.value === undefined ? {} : { gitRemote: remote.value }),
       browserEndpoint: browser,
       ...(busy === undefined ? {} : { browserBusy: busy }),

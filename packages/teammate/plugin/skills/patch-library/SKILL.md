@@ -22,9 +22,7 @@ patch, so write each as if they will read it.
 - Find the bug in the library's source first (`node_modules/<package>/`,
   TypeScript for `@macro-inc/*`), and be sure the fix belongs there, not in
   your own code.
-- One patch per package, TS and JS source only, under 200 KB. A patch may
-  never change the guards, credentials or the relay, redaction, budget
-  enforcement, the vault, or patching itself: those are refused.
+- One patch per package, TS/JS/JSON/Markdown source only, under 200 KB.
 
 ## Write it
 

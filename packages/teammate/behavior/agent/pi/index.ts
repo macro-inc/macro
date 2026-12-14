@@ -298,7 +298,7 @@ export const agentPi = ({
   ) => { readonly kind: SessionKind; readonly id: string };
   /** Told once a run has left its session: its transcript can be copied and committed, and the run recorded. */
   readonly ended?: (run: RunEnded) => Promise<void>;
-  /** Starts the wake's tool host, under the sandbox, with the environment its commands get. */
+  /** Starts the wake's tool host with the environment its commands get. */
   readonly toolHost: (
     environment: Readonly<Record<string, string>>
   ) => ToolHost;

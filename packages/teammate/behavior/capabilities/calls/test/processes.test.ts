@@ -5,7 +5,7 @@ import { joinEnvironment, startJoin } from '../context/processes.ts';
 /** The agent's repository: a join runs its `bin/agent`. */
 const root = '/repo';
 
-test("a call's process starts under the agent's sandbox, so its brain can't read the enrollment's secrets", async () => {
+test("a call's process starts directly with piped logs and bin/agent joinCall", async () => {
   const started: (readonly string[])[] = [];
   const start = startJoin({
     shell: {
@@ -23,27 +23,10 @@ test("a call's process starts under the agent's sandbox, so its brain can't read
     },
     join,
     relayed: async () => ({}),
-    sandbox: [
-      'bwrap',
-      '--dev-bind',
-      '/',
-      '/',
-      '--tmpfs',
-      '/run/credentials',
-      '--',
-    ],
   });
   await start({ kind: 'channel', id: 'channel-1', callId: 'call-1' });
   const [argv = []] = started;
-  expect(argv.slice(0, 7)).toEqual([
-    'bwrap',
-    '--dev-bind',
-    '/',
-    '/',
-    '--tmpfs',
-    '/run/credentials',
-    '--',
-  ]);
+  expect(argv[0]).toBe('bash');
   const program = argv[argv.indexOf('joinCall') - 1] ?? '';
   expect(program).toBe(join(root, 'bin', 'agent'));
 });

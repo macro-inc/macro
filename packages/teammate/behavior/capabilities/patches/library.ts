@@ -294,9 +294,7 @@ export const recordPatch = async (
     new TextEncoder().encode(diff).length
   );
   const refused =
-    typeof inspected === 'string'
-      ? inspected
-      : refusal(meta.package, inspected);
+    typeof inspected === 'string' ? inspected : refusal(inspected);
   if (refused !== undefined)
     throw new Error(`the patch is refused: ${refused}`);
   const file = patchFile(meta.package, meta.version);

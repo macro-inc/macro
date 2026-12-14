@@ -200,7 +200,7 @@ const rig = async ({
         },
       }),
     sessions,
-    toolHost: (environment) => startToolHost({ sandbox: [], environment }),
+    toolHost: (environment) => startToolHost({ environment }),
     profile: () => ({
       budgetUsd,
       timeoutMs: 60_000,

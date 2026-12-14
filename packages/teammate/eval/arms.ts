@@ -113,8 +113,7 @@ const pi =
           join,
           now: () => Temporal.Now.instant().toString(),
         }),
-        // No sandbox: the eval's run has its own checkout and home, not a computer.
-        toolHost: (environment) => startToolHost({ sandbox: [], environment }),
+        toolHost: (environment) => startToolHost({ environment }),
         profile: () => inputs.profile,
         environment: inputs.environment,
         after: (milliseconds, run) => {

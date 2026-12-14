@@ -55,7 +55,7 @@ const agent = agentPi({
     join,
     now: () => Temporal.Now.instant().toString(),
   }),
-  toolHost: (environment) => startToolHost({ sandbox: [], environment }),
+  toolHost: (environment) => startToolHost({ environment }),
   profile: () => ({
     budgetUsd: 1,
     timeoutMs: 60_000,

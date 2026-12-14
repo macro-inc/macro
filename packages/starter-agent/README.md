@@ -170,7 +170,6 @@ agent's service.
 | `MUPPET_LAST_GOOD_FILE` | yes (`run`) | Written with HEAD after a healthy boot. |
 | `MUPPET_RESTART_FILE` | yes (`run`) | Touched once landed code is waiting and nothing is running; the image restarts the service. |
 | `MUPPET_MCP_SERVERS_JSON` | no | Stdio MCP servers for every wake (`{name: {command, args?, env?}}`). |
-| `CREDENTIALS_DIRECTORY` | set by systemd | Hidden from the model's tools and scripts with bubblewrap (`bwrap` on PATH). |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | no | Where spans go; none means none are exported. |
 | `OTEL_DEPLOYMENT_ENVIRONMENT` | no | The deployment spans are tagged with (`dev`, `prod`, `local`); `unset` without it. |
 | `OTEL_EXPORTER_OTLP_HEADERS` | no | Extra export headers (`key=value,…`); the image names the computer (`x-macro-computer-id`), for a per-computer limit at the intake once the id is signed. |

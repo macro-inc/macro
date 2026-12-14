@@ -72,19 +72,16 @@ const ready = (attributes: Attributes): boolean =>
 
 /**
  * Runs the desktop server's doctor as the server runs (its command and
- * environment, under the sandbox prefix every child gets) and says what it
- * found. A desktop that isn't ready yet is asked once more after
- * `doctorRetryMs`; `computer.desktop_doctor_runs` says how many it took.
+ * environment) and says what it found. A desktop that isn't ready yet is asked
+ * once more after `doctorRetryMs`; `computer.desktop_doctor_runs` says how
+ * many it took.
  */
 export const checkDesktop = async ({
   servers,
-  sandbox,
   shell,
   sleep,
 }: {
   readonly servers: Servers;
-  /** The argv prefix children run under (`Startup.sandbox`). */
-  readonly sandbox: readonly string[];
   readonly shell: Pick<Shell, 'run'>;
   readonly sleep: (milliseconds: number) => Promise<void>;
 }): Promise<Attributes> => {
@@ -92,7 +89,7 @@ export const checkDesktop = async ({
   if (server === undefined) return { 'computer.desktop_doctor': 'absent' };
   const once = async (): Promise<Attributes> => {
     try {
-      const ran = await shell.run([...sandbox, server.command, 'doctor'], {
+      const ran = await shell.run([server.command, 'doctor'], {
         env: server.env ?? {},
         timeoutMs: doctorTimeoutMs,
       });

@@ -8,12 +8,11 @@ import { agentGit, gitCommand } from '../repository.ts';
 import { type Sandbox, sandbox } from './sandbox.ts';
 
 /**
- * A script's process can write the checkout's `.git` (its config is
- * read-only in the sandbox on a computer, but git in the agent's process must
- * not depend on that). Here the agent's remote is served over HTTP behind
- * the token, the credential helper is the image's own (`git-credential-agent`,
- * which answers for the exact repo URL only), and the checkout's config is
- * what a hostile script would write.
+ * A script's process can write the checkout's `.git`, so git in the agent's
+ * process must not depend on the checkout's config. Here the agent's remote
+ * is served over HTTP behind the token, the credential helper is the image's
+ * own (`git-credential-agent`, which answers for the exact repo URL only), and
+ * the checkout's config is what a hostile script would write.
  */
 
 const token = 'the-repo-token';

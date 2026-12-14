@@ -64,7 +64,7 @@ Team admins and owners can read the repo with their Macro credential.
    `agent.env`, the agent service's systemd credential.
 4. **The launcher** clones the repo into the workspace, rewrites its
    `.git/config` from what git needs (the agent's git identity, the
-   exact-repo credential helper, `origin`), since a sandboxed script could
+   exact-repo credential helper, `origin`), since a script could
    write it, passes the runtime the remote URL and helper its git pins on
    the command line, links the selected runtime packages (muppet, the
    SDK and the template's locked dependencies), checks that the code needs no
@@ -107,8 +107,6 @@ The agent's process is the only one that holds its credentials.
   Macro's `ExecuteCode`) run in a `cli.ts exec` subprocess with a cleared
   environment. They reach Macro through a loopback relay in the agent process
   that adds the key, for HTTP calls and for the call speech WebSockets only.
-- **The model's tools and scripts** run under bubblewrap with the credentials
-  directory hidden, so a script that guesses the path finds nothing.
 - **Stdio MCP servers** (computer-use-linux) come from `MUPPET_MCP_SERVERS_JSON`.
 - **Connected apps** are reached through the `mcp` capability: one function
   set over the harness's `/teammates/me/connected-apps` routes, never a tool

@@ -22,7 +22,7 @@ After the root `bun install` and `bun run build` in `packages/sdk`:
   equal by a test: change the crate, then copy.
 - A new capability area gets `capabilities/<area>/index.ts` re-exporting
   `behavior/capabilities/<area>` (`test/capability-paths.test.ts`).
-- Scripts run under bwrap without credentials: fetch and push go through
+- Scripts run with a cleared environment: fetch and push go through
   `heartbeat.git`, the agent's own git only through `agentGit`, never by hand.
 - Read the agent's repository from `config.root`, never beside this package,
   which is read-only on a computer.

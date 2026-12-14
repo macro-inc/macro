@@ -1,12 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { tmpdir } from 'node:os';
 import { addresses } from '../addresses.ts';
-import { shell } from '../index.ts';
-import { output } from '../shell.ts';
 import {
   configured,
   exitCodes,
-  hiding,
   NotConfigured,
   runFiles,
   startFlushLimitMs,
@@ -31,7 +27,6 @@ describe('startup', () => {
           file: '/run/credentials/macro-agent.service/agent.env',
         },
         mcpServers: {},
-        sandbox: [],
         browserEndpoint: 'http://127.0.0.1:9223',
       },
     });
@@ -186,132 +181,6 @@ describe('startup', () => {
       });
     }
   });
-});
-
-describe('sandbox', () => {
-  const hosted = {
-    AGENT_WORKSPACE: '/w',
-    MUPPET_CREDENTIALS_FILE: '/run/credentials/macro-agent.service/agent.env',
-    CREDENTIALS_DIRECTORY: '/run/credentials/macro-agent.service',
-  };
-
-  test('under systemd credentials, children run in bubblewrap with the credentials hidden', () => {
-    const started = startup(hosted);
-    expect(started.kind === 'configured' && started.value.sandbox).toEqual([
-      'bwrap',
-      '--dev-bind',
-      '/',
-      '/',
-      '--tmpfs',
-      '/run/credentials/macro-agent.service',
-      '--bind',
-      '/w',
-      '/w',
-      '--bind',
-      '/w/state',
-      '/w/state',
-      '--bind',
-      '/w/state/run',
-      '/w/state/run',
-      '--tmpfs',
-      '/w/state/run/account-manager',
-      '--bind',
-      '/w/.git',
-      '/w/.git',
-      '--ro-bind',
-      '/w/.git/config',
-      '/w/.git/config',
-      '--ro-bind-try',
-      '/w/.git/hooks',
-      '/w/.git/hooks',
-      '--',
-    ]);
-  });
-
-  const bwrap = Bun.which('bwrap');
-  const usable =
-    bwrap !== null &&
-    Bun.spawnSync([bwrap, '--dev-bind', '/', '/', '--', 'true']).exitCode === 0;
-
-  test.skipIf(!usable)(
-    "a child can't write the checkout's git config or hooks, or move its .git aside, and still commits",
-    async () => {
-      const root = (
-        await output(shell, ['mktemp', '-d', `${tmpdir()}/hiding.XXXXXX`])
-      ).trim();
-      try {
-        const workspace = `${root}/workspace`;
-        const credentials = `${root}/credentials`;
-        await output(shell, ['mkdir', '-p', credentials]);
-        await Bun.write(`${credentials}/agent.env`, 'MACRO_REPO_TOKEN=t\n');
-        await output(shell, [
-          'mkdir',
-          '-p',
-          `${workspace}/state/run/account-manager/tokens`,
-        ]);
-        await Bun.write(
-          `${workspace}/state/run/account-manager/tokens/owner.json`,
-          '{"token":"mak_secret"}\n'
-        );
-        await output(shell, ['git', 'init', '-q', '-b', 'main', workspace]);
-        const identity = {
-          GIT_AUTHOR_NAME: 't',
-          GIT_AUTHOR_EMAIL: 't@t',
-          GIT_COMMITTER_NAME: 't',
-          GIT_COMMITTER_EMAIL: 't@t',
-        };
-        const child = (script: string) =>
-          shell.run([...hiding(credentials, workspace), 'sh', '-c', script], {
-            cwd: workspace,
-            env: identity,
-          });
-        const config = await Bun.file(`${workspace}/.git/config`).text();
-        for (const script of [
-          'echo "[core] fsmonitor = x" >> .git/config',
-          'git config core.fsmonitor x',
-          'echo x > .git/hooks/pre-commit',
-          'mv .git .git-moved',
-          `mv ${workspace} ${workspace}-moved`,
-          'mv state state-moved',
-          'mv state/run state/run-moved',
-          'mv state/run/account-manager state/run/account-manager-moved',
-          'rmdir state/run/account-manager',
-          `cat ${credentials}/agent.env`,
-          `cat ${workspace}/state/run/account-manager/tokens/owner.json`,
-        ])
-          expect((await child(script)).code).not.toBe(0);
-        // A token written later on the host remains hidden from sandboxed children.
-        await Bun.write(
-          `${workspace}/state/run/account-manager/tokens/later.json`,
-          '{"token":"mak_later_secret"}\n'
-        );
-        expect(
-          (
-            await child(
-              `cat ${workspace}/state/run/account-manager/tokens/later.json`
-            )
-          ).code
-        ).not.toBe(0);
-        expect(
-          (
-            await child(
-              'mkdir -p state/run/other && echo ok > state/run/other/f && cat state/run/other/f'
-            )
-          ).code
-        ).toBe(0);
-        expect(await Bun.file(`${workspace}/.git/config`).text()).toBe(config);
-        expect(
-          (
-            await child(
-              'echo hi > f && git add f && git commit -qm f && git branch b && git branch -D b && git rev-parse HEAD'
-            )
-          ).code
-        ).toBe(0);
-      } finally {
-        await output(shell, ['rm', '-rf', root]);
-      }
-    }
-  );
 });
 
 describe('git remote', () => {

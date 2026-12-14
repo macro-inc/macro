@@ -373,7 +373,7 @@ test("a span's host is only the host", () => {
   expect(hostOf('not a url')).toBe('');
 });
 
-test("a script's screenshot and upload stay in its own directories: the agent's process does them outside the script's sandbox", async () => {
+test("a script's screenshot and upload stay in its own directories", async () => {
   const { session, done } = fakeSession();
   const { trace } = recording();
   const places = {

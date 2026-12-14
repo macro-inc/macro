@@ -152,7 +152,7 @@ test('a wake on the shipped brain role runs on GPT-6.2 Sol at low effort through
         join,
         now: () => Temporal.Now.instant().toString(),
       }),
-      toolHost: (environment) => startToolHost({ sandbox: [], environment }),
+      toolHost: (environment) => startToolHost({ environment }),
       profile: () => ({
         budgetUsd: 5,
         timeoutMs: 60_000,

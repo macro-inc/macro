@@ -45,10 +45,9 @@ export const listPatches = (
  * Prepare a package you run on for patching: a writable copy of it as
  * installed, in its own git repository under
  * `.worktrees/patch-<package>/package`, with your existing patch for it
- * already applied. Edit the copy (TS and JS source only; never the guards,
- * credentials, redaction, budget, the vault or patching itself, which no
- * patch may change), then run recordPatch. `why` is one line: the bug and
- * the fix. `source` is the Macro task or message it came from.
+ * already applied. Edit the copy (TS, JS, JSON, and Markdown source only),
+ * then run recordPatch. `why` is one line: the bug and the fix. `source` is
+ * the Macro task or message it came from.
  */
 export const patchLibrary = (
   context: Needs,
@@ -65,7 +64,8 @@ export const patchLibrary = (
  * diff becomes `patches/<package>@<version>.patch` with its record, on a
  * branch of main. Then `land` that branch: its check runs with the patch
  * laid over your packages, and it takes effect when you restart onto it.
- * Refused, and nothing recorded, when it touches what no patch may change.
+ * Refused, and nothing recorded, when the diff is invalid, too large,
+ * binary, reaches outside the package, or touches non-source files.
  */
 export const recordPatch = (
   context: Needs,

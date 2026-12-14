@@ -1,11 +1,10 @@
 /**
  * Git's trips to the agent's remote from a script's process. A script runs
- * under the sandbox, which hides the enrollment's credentials, so the
- * launcher's credential helper has nothing to answer with there and every
- * fetch and push fails to authenticate. They go to the agent's process
- * instead, over the relay at `/local/git/run`, which runs them in the live
- * checkout as it runs its own. It runs only a fetch or a push to the agent's
- * remote, with no option that names a program and no forced move of main.
+ * with a cleared environment without the launcher's git credentials, so
+ * fetches and pushes go to the agent's process instead, over the relay at
+ * `/local/git/run`, which runs them in the live checkout as it runs its own.
+ * It runs only a fetch or a push to the agent's remote, with no option that
+ * names a program and no forced move of main.
  */
 import { errorMessage } from '@macro-inc/muppet/core/error';
 import { z } from 'zod';

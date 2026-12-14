@@ -118,8 +118,7 @@ const programPins = [
   'submodule.recurse=false',
   'fetch.recurseSubmodules=false',
   'push.recurseSubmodules=no',
-  // A branch made from a remote one writes no upstream into the config,
-  // which is read-only to a script (`hiding`).
+  // A branch made from a remote one writes no upstream into the config.
   'branch.autoSetupMerge=false',
 ];
 

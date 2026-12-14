@@ -134,7 +134,7 @@ dangerous), and `browser.with_page` (the script's,
 `dm`; `.count`, `.bytes`). CAPTCHA spans (`captcha.*`) carry
 `captcha.run_id` and `captcha.outcome`. A command's process flushes its
 spans before it exits, however it ends; a script past its time limit is
-asked to stop (SIGTERM to its process group, through bwrap) and killed
+asked to stop (SIGTERM to its process group) and killed
 only `stopGraceMs` later, so it can.
 
 In Datadog an OTLP span's name is its `resource_name`; `operation_name` is
@@ -301,8 +301,7 @@ keep the same rules as this package's code.
   calls always act as the agent. Readiness is what Macro says, cached in
   memory (`person → grantId`) and forgotten when a 401 is confirmed as the
   grant ending. At startup the process deletes the tokens directory runtimes
-  before delegation kept (`state/run/account-manager/tokens`); `hiding()` in
-  `behavior/context/startup.ts` still overlays `state/run/account-manager`.
+  before delegation kept (`state/run/account-manager/tokens`).
 - **What the agent sees or records is masked** (`behavior/redaction`:
   known token shapes and long random strings): browser snapshots, script
   results, other tools' output (not a file's content, which may be written

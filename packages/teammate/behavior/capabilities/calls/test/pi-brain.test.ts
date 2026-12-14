@@ -111,7 +111,7 @@ const rig = async ({
           },
         }),
       sessions,
-      toolHost: (environment) => startToolHost({ sandbox: [], environment }),
+      toolHost: (environment) => startToolHost({ environment }),
       transcripts: copies,
       wakeId: () => callWake,
       config: {

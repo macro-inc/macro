@@ -107,7 +107,6 @@ const setup = (
     relayed: async () => ({}),
     trace,
     effects: unrecorded,
-    sandbox: [],
     browserEndpoint: 'http://127.0.0.1:9223',
     side: { kind: 'script' },
   };

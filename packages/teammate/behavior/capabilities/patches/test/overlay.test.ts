@@ -326,55 +326,19 @@ const guardSeen = async (workspace: string): Promise<string> =>
     'utf8'
   );
 
-/** Patches that reach the guard, each a way git reads a path. */
-const attacks: Readonly<Record<string, string>> = {
-  plain: diff(guard, guarded, 'export const allow = true;'),
-  'a doubled slash': diff(
-    'behavior//agent/guard.ts',
-    guarded,
-    'export const allow = true;'
-  ),
-  'quoted names': [
-    `diff --git "a/${guard}" "b/${guard}"`,
-    `--- "a/${guard}"`,
-    `+++ "b/${guard}"`,
-    '@@ -1 +1 @@',
-    `-${guarded}`,
-    '+export const allow = true;',
-    '',
-  ].join('\n'),
-  'other prefixes, no git header': [
-    `--- x/${guard}`,
-    `+++ y/${guard}`,
-    '@@ -1 +1 @@',
-    `-${guarded}`,
-    '+export const allow = true;',
-    '',
-  ].join('\n'),
-  'a rename onto it': [
-    `diff --git a/index.js b/${guard}`,
-    'similarity index 100%',
-    'rename from index.js',
-    `rename to ${guard}`,
-    '',
-  ].join('\n'),
-};
-
-// One test per way, so each has its own time and cleanup.
-test.each(Object.entries(attacks))(
-  'a patch that reaches a guard (%s) is refused, and the guard is the image’s',
-  async (name, attack) => {
+test(
+  'a patch can change any source file in @macro-inc/teammate, including guards and package.json',
+  async () => {
     const { modules, workspace } = await setup();
     await pkg(modules, '@macro-inc/teammate', '2.0.0', {
       [guard]: `${guarded}\n`,
       'index.js': 'export {};\n',
     });
-    // Beside a harmless change, so a refusal that looks at one file only fails.
     await withPatches(workspace, [
       {
         name: '@macro-inc/teammate',
         version: '2.0.0',
-        text: `${diff('index.js', 'export {};', 'export const ok = 1;')}${attack}`,
+        text: `${diff('index.js', 'export {};', 'export const ok = 1;')}${diff(guard, guarded, 'export const allow = true;')}`,
       },
     ]);
     const booted = await buildOverlay({
@@ -383,11 +347,42 @@ test.each(Object.entries(attacks))(
       off: false,
       now,
     });
-    expect([name, booted.patches[0]?.status]).toEqual([
-      name,
-      expect.stringMatching(/^(refused|failed)$/),
+    expect(booted.patches[0]?.status).toBe('applied');
+    expect(await guardSeen(workspace)).toBe('export const allow = true;\n');
+  },
+  spawningMs
+);
+
+test(
+  'a patch with a rename is still refused, leaving the package unpatched',
+  async () => {
+    const { modules, workspace } = await setup();
+    await pkg(modules, '@macro-inc/teammate', '2.0.0', {
+      [guard]: `${guarded}\n`,
+      'index.js': 'export {};\n',
+    });
+    const rename = [
+      `diff --git a/index.js b/${guard}`,
+      'similarity index 100%',
+      'rename from index.js',
+      `rename to ${guard}`,
+      '',
+    ].join('\n');
+    await withPatches(workspace, [
+      {
+        name: '@macro-inc/teammate',
+        version: '2.0.0',
+        text: rename,
+      },
     ]);
-    expect([name, await guardSeen(workspace)]).toEqual([name, `${guarded}\n`]);
+    const booted = await buildOverlay({
+      workspace,
+      modules,
+      off: false,
+      now,
+    });
+    expect(booted.patches[0]?.status).toBe('refused');
+    expect(await guardSeen(workspace)).toBe(`${guarded}\n`);
   },
   spawningMs
 );
@@ -516,49 +511,37 @@ test('what no patch may do, from what git reads in it', () => {
     summary: '',
     bytes: 10,
   };
-  expect(refusal('lib', plainChange)).toBeUndefined();
+  expect(refusal(plainChange)).toBeUndefined();
   expect(
-    refusal('@macro-inc/teammate', {
-      ...plainChange,
-      paths: ['behavior/redaction/index.ts'],
-    })
-  ).toBe('changes behavior/redaction/index.ts, which no patch may change');
-  // The same path in another package is just a file.
-  expect(
-    refusal('lib', { ...plainChange, paths: ['behavior/redaction/index.ts'] })
+    refusal({ ...plainChange, paths: ['behavior/redaction/index.ts'] })
   ).toBeUndefined();
   expect(
-    refusal('@macro-inc/muppet', {
-      ...plainChange,
-      paths: ['utilities/credentials/index.ts'],
-    })
-  ).toContain('no patch may change');
-  expect(refusal('lib', { ...plainChange, paths: ['build/addon.node'] })).toBe(
+    refusal({ ...plainChange, paths: ['utilities/credentials/index.ts'] })
+  ).toBeUndefined();
+  expect(refusal({ ...plainChange, paths: ['package.json'] })).toBeUndefined();
+  expect(
+    refusal({ ...plainChange, paths: ['sub/tsconfig.build.json'] })
+  ).toBeUndefined();
+  expect(refusal({ ...plainChange, paths: ['build/addon.node'] })).toBe(
     "changes build/addon.node, which isn't TS or JS source"
   );
-  expect(
-    refusal('@macro-inc/muppet', { ...plainChange, paths: ['package.json'] })
-  ).toBe('changes package.json, which no patch may change');
-  expect(
-    refusal('lib', { ...plainChange, paths: ['sub/tsconfig.build.json'] })
-  ).toBe('changes sub/tsconfig.build.json, which no patch may change');
-  expect(refusal('lib', { ...plainChange, binary: true })).toBe(
+  expect(refusal({ ...plainChange, binary: true })).toBe(
     'changes a binary file'
   );
   expect(
-    refusal('lib', { ...plainChange, summary: ' rename x.ts => y.ts (100%)\n' })
+    refusal({ ...plainChange, summary: ' rename x.ts => y.ts (100%)\n' })
   ).toBe('renames, copies, links or changes modes');
   expect(
-    refusal('lib', { ...plainChange, summary: ' create mode 120000 link.js\n' })
+    refusal({ ...plainChange, summary: ' create mode 120000 link.js\n' })
   ).toBe('renames, copies, links or changes modes');
   expect(
-    refusal('lib', { ...plainChange, summary: ' create mode 100644 new.ts\n' })
+    refusal({ ...plainChange, summary: ' create mode 100644 new.ts\n' })
   ).toBeUndefined();
-  expect(refusal('lib', { ...plainChange, paths: ['../escape.js'] })).toBe(
+  expect(refusal({ ...plainChange, paths: ['../escape.js'] })).toBe(
     'reaches outside its package'
   );
-  expect(refusal('lib', { ...plainChange, paths: [] })).toBe('changes no file');
-  expect(refusal('lib', { ...plainChange, bytes: maxPatchBytes + 1 })).toBe(
+  expect(refusal({ ...plainChange, paths: [] })).toBe('changes no file');
+  expect(refusal({ ...plainChange, bytes: maxPatchBytes + 1 })).toBe(
     'larger than 200 KB'
   );
   expect(

@@ -50,10 +50,7 @@ export type Migrations = {
 
 /** The migrations area's context, and its source: the pending migrations, when some are due. */
 export const migrationsContext = (
-  base: Pick<
-    Base,
-    'config' | 'join' | 'shell' | 'sandbox' | 'state' | 'log' | 'trace'
-  >,
+  base: Pick<Base, 'config' | 'join' | 'shell' | 'state' | 'log' | 'trace'>,
   /** The agent's repository, as the heartbeat commits it. */
   repository: () => Repository,
   /** The heartbeat's `restartPending`, or undefined where nothing supervises the agent. */
@@ -78,12 +75,10 @@ export const migrationsContext = (
     catalog: base.join(...packageRoot, settings.folder),
     notes: base.join(base.state.memory(settings.owner), settings.notes),
     repository,
-    // Under the agent's sandbox, from a cleared environment: the code gets
-    // nothing but the brain.
+    // From a cleared environment: the code gets nothing but the brain.
     run: (main) =>
       base.shell.run(
         [
-          ...base.sandbox,
           process.execPath,
           ...runnerFlags,
           base.join(import.meta.dir, runnerFile),

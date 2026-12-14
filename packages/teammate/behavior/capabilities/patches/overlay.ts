@@ -11,7 +11,7 @@
  * unpatched package that imports a patched one finds the copy, and every
  * package is loaded from one path only.
  */
-import { maxPatchBytes, refused, sourceExtensions } from './config.ts';
+import { maxPatchBytes, sourceExtensions } from './config.ts';
 import type { PatchOutcome, PatchRecord, PatchStatus } from './records.ts';
 
 /**
@@ -54,11 +54,6 @@ export const inspect = async (
   };
 };
 
-const isRefused = (name: string, path: string): boolean =>
-  (refused[name] ?? []).some((rule) =>
-    rule.endsWith('/') ? path.startsWith(rule) : path === rule
-  );
-
 const isSource = (path: string): boolean =>
   sourceExtensions.some((extension) => path.endsWith(extension));
 
@@ -67,13 +62,16 @@ const plainSummary = /^ (create|delete) mode 100644 \S/;
 
 /**
  * Why a patch may not be applied, or undefined when it may: too large,
- * binary, a rename, copy, mode change or link, a non-source file, or a path
- * no patch may change. The reason names the rule, never the patch's text.
+ * binary, empty, a rename, copy, mode change or link, path traversal outside
+ * the package, or a non-source file. The reason names the rule, never the
+ * patch's text.
  */
-export const refusal = (
-  name: string,
-  { paths, binary, summary, bytes }: Inspected
-): string | undefined => {
+export const refusal = ({
+  paths,
+  binary,
+  summary,
+  bytes,
+}: Inspected): string | undefined => {
   if (bytes > maxPatchBytes) return `larger than ${maxPatchBytes / 1000} KB`;
   if (binary) return 'changes a binary file';
   if (paths.length === 0) return 'changes no file';
@@ -89,14 +87,6 @@ export const refusal = (
   const native = paths.find((path) => !isSource(path));
   if (native !== undefined)
     return `changes ${native}, which isn't TS or JS source`;
-  const manifest = paths.find((path) =>
-    /(^|\/)(package\.json|tsconfig[^/]*\.json)$/.test(path)
-  );
-  if (manifest !== undefined)
-    return `changes ${manifest}, which no patch may change`;
-  const guarded = paths.find((path) => isRefused(name, path));
-  if (guarded !== undefined)
-    return `changes ${guarded}, which no patch may change`;
   return undefined;
 };
 

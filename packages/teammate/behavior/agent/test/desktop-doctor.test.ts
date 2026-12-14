@@ -51,11 +51,10 @@ const server = {
 };
 const noSleep = async () => undefined;
 
-test("the doctor runs as the server would: its environment, the children's sandbox, bounded in time", async () => {
+test('the doctor runs as the server would: its command and environment, bounded in time', async () => {
   const runs: unknown[] = [];
   const attributes = await checkDesktop({
     servers: server,
-    sandbox: ['bwrap', '--'],
     sleep: noSleep,
     shell: {
       run: async (argv, options) => {
@@ -66,7 +65,7 @@ test("the doctor runs as the server would: its environment, the children's sandb
   });
   expect(runs).toEqual([
     {
-      argv: ['bwrap', '--', '/bin/computer-use-linux', 'doctor'],
+      argv: ['/bin/computer-use-linux', 'doctor'],
       options: { env: { DISPLAY: ':1' }, timeoutMs: 20_000 },
     },
   ]);
@@ -79,7 +78,6 @@ test('a desktop not ready yet is asked once more after a wait', async () => {
   const waits: number[] = [];
   const attributes = await checkDesktop({
     servers: server,
-    sandbox: [],
     sleep: async (milliseconds) => {
       waits.push(milliseconds);
     },
@@ -98,14 +96,12 @@ test('a computer without the desktop server, a doctor that hangs, fails or canno
   ) =>
     checkDesktop({
       servers: server,
-      sandbox: [],
       sleep: noSleep,
       shell: { run },
     });
   expect(
     await checkDesktop({
       servers: {},
-      sandbox: [],
       sleep: noSleep,
       shell: { run: async () => ({ code: 0, stdout: '', stderr: '' }) },
     })

@@ -48,9 +48,8 @@ export type PatchRecords = z.infer<typeof PatchRecords>;
  * - `upstreamed`: it no longer applies, and the installed version already
  *   contains it (it applies in reverse): remove it;
  * - `failed`: it doesn't apply either way; the package runs unpatched;
- * - `refused`: it touches what no patch may change (guards, credentials,
- *   redaction, budget enforcement, patches themselves), isn't TS/JS
- *   source, or is too large;
+ * - `refused`: it isn't TS/JS/JSON/Markdown source, changes modes/links/
+ *   binaries, reaches outside its package, or is too large;
  * - `skipped`: a boot that runs with every patch off, after one that came
  *   up unhealthy with them.
  */

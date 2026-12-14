@@ -1,8 +1,9 @@
 /**
- * The teammate's side of the tool host (`child.ts`): starts it under the
- * sandbox for one wake, and gives Pi's `bash`, `read`, `write` and `edit`
- * their operations over its stdio, so none of them runs in this process,
- * which holds the credentials. Closing it ends every command it started.
+ * The teammate's side of the tool host (`child.ts`): starts it as a child
+ * process for one wake with a cleared environment, and gives Pi's `bash`,
+ * `read`, `write` and `edit` their operations over its stdio, so none of them
+ * runs in this process, which holds the credentials. Closing it ends every
+ * command it started.
  */
 import { type ChildProcess, spawn } from 'node:child_process';
 import { join } from 'node:path';
@@ -43,24 +44,16 @@ type Waiting = {
   readonly settle: (reply: HostReply) => void;
 };
 
-/** Starts a tool host: `[...sandbox, bun, child.ts]`, with only `environment`. */
+/** Starts a tool host (`[bun, child.ts]`) with only `environment`. */
 export const startToolHost = ({
-  sandbox,
   environment,
   program = hostProgram,
 }: {
-  /** The argv prefix children run under (`Startup.sandbox`); empty off a computer. */
-  readonly sandbox: readonly string[];
   /** The whole environment its commands get. */
   readonly environment: Readonly<Record<string, string>>;
   readonly program?: string;
 }): ToolHost => {
-  const [command = process.execPath, ...args] = [
-    ...sandbox,
-    process.execPath,
-    program,
-  ];
-  const child: ChildProcess = spawn(command, args, {
+  const child: ChildProcess = spawn(process.execPath, [program], {
     env: { ...environment },
     // A group of its own, so closing kills whatever it left behind.
     detached: true,

@@ -4,7 +4,7 @@
  * be run against a fake disk, clock, shell or Macro.
  */
 
-import { mkdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import {
   appendFile,
   mkdir,
@@ -34,7 +34,6 @@ import {
 import { guards } from '../agent/guards/index.ts';
 import { roles, rolesOverrideFile } from '../agent/roles.ts';
 import type { Trace } from '../agent/trace.ts';
-import { owner as accountManagerOwner } from '../capabilities/account-manager/config.ts';
 import {
   ledgerDirectory,
   limits as mcpLimits,
@@ -144,8 +143,6 @@ export type Base = {
   readonly ring: WatchedRing;
   /** Runs a capability's side effect, recorded in the session of the run whose script made it. */
   readonly effects: Effects;
-  /** What a child is started under so it can't read the enrollment's secrets: `Startup.sandbox`. */
-  readonly sandbox: readonly string[];
   /** The agent's remote as its launcher set it up (`Startup.gitRemote`): only on a computer, in the agent's own process. */
   readonly gitRemote?: TrustedRemote;
   /** The DevTools endpoint of the agent's browser (`Startup.browserEndpoint`). */
@@ -294,9 +291,8 @@ export const shell: Shell = {
       stdin: options.stdin === undefined ? 'ignore' : new Blob([options.stdin]),
       stdout: 'pipe',
       stderr: 'pipe',
-      // A group of its own, so its time limit reaches what it started: a
-      // script runs under bwrap, which passes on no signal and leaves its
-      // child running (holding the output open) when it is killed itself.
+      // A group of its own, so its time limit reaches any subprocesses the
+      // command spawned instead of leaving them holding output open.
       detached: timeoutMs !== undefined,
     });
     let late = false;
@@ -499,9 +495,6 @@ export const base = (
   const found = source(startup);
   if (found.kind === 'invalid') return found;
   const { credentials, addresses, relay: given } = found.value;
-  // Ensure the host mountpoints exist before any sandboxed child runs `hiding()`.
-  if (given === undefined && startup.sandbox.length > 0)
-    mkdirSync(state.run(accountManagerOwner), { recursive: true });
   let macro: Promise<Macro> | undefined;
   let relay: Promise<Relayed> | undefined;
   // The sessions of this process's runs in flight, which scripts record their side effects in.
@@ -750,7 +743,6 @@ export const base = (
               ...startup.invocation,
               fetch: (request) => fetch(request),
             }),
-      sandbox: startup.sandbox,
       ...(startup.gitRemote === undefined
         ? {}
         : { gitRemote: startup.gitRemote }),

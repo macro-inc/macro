@@ -209,7 +209,7 @@ const tryPatch = async (
     new TextEncoder().encode(text).length
   );
   if (typeof inspected === 'string') return unpatched('failed', inspected);
-  const refused = refusal(record.package, inspected);
+  const refused = refusal(inspected);
   if (refused !== undefined) return unpatched('refused', refused);
   const forward = await git(copy, ['apply', '--check', patchPath]);
   const reverse = forward.ok

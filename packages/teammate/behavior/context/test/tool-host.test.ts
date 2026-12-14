@@ -24,7 +24,6 @@ const alive = (pid: number): boolean => {
 
 test('a command runs with only the environment the host was given, and streams its output', async () => {
   const host = startToolHost({
-    sandbox: [],
     environment: { PATH: process.env.PATH ?? '', ONLY: 'this' },
   });
   try {
@@ -42,7 +41,7 @@ test('a command runs with only the environment the host was given, and streams i
 });
 
 test('files are read, written and checked through the host', async () => {
-  const host = startToolHost({ sandbox: [], environment: {} });
+  const host = startToolHost({ environment: {} });
   try {
     const file = join(root, 'deep', 'note.md');
     await host.write.mkdir(join(root, 'deep'));
@@ -59,7 +58,6 @@ test('files are read, written and checked through the host', async () => {
 
 test('an aborted command is killed with everything it started', async () => {
   const host = startToolHost({
-    sandbox: [],
     environment: { PATH: process.env.PATH ?? '' },
   });
   try {
@@ -86,7 +84,6 @@ test('an aborted command is killed with everything it started', async () => {
 
 test('closing the host ends the commands still running', async () => {
   const host = startToolHost({
-    sandbox: [],
     environment: { PATH: process.env.PATH ?? '' },
   });
   const pid = Promise.withResolvers<number>();
@@ -104,7 +101,6 @@ test('closing the host ends the commands still running', async () => {
 
 test('a command past its timeout is killed and reported as a timeout, as Pi reads one', async () => {
   const host = startToolHost({
-    sandbox: [],
     environment: { PATH: process.env.PATH ?? '' },
   });
   try {
@@ -125,7 +121,6 @@ test('a command past its timeout is killed and reported as a timeout, as Pi read
 
 test('a command that leaves a child in the background holding its output still ends when its shell does', async () => {
   const host = startToolHost({
-    sandbox: [],
     environment: { PATH: process.env.PATH ?? '' },
   });
   try {

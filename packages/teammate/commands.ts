@@ -74,12 +74,10 @@ import {
   assistant as built,
   checkedVariable,
   checkScriptsOnThread,
-  childSandbox,
   launcherFiles,
   loadScript,
   mcpServers,
   resultFlag,
-  sandboxProgram,
   scripts,
   steer,
   warmScripts,
@@ -177,9 +175,6 @@ const run = async (): Promise<void> => {
           // The online report comes later, when presence opens; it still
           // belongs to the start, so Macro's side joins the setup trace.
           const startContext = Telemetry.captureContext();
-          await phase('agent.start.checks', async () => {
-            await configured(sandboxProgram);
-          });
           // The desktop server's readiness, beside the start rather than in
           // its way: its own span under the start's trace, never failing it.
           void startContext.run(async () => {
@@ -187,7 +182,6 @@ const run = async (): Promise<void> => {
               await Telemetry.span('agent.start.desktop', async (span) => {
                 const found = await checkDesktop({
                   servers: mcpServers,
-                  sandbox: childSandbox,
                   shell: base.shell,
                   sleep: (milliseconds) => Bun.sleep(milliseconds),
                 });

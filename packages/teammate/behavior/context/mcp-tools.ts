@@ -1,7 +1,7 @@
 /**
  * The computer's stdio MCP servers (the desktop's computer use) as Pi tools,
- * for one wake: each server is started under the sandbox, and each of its
- * tools is `mcp__<server>__<tool>`, the name the prompts and guards use.
+ * for one wake: each server runs with the wake's tool environment, and each of
+ * its tools is `mcp__<server>__<tool>`, the name the prompts and guards use.
  */
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { defineTool } from '@earendil-works/pi-coding-agent';
@@ -43,11 +43,9 @@ const answer = (content: unknown) =>
 export const mcpTools =
   ({
     servers,
-    sandbox,
     environment,
   }: {
     readonly servers: Readonly<Record<string, McpServer>>;
-    readonly sandbox: readonly string[];
     /** The environment every server starts from; a server's own `env` is added. */
     readonly environment: () => Promise<Readonly<Record<string, string>>>;
   }) =>
@@ -77,16 +75,11 @@ export const mcpTools =
     };
 
     async function connect(name: string, server: McpServer) {
-      const [command = server.command, ...args] = [
-        ...sandbox,
-        server.command,
-        ...(server.args ?? []),
-      ];
       const client = new Client(clientInfo);
       await client.connect(
         new StdioClientTransport({
-          command,
-          args,
+          command: server.command,
+          args: server.args ?? [],
           env: { ...base, ...server.env },
           stderr: 'inherit',
         })

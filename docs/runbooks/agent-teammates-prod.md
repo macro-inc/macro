@@ -426,7 +426,7 @@ search within the 15-minute live window):
   `computer.setup.create`, `.boot`, `.agent_handoff`, `.agent_start`
   ([setup traces](computer-setup-traces.md)).
 - `service:macro-agent operation_name:agent.start` with its `agent.start.*`
-  children (`agent.start.checks`, `agent.start.capabilities`, ...) and
+  children (`agent.start.capabilities`, `agent.start.addresses`, ...) and
   `agent.online.report`; no `agent.start.failed`.
 - `service:macro-agent operation_name:agent.scheduled_wake
   @agent.schedule.owner_dm:posted`: the hello was posted.
