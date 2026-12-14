@@ -1,14 +1,21 @@
 import { describe, expect, it } from 'vitest';
+import type {
+  FilterGroup,
+  FilterNode,
+} from '../../../lib/core/database-sql/generated/types';
 import type { DatabaseViewColumn } from './database-view';
 import {
+  addColumnCondition,
   addCondition,
   addGroup,
   completeFilter,
   defaultCondition,
   filterOperators,
+  filtersColumn,
   removeNode,
   searchFilter,
   setConjunction,
+  unwrapLoneGroup,
   updateCondition,
   withOperator,
   withSort,
@@ -463,6 +470,82 @@ describe('filter groups', () => {
         ],
       })
     ).toBeNull();
+  });
+});
+
+describe('filtering from a column', () => {
+  const yes: FilterNode = {
+    kind: 'condition',
+    column: 'rsvp',
+    test: { kind: 'options', operator: 'isAnyOf', options: ['yes'] },
+  };
+  const many: FilterNode = {
+    kind: 'condition',
+    column: 'guests',
+    test: { kind: 'number', operator: 'greaterThan', value: 2 },
+  };
+
+  it('finds a column tested at the top, leaving groups to the whole filter', () => {
+    const filter: FilterGroup = {
+      conjunction: 'and',
+      conditions: [
+        many,
+        { kind: 'group', conjunction: 'or', conditions: [yes] },
+      ],
+    };
+    expect(filtersColumn(filter, 'guests')).toBe(true);
+    expect(filtersColumn(filter, 'rsvp')).toBe(false);
+    expect(filtersColumn(null, 'guests')).toBe(false);
+  });
+
+  it('adds a column condition that narrows what an And filter keeps', () => {
+    expect(
+      addColumnCondition({ conjunction: 'and', conditions: [yes] }, guests)
+    ).toEqual({
+      conjunction: 'and',
+      conditions: [yes, defaultCondition(guests)],
+    });
+  });
+
+  it('keeps an Or filter whole by moving it into a group beside the new condition', () => {
+    expect(
+      addColumnCondition({ conjunction: 'or', conditions: [yes, many] }, name)
+    ).toEqual({
+      conjunction: 'and',
+      conditions: [
+        { kind: 'group', conjunction: 'or', conditions: [yes, many] },
+        defaultCondition(name),
+      ],
+    });
+  });
+
+  it('adds to an Or filter that already tests the column', () => {
+    expect(
+      addColumnCondition({ conjunction: 'or', conditions: [yes, many] }, rsvp)
+    ).toEqual({
+      conjunction: 'or',
+      conditions: [yes, many, defaultCondition(rsvp)],
+    });
+  });
+
+  it('reads a filter whose only node is a group as that group', () => {
+    const or: FilterGroup = { conjunction: 'or', conditions: [yes, many] };
+    expect(
+      unwrapLoneGroup({
+        conjunction: 'and',
+        conditions: [{ kind: 'group', ...or }],
+      })
+    ).toEqual(or);
+    expect(unwrapLoneGroup(or)).toEqual(or);
+  });
+
+  it('joins a lone Or condition with And, which keeps the same records', () => {
+    expect(
+      addColumnCondition({ conjunction: 'or', conditions: [yes] }, name)
+    ).toEqual({
+      conjunction: 'and',
+      conditions: [yes, defaultCondition(name)],
+    });
   });
 });
 

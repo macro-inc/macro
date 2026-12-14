@@ -23,15 +23,19 @@ import type {
 import { percentagePointsText } from '../database/core/column-inference';
 import type { DatabaseViewColumn } from '../database/core/database-view';
 import {
+  addColumnCondition,
   addCondition,
   addGroup,
   completeFilter,
   defaultCondition,
   type FilterPath,
   filterOperators,
+  filtersColumn,
+  isComplete,
   operatorChoiceOf,
   removeNode,
   setConjunction,
+  unwrapLoneGroup,
   updateCondition,
   withOperator,
 } from '../database/core/view-query';
@@ -53,6 +57,43 @@ function groupMatchLabel(conjunction: Conjunction) {
 
 const EMPTY: FilterGroup = { conjunction: 'and', conditions: [] };
 
+/**
+ * A panel's unsaved filter. It saves only a change to the records it keeps,
+ * and a removal that takes the focused button with it hands focus to the
+ * panel's Add condition.
+ */
+function createFilterDraft(
+  initial: FilterGroup,
+  props: {
+    filter: FilterGroup | null | undefined;
+    onChange: (filter: FilterGroup | null) => void;
+  }
+) {
+  const [draft, setDraft] = createSignal(initial);
+  let addConditionButton: HTMLButtonElement | undefined;
+  const change = (next: FilterGroup) => {
+    setDraft(next);
+    const saved = completeFilter(next);
+    const before = props.filter ?? null;
+    if (
+      JSON.stringify(saved && unwrapLoneGroup(saved)) !==
+      JSON.stringify(before && unwrapLoneGroup(before))
+    )
+      props.onChange(saved);
+  };
+  return {
+    draft,
+    change,
+    remove: (next: FilterGroup) => {
+      change(next);
+      if (document.activeElement === document.body) addConditionButton?.focus();
+    },
+    addConditionRef: (button: HTMLButtonElement) => {
+      addConditionButton = button;
+    },
+  };
+}
+
 /** How many conditions a filter tests, nested ones included. */
 export function filterConditionCount(filter: FilterGroup | null | undefined) {
   return (filter?.conditions ?? []).reduce(
@@ -71,18 +112,10 @@ export function FilterPanel(props: {
   filter: FilterGroup | null | undefined;
   onChange: (filter: FilterGroup | null) => void;
 }) {
-  const [draft, setDraft] = createSignal(props.filter ?? EMPTY);
-  const change = (next: FilterGroup) => {
-    setDraft(next);
-    const saved = completeFilter(next);
-    if (JSON.stringify(saved) !== JSON.stringify(props.filter ?? null))
-      props.onChange(saved);
-  };
-  let addConditionButton: HTMLButtonElement | undefined;
-  const removeKeepingFocus = (next: FilterGroup) => {
-    change(next);
-    if (document.activeElement === document.body) addConditionButton?.focus();
-  };
+  const { draft, change, remove, addConditionRef } = createFilterDraft(
+    props.filter ?? EMPTY,
+    props
+  );
   const groupMatch = () =>
     draft().conjunction === 'and' ? 'Add “any of” group' : 'Add “all of” group';
   return (
@@ -121,9 +154,7 @@ export function FilterPanel(props: {
                 path={[index]}
                 root={draft()}
                 onChange={change}
-                onRemove={(path) =>
-                  removeKeepingFocus(removeNode(draft(), path))
-                }
+                onRemove={(path) => remove(removeNode(draft(), path))}
               />
             </div>
           )}
@@ -132,7 +163,7 @@ export function FilterPanel(props: {
       <div class="mt-3 flex flex-wrap items-center justify-between gap-y-1">
         <div class="flex flex-wrap items-center gap-1">
           <Button
-            ref={addConditionButton}
+            ref={addConditionRef}
             variant="ghost"
             size="sm"
             disabled={!props.columns.length}
@@ -153,9 +184,95 @@ export function FilterPanel(props: {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => removeKeepingFocus({ ...draft(), conditions: [] })}
+            onClick={() => remove({ ...draft(), conditions: [] })}
           >
             Clear filters
+          </Button>
+        </Show>
+      </div>
+    </div>
+  );
+}
+
+/** One column's conditions, edited from its header; the rest of the filter stays as it is. */
+export function ColumnFilterPanel(props: {
+  column: DatabaseViewColumn;
+  columns: DatabaseViewColumn[];
+  filter: FilterGroup | null | undefined;
+  onChange: (filter: FilterGroup | null) => void;
+}) {
+  const start = props.filter ?? EMPTY;
+  // A first row that needs no value would filter as soon as it showed, so the
+  // panel opens without one, and Add condition applies it.
+  const seed =
+    filtersColumn(start, props.column.id) ||
+    isComplete(defaultCondition(props.column).test)
+      ? start
+      : addColumnCondition(start, props.column);
+  const { draft, change, remove, addConditionRef } = createFilterDraft(
+    seed,
+    props
+  );
+  const removeRows = (next: FilterGroup) => remove(unwrapLoneGroup(next));
+  const rows = () =>
+    draft()
+      .conditions.map((node, index) => ({ node, index }))
+      .filter(
+        ({ node }) =>
+          node.kind === 'condition' && node.column === props.column.id
+      );
+  return (
+    <div class="flex w-84 max-w-full flex-col gap-2 text-sm">
+      <Index each={rows()}>
+        {(row, position) => (
+          <Show when={conditionOf(row().node)}>
+            {(condition) => (
+              <>
+                <Show when={position > 0}>
+                  <span class="px-2 text-ink-muted">
+                    {draft().conjunction === 'and' ? 'And' : 'Or'}
+                  </span>
+                </Show>
+                <ConditionEditor
+                  columns={props.columns}
+                  condition={condition()}
+                  fixedColumn
+                  onChange={(next) =>
+                    change(updateCondition(draft(), [row().index], () => next))
+                  }
+                  onRemove={() =>
+                    removeRows(removeNode(draft(), [row().index]))
+                  }
+                />
+              </>
+            )}
+          </Show>
+        )}
+      </Index>
+      <div class="flex items-center justify-between">
+        <Button
+          ref={addConditionRef}
+          variant="ghost"
+          size="sm"
+          onClick={() => change(addColumnCondition(draft(), props.column))}
+        >
+          <PlusIcon class="size-3.5" /> Add condition
+        </Button>
+        <Show when={rows().length}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() =>
+              removeRows({
+                ...draft(),
+                conditions: draft().conditions.filter(
+                  (node) =>
+                    node.kind !== 'condition' || node.column !== props.column.id
+                ),
+              })
+            }
+          >
+            Clear
           </Button>
         </Show>
       </div>
@@ -264,6 +381,8 @@ function groupOf(node: FilterNode): Group | undefined {
 function ConditionEditor(props: {
   columns: DatabaseViewColumn[];
   condition: Condition;
+  /** Edited from the column's own header, so the column isn't chosen here. */
+  fixedColumn?: boolean;
   onChange: (condition: Condition) => void;
   onRemove: () => void;
 }) {
@@ -274,20 +393,22 @@ function ConditionEditor(props: {
   return (
     <div class="flex min-w-0 flex-1 items-start gap-1.5">
       <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-        <ViewSelect
-          label="Filter property"
-          value={props.condition.column}
-          class="w-28 min-w-0"
-          truncatedTooltip
-          options={props.columns.map((item) => ({
-            value: item.id,
-            label: item.name,
-          }))}
-          onChange={(value) => {
-            const next = props.columns.find((item) => item.id === value);
-            if (next) props.onChange(defaultCondition(next));
-          }}
-        />
+        <Show when={!props.fixedColumn}>
+          <ViewSelect
+            label="Filter property"
+            value={props.condition.column}
+            class="w-28 min-w-0"
+            truncatedTooltip
+            options={props.columns.map((item) => ({
+              value: item.id,
+              label: item.name,
+            }))}
+            onChange={(value) => {
+              const next = props.columns.find((item) => item.id === value);
+              if (next) props.onChange(defaultCondition(next));
+            }}
+          />
+        </Show>
         <Show when={column()}>
           {(current) => (
             <>

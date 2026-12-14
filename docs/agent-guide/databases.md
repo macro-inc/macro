@@ -612,6 +612,18 @@ lasts until the database is closed.
 Header menus offer sorting, **Move left** and
 **Move right**. On All records, moving a column moves it in the table for everyone;
 a stored view keeps its own column order.
+Where the host turns it on (CRM pipelines), a column's menu also has **Filter**: a
+panel under the header with the filter's top-level conditions on that column (no
+property choice), joined by the filter's And/Or, its own **Add condition**, and
+**Clear**, which removes them. It opens with a row to fill in, unless the column's
+first test needs no value (a checkbox's "is checked", a person or record column's
+"is empty"); then Add condition applies it at once. A condition added there joins an
+And filter, or an Or filter that already tests the column; any other Or filter
+becomes one group with the new condition beside it, so the column narrows what
+shows, and clearing the column brings that Or filter back unchanged. A funnel marks
+the header of a column with top-level conditions, and its name reads "Stage,
+filtered". Groups, including conditions on the column inside them, are edited in the
+toolbar's **Filter**.
 
 A board's **Board menu** (the **⋯** above its lanes, for anyone who can change the
 view) holds its settings: **Group by** another single select, **Card title** (the

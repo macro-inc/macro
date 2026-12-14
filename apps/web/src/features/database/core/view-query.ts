@@ -204,8 +204,48 @@ export function defaultCondition(column: DatabaseViewColumn): Condition {
   };
 }
 
+/**
+ * Whether a top-level condition tests `columnId`: the conditions a column's
+ * own Filter panel lists. Groups belong to the whole filter.
+ */
+export function filtersColumn(
+  group: FilterGroup | null | undefined,
+  columnId: string
+): boolean {
+  return (group?.conditions ?? []).some(
+    (node) => node.kind === 'condition' && node.column === columnId
+  );
+}
+
+/**
+ * Adds a top-level condition on `column`. It joins an And filter, or an Or
+ * filter that already tests the column; any other Or filter of several
+ * conditions moves into a group beside it, so the new condition narrows it.
+ */
+export function addColumnCondition(
+  group: FilterGroup,
+  column: DatabaseViewColumn
+): FilterGroup {
+  const condition = defaultCondition(column);
+  if (group.conjunction === 'and' || group.conditions.length < 2)
+    return { conjunction: 'and', conditions: [...group.conditions, condition] };
+  if (filtersColumn(group, column.id))
+    return { ...group, conditions: [...group.conditions, condition] };
+  return {
+    conjunction: 'and',
+    conditions: [{ kind: 'group', ...group }, condition],
+  };
+}
+
+/** A filter whose only node is a group, as that group. */
+export function unwrapLoneGroup(group: FilterGroup): FilterGroup {
+  const [only] = group.conditions;
+  if (group.conditions.length !== 1 || only?.kind !== 'group') return group;
+  return { conjunction: only.conjunction, conditions: only.conditions };
+}
+
 /** Whether a test has everything it compares against. */
-function isComplete(test: FilterTest): boolean {
+export function isComplete(test: FilterTest): boolean {
   return match(test)
     .with({ kind: 'presence' }, { kind: 'checkbox' }, () => true)
     .with({ kind: 'text' }, ({ value }) => value.trim() !== '')

@@ -8,6 +8,7 @@ import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import ColumnsPlusLeftIcon from '@icon/system/regular/columns-plus-left.svg';
 import ColumnsPlusRightIcon from '@icon/system/regular/columns-plus-right.svg';
 import FunctionIcon from '@icon/system/regular/function.svg';
+import FunnelIcon from '@icon/system/regular/funnel-simple.svg';
 import ListBulletsIcon from '@icon/system/regular/list-bullets.svg';
 import PencilIcon from '@icon/system/regular/pencil-simple.svg';
 import TextAlignLeftIcon from '@icon/system/regular/text-align-left.svg';
@@ -32,8 +33,10 @@ import {
   MenuItem,
   MenuSeparator,
 } from '../../../lib/core/component/ContextMenu';
+import { ColumnFilterPanel } from '../../database-shared/database-view-filters';
 import { PropertyIcon } from '../../database-shared/property-icon';
 import { OptionPill } from '../../database-shared/select-pill';
+import { useColumnFilter } from '../context/column-filter';
 import { type ColumnMenuAction, useColumnMenu } from '../context/column-menu';
 import { useColumnUsage } from '../context/column-usage';
 import { useEntityPropertyEditing } from '../context/entity-property-editing';
@@ -55,6 +58,7 @@ import {
 } from '../core/entity-property';
 import { columnDeleteNote } from '../core/forms-usage';
 import { defaultFormulaColumnName } from '../core/property-creation';
+import { filterOperators, filtersColumn } from '../core/view-query';
 import { isWrappableColumn } from '../core/views';
 import {
   ColumnTypeMenu,
@@ -125,6 +129,10 @@ export function DatabaseColumnHeader(props: DatabaseColumnHeaderProps) {
   const [converting, setConverting] =
     createSignal<DatabaseColumnConversionChoice>();
   const [optionsOpen, setOptionsOpen] = createSignal(false);
+  const columnFilter = useColumnFilter();
+  const [filterOpen, setFilterOpen] = createSignal(false);
+  const filtered = () =>
+    !!columnFilter && filtersColumn(columnFilter.filter(), props.column.id);
   /** A new formula column takes this one's place, or goes beside it; an existing one is edited. */
   const [formulaEditing, setFormulaEditing] = createSignal<
     { kind: 'edit' } | { kind: 'create'; replace: boolean }
@@ -341,6 +349,16 @@ export function DatabaseColumnHeader(props: DatabaseColumnHeaderProps) {
         run: () => props.onSort(props.column.id, null),
       });
     }
+    if (columnFilter?.enabled() && filterOperators(props.column).length) {
+      list.push({
+        label: 'Filter',
+        icon: FunnelIcon,
+        group: 'view',
+        run: () => {
+          requested = () => setFilterOpen(true);
+        },
+      });
+    }
     if (props.onWrap && isWrappableColumn(props.column)) {
       list.push({
         label: props.wrap ? "Don't wrap text" : 'Wrap text',
@@ -466,7 +484,7 @@ export function DatabaseColumnHeader(props: DatabaseColumnHeaderProps) {
             'opacity-40': props.dragging,
           }}
           role="columnheader"
-          aria-label={columnName()}
+          aria-label={filtered() ? `${columnName()}, filtered` : columnName()}
           aria-sort={match(props.sortDirection)
             .with('asc', () => 'ascending' as const)
             .with('desc', () => 'descending' as const)
@@ -584,6 +602,11 @@ export function DatabaseColumnHeader(props: DatabaseColumnHeaderProps) {
                   >
                     <ArrowUpIcon class="size-3 shrink-0 text-accent" />
                   </Show>
+                </Show>
+                <Show when={filtered()}>
+                  <span role="img" aria-label="Filtered" class="flex shrink-0">
+                    <FunnelIcon class="size-3 text-accent" />
+                  </span>
                 </Show>
                 <Show
                   when={HostMenu}
@@ -818,6 +841,37 @@ export function DatabaseColumnHeader(props: DatabaseColumnHeaderProps) {
           </ContextMenuContent>
         </ContextMenu.Portal>
       </ContextMenu>
+      <Show when={columnFilter}>
+        {(filtering) => (
+          <Popover
+            open={filterOpen()}
+            onOpenChange={setFilterOpen}
+            anchorRef={() => header}
+            placement="bottom-start"
+            gutter={4}
+          >
+            <Popover.Portal>
+              <Popover.Content
+                aria-label={`Filter ${columnName()}`}
+                // Opened as the column menu closes, so focus is still settling.
+                onFocusOutside={(event) => event.preventDefault()}
+                onCloseAutoFocus={(event) => {
+                  event.preventDefault();
+                  restoreFocus();
+                }}
+                class="menu-surface z-action-menu flex flex-col p-3 outline-none"
+              >
+                <ColumnFilterPanel
+                  column={props.column}
+                  columns={filtering().columns()}
+                  filter={filtering().filter()}
+                  onChange={filtering().change}
+                />
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover>
+        )}
+      </Show>
       <Show when={editing}>
         {(optionEditing) => (
           <Popover

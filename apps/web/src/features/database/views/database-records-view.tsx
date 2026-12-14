@@ -34,6 +34,10 @@ import {
 import { GridCell, GridCellPreview } from '../components/grid-cell';
 import { RecordPanel } from '../components/record-panel';
 import { RowName } from '../components/row-name';
+import {
+  type ColumnFilter,
+  ColumnFilterContext,
+} from '../context/column-filter';
 import type {
   DatabaseRecordsBindings,
   RelationColumn,
@@ -106,6 +110,8 @@ export type DatabaseRecordsViewProps = {
   preparingView?: boolean;
   stored: boolean;
   onViewChange?: (change: ViewChange) => void;
+  /** Column menus offer Filter, a panel of that column's conditions under its header. */
+  filterFromColumns?: boolean;
   /** Clear the view's filter. */
   onClearConstraints?: () => void;
   /** Starts a record in the host's own form in place of a board's inline card, with its lane's values. */
@@ -141,6 +147,20 @@ export type DatabaseRecordsViewProps = {
     iconOnly?: boolean
   ) => JSX.Element;
 } & DatabaseRecordsBindings;
+
+/** Filtering from column menus, for a host that offers it and a view it can change. */
+function columnFilterOf(
+  props: DatabaseRecordsViewProps
+): ColumnFilter | undefined {
+  if (!untrack(() => props.filterFromColumns)) return undefined;
+  return {
+    enabled: () => !!props.onViewChange && (!props.stored || props.canEdit),
+    columns: () => props.source.columns(),
+    filter: () => props.view.query.filter,
+    change: (filter) =>
+      props.onViewChange?.({ query: { ...props.view.query, filter } }),
+  };
+}
 
 export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
   const controller = createTableController(props.source, (mutation, result) =>
@@ -491,7 +511,7 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
   };
 
   return (
-    <>
+    <ColumnFilterContext.Provider value={columnFilterOf(props)}>
       {/* Rendered once: the toolbar's own props keep it current, and a rerun would close its open popovers. */}
       {untrack(() => props.renderToolbar?.(actions))}
       <div
@@ -968,6 +988,6 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
           }
         />
       </div>
-    </>
+    </ColumnFilterContext.Provider>
   );
 }
