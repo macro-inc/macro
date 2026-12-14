@@ -78,16 +78,16 @@ check *ARGS:
     if [ "{{ ARGS }}" = "full" ]; then
       if [ -n "$js" ]; then
         echo "── tsc (apps/web)"
-        mj --name check-tsc-web -- bun run check >"$logs/tsc" 2>&1 &
+        mj --name check-tsc-web --cpus 8 --mem 16G --io 1 --placement any -- bun run check >"$logs/tsc" 2>&1 &
         jobs+=("$!:tsc")
       fi
       if [ -n "$rs" ]; then
         echo "── clippy (root workspace)"
         (RUSTFLAGS="-Dwarnings -Dclippy::disallowed_methods" \
-            RUSTDOCFLAGS=-Dwarnings SQLX_OFFLINE=true mj --name check-clippy-workspace -- cargo clippy --workspace --all-features \
+            RUSTDOCFLAGS=-Dwarnings SQLX_OFFLINE=true mj --name check-clippy-workspace --cpus 32 --mem 64G --io 2 --placement any -- cargo clippy --workspace --all-features \
             --exclude sync_service && \
          RUSTFLAGS="-Dwarnings -Dclippy::disallowed_methods" \
-            RUSTDOCFLAGS=-Dwarnings SQLX_OFFLINE=true mj --name check-clippy-sync-service -- cargo clippy -p sync_service -- \
+            RUSTDOCFLAGS=-Dwarnings SQLX_OFFLINE=true mj --name check-clippy-sync-service --cpus 16 --mem 32G --io 1 --placement any -- cargo clippy -p sync_service -- \
             -A clippy::unnecessary_map_or -A clippy::collapsible_if) >"$logs/clippy" 2>&1 &
         jobs+=("$!:clippy")
       fi

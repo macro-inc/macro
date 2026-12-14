@@ -2,7 +2,7 @@ dev:
   bunx wrangler dev
 
 check:
-  mj --name stripe-payment-bot-check -- bunx tsc --noEmit --project tsconfig.json
+  mj --name stripe-payment-bot-check --cpus 4 --mem 8G --io 0 --placement any -- bunx tsc --noEmit --project tsconfig.json
 
 test:
-  mj --name stripe-payment-bot-test -- bun test
+  mj --name stripe-payment-bot-test --cpus 4 --mem 8G --io 0 --placement any -- bun test

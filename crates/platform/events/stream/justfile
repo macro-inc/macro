@@ -12,9 +12,9 @@ stop_redis:
 
 # Run all tests (unit tests only, no Redis required)
 test:
-    mj --name stream-test-core -- cargo test -p stream_core
-    mj --name stream-test -- cargo test -p stream_outbound
+    mj --name stream-test-core --cpus 8 --mem 16G --io 0 --placement local-only -- cargo test -p stream_core
+    mj --name stream-test --cpus 8 --mem 16G --io 0 --placement local-only -- cargo test -p stream_outbound
 
 # Run integration tests (requires Redis)
 test_integration *args: start_redis
-    mj --name stream-test-integration -- cargo test -p stream_outbound --features redis-test -- --ignored {{args}}
+    mj --name stream-test-integration --cpus 8 --mem 16G --io 0 --placement local-only -- cargo test -p stream_outbound --features redis-test -- --ignored {{args}}

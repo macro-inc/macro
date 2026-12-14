@@ -7,7 +7,7 @@ force_drop_db:
     echo "y" | just sqlx::drop_db {{ DATABASE_URL }}
 
 check:
-    SQLX_OFFLINE=true mj --name delete-chat-service-check -- cargo check
+    SQLX_OFFLINE=true mj --name delete-chat-service-check --cpus 16 --mem 32G --io 1 --placement any -- cargo check
 
 create_db:
     just sqlx::create_db {{ DATABASE_URL }}
@@ -17,7 +17,7 @@ prepare_db:
     just sqlx::prepare_db {{ DATABASE_URL }}
 
 test:
-    mj --name delete-chat-service-test -- cargo test --all-features
+    mj --name delete-chat-service-test --cpus 8 --mem 16G --io 0 --placement local-only -- cargo test --all-features
 
 build compiler="":
-    SQLX_OFFLINE=true mj --name delete-chat-service-build -- cargo lambda build {{ if compiler == "" { "" } else { "--compiler " + compiler } }} --release --bin {{lambda_name}} --output-format zip
+    SQLX_OFFLINE=true mj --name delete-chat-service-build --cpus 16 --mem 32G --io 1 --placement any -- cargo lambda build {{ if compiler == "" { "" } else { "--compiler " + compiler } }} --release --bin {{lambda_name}} --output-format zip

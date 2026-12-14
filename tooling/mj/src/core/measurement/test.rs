@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::ffi::OsString;
+use std::num::NonZeroU16;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
@@ -10,8 +11,9 @@ use crate::core::measurement::{
     run,
 };
 use crate::core::report::{
-    Batch, CacheCounts, CgroupUsage, Context, Host, Metric, Mode, Others, Pressure,
+    AttributeValue, Batch, CacheCounts, CgroupUsage, Context, Host, Metric, Mode, Others, Pressure,
 };
+use crate::core::resources::{ExpectedResources, Placement};
 use crate::core::trace::SpanContext;
 
 struct FakeExecutor {
@@ -138,6 +140,7 @@ fn context(mode: Mode) -> Context {
     Context {
         key: Key::parse("rust-check").unwrap(),
         labels: vec![],
+        expected: ExpectedResources::default(),
         command: vec!["cargo".to_string(), "check".to_string()],
         directory: None,
         worktree: None,
@@ -260,4 +263,82 @@ fn an_unreachable_collector_never_changes_the_ending() {
 
     assert_eq!(ending.exit_code(), 143);
     assert_eq!(*telemetry.drops.borrow(), 1);
+}
+
+#[test]
+fn expected_resources_are_recorded_on_the_span_only_when_set() {
+    let executor = executor(Ending::Exited(0));
+    let telemetry = FakeTelemetry::default();
+    let ports = Ports {
+        executor: &executor,
+        machine: &FakeMachine,
+        cache: &NoCache,
+        registry: &FakeRegistry,
+        telemetry: &telemetry,
+    };
+
+    run(
+        context(Mode::Plain {
+            no_scope_reason: None,
+        }),
+        &[OsString::from("true")],
+        &ports,
+    );
+    let omitted_span = telemetry.sent.borrow()[1].span.as_ref().unwrap().clone();
+    assert!(
+        omitted_span
+            .attributes
+            .iter()
+            .all(|(key, _)| !key.starts_with("mj.expected."))
+    );
+
+    let mut sized = context(Mode::Plain {
+        no_scope_reason: None,
+    });
+    sized.expected = ExpectedResources {
+        cpus: NonZeroU16::new(16),
+        memory: Some("32G".parse().unwrap()),
+        io: Some(1),
+        placement: Some(Placement::Any),
+    };
+    run(sized, &[OsString::from("true")], &ports);
+
+    let sent = telemetry.sent.borrow();
+    let batch = &sent[3];
+    let span = batch.span.as_ref().unwrap();
+    let find = |name: &str| {
+        span.attributes
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value)
+    };
+    assert!(matches!(
+        find("mj.expected.cpus"),
+        Some(AttributeValue::Int(16))
+    ));
+    assert!(matches!(
+        find("mj.expected.memory_bytes"),
+        Some(AttributeValue::Int(34_359_738_368))
+    ));
+    assert!(matches!(
+        find("mj.expected.io"),
+        Some(AttributeValue::Int(1))
+    ));
+    assert!(matches!(
+        find("mj.expected.placement"),
+        Some(AttributeValue::Text(value)) if value == "any"
+    ));
+
+    for metric in &batch.metrics {
+        let labels = match metric {
+            Metric::Histogram { labels, .. }
+            | Metric::Counter { labels, .. }
+            | Metric::Gauge { labels, .. } => labels,
+        };
+        assert!(
+            labels
+                .iter()
+                .all(|(key, _)| !key.starts_with("mj.expected.") && key != "placement")
+        );
+    }
 }

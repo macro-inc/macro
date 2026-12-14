@@ -1,11 +1,11 @@
 lambda_name := file_name(justfile_directory())
 
 test:
-    mj --name call-recording-preview-service-test -- cargo test --all-features
+    mj --name call-recording-preview-service-test --cpus 8 --mem 16G --io 0 --placement local-only -- cargo test --all-features
 
 # Build through cross by default so the zip contains a Lambda-compatible Linux binary.
 build compiler="cross":
-    SQLX_OFFLINE=true mj --name call-recording-preview-service-build -- cargo lambda build {{ if compiler == "" { "" } else { "--compiler " + compiler } }} --release --bin {{lambda_name}} --output-format zip
+    SQLX_OFFLINE=true mj --name call-recording-preview-service-build --cpus 16 --mem 32G --io 1 --placement any -- cargo lambda build {{ if compiler == "" { "" } else { "--compiler " + compiler } }} --release --bin {{lambda_name}} --output-format zip
     {{ justfile_directory() }}/scripts/package-ffmpeg.sh
 
 watch:

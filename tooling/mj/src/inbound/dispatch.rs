@@ -66,8 +66,10 @@ pub fn run(cli: Cli, mj_arguments: &[OsString], settings: &Settings) -> Outcome 
 
     let directory = std::env::current_dir().ok();
     let worktree = directory.as_deref().and_then(host::worktree);
+    let expected = cli.expected_resources();
     let context = Context {
         labels: cli.labels,
+        expected,
         command: cli
             .command
             .iter()

@@ -1,10 +1,10 @@
 lambda_name := file_name(justfile_directory())
 
 test:
-    mj --name upload-extractor-service-test -- cargo test --all-features
+    mj --name upload-extractor-service-test --cpus 8 --mem 16G --io 0 --placement local-only -- cargo test --all-features
 
 build compiler="":
-	mj --name upload-extractor-service-build -- cargo lambda build {{ if compiler == "" { "" } else { "--compiler " + compiler } }} --release --bin {{lambda_name}} --output-format zip
+	mj --name upload-extractor-service-build --cpus 16 --mem 32G --io 1 --placement any -- cargo lambda build {{ if compiler == "" { "" } else { "--compiler " + compiler } }} --release --bin {{lambda_name}} --output-format zip
 
 watch:
     cargo lambda watch -F local

@@ -6,7 +6,7 @@ deploy-dev:
     just ci::deploy-dev dlp-handler
 
 test:
-    mj --name dataloss-prevention-service-test -- cargo test --all-features
+    mj --name dataloss-prevention-service-test --cpus 8 --mem 16G --io 0 --placement local-only -- cargo test --all-features
 
 build compiler="":
-    mj --name dataloss-prevention-service-build -- cargo lambda build {{ if compiler == "" { "" } else { "--compiler " + compiler } }} --release --bin {{lambda_name}} --output-format zip
+    mj --name dataloss-prevention-service-build --cpus 16 --mem 32G --io 1 --placement any -- cargo lambda build {{ if compiler == "" { "" } else { "--compiler " + compiler } }} --release --bin {{lambda_name}} --output-format zip

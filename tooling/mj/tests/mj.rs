@@ -156,6 +156,13 @@ fn text(value: &Option<opentelemetry_proto::tonic::common::v1::AnyValue>) -> Opt
     }
 }
 
+fn int_value(value: &Option<opentelemetry_proto::tonic::common::v1::AnyValue>) -> Option<i64> {
+    match value.as_ref()?.value.as_ref()? {
+        any_value::Value::IntValue(number) => Some(*number),
+        _ => None,
+    }
+}
+
 #[test]
 fn nested_mj_adds_a_child_span_and_no_metrics() {
     let (url, receiver) = fake_collector();
@@ -425,4 +432,81 @@ fn mj_writes_its_own_messages_to_stderr_only() {
         .unwrap();
     assert_eq!(output.stdout, b"out\n");
     assert_eq!(output.stderr, b"err\n");
+}
+
+#[test]
+fn expected_resources_flow_to_span_attributes_without_widening_metric_labels() {
+    let (url, receiver) = fake_collector();
+    let state = tempfile::tempdir().unwrap();
+
+    let status = mj(&url, state.path())
+        .args([
+            "--name",
+            "sized-build",
+            "--cpus",
+            "16",
+            "--mem",
+            "32G",
+            "--io",
+            "1",
+            "--placement",
+            "any",
+            "--",
+            "true",
+        ])
+        .status()
+        .unwrap();
+    assert_eq!(status.code(), Some(0));
+
+    let received = receive_all(&receiver);
+    let span = &spans(&received)[0];
+    let attribute = |key: &str| {
+        span.attributes
+            .iter()
+            .find(|attribute| attribute.key == key)
+            .map(|attribute| &attribute.value)
+    };
+    assert_eq!(int_value(attribute("mj.expected.cpus").unwrap()), Some(16));
+    assert_eq!(
+        int_value(attribute("mj.expected.memory_bytes").unwrap()),
+        Some(32 * 1024 * 1024 * 1024)
+    );
+    assert_eq!(int_value(attribute("mj.expected.io").unwrap()), Some(1));
+    assert_eq!(
+        text(attribute("mj.expected.placement").unwrap()),
+        Some("any")
+    );
+
+    let runs = metrics(&received)
+        .into_iter()
+        .find(|metric| metric.name == "mj.command.runs")
+        .unwrap();
+    let Some(metric::Data::Sum(sum)) = runs.data else {
+        panic!("mj.command.runs is not a sum");
+    };
+    let mut label_keys: Vec<&str> = sum.data_points[0]
+        .attributes
+        .iter()
+        .map(|attribute| attribute.key.as_str())
+        .collect();
+    label_keys.sort_unstable();
+    assert_eq!(
+        label_keys,
+        vec!["agent", "exit_class", "host", "name", "user"]
+    );
+
+    // Omitting sizing flags keeps full backwards compatibility with no expected attributes.
+    let status = mj(&url, state.path())
+        .args(["--name", "unsized-build", "--", "true"])
+        .status()
+        .unwrap();
+    assert_eq!(status.code(), Some(0));
+
+    let received = receive_all(&receiver);
+    let span = &spans(&received)[0];
+    assert!(
+        span.attributes
+            .iter()
+            .all(|attribute| !attribute.key.starts_with("mj.expected."))
+    );
 }

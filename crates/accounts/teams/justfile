@@ -10,10 +10,10 @@ export RUSTDOCFLAGS := "-Dwarnings"
 export CARGO_TERM_COLOR := "always"
 
 clippy:
-  mj --name teams-clippy -- cargo clippy -p teams_core -p teams_inbound -p teams_outbound
+  mj --name teams-clippy --cpus 16 --mem 32G --io 1 --placement any -- cargo clippy -p teams_core -p teams_inbound -p teams_outbound
 
 clippy-fix:
-  mj --name teams-clippy-fix -- cargo clippy -p teams_core -p teams_inbound -p teams_outbound --fix
+  mj --name teams-clippy-fix --cpus 16 --mem 32G --io 1 --placement local-only -- cargo clippy -p teams_core -p teams_inbound -p teams_outbound --fix
 
 fmt-check:
   cargo fmt --check
@@ -22,10 +22,10 @@ fmt:
   cargo fmt
 
 check:
-  mj --name teams-check -- cargo check -p teams_core -p teams_inbound -p teams_outbound
+  mj --name teams-check --cpus 16 --mem 32G --io 1 --placement any -- cargo check -p teams_core -p teams_inbound -p teams_outbound
 
 test:
-  mj --name teams-test -- cargo test -p teams_core -p teams_inbound -p teams_outbound
+  mj --name teams-test --cpus 8 --mem 16G --io 0 --placement local-only -- cargo test -p teams_core -p teams_inbound -p teams_outbound
 
 # Preview teammate DMs in dev. Pass --execute to create missing DMs.
 [positional-arguments]

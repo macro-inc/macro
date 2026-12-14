@@ -9,23 +9,23 @@ update-generated:
     cd ../../apps/web && bun install && bun run gen-api
     bun install
     bun run sync-specs
-    mj --name sdk-update-generated -- bun run generate
+    mj --name sdk-update-generated --cpus 4 --mem 8G --io 0 --placement local-only -- bun run generate
 
 # Regenerate ./generated from the specs already in ./specs (no Rust build).
 generate:
     bun install
-    mj --name sdk-generate -- bun run generate
+    mj --name sdk-generate --cpus 4 --mem 8G --io 0 --placement local-only -- bun run generate
 
 # Typecheck the SDK (hand-written + generated layers).
 check:
     bun install
-    mj --name sdk-check -- bun run check
+    mj --name sdk-check --cpus 4 --mem 8G --io 0 --placement any -- bun run check
 
 # Check endpoint coverage: every generated endpoint is wrapped or skipped,
 # and every wrapped method has one hand-assigned verb.
 coverage:
     bun install
-    mj --name sdk-coverage -- bun run coverage
+    mj --name sdk-coverage --cpus 4 --mem 8G --io 0 --placement any -- bun run coverage
 
 # Interactively create and verify a webhook. In `local` mode, register against
 # http://sdk-webhook-relay:8787/macro-events and run the receiver on the host.

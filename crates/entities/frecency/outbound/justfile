@@ -4,4 +4,4 @@ export AWS_SECRET_ACCESS_KEY := env('AWS_SECRET_ACCESS_KEY', 'dummy')
 mod ensure '../../../../tooling/just/ensure.just'
 
 integration_test *FLAGS: ensure::ensure_dynamodb
-    ENVIRONMENT=local mj --name frecency-integration-test -- cargo test --all-features {{ FLAGS }}
+    ENVIRONMENT=local mj --name frecency-integration-test --cpus 8 --mem 16G --io 0 --placement local-only -- cargo test --all-features {{ FLAGS }}

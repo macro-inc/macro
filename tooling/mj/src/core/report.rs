@@ -12,6 +12,7 @@ use crate::core::identity::Agent;
 use crate::core::key::Key;
 use crate::core::label::Label;
 use crate::core::measurement::{Ending, Finished};
+use crate::core::resources::ExpectedResources;
 use crate::core::trace::SpanContext;
 
 /// A span or metric attribute value.
@@ -223,6 +224,7 @@ pub enum MemorySource {
 pub struct Context {
     pub key: Key,
     pub labels: Vec<Label>,
+    pub expected: ExpectedResources,
     pub command: Vec<String>,
     pub directory: Option<PathBuf>,
     pub worktree: Option<PathBuf>,
@@ -487,6 +489,18 @@ impl Report<'_> {
         }
         if let Ending::Signalled(signal) = finished.ending {
             add("mj.signal", AttributeValue::Int(i64::from(signal)));
+        }
+        if let Some(cpus) = context.expected.cpus {
+            add("mj.expected.cpus", int(u64::from(cpus.get())));
+        }
+        if let Some(memory) = context.expected.memory {
+            add("mj.expected.memory_bytes", int(memory.bytes()));
+        }
+        if let Some(io) = context.expected.io {
+            add("mj.expected.io", int(u64::from(io)));
+        }
+        if let Some(placement) = context.expected.placement {
+            add("mj.expected.placement", text(placement.as_str()));
         }
         for label in &context.labels {
             add(&format!("mj.label.{}", label.key()), text(label.value()));

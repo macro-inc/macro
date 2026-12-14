@@ -1,50 +1,48 @@
 # mj
 
-Heavy `just` recipes use `mj --name <key> -- <command>`. mj preserves output,
-exit codes and signals, and sends wall time, CPU, memory, IO, pressure, kache
-hits and outcome as a span and delta metrics (OpenTelemetry SDK,
-OTLP/HTTP protobuf) to the local build telemetry collector
-(`tooling/local_telemetry_config`), for the Builds dashboard
+Heavy `just` recipes use `mj --name <key> --cpus <n> --mem <size> --io <n> --placement <any|local-only> -- <command>`.
+mj preserves output, exit codes and signals, sending wall time, CPU, memory,
+IO, pressure, kache hits, expected sizes and outcome as a span and delta metrics
+(OTLP/HTTP protobuf) to the local build telemetry collector
+(`tooling/local_telemetry_config`) for the Builds dashboard
 (`infra/stacks/observability/nixos/grafana-provisioning/builds-dashboard.json`).
 
 ## How it works
 
 1. With user systemd, the outer run uses an unlimited `systemd-run --user
    --scope` (`src/outbound/scope.rs`); elsewhere a plain child.
-2. The child gets `TRACEPARENT` and `MJ_ACTIVE`, so an mj inside it is
-   `nested`: a child span, no scope, no metrics.
+2. The child gets `TRACEPARENT` and `MJ_ACTIVE`, so a nested mj sends a child
+   span only (no scope, no metrics).
 3. After exit mj reads the cgroup (or `getrusage`) and exports on a helper
-   thread through blocking ureq, waiting at most 500 ms
-   (`src/outbound/telemetry.rs`).
+   thread via blocking ureq, waiting ≤ 500 ms (`src/outbound/telemetry.rs`).
 
 ## Start here
 
-`inbound/` (clap, mode), `core/` (the use case, its ports, the report; no IO),
+`inbound/` (clap, dispatch), `core/` (use case, ports, resources, report; no IO),
 `outbound/` (process, scope, host, kache, settings, telemetry); `main.rs` wires
-them. The run is `src/core/measurement.rs`; every attribute, metric and the
-bounded label set is `src/core/report.rs`.
+them. The run is `src/core/measurement.rs`; attributes, metrics and the bounded
+label set live in `src/core/report.rs`; sizing types live in `src/core/resources.rs`.
 
 ## Recipes
 
-- Wrap a recipe line as `mj --name <dir>-<recipe> -- <command>`, after any
-  `VAR=value`. Names are stable keys (`[a-z0-9._-]`, ≤ 64), never built from
-  arguments. Wrap builds, checks, lints, tests and `run_local`/`stack`, not dev
-  servers or one-off tools.
-- A metric label takes values from a small fixed set; free text goes on the span.
+- Wrap as `mj --name <dir>-<recipe> --cpus <n> --mem <size> --io <n> --placement <any|local-only> -- <command>`
+  after `VAR=value`. Keys are `[a-z0-9._-]` (≤ 64), never built from arguments.
+  Wrap builds, checks, lints, tests and `run_local`/`stack`, not dev servers.
+- Sizing (`--cpus`, `--mem` binary `K/M/G/T`, `--io` `0..=16`, `--placement`
+  `any|local-only`, defaulting to `local-only`) goes on the span (`mj.expected.*`),
+  never on metric labels. Metric labels stay a small fixed set.
 
 ## Checks
 
 - `cargo test` here (fake-port core tests) or `nix build .#checks.x86_64-linux.mj`.
-- A loopback `endpoint` in `~/.config/macro/local-telemetry.toml` sends to a
-  local collector.
+- A loopback `endpoint` in `~/.config/macro/local-telemetry.toml` sends locally.
 
 ## Gotchas
 
-- Off under `CI` and with `MACRO_LOCAL_TELEMETRY=off`. With no settings file,
-  or after a 401/403, mj fetches a token in a detached process; it never waits.
-- A failed export backs off 5 minutes (`~/.local/state/mj`); the next export
-  that gets through reports the drops.
-- Delta metrics: query with `sum_over_time`, not `rate`. No exemplars: find a
-  run through traces (`mj.name`).
-- Keep the `opentelemetry*` versions on the root workspace's (a repo check).
+- Off under `CI` and `MACRO_LOCAL_TELEMETRY=off`. Missing settings or 401/403
+  fetches a token in a detached process without waiting.
+- Failed exports back off 5 min (`~/.local/state/mj`); the next success reports
+  drops. Delta metrics: query with `sum_over_time`, not `rate`; find runs via
+  traces (`mj.name`).
+- Keep `opentelemetry*` versions aligned with the root workspace (repo check).
 - kache counts cover the run's whole worktree.

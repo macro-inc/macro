@@ -1,7 +1,7 @@
 lambda_name := file_name(justfile_directory())
 
 test:
-    mj --name document-upload-finalizer-service-test -- cargo test --all-features
+    mj --name document-upload-finalizer-service-test --cpus 8 --mem 16G --io 0 --placement local-only -- cargo test --all-features
 
 build compiler="":
-	SQLX_OFFLINE=true mj --name document-upload-finalizer-service-build -- cargo lambda build {{ if compiler == "" { "" } else { "--compiler " + compiler } }} --release --bin {{lambda_name}} --output-format zip
+	SQLX_OFFLINE=true mj --name document-upload-finalizer-service-build --cpus 16 --mem 32G --io 1 --placement any -- cargo lambda build {{ if compiler == "" { "" } else { "--compiler " + compiler } }} --release --bin {{lambda_name}} --output-format zip

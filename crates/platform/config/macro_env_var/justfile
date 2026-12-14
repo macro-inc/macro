@@ -1,2 +1,2 @@
 test $FOO="hello" $BAR="world":
-    mj --name macro-env-var-test -- cargo test --all-features
+    mj --name macro-env-var-test --cpus 8 --mem 16G --io 0 --placement local-only -- cargo test --all-features

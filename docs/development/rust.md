@@ -147,10 +147,12 @@ Command definitions live in [rust.just](../../tooling/just/rust.just) and
 ### Build telemetry
 
 Each heavy recipe runs its build, check or test command through
-[`mj`](../../tooling/mj/AGENTS.md) (`mj --name <key> -- <command>`), which runs
-it unchanged and records its wall time, CPU, peak memory, IO, pressure and kache
-hits to the local collector's "Builds" Grafana dashboard. A raw `cargo` run is
-not counted. mj comes from the dev shell.
+[`mj`](../../tooling/mj/AGENTS.md)
+(`mj --name <key> --cpus <n> --mem <size> --io <n> --placement <any|local-only> -- <command>`),
+which runs it unchanged and records its wall time, CPU, peak memory, IO,
+pressure, expected resource sizes and kache hits to the local collector's
+"Builds" Grafana dashboard. A raw `cargo` run is not counted. mj comes from the
+dev shell.
 
 ## Time zone data
 
