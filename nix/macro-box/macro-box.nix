@@ -15,18 +15,26 @@ let
   # Home Manager moves with nixpkgs: a teammate's configuration is built on
   # the image's nixpkgs with this Home Manager.
   homeManagerRelease = (lib.importJSON "${inputs.home-manager}/release.json").release;
-  sources =
+  sourcesForRevision =
+    revision:
     assert lib.assertMsg (herdrTag == "v${herdrVersion}")
       "the herdr input is pinned to ${herdrTag}, but its source builds herdr ${herdrVersion}; pin the input to the v${herdrVersion} tag";
     assert lib.assertMsg (homeManagerRelease == lib.trivial.release)
       "the home-manager input is release ${homeManagerRelease}, but nixpkgs is ${lib.trivial.release}; pin home-manager to a commit from the nixpkgs lock's day";
     {
       # Only the image's /etc carries the commit; the packages don't.
-      macro.box.revision = inputs.self.rev or inputs.self.dirtyRev or null;
+      macro.box.revision = revision;
       macro.box.herdrSource = inputs.herdr;
       # Teammates' own tools (`_home.nix`).
       macro.box.home.homeManager = inputs.home-manager;
     };
+  sources = sourcesForRevision (inputs.self.rev or inputs.self.dirtyRev or null);
+
+  # Only the guest daemon test checks the flake revision. A zero commit ID
+  # passes the daemon's hex check and keeps the other VMs reusable across
+  # unrelated commits.
+  testSources = sourcesForRevision "0000000000000000000000000000000000000000";
+
   guest =
     module:
     withSystem system (
@@ -160,7 +168,7 @@ in
           guest = {
             imports = [
               ./_guest.nix
-              sources
+              testSources
             ];
             # Never written, so enrollment fails with its reason.
             macro.box.enrollFrom = lib.mkDefault "file:/run/macro/enrollment.json";
@@ -175,7 +183,7 @@ in
           guest = {
             imports = [
               ./_guest.nix
-              sources
+              testSources
             ];
             macro.box.enrollFrom = lib.mkDefault "file:/run/macro/enrollment.json";
           };
@@ -188,7 +196,7 @@ in
           guest = {
             imports = [
               ./_guest.nix
-              sources
+              testSources
             ];
             macro.box.enrollFrom = lib.mkDefault "file:/run/macro/enrollment.json";
           };
@@ -215,7 +223,7 @@ in
           guest = {
             imports = [
               ./_guest.nix
-              sources
+              testSources
             ];
           };
           macrod = self'.packages.macro-box-macrod;

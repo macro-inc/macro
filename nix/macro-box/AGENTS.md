@@ -17,9 +17,10 @@ Docs: `docs/architecture/firecracker-computers.md`,
 
 ## Gotchas
 
-- PR CI's `Macro box VM tests` builds every `macro-box*` check with KVM when a PR
-  touches the guest. Local
-  Docker runs need `--tmpfs /run`, or systemd hides `/run/macro/enrollment.json`.
+- `Macro box VM tests` runs `macro-box*` on KVM. Docker needs `--tmpfs /run`
+  for `/run/macro/enrollment.json`.
+- For SQLx query macros, swap `guestRootDepsSrc` for `rootDepsSrc` in
+  `nix/cloud-storage.nix`.
 - import-tree imports every `.nix` under `nix/`; helpers start with `_`.
 - Units are NixOS options only; copied/rewritten `environment.etc` files need a `mode`.
 - Images update by replacing the root disk, never `nixos-rebuild`: persist on `/home`.

@@ -233,9 +233,9 @@
       # .sqlx offline cache (sqlx macros resolve it from the workspace root),
       # shared assets under static_assets/ (include_bytes!-ed from workspace
       # crates), and the [patch.crates-io] crates under vendor/, which
-      # mkDummySrc would otherwise stub out. Included in every pruned source, so a
-      # sqlx prepare still invalidates all leaves — coarser than ideal, but
-      # the query-to-crate mapping is not recoverable from the file names.
+      # mkDummySrc would otherwise stub out. Each pruned deploy source includes
+      # these files, so sqlx prepare still invalidates every deploy leaf.
+      # The query file names do not tell us which crates use them.
       rootDepsSrc = pkgs.lib.cleanSourceWith {
         src = ../.;
         name = "cloud-storage-root-deps";
@@ -766,13 +766,23 @@
         }
       ];
 
+      # None of the three guest binaries expands SQLx query macros. Keep
+      # unrelated query metadata out of their sources. SQLX_OFFLINE makes
+      # the build fail if a future query needs the metadata back.
+      guestRootDepsSrc = pkgs.lib.cleanSourceWith {
+        src = rootDepsSrc;
+        name = "macro-box-root-deps";
+        filter = path: _: toString path != toString ../.sqlx;
+      };
+
       guestWorkspace = import ../nix-support/pruned-cargo-workspace.nix { inherit pkgs craneLib; } {
         name = "macro-box-guest";
         root = ../.;
         memberDirs = builtins.concatMap (
           def: workspaceDepClosures.${def.packageName}
         ) guestBinaryDefinitions;
-        inherit crateDirSrc familyRootSrc rootDepsSrc;
+        inherit crateDirSrc familyRootSrc;
+        rootDepsSrc = guestRootDepsSrc;
         outputHashes = import ../nix-support/root-cargo-output-hashes.nix;
       };
 
@@ -833,7 +843,8 @@
         name = "macro-box-teammate-guest";
         root = ../.;
         memberDirs = workspaceDepClosures.teammates_admin;
-        inherit crateDirSrc familyRootSrc rootDepsSrc;
+        inherit crateDirSrc familyRootSrc;
+        rootDepsSrc = guestRootDepsSrc;
         outputHashes = import ../nix-support/root-cargo-output-hashes.nix;
       };
 
