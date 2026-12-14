@@ -168,10 +168,12 @@ Each database transaction completes before a provider call.
 
 The membership holds the admission UUID until the matching confirmation.
 Only then can it count toward shared support or join an existing support
-channel. A delayed confirmation cannot admit a replacement membership.
-Removal clears access in the same transaction and compensation preserves
-the original admission state. An unresolved confirmation leaves shared
-support access pending.
+channel. Confirmation and rollback reacquire the team billing guard and
+check the admission UUID so neither can affect a later rejoin. A lock
+timeout retries once. If both attempts fail, the admission stays pending
+and requires reconciliation. Removal clears access in the same transaction
+and compensation preserves the original admission state. Changes to the
+agent flag also update existing shared channel memberships.
 
 The agent notification marks successful team admission, the same boundary
 as `team.member_joined`. The separate computer purchase can subsequently

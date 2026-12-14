@@ -3707,6 +3707,18 @@ async fn team_support_opens_once_for_two_admitted_people(
     .await?;
     assert!(active().await?);
 
+    // An SSO callback can identify an agent after its domain join.
+    for agent in [true, false] {
+        sqlx::query!(
+            r#"UPDATE "User" SET "isAgent" = $2 WHERE id = $1"#,
+            LEFT_USER,
+            agent
+        )
+        .execute(&pool)
+        .await?;
+        assert_eq!(active().await?, !agent);
+    }
+
     sqlx::query!("DELETE FROM team WHERE id = $1", TEAM_A)
         .execute(&pool)
         .await?;

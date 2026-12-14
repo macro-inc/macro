@@ -31,6 +31,14 @@ pub trait TeamRepository<Provider: stripe_provider::StripeTypes>:
         notification: &TeamJoinNotification,
     ) -> impl Future<Output = Result<(), TeamError>> + Send;
 
+    /// True only while this specific join still owns the membership.
+    fn is_pending_admission(
+        &self,
+        team_id: uuid::Uuid,
+        user_id: &MacroUserIdStr<'_>,
+        admission_id: uuid::Uuid,
+    ) -> impl Future<Output = Result<bool, TeamError>> + Send;
+
     /// Make the notification eligible after the personal-plan step succeeds.
     fn confirm_member_join(
         &self,

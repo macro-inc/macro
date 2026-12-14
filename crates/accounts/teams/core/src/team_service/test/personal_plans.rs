@@ -176,6 +176,33 @@ async fn a_personal_plan_that_cannot_end_undoes_the_join() {
 }
 
 #[tokio::test]
+async fn a_failed_admission_cannot_undo_a_later_rejoin() {
+    let invite = uuid::Uuid::now_v7();
+    let mut repo = joining(uuid::Uuid::now_v7(), invite, true);
+    repo.admission_replaced = true;
+    let rollbacks = repo.rollback_accept_calls.clone();
+    let customer = MockCustomerRepository {
+        fail_end_personal: true,
+        ..paying_for_pro()
+    };
+    let decrements = customer.decrement_calls.clone();
+    let channels = RecordingChannelService::default();
+    let leaves = channels.leave_calls.clone();
+    let service = service(
+        repo,
+        customer,
+        MockUserRolesAndPermissionsService::default(),
+        channels,
+    );
+
+    service.join_team(&invite, &joiner()).await.unwrap_err();
+
+    assert_eq!(*rollbacks.lock().unwrap(), 0);
+    assert!(leaves.lock().unwrap().is_empty());
+    assert!(decrements.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn an_outbox_failure_rolls_back_before_ending_the_personal_plan() {
     let team_id = uuid::Uuid::from_u128(9106);
     let invite_id = uuid::Uuid::from_u128(91060);
@@ -198,6 +225,27 @@ async fn an_outbox_failure_rolls_back_before_ending_the_personal_plan() {
         *personal.lock().unwrap(),
         vec!["sub_personal".parse::<stripe::SubscriptionId>().unwrap()]
     );
+}
+
+#[tokio::test]
+async fn a_removal_lock_timeout_keeps_the_join_pending_after_the_personal_plan_ends() {
+    let invite = uuid::Uuid::now_v7();
+    let repo = joining(uuid::Uuid::now_v7(), invite, true);
+    let rollbacks = repo.rollback_accept_calls.clone();
+    let notifications = repo.join_notifications.clone();
+    let mut customer = paying_for_pro();
+    customer.fail_lock_after_personal_end = true;
+    let service = service(
+        repo,
+        customer,
+        MockUserRolesAndPermissionsService::default(),
+        RecordingChannelService::default(),
+    );
+
+    service.join_team(&invite, &joiner()).await.unwrap();
+
+    assert_eq!(*rollbacks.lock().unwrap(), 0);
+    assert!(!notifications.lock().unwrap()[0].confirmed);
 }
 
 #[tokio::test]

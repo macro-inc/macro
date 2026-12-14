@@ -52,6 +52,15 @@ pub(super) enum Membership<'a> {
     Direct(uuid::Uuid),
 }
 
+impl Membership<'_> {
+    fn id(&self) -> uuid::Uuid {
+        match self {
+            Self::Invite(accepted) => accepted.admission_id,
+            Self::Direct(id) => *id,
+        }
+    }
+}
+
 /// What a new member's seat costs the team.
 #[derive(Debug, strum::AsRefStr)]
 #[strum(serialize_all = "snake_case")]
@@ -184,20 +193,24 @@ where
             {
                 tracing::error!(?error, %notification_id, "could not abandon a failed team join notification");
             }
-            // Undo under the guard too, so a team starting to pay never
-            // counts a member whose seat the undo is taking back.
-            let _billing = match billing.take() {
-                Some(guard) => Some(guard),
-                None => self
-                    .customer_repository
-                    .lock_team_billing(&member.team_id)
+            // A removal and a new admission can both finish while the guard
+            // is released. Never undo the replacement's seat, roles or access.
+            if let Some(_guard) = billing.take() {
+                self.undo_admission(member, undo).await;
+            } else if let Some(_guard) = self.relock_admission(member.team_id).await {
+                let id = undo.membership.id();
+                match self
+                    .team_repository
+                    .is_pending_admission(member.team_id, &member.user_id, id)
                     .await
-                    .inspect_err(|error| {
-                        tracing::error!(error = ?error, "undoing a failed team join without the billing guard");
-                    })
-                    .ok(),
-            };
-            self.undo_admission(member, undo).await;
+                {
+                    Ok(true) => self.undo_admission(member, undo).await,
+                    Ok(false) => tracing::info!(%id, "skipping rollback of a superseded admission"),
+                    Err(error) => {
+                        tracing::error!(?error, %id, "could not verify admission before rollback")
+                    }
+                }
+            }
         }
         // Linking the owner's subscription billed everyone already on the
         // team, and stays even when this join fails: their own plans end.
@@ -256,10 +269,7 @@ where
             .team_repository
             .get_stripe_customer_id(&member.user_id)
             .await?;
-        let id = match undo.membership {
-            Membership::Invite(accepted) => accepted.admission_id,
-            Membership::Direct(id) => id,
-        };
+        let id = undo.membership.id();
         let method = match join_method {
             TeamJoinMethod::InviteAccepted { .. } => TeamMemberJoinMethod::InviteAccepted,
             TeamJoinMethod::DomainAutoJoin => TeamMemberJoinMethod::DomainAutoJoin,
@@ -282,25 +292,32 @@ where
         if let Some(customer) = customer {
             self.end_personal_plan(&customer).await?;
         }
-        // Removal holds this guard through compensation. Confirming while
-        // the member is temporarily absent would strand a restored admission.
-        let _guard = self
-            .customer_repository
-            .lock_team_billing(&member.team_id)
-            .await
-            .inspect_err(|error| {
-                tracing::error!(?error, %id, "confirming admission without the removal guard");
-            })
-            .ok();
-        // The personal plan may have ended and an ambiguous database reply
-        // may already have made the notification ready. Retry under the same
-        // id and keep the membership even when confirmation stays unresolved.
+        // Removal holds this guard through compensation. Never confirm while
+        // the membership might be temporarily absent. The personal plan may
+        // already have ended, so retry the same admission without undoing it.
+        let Some(_guard) = self.relock_admission(member.team_id).await else {
+            tracing::error!(notification_id = %id, "leaving team admission pending");
+            return Ok(());
+        };
         if self.team_repository.confirm_member_join(id).await.is_err()
             && let Err(error) = self.team_repository.confirm_member_join(id).await
         {
-            tracing::error!(?error, notification_id = %id, "team join notification confirmation remains unresolved");
+            tracing::error!(?error, notification_id = %id, "team admission confirmation remains unresolved");
         }
         Ok(())
+    }
+
+    async fn relock_admission(&self, team_id: uuid::Uuid) -> Option<CR::TeamBillingGuard> {
+        for attempt in 1..=2 {
+            match self.customer_repository.lock_team_billing(&team_id).await {
+                Ok(guard) => return Some(guard),
+                Err(error) => {
+                    tracing::warn!(?error, %team_id, attempt, "could not reacquire the admission guard")
+                }
+            }
+        }
+        tracing::error!(%team_id, "team admission needs reconciliation");
+        None
     }
 
     /// Decides what the new member's seat costs, billing it on a paying

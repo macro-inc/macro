@@ -96,6 +96,7 @@ type TeamFixture<Service> = (
 #[derive(Clone)]
 struct MockTeamRepository {
     join_notifications: CallLog<crate::join_notification::TeamJoinNotification>,
+    admission_replaced: bool,
     fail_join_notification_record: bool,
     fail_join_notification_confirmation: bool,
     lose_join_notification_confirmation_reply: bool,
@@ -198,6 +199,7 @@ impl MockTeamRepository {
     ) -> Self {
         Self {
             join_notifications: Arc::default(),
+            admission_replaced: false,
             fail_join_notification_record: false,
             fail_join_notification_confirmation: false,
             lose_join_notification_confirmation_reply: false,
@@ -398,6 +400,15 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for MockTeamRepository {
         }
         self.join_notifications.lock().unwrap().push(join.clone());
         Ok(())
+    }
+
+    async fn is_pending_admission(
+        &self,
+        _: uuid::Uuid,
+        _: &MacroUserIdStr<'_>,
+        _: uuid::Uuid,
+    ) -> Result<bool, TeamError> {
+        Ok(!self.admission_replaced)
     }
 
     async fn confirm_member_join(&self, id: uuid::Uuid) -> Result<(), TeamError> {
@@ -1267,6 +1278,7 @@ struct MockCustomerRepository {
     /// Customers whose personal plans were ended, in order.
     ended_personal_calls: Arc<Mutex<Vec<String>>>,
     fail_end_personal: bool,
+    fail_lock_after_personal_end: bool,
     journal: Journal,
 }
 
@@ -1301,6 +1313,7 @@ impl Default for MockCustomerRepository {
             personal_subscriptions: Arc::new(Mutex::new(Vec::new())),
             ended_personal_calls: Arc::new(Mutex::new(Vec::new())),
             fail_end_personal: false,
+            fail_lock_after_personal_end: false,
             journal: Journal::default(),
         }
     }
@@ -1323,6 +1336,13 @@ impl CustomerRepository<stripe_sdk_types::StripeSdk> for MockCustomerRepository 
         &self,
         _: &uuid::Uuid,
     ) -> Result<Self::TeamBillingGuard, CustomerError> {
+        if self.fail_lock_after_personal_end
+            && !self.ended_personal_calls.lock().unwrap().is_empty()
+        {
+            return Err(CustomerError::StorageLayerError(anyhow::anyhow!(
+                "lock timeout"
+            )));
+        }
         Ok(self.billing_lock.clone().lock_owned().await)
     }
 

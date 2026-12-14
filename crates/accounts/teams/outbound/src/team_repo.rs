@@ -245,6 +245,28 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for TeamRepositoryImpl {
         self.insert_join_notification(notification).await
     }
 
+    async fn is_pending_admission(
+        &self,
+        team_id: uuid::Uuid,
+        user_id: &MacroUserIdStr<'_>,
+        admission_id: uuid::Uuid,
+    ) -> Result<bool, TeamError> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT EXISTS (
+                SELECT 1 FROM team_user
+                WHERE team_id = $1 AND user_id = $2 AND pending_admission_id = $3
+            ) AS "pending!"
+            "#,
+            team_id,
+            user_id.as_ref(),
+            admission_id,
+        )
+        .fetch_one(&self.pool)
+        .await
+        .map_err(team_error)
+    }
+
     async fn confirm_member_join(&self, notification_id: uuid::Uuid) -> Result<(), TeamError> {
         self.confirm_join_notification(notification_id).await
     }
