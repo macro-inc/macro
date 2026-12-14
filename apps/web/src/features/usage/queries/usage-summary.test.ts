@@ -40,6 +40,16 @@ describe('usage billing access', () => {
     expect(toUsageSummary(snapshot).creditScope).toBe('personal');
   });
 
+  it.each(['free', 'max'] as const)(
+    'gives a %s agent account no billing access at all',
+    (tier) => {
+      expect(
+        toUsageSummary({ ...snapshot, tier, blocked_reason: 'agent_account' })
+          .billingAccess
+      ).toBe('agent');
+    }
+  );
+
   it('marks a Free payer as ineligible for credit purchases', () => {
     expect(toUsageSummary(snapshot)).toMatchObject({
       billingAccess: 'free',

@@ -103,6 +103,7 @@ test.each([
   'ai_free_allowance_exhausted',
   'ai_overage_limit_reached',
   'ai_overage_payment_failed',
+  'ai_agent_account_not_included',
 ])(
   'opens the dialog after a foreground mutation fails with %s',
   async (reason) => {
@@ -161,6 +162,21 @@ test('leaves the response body available to other client error handling', async 
     reason: body.code,
   });
   expect(await response.json()).toEqual(body);
+});
+
+test('reads an agent account refusal as a typed refusal', async () => {
+  const response = Response.json(
+    {
+      code: 'ai_agent_account_not_included',
+      error: 'Agent accounts do not include Macro AI',
+    },
+    { status: 402 }
+  );
+  expect(await readAiUsageLimitError(response)).toEqual({
+    code: AI_USAGE_LIMIT_ERROR,
+    reason: 'ai_agent_account_not_included',
+    message: 'Agent accounts do not include Macro AI',
+  });
 });
 
 test.each([

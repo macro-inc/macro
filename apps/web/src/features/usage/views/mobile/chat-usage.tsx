@@ -1,7 +1,8 @@
 import { createSignal, onCleanup, Show } from 'solid-js';
 import { ChatUsageDialog } from '../../components/chat-usage-dialog';
 import { ChatUsageMeter } from '../../components/chat-usage-meter';
-import type { ChatUsage } from '../../core/chat-usage';
+import { ChatUsageNotice } from '../../components/chat-usage-notice';
+import { type ChatUsage, isMeteredChatUsage } from '../../core/chat-usage';
 
 /** The dialog's phase: `closing` lasts until focus is back on the ring. */
 type DialogPhase = 'closed' | 'open' | 'closing';
@@ -11,7 +12,8 @@ type DialogPhase = 'closed' | 'open' | 'closing';
  * dialog with the details. No notice: a line above the composer would cost
  * scarce room for as long as usage stays low, often weeks. `open` holds from
  * the press until focus is back on the ring, so a composer that collapses on
- * blur stays open throughout.
+ * blur stays open throughout. An agent account has no ring, so it does get
+ * the notice: it has no Macro AI at all, and the line says so.
  */
 export function mobileChatUsage(
   usage: () => ChatUsage | undefined,
@@ -22,9 +24,13 @@ export function mobileChatUsage(
   const close = () => {
     if (phase() === 'open') setPhase('closing');
   };
+  const metered = () => {
+    const value = usage();
+    return isMeteredChatUsage(value) ? value : undefined;
+  };
   return {
     meter: () => (
-      <Show when={usage()}>
+      <Show when={metered()}>
         {(value) => {
           // Usage going away closes the dialog, so it can't reopen by itself.
           onCleanup(() => setPhase('closed'));
@@ -55,7 +61,11 @@ export function mobileChatUsage(
         }}
       </Show>
     ),
-    notice: () => null,
+    notice: () => (
+      <Show when={usage()?.level === 'agent' ? usage() : undefined}>
+        {(value) => <ChatUsageNotice usage={value()} onOpen={openSettings} />}
+      </Show>
+    ),
     open: () => phase() !== 'closed',
   };
 }

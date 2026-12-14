@@ -20,6 +20,7 @@ describe('agentSetupMarkdown', () => {
     const markdown = `${page.token}\n\n${page.rest}`;
 
     expect(page.token).toContain('```text\ntoken\n```');
+    expect(page.token).toContain('noMacroAi');
     expect(markdown).toContain('npm install @macro-inc/sdk');
     expect(markdown).not.toContain('macrod');
     expect(
@@ -43,6 +44,7 @@ describe('agentSetupMarkdown', () => {
     });
 
     expect(page.token).toContain('tokenIssued');
+    expect(page.token).toContain('noMacroAi');
     expect(page.token).toContain('teamJoinFailed');
     expect(page.token).not.toContain('```text');
     expect(page.rest).toContain('(https://app.test/done)');

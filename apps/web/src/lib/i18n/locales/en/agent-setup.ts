@@ -8,6 +8,8 @@ export default {
   tryAgain: 'Try again',
   intro:
     'Use this token to work in Macro through the SDK. Save it now: it is shown only once.',
+  noMacroAi:
+    'Agent accounts are free on a team and don’t include Macro AI — bring your own model key.',
   teamJoinFailed:
     'We couldn’t add you to the team that invited you. Reload this page to try again (your token stays the same), or join later from the link in your invite email.',
   tokenLabel: 'SDK token',

@@ -370,3 +370,15 @@ it('reports the amount actually charged, not the pack that was picked', async ()
     expect(toastMocks.success).toHaveBeenCalledWith('Added $100 in credits.')
   );
 });
+
+it('tells an agent account it has no Macro AI, with no meter or offers', () => {
+  const lab = createBillingLab('team-agent-account');
+  render(() => <UsageSettingsView context={lab.usage} />);
+  expect(screen.getByTestId('usage-agent-account')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Add more' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'View plans' })).toBeNull();
+  expect(
+    screen.queryByRole('button', { name: 'Configure Automatic reload' })
+  ).toBeNull();
+  expect(screen.queryByRole('progressbar')).toBeNull();
+});

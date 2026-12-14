@@ -1,7 +1,11 @@
 import { formatLocale, t } from '@app/lib/i18n';
 import { Button, cn } from '@ui';
 import { match } from 'ts-pattern';
-import { type ChatUsage, formatUsageReset } from '../core/chat-usage';
+import {
+  type ChatUsageLevel,
+  formatUsageReset,
+  type MeteredChatUsage,
+} from '../core/chat-usage';
 
 /**
  * A small ring in a composer's controls that fills as the month's AI is used,
@@ -9,7 +13,7 @@ import { type ChatUsage, formatUsageReset } from '../core/chat-usage';
  * tooltip says how much and when it resets; pressing it calls `onOpen`.
  */
 export function ChatUsageMeter(props: {
-  usage: ChatUsage;
+  usage: MeteredChatUsage;
   onOpen: () => void;
   ref?: (element: HTMLButtonElement) => void;
 }) {
@@ -35,7 +39,7 @@ export function ChatUsageMeter(props: {
 }
 
 /** The usage ring: its share filled, in the color of the parent's text. */
-export function UsageRing(props: { usage: ChatUsage; class?: string }) {
+export function UsageRing(props: { usage: MeteredChatUsage; class?: string }) {
   // Out fills the ring even below 100% of the allowance (a blocked payment);
   // past 100% on credits the ring is full but keeps its ordinary color.
   const filled = () =>
@@ -72,7 +76,7 @@ export function UsageRing(props: { usage: ChatUsage; class?: string }) {
 }
 
 /** The ring's color class for a usage level. */
-export function usageLevelClass(level: ChatUsage['level']) {
+export function usageLevelClass(level: ChatUsageLevel) {
   return match(level)
     .with('ok', () => 'text-composer-ink')
     .with('low', () => 'text-warning')
@@ -81,14 +85,14 @@ export function usageLevelClass(level: ChatUsage['level']) {
 }
 
 /** How much of the month is used, or that it has run out. */
-export function usageLabel(usage: ChatUsage) {
+export function usageLabel(usage: MeteredChatUsage) {
   return usage.level === 'out'
     ? t('aiUsage.meterOut')
     : t('aiUsage.meterLabel', { percent: Math.round(usage.percent) });
 }
 
 /** `Resets Jan 1`, or nothing when the reset date is unreadable. */
-export function usageResetText(usage: ChatUsage) {
+export function usageResetText(usage: MeteredChatUsage) {
   const reset = formatUsageReset(usage.periodEnd, formatLocale());
   return reset ? t('aiUsage.meterResets', { date: reset }) : undefined;
 }

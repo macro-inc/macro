@@ -2,6 +2,7 @@ import { t } from '@app/lib/i18n';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
 import { Button } from '@ui';
 import { createSignal, type JSX, Show } from 'solid-js';
+import { match } from 'ts-pattern';
 import type { ChatUsage } from '../core/chat-usage';
 
 /** What the line shows: the sentence, its short form, then no link. */
@@ -10,7 +11,8 @@ type NoticeFit = 'full' | 'short' | 'short-alone';
 /**
  * A plain line above an AI composer once AI usage runs low or out, so the
  * user hears before a reply stops midway, with a way to Settings › Usage.
- * Nothing while there is plenty left. It never wraps: where the sentence and
+ * Nothing while there is plenty left; always, for an agent account, which has
+ * no Macro AI at all. It never wraps: where the sentence and
  * View usage don't fit on one line it says `Low usage` / `Out of usage`, and
  * where even that doesn't fit beside View usage it drops the link (Settings ›
  * Usage stays one press away on the ring). It measures copies of both forms,
@@ -32,11 +34,19 @@ export function ChatUsageNotice(props: {
   createResizeObserver(shortProbe, ({ width }) => setShortWidth(width));
 
   const text = () =>
-    props.usage.level === 'out'
-      ? t('aiUsage.out')
-      : t('aiUsage.low', { percent: Math.round(props.usage.percent) });
+    match(props.usage)
+      .with({ level: 'agent' }, () => t('aiUsage.agent'))
+      .with({ level: 'out' }, () => t('aiUsage.out'))
+      .with({ level: 'ok' }, { level: 'low' }, (usage) =>
+        t('aiUsage.low', { percent: Math.round(usage.percent) })
+      )
+      .exhaustive();
   const shortText = () =>
-    props.usage.level === 'out' ? t('aiUsage.outShort') : t('aiUsage.lowShort');
+    match(props.usage.level)
+      .with('agent', () => t('aiUsage.agentShort'))
+      .with('out', () => t('aiUsage.outShort'))
+      .with('ok', 'low', () => t('aiUsage.lowShort'))
+      .exhaustive();
   const fit = (): NoticeFit => {
     // Before the first measurement, show the sentence rather than flicker.
     // A pixel of slack: the observer reports only whole-pixel changes, so a
@@ -78,6 +88,7 @@ export function ChatUsageNotice(props: {
         classList={{
           'text-warning-ink': props.usage.level === 'low',
           'text-failure-ink': props.usage.level === 'out',
+          'text-ink-muted': props.usage.level === 'agent',
         }}
       >
         {/* Screen readers hear the sentence once, not each width change. */}

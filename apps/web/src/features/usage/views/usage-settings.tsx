@@ -100,7 +100,25 @@ export function UsageSettingsView(props: { context: UsageContext }) {
           }
         >
           {(summary) => (
-            <>
+            <Show
+              when={summary().billingAccess !== 'agent'}
+              fallback={
+                <SettingsCard>
+                  <div
+                    class="flex flex-col gap-2 p-6"
+                    data-testid="usage-agent-account"
+                  >
+                    <p class="font-medium text-ink">
+                      Agent account — no Macro AI included
+                    </p>
+                    <p class="text-sm text-ink-muted">
+                      Agent accounts are free on a team and use your own model
+                      key instead.
+                    </p>
+                  </div>
+                </SettingsCard>
+              }
+            >
               <SettingsCard>
                 <div class="p-6">
                   <MonthlyLimit
@@ -300,7 +318,7 @@ export function UsageSettingsView(props: { context: UsageContext }) {
                   </Show>
                 </SettingsSection>
               </Show>
-            </>
+            </Show>
           )}
         </Show>
       </fieldset>

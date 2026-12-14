@@ -107,6 +107,7 @@ export function AgentSetupPage() {
       copy: {
         title: t('agentSetup.title'),
         intro: t('agentSetup.intro'),
+        noMacroAi: t('agentSetup.noMacroAi'),
         teamJoinFailed: t('agentSetup.teamJoinFailed'),
         tokenLabel: t('agentSetup.tokenLabel'),
         tokenIssued: t('agentSetup.tokenIssued'),

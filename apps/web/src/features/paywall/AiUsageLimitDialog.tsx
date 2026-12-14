@@ -67,8 +67,13 @@ export function AiUsageLimitDialog() {
     usagePreview.withPreview(
       queryReadyGate(summary) ? summary.data : undefined
     );
+  // An agent account's snapshot names why, whatever code raised the dialog.
+  const code = () =>
+    usageSnapshot()?.blocked_reason === 'agent_account'
+      ? 'ai_agent_account_not_included'
+      : (usageLimitCode() ?? undefined);
   const freePlan = () =>
-    usageLimitCode() === 'ai_free_allowance_exhausted' ||
+    code() === 'ai_free_allowance_exhausted' ||
     usageSnapshot()?.tier === 'free';
 
   const close = () => {
@@ -85,6 +90,7 @@ export function AiUsageLimitDialog() {
   const buyer = () => {
     // The plan catalog supplies credit packs and Auto-Reload's starting values.
     if (
+      code() === 'ai_agent_account_not_included' ||
       usagePreview.active() ||
       !queryReadyGate(summary) ||
       !queryReadyGate(plans)
@@ -280,7 +286,7 @@ export function AiUsageLimitDialog() {
     <Suspense fallback={null}>
       <AiUsageLimitDialogView
         open={usageLimitOpen() && available()}
-        code={usageLimitCode() ?? undefined}
+        code={code()}
         freePlan={freePlan()}
         resetsAt={usageSnapshot()?.period_end}
         offer={offer()}

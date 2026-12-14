@@ -16,6 +16,7 @@ const SDK_DOCS_URL = 'https://sdk.macro.com';
 export type AgentSetupCopy = {
   title: string;
   intro: string;
+  noMacroAi: string;
   teamJoinFailed: string;
   tokenLabel: string;
   tokenIssued: string;
@@ -54,6 +55,7 @@ export function agentSetupMarkdown(input: {
     apiKey === undefined
       ? [
           `# ${copy.title}`,
+          copy.noMacroAi,
           ...notice,
           `## ${copy.tokenLabel}`,
           copy.tokenIssued,
@@ -61,6 +63,7 @@ export function agentSetupMarkdown(input: {
       : [
           `# ${copy.title}`,
           copy.intro,
+          copy.noMacroAi,
           ...notice,
           `## ${copy.tokenLabel}`,
           codeBlock(apiKey, 'text'),

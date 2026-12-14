@@ -16,14 +16,17 @@ export type AiDenyReason =
   | 'allowance_exhausted'
   | 'free_allowance_exhausted'
   | 'overage_limit_reached'
-  | 'overage_payment_failed';
+  | 'overage_payment_failed'
+  /** Agent accounts get no Macro-paid AI; they bring their own model key. */
+  | 'agent_account';
 
 /** Machine-readable codes carried in 402 bodies from the AI endpoints. */
 export type AiDenyCode =
   | 'ai_allowance_exhausted'
   | 'ai_free_allowance_exhausted'
   | 'ai_overage_limit_reached'
-  | 'ai_overage_payment_failed';
+  | 'ai_overage_payment_failed'
+  | 'ai_agent_account_not_included';
 
 /** The payer's automatic reload settings and whether reloads will fire. */
 export interface AiAutoReloadSnapshot {

@@ -168,6 +168,13 @@ export const SCENARIOS = [
       'The team’s $50 monthly auto-reload cap is spent. The owner can raise it or buy shared credits manually.',
   },
   {
+    id: 'team-agent-account',
+    group: 'Teams',
+    title: 'Agent account on a team',
+    description:
+      'An agent account on a paying team: a free seat with no Macro AI. Usage and the limit dialog say so, with no plan, credit, or reload offers.',
+  },
+  {
     id: 'unlimited',
     group: 'Access & loading',
     title: 'Unlimited access',
@@ -210,7 +217,8 @@ export type LimitReason =
   | 'allowance_exhausted'
   | 'free_allowance_exhausted'
   | 'overage_limit_reached'
-  | 'overage_payment_failed';
+  | 'overage_payment_failed'
+  | 'agent_account';
 export type BillingSimulation = {
   scenario: ScenarioId;
   tier: PlanTier;
@@ -432,6 +440,13 @@ export function createScenario(scenario: ScenarioId): BillingSimulation {
       usedCents: FIXTURE_ALLOWANCES.max,
       creditBalanceCents: 500,
       reloadSpentCents: 5_000,
+    }))
+    .with('team-agent-account', () => ({
+      ...state,
+      tier: 'max',
+      role: 'member',
+      usedCents: 0,
+      blockedReason: 'agent_account',
     }))
     .with('unlimited', () => ({ ...state, tier: 'max', unlimited: true }))
     .with('loading', () => ({ ...state, status: 'loading' }))

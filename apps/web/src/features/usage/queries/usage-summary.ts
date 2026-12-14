@@ -100,10 +100,12 @@ export function toUsageSummary(
         }
       : {}),
     billingAccess:
-      snapshot.tier === 'free'
-        ? 'free'
-        : snapshot.can_manage_billing
-          ? 'payer'
-          : 'team-member',
+      snapshot.blocked_reason === 'agent_account'
+        ? 'agent'
+        : snapshot.tier === 'free'
+          ? 'free'
+          : snapshot.can_manage_billing
+            ? 'payer'
+            : 'team-member',
   };
 }

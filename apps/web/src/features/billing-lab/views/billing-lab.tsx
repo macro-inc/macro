@@ -3,6 +3,7 @@ import ArrowClockwiseIcon from '@icon/system/regular/arrow-clockwise.svg';
 import ArrowRightIcon from '@icon/system/regular/arrow-right.svg';
 import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
 import FlaskIcon from '@icon/system/regular/flask.svg';
+import type { AiDenyCode } from '@service-auth/ai-billing-types';
 import { Button, Dialog, ImperativeDialogHost, Layer, Surface } from '@ui';
 import { createSignal, For, type JSX, Show } from 'solid-js';
 import { match } from 'ts-pattern';
@@ -20,6 +21,23 @@ import {
 } from '../core/billing-simulation';
 import type { BillingLab, LabPayment, LabSurface } from '../create-billing-lab';
 import { TeamInvitePreview, TeamSettingsPreview } from './team-previews';
+
+/** The 402 code the backend sends for the fixture's refusal. */
+function limitCode(state: BillingSimulation): AiDenyCode {
+  return match(state.blockedReason)
+    .returnType<AiDenyCode>()
+    .with('agent_account', () => 'ai_agent_account_not_included')
+    .with('allowance_exhausted', () => 'ai_allowance_exhausted')
+    .with('free_allowance_exhausted', () => 'ai_free_allowance_exhausted')
+    .with('overage_limit_reached', () => 'ai_overage_limit_reached')
+    .with('overage_payment_failed', () => 'ai_overage_payment_failed')
+    .with(undefined, () =>
+      state.tier === 'free'
+        ? 'ai_free_allowance_exhausted'
+        : 'ai_allowance_exhausted'
+    )
+    .exhaustive();
+}
 
 function ControlSection(props: { title: string; children: JSX.Element }) {
   return (
@@ -614,7 +632,7 @@ export function BillingLabView(props: {
       <ImperativeDialogHost />
       <AiUsageLimitDialogView
         open={lab.limitOpen()}
-        code={`ai_${lab.state().blockedReason ?? (lab.state().tier === 'free' ? 'free_allowance_exhausted' : 'allowance_exhausted')}`}
+        code={limitCode(lab.state())}
         freePlan={lab.state().tier === 'free'}
         resetsAt={lab.state().periodEnd}
         previewNotice="Billing Lab · simulated account"

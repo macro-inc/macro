@@ -10,8 +10,8 @@ export const LOW_USAGE_REMAINING_SHARE = 0.2;
 
 export type ChatUsageLevel = 'ok' | 'low' | 'out';
 
-/** The usage the AI composers show: the Settings › Usage monthly limit. */
-export type ChatUsage = {
+/** The usage the AI composers meter: the Settings › Usage monthly limit. */
+export type MeteredChatUsage = {
   /** Share of this period's included AI used, 0–100, as Settings shows it. */
   percent: number;
   level: ChatUsageLevel;
@@ -19,14 +19,29 @@ export type ChatUsage = {
   periodEnd: string;
 };
 
-/** What the composers show for a usage snapshot; nothing for unmetered plans. */
+/** An agent account: it has no Macro AI to meter, only its own model key. */
+export type AgentChatUsage = { level: 'agent' };
+
+export type ChatUsage = MeteredChatUsage | AgentChatUsage;
+
+/**
+ * What the composers show for a usage snapshot: the agent notice for an agent
+ * account, else the meter; nothing for unmetered plans.
+ */
 export function chatUsage(snapshot: AiUsageSnapshot): ChatUsage | undefined {
+  if (snapshot.blocked_reason === 'agent_account') return { level: 'agent' };
   if (snapshot.unlimited) return;
   return {
     percent: monthlyUsagePercent(snapshot.used_cents, snapshot.included_cents),
     level: chatUsageLevel(snapshot),
     periodEnd: snapshot.period_end,
   };
+}
+
+export function isMeteredChatUsage(
+  usage: ChatUsage | undefined
+): usage is MeteredChatUsage {
+  return usage !== undefined && usage.level !== 'agent';
 }
 
 function chatUsageLevel(snapshot: AiUsageSnapshot): ChatUsageLevel {

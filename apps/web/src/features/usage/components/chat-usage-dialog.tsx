@@ -3,7 +3,7 @@ import { isMobile } from '@core/mobile/isMobile';
 import X from '@icon/system/regular/x.svg';
 import { Button, Dialog } from '@ui';
 import { Show } from 'solid-js';
-import type { ChatUsage } from '../core/chat-usage';
+import type { MeteredChatUsage } from '../core/chat-usage';
 import {
   UsageRing,
   usageLabel,
@@ -18,7 +18,7 @@ import {
  */
 export function ChatUsageDialog(props: {
   open: boolean;
-  usage: ChatUsage;
+  usage: MeteredChatUsage;
   onClose: () => void;
   onViewUsage: () => void;
   /** Where focus goes once the dialog has closed. */

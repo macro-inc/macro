@@ -4,7 +4,8 @@ export type UsageSummary = {
   unlimited: boolean;
   creditBalanceCents: number;
   creditScope: 'personal' | 'team';
-  billingAccess: 'free' | 'payer' | 'team-member';
+  /** `agent`: an agent account, which has no Macro AI to meter or buy. */
+  billingAccess: 'agent' | 'free' | 'payer' | 'team-member';
   existingUsageBilling?: { limitCents: number; suspended: boolean };
   autoReload: {
     settings: AutoReloadSettings;

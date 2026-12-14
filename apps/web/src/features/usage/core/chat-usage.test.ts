@@ -113,4 +113,24 @@ describe('chatUsage', () => {
       })?.level
     ).toBe('out');
   });
+
+  it('gives an agent account its own level, never a meter or a warning', () => {
+    // Whatever the rest of the snapshot says, an agent account has no Macro AI.
+    for (const agent of [
+      { ...snapshot, blocked_reason: 'agent_account' as const },
+      {
+        ...snapshot,
+        used_cents: 900,
+        remaining_cents: 0,
+        blocked_reason: 'agent_account' as const,
+      },
+      {
+        ...snapshot,
+        unlimited: true,
+        blocked_reason: 'agent_account' as const,
+      },
+    ]) {
+      expect(chatUsage(agent)).toEqual({ level: 'agent' });
+    }
+  });
 });

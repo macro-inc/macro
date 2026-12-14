@@ -13,6 +13,7 @@ const KNOWN_CODES: readonly AiDenyCode[] = [
   'ai_free_allowance_exhausted',
   'ai_overage_limit_reached',
   'ai_overage_payment_failed',
+  'ai_agent_account_not_included',
 ];
 
 export function isAiDenyCode(code: unknown): code is AiDenyCode {
