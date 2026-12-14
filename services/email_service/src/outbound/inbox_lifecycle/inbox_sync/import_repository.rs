@@ -1,9 +1,10 @@
 use super::*;
-use email_core::message_labels::state as label_state;
 use email_core::ports::EmailRepo;
+use email_labels_core::reads::LabelReads;
+use email_labels_core::state as label_state;
+use email_labels_outbound::PgLabelCatalog;
 use email_links_core::ports::GmailHistories;
 use email_outbound::EmailPgRepo;
-use email_outbound::label_state_pg::PgLabelCatalog;
 use email_types::service;
 use email_types::service::attachment::AttachmentUploadMetadata;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -26,7 +27,8 @@ impl InboxSyncHistoryFacts for PgInboxSync {
 }
 impl InboxSyncCatalog for PgInboxSync {
     async fn catalog(&self, link: Uuid) -> Result<Vec<service::label::Label>, Self::Err> {
-        email_db_client::labels::get::fetch_labels_by_link_id(&self.0, link)
+        PgLabelCatalog(&self.0)
+            .labels_by_link_id(link)
             .await
             .map_err(Into::into)
     }
@@ -47,20 +49,15 @@ impl InboxSyncCatalog for PgInboxSync {
         after: Uuid,
         limit: u16,
     ) -> Result<Vec<LabelledMessage>, Self::Err> {
-        Ok(email_db_client::labels::get::fetch_labelled_messages_page(
-            &self.0,
-            link,
-            label,
-            after,
-            i64::from(limit),
-        )
-        .await?
-        .into_iter()
-        .map(|message| LabelledMessage {
-            message_id: message.message_id,
-            thread_id: message.thread_id,
-        })
-        .collect())
+        Ok(PgLabelCatalog(&self.0)
+            .labelled_messages_page(link, label, after, i64::from(limit))
+            .await?
+            .into_iter()
+            .map(|message| LabelledMessage {
+                message_id: message.message_id,
+                thread_id: message.thread_id,
+            })
+            .collect())
     }
 }
 impl InboxSyncMessageStore for PgInboxSync {
@@ -84,12 +81,10 @@ impl InboxSyncMessageStore for PgInboxSync {
         message: &mut service::message::Message,
         resync: Option<&InboxSyncResync>,
     ) -> Result<Vec<Uuid>, Self::Err> {
-        let resync = resync.map(
-            |snapshot| email_db_client::messages::insert::ResyncSnapshot {
-                stored_labels: snapshot.stored_labels.clone(),
-                pending_labels: snapshot.pending_labels.clone(),
-            },
-        );
+        let resync = resync.map(|snapshot| email_labels_core::resync::ResyncSnapshot {
+            stored_labels: snapshot.stored_labels.clone(),
+            pending_labels: snapshot.pending_labels.clone(),
+        });
         email_db_client::messages::insert::insert_message_gaining_labels(
             &self.0,
             thread,
@@ -112,7 +107,8 @@ impl InboxSyncMessageStore for PgInboxSync {
             .map_err(Into::into)
     }
     async fn labels_new_to_thread(&self, message: Uuid) -> Result<Vec<Uuid>, Self::Err> {
-        email_db_client::labels::thread_gain::new_to_thread(&self.0, message)
+        PgLabelCatalog(&self.0)
+            .new_to_thread(message)
             .await
             .map_err(anyhow::Error::from)
             .map_err(Into::into)

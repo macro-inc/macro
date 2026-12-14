@@ -12,8 +12,8 @@ use uuid::Uuid;
 #[cfg(feature = "mailbox")]
 pub mod gmail_ops;
 
-/// Label-state rules over narrow persistence operations.
-pub mod state;
+/// Read and starred flag rules over narrow persistence operations.
+pub mod flags;
 
 #[cfg(test)]
 mod test;

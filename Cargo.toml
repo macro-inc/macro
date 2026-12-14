@@ -324,6 +324,8 @@ members = [
   "crates/email/email_contacts/outbound",
   "crates/email/email_inbox_state/core",
   "crates/email/email_inbox_state/outbound",
+  "crates/email/email_labels/core",
+  "crates/email/email_labels/outbound",
   "crates/email/email_links/core",
   "crates/email/email_links/outbound",
   "crates/email/email_reply_writer/core",
@@ -1286,6 +1288,8 @@ email_formatting = { path = "crates/email/email_formatting" }
 email_inbound = { path = "crates/email/email/inbound", default-features = false }
 email_inbox_state_core = { path = "crates/email/email_inbox_state/core" }
 email_inbox_state_outbound = { path = "crates/email/email_inbox_state/outbound" }
+email_labels_core = { path = "crates/email/email_labels/core" }
+email_labels_outbound = { path = "crates/email/email_labels/outbound" }
 email_links_core = { path = "crates/email/email_links/core" }
 email_links_outbound = { path = "crates/email/email_links/outbound" }
 email_outbound = { path = "crates/email/email/outbound", default-features = false }

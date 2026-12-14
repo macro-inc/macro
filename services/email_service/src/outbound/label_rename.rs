@@ -1,6 +1,8 @@
 //! Label rename adapters reuse mailbox access and the inbox-sync catalog.
 use email_api_client_core::models::EmailApiError;
 use email_core::mailbox::{MailboxError, label_rename::*, settings::MailboxSettingsRepository};
+use email_labels_core::reads::LabelReads;
+use email_labels_outbound::PgLabelCatalog;
 use email_links_core::ports::LinkReads;
 use email_types::service::label::Label;
 use feature_flags_core::FeatureFlags;
@@ -94,7 +96,8 @@ impl LabelRenameGateway for GmailLabelRename {
 
 impl LabelRenameRecords for PgLabelRenameAccess {
     async fn label(&self, link: Uuid, id: Uuid) -> Result<Option<Label>, MailboxError> {
-        email_db_client::labels::get::fetch_label_by_id(&self.db, id, link)
+        PgLabelCatalog(&self.db)
+            .label_by_id(id, link)
             .await
             .map_err(|_| MailboxError::Persistence)
     }
@@ -105,21 +108,16 @@ impl LabelRenameRecords for PgLabelRenameAccess {
         after: Uuid,
         limit: u16,
     ) -> Result<Vec<email_core::mailbox::inbox_sync::LabelledMessage>, MailboxError> {
-        Ok(email_db_client::labels::get::fetch_labelled_messages_page(
-            &self.db,
-            link,
-            provider_id,
-            after,
-            i64::from(limit),
-        )
-        .await
-        .map_err(|_| MailboxError::Persistence)?
-        .into_iter()
-        .map(|message| email_core::mailbox::inbox_sync::LabelledMessage {
-            message_id: message.message_id,
-            thread_id: message.thread_id,
-        })
-        .collect())
+        Ok(PgLabelCatalog(&self.db)
+            .labelled_messages_page(link, provider_id, after, i64::from(limit))
+            .await
+            .map_err(|_| MailboxError::Persistence)?
+            .into_iter()
+            .map(|message| email_core::mailbox::inbox_sync::LabelledMessage {
+                message_id: message.message_id,
+                thread_id: message.thread_id,
+            })
+            .collect())
     }
     async fn begin_refresh(
         &self,

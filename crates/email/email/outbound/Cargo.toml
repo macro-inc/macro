@@ -30,6 +30,8 @@ email_api_client_core = { workspace = true, optional = true  }
 email_core = { workspace = true, default-features = false  }
 email_contacts_outbound = { workspace = true }
 email_db_client = { workspace = true }
+email_labels_core = { workspace = true }
+email_labels_outbound = { workspace = true }
 email_links_core = { workspace = true }
 email_links_outbound = { workspace = true }
 email_types = { workspace = true }

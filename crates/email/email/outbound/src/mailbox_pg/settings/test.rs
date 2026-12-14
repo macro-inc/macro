@@ -1,4 +1,6 @@
 use super::*;
+use email_labels_core::reads::LabelReads;
+use email_labels_outbound::PgLabelCatalog;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 fn actor() -> MacroUserIdStr<'static> {
@@ -464,7 +466,8 @@ async fn label_refresh_keeps_reindex_progress_and_refuses_superseded_publication
         mailbox,
         owner: actor(),
     };
-    let label = email_db_client::labels::get::fetch_label_by_id(&db, id, link)
+    let label = PgLabelCatalog(&db)
+        .label_by_id(id, link)
         .await
         .unwrap()
         .unwrap();
@@ -486,7 +489,8 @@ async fn label_refresh_keeps_reindex_progress_and_refuses_superseded_publication
     assert!(current.revision > old.revision);
     assert!(repo.publish_label_refresh(&old, "Stale").await.is_err());
     assert_eq!(
-        email_db_client::labels::get::fetch_label_by_id(&db, id, link)
+        PgLabelCatalog(&db)
+            .label_by_id(id, link)
             .await
             .unwrap()
             .unwrap()
@@ -502,7 +506,8 @@ async fn label_refresh_keeps_reindex_progress_and_refuses_superseded_publication
     assert!(!page.refresh_catalog);
     assert_eq!(page.after, Uuid::nil());
     assert_eq!(
-        email_db_client::labels::get::fetch_label_by_id(&db, id, link)
+        PgLabelCatalog(&db)
+            .label_by_id(id, link)
             .await
             .unwrap()
             .unwrap()
@@ -558,7 +563,8 @@ async fn label_refresh_cannot_publish_across_generation_change_or_pending_deleti
         mailbox,
         owner: actor(),
     };
-    let label = email_db_client::labels::get::fetch_label_by_id(&db, id, link)
+    let label = PgLabelCatalog(&db)
+        .label_by_id(id, link)
         .await
         .unwrap()
         .unwrap();

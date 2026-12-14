@@ -12,6 +12,8 @@ chrono = { workspace = true }
 clap = { workspace = true }
 dotenvy = { workspace = true }
 email_db_client = { workspace = true }
+email_labels_core = { workspace = true }
+email_labels_outbound = { workspace = true }
 email_links_core = { workspace = true }
 email_links_outbound = { workspace = true }
 email_utils = { workspace = true }
@@ -55,8 +57,6 @@ channels_outbound = { workspace = true }
 messages_core = { workspace = true, default-features = false }
 messages_outbound = { workspace = true }
 rootcause = { workspace = true }
-email_core = {workspace = true, features = ["mailbox"], default-features = false}
-email_outbound = {workspace = true, features = ["mailbox"], default-features = false}
 entity_access_core = {workspace = true, default-features = false}
 properties_outbound = {workspace = true, default-features = false}
 roles_and_permissions_core = {workspace = true, default-features = false}

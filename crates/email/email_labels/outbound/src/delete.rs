@@ -34,25 +34,6 @@ where
     Ok(rows_affected)
 }
 
-// delete all the message labels for a message.
-#[tracing::instrument(skip(executor), err)]
-pub async fn delete_all_message_labels<'e, E>(executor: E, message_id: Uuid) -> anyhow::Result<()>
-where
-    E: Executor<'e, Database = Postgres>,
-{
-    sqlx::query!(
-        r#"
-        DELETE FROM email_message_labels
-        WHERE message_id = $1
-        "#,
-        message_id
-    )
-    .execute(executor)
-    .await?;
-
-    Ok(())
-}
-
 /// delete one or more message labels
 pub async fn delete_db_message_labels(
     tx: &mut sqlx::PgConnection,
@@ -121,52 +102,4 @@ pub async fn delete_labels_by_provider_ids(
     let rows_affected = result.rows_affected();
 
     Ok(rows_affected)
-}
-
-#[tracing::instrument(skip(pool), err)]
-pub async fn delete_label_by_id(
-    pool: &PgPool,
-    label_id: Uuid,
-    link_id: Uuid,
-) -> anyhow::Result<bool> {
-    // Begin a transaction since we need to delete from multiple tables
-    let mut tx = pool.begin().await?;
-
-    // First, delete any message_labels entries that reference this label to avoid foreign key issues
-    let deleted_message_labels = sqlx::query!(
-        r#"
-        DELETE FROM email_message_labels
-        WHERE label_id = $1
-        "#,
-        label_id
-    )
-    .execute(&mut *tx)
-    .await?;
-
-    tracing::debug!(
-        label_id = %label_id,
-        link_id = %link_id,
-        deleted_message_labels_count = deleted_message_labels.rows_affected(),
-        "Deleted message_labels entries that referenced the label"
-    );
-
-    // Now delete the label itself, making sure it belongs to the specified link
-    let result = sqlx::query!(
-        r#"
-        DELETE FROM email_labels
-        WHERE id = $1 AND link_id = $2
-        "#,
-        label_id,
-        link_id
-    )
-    .execute(&mut *tx)
-    .await?;
-
-    let rows_affected = result.rows_affected();
-    let label_found = rows_affected > 0;
-
-    // Commit the transaction
-    tx.commit().await?;
-
-    Ok(label_found)
 }

@@ -599,12 +599,17 @@ async fn resync_without_gmail_labels_removes_stored_labels_except_pending_ones(
 
     // Marked unread in Macro, not yet in Gmail.
     let mut tx = pool.begin().await?;
-    labels::insert::insert_message_labels_batch(&mut *tx, &vec![message_id], "UNREAD", link_id)
-        .await?;
+    email_labels_core::state::insert_message_labels_batch(
+        &mut email_labels_outbound::PgLabelState(&mut tx),
+        &vec![message_id],
+        "UNREAD",
+        link_id,
+    )
+    .await?;
     messages::update::update_message_read_status(&mut tx, message_id, link_id, false).await?;
     tx.commit().await?;
-    labels::pending_writes::mark_pending_label_writes(
-        &pool,
+    email_labels_core::state::mark_pending_label_writes(
+        &mut email_labels_outbound::PgLabelCatalog(&pool),
         link_id,
         &[message_id],
         "UNREAD",
@@ -666,15 +671,25 @@ async fn resync_keeps_labels_with_a_pending_gmail_write(
     // Archived and marked unread in Macro; Gmail has not applied either yet.
     let write_id = Uuid::now_v7();
     let mut tx = pool.begin().await?;
-    labels::delete::delete_message_labels_batch(&mut *tx, &vec![message_id], "INBOX", link_id)
-        .await?;
-    labels::insert::insert_message_labels_batch(&mut *tx, &vec![message_id], "UNREAD", link_id)
-        .await?;
+    email_labels_core::state::delete_message_labels_batch(
+        &mut email_labels_outbound::PgLabelState(&mut tx),
+        &vec![message_id],
+        "INBOX",
+        link_id,
+    )
+    .await?;
+    email_labels_core::state::insert_message_labels_batch(
+        &mut email_labels_outbound::PgLabelState(&mut tx),
+        &vec![message_id],
+        "UNREAD",
+        link_id,
+    )
+    .await?;
     messages::update::update_message_read_status(&mut tx, message_id, link_id, false).await?;
     tx.commit().await?;
     for (label, present) in [("INBOX", false), ("UNREAD", true)] {
-        labels::pending_writes::mark_pending_label_writes(
-            &pool,
+        email_labels_core::state::mark_pending_label_writes(
+            &mut email_labels_outbound::PgLabelCatalog(&pool),
             link_id,
             &[message_id],
             label,
@@ -714,7 +729,12 @@ async fn resync_keeps_labels_with_a_pending_gmail_write(
 
     // Once the writes finish, a re-sync follows Gmail again.
     let mut tx = pool.begin().await?;
-    labels::pending_writes::confirm_pending_label_writes(&mut tx, &[message_id], write_id).await?;
+    email_labels_core::state::confirm_pending_label_writes(
+        &mut email_labels_outbound::PgLabelState(&mut tx),
+        &[message_id],
+        write_id,
+    )
+    .await?;
     tx.commit().await?;
     let mut resync = synced.build(link_id, thread_db_id);
     resync.is_read = true;
@@ -771,8 +791,13 @@ async fn resync_keeps_a_write_made_and_confirmed_while_gmail_was_fetched(
     // While the re-sync's fetch is in flight, the user marks the message
     // unread and Gmail confirms it, so no marker is left.
     let mut tx = pool.begin().await?;
-    labels::insert::insert_message_labels_batch(&mut *tx, &vec![message_id], "UNREAD", link_id)
-        .await?;
+    email_labels_core::state::insert_message_labels_batch(
+        &mut email_labels_outbound::PgLabelState(&mut tx),
+        &vec![message_id],
+        "UNREAD",
+        link_id,
+    )
+    .await?;
     messages::update::update_message_read_status(&mut tx, message_id, link_id, false).await?;
     tx.commit().await?;
 

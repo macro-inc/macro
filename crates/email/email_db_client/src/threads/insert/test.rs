@@ -669,8 +669,8 @@ async fn whole_thread_resync_recomputes_thread_state_from_stored_labels(
 
     // Archived in Macro; Gmail has not applied it yet.
     let mut tx = pool.begin().await?;
-    crate::labels::delete::delete_message_labels_batch(
-        &mut *tx,
+    email_labels_core::state::delete_message_labels_batch(
+        &mut email_labels_outbound::PgLabelState(&mut tx),
         &vec![message_id],
         "INBOX",
         link_id,
@@ -683,8 +683,8 @@ async fn whole_thread_resync_recomputes_thread_state_from_stored_labels(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    crate::labels::pending_writes::mark_pending_label_writes(
-        &pool,
+    email_labels_core::state::mark_pending_label_writes(
+        &mut email_labels_outbound::PgLabelCatalog(&pool),
         link_id,
         &[message_id],
         "INBOX",

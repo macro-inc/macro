@@ -150,6 +150,7 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/email/email_links": "no_inbound",
     "crates/email/email_formatting": "not_hexagonal",
     "crates/email/email_inbox_state": "no_inbound",
+    "crates/email/email_labels": "no_inbound",
     "crates/email/email_sfs_mappings": "no_inbound",
     "crates/email/email_thread_summary": "no_inbound",
     "crates/email/email_utils": "not_hexagonal",

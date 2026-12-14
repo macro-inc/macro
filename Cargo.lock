@@ -11493,6 +11493,7 @@ dependencies = [
  "crm_core",
  "email_api_client_core",
  "email_backfill_core",
+ "email_labels_core",
  "email_thread_id",
  "email_types",
  "email_utils",
@@ -11548,6 +11549,8 @@ dependencies = [
  "anyhow",
  "chrono",
  "email_contacts_outbound",
+ "email_labels_core",
+ "email_labels_outbound",
  "email_types",
  "email_utils",
  "futures",
@@ -11774,6 +11777,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "email_labels_core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "email_types",
+ "macro_uuid",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "email_labels_outbound"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "email_labels_core",
+ "email_types",
+ "macro_db_migrator",
+ "sqlx",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "email_links_core"
 version = "0.1.0"
 dependencies = [
@@ -11824,6 +11858,8 @@ dependencies = [
  "email_contacts_outbound",
  "email_core",
  "email_db_client",
+ "email_labels_core",
+ "email_labels_outbound",
  "email_links_core",
  "email_links_outbound",
  "email_thread_summary_core",
@@ -12029,6 +12065,8 @@ dependencies = [
  "email_inbound",
  "email_inbox_state_core",
  "email_inbox_state_outbound",
+ "email_labels_core",
+ "email_labels_outbound",
  "email_links_core",
  "email_links_outbound",
  "email_outbound",
@@ -26266,6 +26304,8 @@ dependencies = [
  "crm_core",
  "email_contacts_outbound",
  "email_db_client",
+ "email_labels_core",
+ "email_labels_outbound",
  "email_links_core",
  "email_links_outbound",
  "entity_access_core",
@@ -26435,11 +26475,11 @@ dependencies = [
  "chrono",
  "clap",
  "dotenvy",
- "email_core",
  "email_db_client",
+ "email_labels_core",
+ "email_labels_outbound",
  "email_links_core",
  "email_links_outbound",
- "email_outbound",
  "email_types",
  "email_utils",
  "entity_access_core",

@@ -11,6 +11,7 @@
 //! Each query reaches the effective labels by message id only: joined on
 //! anything else, a planner with stale statistics reads the whole view.
 
+use email_labels_core::statements::CarriedLabel;
 use sqlx::PgConnection;
 use sqlx::types::Uuid;
 
@@ -50,14 +51,6 @@ pub async fn absent_from_thread(
     )
     .fetch_all(conn)
     .await
-}
-
-/// A label one of the messages carries, and that message.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CarriedLabel {
-    pub label_id: Uuid,
-    pub message_id: Uuid,
-    pub thread_id: Uuid,
 }
 
 /// Which of `label_ids` the messages carry, one row per thread and label: the

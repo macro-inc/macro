@@ -13,6 +13,7 @@ use email_db_client::threads::search_filters::{
 };
 use email_db_client::threads::sender_mail;
 use email_db_client::threads::set_windows::{self, SetWindowRows, WindowSet};
+use email_labels_core::reads::LabelReads;
 use entity_access_outbound::{
     get_user_source_ids, project_email_threads, project_shared_email_threads, shared_email_threads,
 };
@@ -390,7 +391,8 @@ impl EmailSearchSource for EmailSearchPgSource {
     async fn inbox_labels(&self, link_ids: &[Uuid]) -> Result<Vec<String>, Report> {
         let mut names = Vec::new();
         for link_id in link_ids {
-            let labels = email_db_client::labels::get::fetch_labels_by_link_id(&self.db, *link_id)
+            let labels = email_labels_outbound::PgLabelCatalog(&self.db)
+                .labels_by_link_id(*link_id)
                 .await
                 .map_err(|error| rootcause::report!("{error:#}"))?;
             names.extend(labels.into_iter().filter_map(|label| label.name));

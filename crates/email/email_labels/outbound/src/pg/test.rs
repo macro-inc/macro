@@ -1,10 +1,10 @@
 use super::*;
+use crate::pending_writes::pending_provider_label_ids;
 use anyhow::Result;
-use email_core::message_labels::state::{
+use email_labels_core::state::{
     LabelWriteTurn, abandon_pending_label_writes, confirm_pending_label_writes, label_write_turns,
     mark_pending_label_writes,
 };
-use email_db_client::labels::pending_writes::pending_provider_label_ids;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::{Pool, Postgres};
 
@@ -84,10 +84,7 @@ async fn confirm(pool: &Pool<Postgres>, write_id: Uuid) -> Result<()> {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(
-        path = "../../../../email_db_client/fixtures",
-        scripts("fetch_message_labels_in_bulk")
-    )
+    fixtures(path = "../../../fixtures", scripts("fetch_message_labels_in_bulk"))
 )]
 async fn marks_only_messages_of_the_link(pool: Pool<Postgres>) -> Result<()> {
     let other_link = Uuid::from_u128(0x802);
@@ -113,10 +110,7 @@ async fn marks_only_messages_of_the_link(pool: Pool<Postgres>) -> Result<()> {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(
-        path = "../../../../email_db_client/fixtures",
-        scripts("fetch_message_labels_in_bulk")
-    )
+    fixtures(path = "../../../fixtures", scripts("fetch_message_labels_in_bulk"))
 )]
 async fn an_older_write_waits_until_a_newer_one_is_confirmed(pool: Pool<Postgres>) -> Result<()> {
     let archive = Uuid::from_u128(0xaa01);
@@ -136,10 +130,7 @@ async fn an_older_write_waits_until_a_newer_one_is_confirmed(pool: Pool<Postgres
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(
-        path = "../../../../email_db_client/fixtures",
-        scripts("fetch_message_labels_in_bulk")
-    )
+    fixtures(path = "../../../fixtures", scripts("fetch_message_labels_in_bulk"))
 )]
 async fn an_abandoned_write_puts_the_label_back_for_the_older_write_still_waiting(
     pool: Pool<Postgres>,
@@ -159,10 +150,7 @@ async fn an_abandoned_write_puts_the_label_back_for_the_older_write_still_waitin
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(
-        path = "../../../../email_db_client/fixtures",
-        scripts("fetch_message_labels_in_bulk")
-    )
+    fixtures(path = "../../../fixtures", scripts("fetch_message_labels_in_bulk"))
 )]
 async fn abandoned_writes_keep_every_older_write_they_took_over(
     pool: Pool<Postgres>,
@@ -187,10 +175,7 @@ async fn abandoned_writes_keep_every_older_write_they_took_over(
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(
-        path = "../../../../email_db_client/fixtures",
-        scripts("fetch_message_labels_in_bulk")
-    )
+    fixtures(path = "../../../fixtures", scripts("fetch_message_labels_in_bulk"))
 )]
 async fn when_every_write_is_abandoned_the_label_returns_to_its_state_before_the_first(
     pool: Pool<Postgres>,
@@ -218,10 +203,7 @@ async fn when_every_write_is_abandoned_the_label_returns_to_its_state_before_the
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(
-        path = "../../../../email_db_client/fixtures",
-        scripts("fetch_message_labels_in_bulk")
-    )
+    fixtures(path = "../../../fixtures", scripts("fetch_message_labels_in_bulk"))
 )]
 async fn a_confirmed_write_is_what_a_newer_abandoned_write_falls_back_to(
     pool: Pool<Postgres>,
@@ -245,10 +227,7 @@ async fn a_confirmed_write_is_what_a_newer_abandoned_write_falls_back_to(
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(
-        path = "../../../../email_db_client/fixtures",
-        scripts("fetch_message_labels_in_bulk")
-    )
+    fixtures(path = "../../../fixtures", scripts("fetch_message_labels_in_bulk"))
 )]
 async fn a_write_waits_for_live_newer_writes_whatever_their_ids(
     pool: Pool<Postgres>,
@@ -283,10 +262,7 @@ async fn a_write_waits_for_live_newer_writes_whatever_their_ids(
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(
-        path = "../../../../email_db_client/fixtures",
-        scripts("fetch_message_labels_in_bulk")
-    )
+    fixtures(path = "../../../fixtures", scripts("fetch_message_labels_in_bulk"))
 )]
 async fn writes_newer_than_each_other_on_two_messages_each_have_one_to_send(
     pool: Pool<Postgres>,
@@ -351,10 +327,7 @@ async fn writes_newer_than_each_other_on_two_messages_each_have_one_to_send(
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(
-        path = "../../../../email_db_client/fixtures",
-        scripts("fetch_message_labels_in_bulk")
-    )
+    fixtures(path = "../../../fixtures", scripts("fetch_message_labels_in_bulk"))
 )]
 async fn an_abandoned_write_does_not_bring_back_an_expired_older_write(
     pool: Pool<Postgres>,
@@ -386,10 +359,7 @@ async fn an_abandoned_write_does_not_bring_back_an_expired_older_write(
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(
-        path = "../../../../email_db_client/fixtures",
-        scripts("fetch_message_labels_in_bulk")
-    )
+    fixtures(path = "../../../fixtures", scripts("fetch_message_labels_in_bulk"))
 )]
 async fn writes_abandoned_after_an_older_write_expired_return_to_the_state_before_them(
     pool: Pool<Postgres>,
@@ -427,10 +397,7 @@ async fn writes_abandoned_after_an_older_write_expired_return_to_the_state_befor
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(
-        path = "../../../../email_db_client/fixtures",
-        scripts("fetch_message_labels_in_bulk")
-    )
+    fixtures(path = "../../../fixtures", scripts("fetch_message_labels_in_bulk"))
 )]
 async fn expired_changes_no_longer_apply(pool: Pool<Postgres>) -> Result<()> {
     let write_id = Uuid::from_u128(0xaa01);

@@ -1,3 +1,5 @@
+use email_labels_core::reads::NewerLabelWrites;
+use email_labels_core::state::{LabelRestore, LabelWriteFacts};
 use email_types::email::service::label::system_labels;
 use sqlx::types::Uuid;
 use sqlx::{Executor, PgConnection, Postgres};
@@ -64,23 +66,6 @@ where
     Ok(())
 }
 
-/// Facts returned for one requested message/label pair.
-#[derive(Debug)]
-pub struct LabelWriteFacts {
-    pub message_id: Uuid,
-    pub claimed: bool,
-    pub has_newer: bool,
-    pub waits: bool,
-}
-
-/// State selected atomically when removing a pending write.
-#[derive(Debug)]
-pub struct LabelRestore {
-    pub message_id: Uuid,
-    pub provider_label_id: String,
-    pub label_present: bool,
-}
-
 /// Read claim, newer-row, and live-newer-row facts for each requested pair.
 /// The caller interprets these facts and combines them across labels.
 pub async fn label_write_facts<'e, E>(
@@ -119,13 +104,6 @@ where
     )
     .fetch_all(executor)
     .await
-}
-
-/// Live writes on one label that are newer than a write on the same messages.
-#[derive(Debug, PartialEq, Eq)]
-pub struct NewerLabelWrites {
-    pub provider_label_id: String,
-    pub messages: i64,
 }
 
 /// For each of `provider_label_ids`, how many of `message_ids` carry an

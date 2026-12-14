@@ -19,10 +19,9 @@ before treating a helper as a statement-only port.
   client's filters and `threads::search_filters`.
 - Whole-table backfills walk heap-block batches in short transactions
   (`backfill_attachment_kind_flags_in_blocks`), never one statement per mailbox.
-- Code that stages, confirms or abandons a Gmail label write takes
-  `lock_thread_label_writes` first. `insert_message_with_tx` keeps labels with
-  an unexpired pending marker and changes only labels where Gmail disagrees
-  with the `ResyncSnapshot`.
+- Label statements live in [`email_labels`](../email_labels/AGENTS.md);
+  `insert_message_with_tx` writes Gmail's labels through
+  `email_labels_core::resync::write_gmail_labels` under the thread lock.
 - Resolve provider deletions with
   `get_simple_message_by_provider_and_link_for_update` and hold that lock
   through cleanup; deletion may return `Deferred` while an accepted send owns

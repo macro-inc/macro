@@ -2,8 +2,9 @@ use super::database_error::database_error;
 use super::*;
 use crate::outbound::backfill_jobs::store_error;
 use email_backfill_core::BackfillJobStore;
-use email_core::message_labels::state as label_state;
-use email_outbound::label_state_pg::PgLabelCatalog;
+use email_labels_core::reads::LabelReads;
+use email_labels_core::state as label_state;
+use email_labels_outbound::PgLabelCatalog;
 use email_types::service::{attachment::AttachmentUploadMetadata, label::Label};
 use {
     email_core::mailbox::inbox_sync::InboxSyncAttachmentRecipients,
@@ -14,7 +15,8 @@ use {
 impl LabelCatalogRepository for PgBackfillWorker {
     type CatalogError = BackfillDatabaseError;
     async fn stored_catalog(&self, link: Uuid) -> Result<Vec<Label>, Self::CatalogError> {
-        email_db_client::labels::get::fetch_labels_by_link_id(&self.jobs.0, link)
+        PgLabelCatalog(&self.jobs.0)
+            .labels_by_link_id(link)
             .await
             .map_err(database_error)
     }
@@ -39,21 +41,16 @@ impl LabelCatalogRepository for PgBackfillWorker {
         after: Uuid,
         limit: u16,
     ) -> Result<Vec<LabelledMessage>, Self::CatalogError> {
-        Ok(email_db_client::labels::get::fetch_labelled_messages_page(
-            &self.jobs.0,
-            link,
-            label,
-            after,
-            i64::from(limit),
-        )
-        .await
-        .map_err(database_error)?
-        .into_iter()
-        .map(|message| LabelledMessage {
-            message_id: message.message_id,
-            thread_id: message.thread_id,
-        })
-        .collect())
+        Ok(PgLabelCatalog(&self.jobs.0)
+            .labelled_messages_page(link, label, after, i64::from(limit))
+            .await
+            .map_err(database_error)?
+            .into_iter()
+            .map(|message| LabelledMessage {
+                message_id: message.message_id,
+                thread_id: message.thread_id,
+            })
+            .collect())
     }
 }
 impl BackfillInitRepository for PgBackfillWorker {

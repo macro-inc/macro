@@ -24,10 +24,13 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`email_contacts`](email_contacts/AGENTS.md) | Part of the Email feature: the `email_contacts` and `email_message_recipients` tables — the contacts a message names, the provider's contact sync, and the contact … |
 | [`email_contacts/core`](email_contacts/core/) (package `email_contacts_core`) | Part of `email_contacts`: contact normalization, dedupe and read policy behind its ports. No I/O. |
 | [`email_contacts/outbound`](email_contacts/outbound/) (package `email_contacts_outbound`) | Part of `email_contacts`: the Postgres statements behind the core's ports and the contact reads. |
-| [`email_db_client`](email_db_client/AGENTS.md) | Part of the Email feature: SQLx access to MacroDB's email tables — messages, threads, labels and attachments — plus legacy ingestion helpers still to move into per-table families. |
+| [`email_db_client`](email_db_client/AGENTS.md) | Part of the Email feature: SQLx access to MacroDB's email tables — messages, threads and attachments — plus legacy ingestion helpers still to move into per-table families. |
 | [`email_inbox_state`](email_inbox_state/AGENTS.md) | Part of the Email feature: per-inbox settings and contacts sync tokens. |
 | [`email_inbox_state/core`](email_inbox_state/core/AGENTS.md) (package `email_inbox_state_core`) | Part of `email_inbox_state`: the settings and sync token ports. No I/O. |
 | [`email_inbox_state/outbound`](email_inbox_state/outbound/AGENTS.md) (package `email_inbox_state_outbound`) | Part of `email_inbox_state`: the Postgres store. |
+| [`email_labels`](email_labels/AGENTS.md) | Part of the Email feature: label catalogs, message labels and staged Gmail label writes. |
+| [`email_labels/core`](email_labels/core/AGENTS.md) (package `email_labels_core`) | Part of `email_labels`: label rules over statement ports. No I/O. |
+| [`email_labels/outbound`](email_labels/outbound/AGENTS.md) (package `email_labels_outbound`) | Part of `email_labels`: the Postgres statements behind the core's ports. |
 | [`email_links`](email_links/AGENTS.md) | Part of the Email feature: connected inboxes (`email_links`), their history and Gmail history cursors. |
 | [`email_links/core`](email_links/core/) (package `email_links_core`) | Part of `email_links`: the ports and read models. No I/O. |
 | [`email_links/outbound`](email_links/outbound/) (package `email_links_outbound`) | Part of `email_links`: `PgEmailLinks` and the transaction-scoped link writes over Postgres. |

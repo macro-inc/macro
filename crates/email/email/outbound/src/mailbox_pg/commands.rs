@@ -5,7 +5,8 @@ use email_api_client_core::models::MailboxOrganization;
 use email_core::mailbox::commands::*;
 use email_core::models::label::LabelsGained;
 use email_core::models::mailbox_action::{MailboxAction, PendingMailboxState};
-use email_db_client::labels::thread_gain;
+use email_labels_core::statements::LabelStatements;
+use email_labels_outbound::PgLabelState;
 
 impl PgMailboxSync {
     async fn lock_command(
@@ -444,10 +445,10 @@ impl MailboxCommandRepository for PgMailboxSync {
             "#,macro_uuid::generate_uuid_v7(),lease.mailbox.link_id,tag).fetch_one(&mut *tx).await.map_err(db_error)?;
             label_ids.push(label);
         }
-        let absent =
-            thread_gain::absent_from_thread(&mut tx, lease.mailbox.link_id, thread_id, tags)
-                .await
-                .map_err(db_error)?;
+        let absent = PgLabelState(&mut tx)
+            .absent_from_thread(lease.mailbox.link_id, thread_id, tags)
+            .await
+            .map_err(db_error)?;
         let state = match snapshot {
             Some(snapshot) => serde_json::to_value(&snapshot.state),
             None => serde_json::to_value(&target.pending),
@@ -508,7 +509,8 @@ impl MailboxCommandRepository for PgMailboxSync {
         .execute(&mut *tx)
         .await
         .map_err(db_error)?;
-        let gained = thread_gain::carried_by_messages(&mut tx, &[target.message_id], &absent)
+        let gained = PgLabelState(&mut tx)
+            .carried_by_messages(&[target.message_id], &absent)
             .await
             .map_err(db_error)?;
         let labels_gained = LabelsGained::from_provider(
