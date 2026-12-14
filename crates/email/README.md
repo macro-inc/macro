@@ -21,7 +21,10 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`email_backfill`](email_backfill/AGENTS.md) | Part of the Email feature: backfill jobs, their initialization lease and their completion effects. |
 | [`email_backfill/core`](email_backfill/core/AGENTS.md) (package `email_backfill_core`) | Part of `email_backfill`: the `BackfillJobStore` port and the lease and completion rules. No I/O. |
 | [`email_backfill/outbound`](email_backfill/outbound/AGENTS.md) (package `email_backfill_outbound`) | Part of `email_backfill`: the Postgres job store. |
-| [`email_db_client`](email_db_client/AGENTS.md) | Part of the Email feature: SQLx access to MacroDB's email tables — messages, threads, contacts, labels, attachments and CRM cleanup — plus legacy ingestion helpers still to move into per-table families. |
+| [`email_contacts`](email_contacts/AGENTS.md) | Part of the Email feature: the `email_contacts` and `email_message_recipients` tables — the contacts a message names, the provider's contact sync, and the contact … |
+| [`email_contacts/core`](email_contacts/core/) (package `email_contacts_core`) | Part of `email_contacts`: contact normalization, dedupe and read policy behind its ports. No I/O. |
+| [`email_contacts/outbound`](email_contacts/outbound/) (package `email_contacts_outbound`) | Part of `email_contacts`: the Postgres statements behind the core's ports and the contact reads. |
+| [`email_db_client`](email_db_client/AGENTS.md) | Part of the Email feature: SQLx access to MacroDB's email tables — messages, threads, labels and attachments — plus legacy ingestion helpers still to move into per-table families. |
 | [`email_inbox_state`](email_inbox_state/AGENTS.md) | Part of the Email feature: per-inbox settings and contacts sync tokens. |
 | [`email_inbox_state/core`](email_inbox_state/core/AGENTS.md) (package `email_inbox_state_core`) | Part of `email_inbox_state`: the settings and sync token ports. No I/O. |
 | [`email_inbox_state/outbound`](email_inbox_state/outbound/AGENTS.md) (package `email_inbox_state_outbound`) | Part of `email_inbox_state`: the Postgres store. |

@@ -138,6 +138,7 @@ email_api_client_core = { workspace = true  }
 email_api_client_outbound = { workspace = true, features = ["outbound-gmail", "outbound-outlook", "microsoft-gate"] }
 email_backfill_core = { workspace = true }
 email_backfill_outbound = { workspace = true }
+email_contacts_outbound = { workspace = true }
 email_db_client = { workspace = true }
 email_inbox_state_core = { workspace = true }
 email_inbox_state_outbound = { workspace = true }

@@ -1,5 +1,5 @@
 use super::*;
-use anyhow::Result;
+type Result<T = ()> = std::result::Result<T, rootcause::Report>;
 use email_types::db::contact::ContactPhotoless;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::{Pool, Postgres};
@@ -379,7 +379,7 @@ async fn insert_new_contacts_overlapping_batches_do_not_deadlock(
         })
         .await??;
         gate.rollback().await?;
-        anyhow::Ok(())
+        Ok::<_, rootcause::Report>(())
     };
 
     let (inserted_a, inserted_b, opened) = tokio::join!(

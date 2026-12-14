@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
+use email_contacts_outbound::get::ThreadContactsMap;
 use email_db_client::threads::indexes::index_ready;
 use email_db_client::threads::search_filters::{
     ThreadAttachmentKind, ThreadStateFilter, calendar_thread_ids, draft_thread_ids,
@@ -395,5 +396,11 @@ impl EmailSearchSource for EmailSearchPgSource {
             names.extend(labels.into_iter().filter_map(|label| label.name));
         }
         Ok(names)
+    }
+
+    async fn thread_senders(&self, thread_ids: &[Uuid]) -> Result<ThreadContactsMap, Report> {
+        email_contacts_outbound::get::fetch_contacts_by_thread_ids(&self.db, thread_ids)
+            .await
+            .map_err(|error| rootcause::report!("{error:#}"))
     }
 }

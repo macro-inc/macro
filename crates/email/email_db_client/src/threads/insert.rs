@@ -1,8 +1,8 @@
 #[cfg(test)]
 mod test;
 
+use crate::messages;
 use crate::messages::replying_to_id::update_thread_messages_replying_to;
-use crate::{contacts, messages};
 use email_types::parse;
 use email_types::parse::service_to_db::addresses_from_message;
 
@@ -35,8 +35,10 @@ pub async fn insert_thread_and_messages(
         let addresses = addresses_from_message(message);
 
         let recipients =
-            contacts::upsert_message::parse_and_upsert_message_contacts(pool, link_id, addresses)
-                .await?;
+            email_contacts_outbound::upsert_message::parse_and_upsert_message_contacts(
+                pool, link_id, addresses,
+            )
+            .await?;
 
         // can't be null bc we are getting the message from gmail api directly
         recipient_map.insert(message.provider_id.clone().unwrap(), recipients);

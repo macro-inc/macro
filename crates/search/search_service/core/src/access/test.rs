@@ -145,6 +145,13 @@ impl EmailSearchSource for NoThreads {
     ) -> Result<Option<Vec<Uuid>>, Report> {
         unreachable!("no sender's mail is narrowed")
     }
+
+    async fn thread_senders(
+        &self,
+        _: &[Uuid],
+    ) -> Result<email_contacts_core::reads::ThreadContactsMap, Report> {
+        unreachable!()
+    }
 }
 
 /// Only the included sources read their facts, and the channel messages

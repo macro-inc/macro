@@ -141,7 +141,7 @@ impl ContactsBackfillStore for PgContactsBackfillStore {
     }
 
     async fn fetch_contact_emails(&self, link_id: Uuid) -> Result<Vec<String>, Report> {
-        email_db_client::contacts::get::fetch_contacts_emails_by_link_id(&self.pool, link_id)
+        email_contacts_outbound::get::fetch_contacts_emails_by_link_id(&self.pool, link_id)
             .await
             .map_err(|_| report!("failed to query sent contact emails for link {link_id}"))
     }

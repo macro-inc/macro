@@ -11448,6 +11448,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "email_contacts_core"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "email_types",
+ "email_utils",
+ "macro_uuid",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "email_contacts_outbound"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "email_contacts_core",
+ "email_types",
+ "macro_db_migrator",
+ "macro_uuid",
+ "rootcause",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "workspace-hack",
+]
+
+[[package]]
 name = "email_core"
 version = "0.1.0"
 dependencies = [
@@ -11516,8 +11547,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "chrono",
- "email_links_core",
- "email_links_outbound",
+ "email_contacts_outbound",
  "email_types",
  "email_utils",
  "futures",
@@ -11791,6 +11821,7 @@ dependencies = [
  "either",
  "email_api_client_core",
  "email_api_client_outbound",
+ "email_contacts_outbound",
  "email_core",
  "email_db_client",
  "email_links_core",
@@ -11992,6 +12023,7 @@ dependencies = [
  "email_api_client_outbound",
  "email_backfill_core",
  "email_backfill_outbound",
+ "email_contacts_outbound",
  "email_core",
  "email_db_client",
  "email_inbound",
@@ -26142,6 +26174,7 @@ dependencies = [
  "channels_core",
  "chrono",
  "crm_core",
+ "email_contacts_core",
  "email_links_core",
  "entity_access_core",
  "futures",
@@ -26177,6 +26210,7 @@ dependencies = [
  "chrono-tz",
  "crm_core",
  "document_sub_type",
+ "email_contacts_core",
  "email_db_client",
  "email_links_core",
  "email_thread_summary_core",
@@ -26230,6 +26264,7 @@ dependencies = [
  "chrono",
  "contacts_core",
  "crm_core",
+ "email_contacts_outbound",
  "email_db_client",
  "email_links_core",
  "email_links_outbound",

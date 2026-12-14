@@ -2,8 +2,8 @@
 
 use crate::composition::workers::CrmServiceType;
 use chrono::{DateTime, Utc};
-use email_db_client::crm_cleanup::{candidates, job};
 use email_links_core::ports::LinkReads;
+use email_outbound::crm_cleanup_pg::{candidates, job};
 use email_types::service::{
     crm_cleanup::{
         CrmCleanupCandidate, CrmCleanupJob, CrmCleanupJobStatus, CrmCleanupOperation,
@@ -71,7 +71,7 @@ impl CleanupMailbox for PgCrmCleanup {
             .await?)
     }
     async fn link_has_any_message_with(&self, link: Uuid, email: &str) -> anyhow::Result<bool> {
-        email_db_client::contacts::get::link_has_any_message_with(&self.0, link, email).await
+        Ok(email_contacts_outbound::get::link_has_any_message_with(&self.0, link, email).await?)
     }
 }
 

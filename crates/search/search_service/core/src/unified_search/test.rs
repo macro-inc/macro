@@ -191,6 +191,13 @@ impl EmailSearchSource for Unread {
     ) -> Result<Option<Vec<Uuid>>, Report> {
         unreachable!("no sender's mail is narrowed")
     }
+
+    async fn thread_senders(
+        &self,
+        _: &[Uuid],
+    ) -> Result<email_contacts_core::reads::ThreadContactsMap, Report> {
+        unreachable!()
+    }
 }
 
 impl AgentSessionSearchSource for Unread {

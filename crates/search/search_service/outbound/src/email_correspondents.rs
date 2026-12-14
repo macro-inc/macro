@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use email_db_client::contacts::get::fetch_contact_names_by_link_ids_and_emails;
+use email_contacts_outbound::get::fetch_contact_names_by_link_ids_and_emails;
 use email_links_core::ports::InboxDirectory;
 use email_links_outbound::PgEmailLinks;
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};

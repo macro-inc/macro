@@ -241,6 +241,13 @@ impl EmailSearchSource for Mailbox {
     ) -> Result<Option<Vec<Uuid>>, Report> {
         unreachable!("no sender's mail is narrowed")
     }
+
+    async fn thread_senders(
+        &self,
+        _: &[Uuid],
+    ) -> Result<email_contacts_core::reads::ThreadContactsMap, Report> {
+        unreachable!()
+    }
 }
 
 fn viewer() -> MacroUserId<Lowercase<'static>> {

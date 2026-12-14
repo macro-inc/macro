@@ -1,5 +1,6 @@
 //! Part of `email`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
+pub mod crm_cleanup_pg;
 pub mod draft_reply_pg;
 mod email_pg_repo;
 #[cfg(feature = "http_client")]

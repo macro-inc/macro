@@ -518,8 +518,7 @@ impl<C: DerefMut<Target = PgConnection> + Send> DeletionQueries for PgDeliveryTx
         delete::deletion_recipients(&mut self.0, message).await
     }
     async fn cleanup_contacts(&mut self, link: Uuid, emails: &[String]) -> anyhow::Result<()> {
-        email_db_client::crm_cleanup::candidates::insert_candidates(&mut *self.0, link, emails)
-            .await?;
+        crate::crm_cleanup_pg::candidates::insert_candidates(&mut *self.0, link, emails).await?;
         Ok(())
     }
 }
