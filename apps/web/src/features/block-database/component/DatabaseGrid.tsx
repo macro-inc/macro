@@ -101,6 +101,12 @@ function TableAdapter(
                   {...host.records}
                   view={props.view}
                   contentClass={props.contentClass}
+                  onViewChange={
+                    !props.stored || props.canEdit
+                      ? props.onViewChange
+                      : undefined
+                  }
+                  onClearConstraints={props.onClearConstraints}
                 />
               }
             >

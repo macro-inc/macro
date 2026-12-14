@@ -1,21 +1,23 @@
+import type { Calculation } from '@service-storage/generated/schemas/calculation';
 import { match } from 'ts-pattern';
 import type { DatabaseCellValue, DatabaseViewColumn } from './database-view';
 
-export type ColumnCalculation =
-  | 'none'
-  | 'count'
-  | 'unique'
-  | 'sum'
-  | 'average'
-  | 'min'
-  | 'max';
+/** What a footer cell calculates: a view's saved calculation, or nothing. */
+export type ColumnCalculation = Calculation | 'none';
 
-/** Summarize the records in view; empty cells never become numeric zeroes. */
+/**
+ * Summarize the records in view; empty cells never become numeric zeroes.
+ * On a checkbox an empty cell is unchecked, and a percentage is a fraction
+ * of every record in view.
+ */
 export function summarizeColumn(
   values: DatabaseCellValue[],
   calculation: ColumnCalculation
 ): number | null {
   const filled = values.filter((value) => value !== null && value !== '');
+  const checked = values.filter((value) => Boolean(value)).length;
+  const share = (count: number) =>
+    values.length ? count / values.length : null;
   const numbers = filled.filter(
     (value): value is number =>
       typeof value === 'number' && Number.isFinite(value)
@@ -42,6 +44,10 @@ export function summarizeColumn(
         ? numbers.reduce((max, value) => Math.max(max, value))
         : null
     )
+    .with('countChecked', () => checked)
+    .with('countUnchecked', () => values.length - checked)
+    .with('percentChecked', () => share(checked))
+    .with('percentUnchecked', () => share(values.length - checked))
     .exhaustive();
 }
 

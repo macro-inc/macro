@@ -21,6 +21,17 @@ describe('column summaries', () => {
     expect(summarizeColumn([], 'count')).toBe(0);
     expect(summarizeColumn([5], 'none')).toBeNull();
   });
+  it('counts an empty checkbox as unchecked', () => {
+    const values = [1, 0, null, 1, '', 1, 0, null, 0];
+    expect(summarizeColumn(values, 'countChecked')).toBe(3);
+    expect(summarizeColumn(values, 'countUnchecked')).toBe(6);
+    expect(summarizeColumn(values, 'percentChecked')).toBeCloseTo(1 / 3);
+    expect(summarizeColumn(values, 'percentUnchecked')).toBeCloseTo(2 / 3);
+  });
+  it('has no checkbox share without records', () => {
+    expect(summarizeColumn([], 'percentChecked')).toBeNull();
+    expect(summarizeColumn([], 'countChecked')).toBe(0);
+  });
 });
 
 it('keeps monetary sums and averages in their own currencies', () => {
