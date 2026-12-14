@@ -12,6 +12,7 @@ import {
   createMemo,
   createSignal,
   createUniqueId,
+  onCleanup,
   Show,
 } from 'solid-js';
 import { Virtualizer, type VirtualizerHandle } from 'virtua/solid';
@@ -121,6 +122,7 @@ export function CompanySelect(props: {
   search?: CompanySearch;
   value: CompanyOption | undefined;
   onChange: (company: CompanyOption) => void;
+  onOpenChange?: (open: boolean) => void;
   loading: boolean;
   disabled?: boolean;
   /** Mount the menu here, e.g. a modal dialog's content, which hides body portals. */
@@ -137,6 +139,9 @@ export function CompanySelect(props: {
   // A press outside the menu (on touch, focus moving out first) leaves focus
   // where it landed.
   let leftOutside = false;
+  // A list removed while open is closed for whoever follows it.
+  let open = false;
+  onCleanup(() => open && props.onOpenChange?.(false));
   const changeSearch = (text: string) => {
     setSearch(text);
     props.search?.onSearch(text);
@@ -185,8 +190,10 @@ export function CompanySelect(props: {
       value={props.value ?? null}
       onChange={(option) => option && props.onChange(option)}
       onInputChange={changeSearch}
-      onOpenChange={(open) => {
-        if (open) {
+      onOpenChange={(next) => {
+        open = next;
+        props.onOpenChange?.(next);
+        if (next) {
           leftOutside = false;
           return;
         }

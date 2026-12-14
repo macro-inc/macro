@@ -173,7 +173,97 @@ for (const phone of [true, false]) {
     }
   });
 
-  test(`only a pick, Escape or Tab return focus to the company on ${device}`, async ({
+  test(`a press above the dialog closes only an open list or menu on ${device}`, async ({
+    browser,
+  }) => {
+    const { context, page, press } = await openFixture(
+      browser,
+      phone,
+      '?view=dialog'
+    );
+    try {
+      const trigger = page.getByRole('button', { name: /^Company: / });
+      const dialogOpen = () =>
+        page.evaluate(() => document.body.dataset.dialogOpen);
+      // The scrim above a phone's sheet, tapped, or around the desktop
+      // dialog, clicked.
+      const [x, y] = phone ? [195, 24] : [16, 16];
+      const pointers = phone ? ['touch'] : ['mouse'];
+      const popups = [
+        {
+          name: 'company list',
+          open: () => press(trigger),
+          popup: page.getByRole('listbox'),
+        },
+        {
+          name: 'company list with no match',
+          open: async () => {
+            await press(trigger);
+            await expect(page.getByRole('listbox')).toBeVisible();
+            await page.keyboard.type('zzzz');
+          },
+          popup: page.getByText('zzzz'),
+        },
+        {
+          name: 'visibility menu',
+          open: () =>
+            press(page.getByRole('button', { name: /^Who can see this/ })),
+          popup: page.getByRole('menu'),
+        },
+      ];
+      if (phone) {
+        // Safari on iOS sends a tap's click, at which the popup closes, only
+        // to an element with its own click listener; Chromium always sends it.
+        await expect(trigger).toBeVisible({ timeout: 60_000 });
+        const cdp = await context.newCDPSession(page);
+        const { result } = await cdp.send('Runtime.evaluate', {
+          expression: `document.querySelector('[data-corvu-drawer-overlay]')`,
+        });
+        const { listeners } = await cdp.send('DOMDebugger.getEventListeners', {
+          objectId: result.objectId!,
+        });
+        expect(listeners.map((listener) => listener.type)).toContain('click');
+      }
+      for (const pointer of pointers)
+        for (const { name, open, popup } of popups) {
+          const pressAbove = () =>
+            pointer === 'touch'
+              ? page.touchscreen.tap(x, y)
+              : page.mouse.click(x, y);
+          const message = `${name} by ${pointer}`;
+          if ((await dialogOpen()) !== 'true')
+            await press(page.getByRole('button', { name: 'Open New contact' }));
+          await expect(trigger).toBeVisible({ timeout: 60_000 });
+          await open();
+          await expect(popup, message).toBeVisible();
+          await nextFrames(page);
+
+          await pressAbove();
+          await expect(popup, message).toBeHidden();
+          await page.waitForTimeout(300);
+          expect(await dialogOpen(), message).toBe('true');
+
+          if (!phone) continue;
+          await pressAbove();
+          await expect.poll(dialogOpen, { message }).toBe('false');
+        }
+
+      // A pick in the visibility menu, which sits outside the sheet, keeps it.
+      if ((await dialogOpen()) !== 'true')
+        await press(page.getByRole('button', { name: 'Open New contact' }));
+      await press(page.getByRole('button', { name: /^Who can see this/ }));
+      await expect(page.getByRole('menu')).toBeVisible();
+      await nextFrames(page);
+      await press(page.getByRole('menuitemradio').last());
+      await expect(page.getByRole('menu')).toBeHidden();
+      await page.waitForTimeout(300);
+      expect(await dialogOpen()).toBe('true');
+    } finally {
+      await context.close();
+    }
+  });
+
+  test(`only a pick, Escape, Tab or Shift+Tab return focus to the company on ${device}`, async ({
     browser,
   }) => {
     const { context, page, press, pressRightEnd } = await openFixture(

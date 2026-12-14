@@ -28,6 +28,7 @@ import { cn } from '../utils/classname';
 import { Panel } from './Panel';
 
 const DIALOG_HANDOFF_WINDOW_MS = 180;
+const noop = () => {};
 
 let openDialogCount = 0;
 let lastAllDialogsClosedAt = Number.NEGATIVE_INFINITY;
@@ -63,6 +64,11 @@ export type DialogProps = {
    * do not dismiss the dialog and the dialog pauses its modal focus/aria lock.
    */
   additionalContentRef?: () => HTMLElement | undefined;
+  /**
+   * Phone sheet only: called with each press outside the sheet; prevent its
+   * default to keep the sheet open, as while a menu opened from it is open.
+   */
+  onOutsidePointer?: (event: PointerEvent) => void;
   /**
    * Stay open when the app navigates (touch closes dialogs on navigation).
    * Only for a dialog whose dismissal records a choice the user didn't make.
@@ -117,13 +123,23 @@ function DialogDrawer(props: DialogProps) {
         onEscapeKeyDown={props.onEscapeKeyDown}
         onInitialFocus={props.onOpenAutoFocus}
         onFinalFocus={props.onCloseAutoFocus}
+        onOutsidePointer={props.onOutsidePointer}
         restoreFocus
         noOutsidePointerEvents
         keepOpenOnNavigation={props.keepOpenOnNavigation}
       >
         <MobileDrawer.Portal>
           <MobileDrawer.Overlay
-            class={cn(props.visibleScrim && 'bg-modal-overlay')}
+            // A sheet that keeps open for a menu leaves the tap to the menu,
+            // which closes at the tap's click; Safari on iOS sends that click
+            // only to an element that listens for clicks itself. The tap
+            // highlight that listener brings would flash the whole screen.
+            on:click={props.onOutsidePointer && noop}
+            class={cn(
+              props.onOutsidePointer &&
+                '[-webkit-tap-highlight-color:transparent]',
+              props.visibleScrim && 'bg-modal-overlay'
+            )}
           />
           <MobileDrawer.Content
             ref={mergeRefs((el: HTMLDivElement) => {

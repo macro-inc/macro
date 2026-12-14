@@ -6,7 +6,14 @@ import LockIcon from '@icon/system/regular/lock.svg';
 import UsersIcon from '@icon/system/regular/users.svg';
 import { Dropdown } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
-import { createSignal, type JSX, Match, Show, Switch } from 'solid-js';
+import {
+  createSignal,
+  type JSX,
+  Match,
+  onCleanup,
+  Show,
+  Switch,
+} from 'solid-js';
 import type { RecordPrivacy } from '../core/record-privacy';
 import { privacyRefusalMessage } from '../primitives/record-privacy';
 
@@ -39,8 +46,15 @@ export function CreateVisibilityMenu(props: {
   company?: NewRecordCompanyVisibility;
   disabled: boolean;
   onChange(visibility: RecordPrivacy): void;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = createSignal(false);
+  const [open, setOpenSignal] = createSignal(false);
+  const setOpen = (next: boolean) => {
+    setOpenSignal(next);
+    props.onOpenChange?.(next);
+  };
+  // A menu removed while open is closed for whoever follows it.
+  onCleanup(() => open() && props.onOpenChange?.(false));
   const inherited = () => props.company?.kind === 'private';
   const checking = () => props.company?.kind === 'checking';
   const failed = () =>

@@ -59,6 +59,7 @@ function ContactCompanySelect(props: {
   disabled: boolean;
   value: CompanyOption | undefined;
   onChange: (company: CompanyOption) => void;
+  onOpenChange: (open: boolean) => void;
 }) {
   const suggestions = useQuickAccessCrmCompaniesQuery();
   const search = useCompanySelectSearch();
@@ -76,6 +77,7 @@ function ContactCompanySelect(props: {
       search={search}
       value={props.value}
       onChange={props.onChange}
+      onOpenChange={props.onOpenChange}
       loading={suggestions.query.isLoading}
       disabled={props.disabled}
       mount={props.mount}
@@ -143,6 +145,8 @@ export function CreateContactModal(props: {
     value: '',
   });
   const [pickerOpen, setPickerOpen] = createSignal(false);
+  const [companyOpen, setCompanyOpen] = createSignal(false);
+  const [visibilityOpen, setVisibilityOpen] = createSignal(false);
   // Each detail is checked from its first blur or a create on, so the first
   // entry types freely.
   const [linkedinChecked, setLinkedinChecked] = createSignal(false);
@@ -242,6 +246,8 @@ export function CreateContactModal(props: {
     setLinkedin('');
     setPhone({ country: browserPhoneCountry(), value: '' });
     setPickerOpen(false);
+    setCompanyOpen(false);
+    setVisibilityOpen(false);
     setLinkedinChecked(false);
     setPhoneChecked(false);
     setError(undefined);
@@ -307,6 +313,11 @@ export function CreateContactModal(props: {
       onOpenChange={(open) => !open && close()}
       onCloseAutoFocus={props.onCloseAutoFocus}
       contentRef={(element) => setDialog(element)}
+      // A tap above the phone sheet closes only the company list or the
+      // visibility menu, as a click outside the desktop dialog does.
+      onOutsidePointer={(event) => {
+        if (companyOpen() || visibilityOpen()) event.preventDefault();
+      }}
     >
       <Panel hideBorder class="bg-transparent rounded-[inherit] *:max-h-[75vh]">
         <Panel.Body>
@@ -403,6 +414,7 @@ export function CreateContactModal(props: {
                           setPickedCompany(picked);
                           setError(undefined);
                         }}
+                        onOpenChange={setCompanyOpen}
                       />
                     </Show>
                     <Show when={privateRecords()}>
@@ -414,6 +426,7 @@ export function CreateContactModal(props: {
                           setVisibility(next);
                           setError(undefined);
                         }}
+                        onOpenChange={setVisibilityOpen}
                       />
                     </Show>
                   </EntityComposer.Properties>

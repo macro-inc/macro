@@ -16,7 +16,8 @@ import { themeCssVars } from '../../../src/features/theme/utils/themeCssVars';
 // This CRM fixture shares the existing database browser CI harness; it renders
 // the production picker and visibility menu in New contact's properties row,
 // without starting an app stack or backend. With `?view=dialog` it renders the
-// picker inside the production dialog (a drawer on a phone) beside a field.
+// picker and visibility menu inside the production dialog (a drawer on a
+// phone) beside a field.
 const long: CompanyOption = {
   id: '10000000-0000-4000-8000-000000000010',
   name: 'Northwind Regional Logistics and Freight Holdings',
@@ -57,34 +58,52 @@ function InDialog() {
   const [open, setOpen] = createSignal(true);
   const [value, setValue] = createSignal<CompanyOption>(long);
   const [content, setContent] = createSignal<HTMLElement>();
+  const [companyOpen, setCompanyOpen] = createSignal(false);
+  const [visibilityOpen, setVisibilityOpen] = createSignal(false);
   createEffect(() => {
     document.body.dataset.dialogOpen = String(open());
   });
   return (
-    <Dialog
-      open={open()}
-      onOpenChange={setOpen}
-      contentRef={setContent}
-      aria-label="New contact"
-    >
-      <div class="flex flex-col gap-3 p-4">
-        <p class="py-6 text-sm text-ink-muted">Blank space</p>
-        <input
-          aria-label="Email"
-          class="bg-transparent text-sm outline-none"
-          placeholder="Email"
-        />
-        <EntityComposer.Properties class="px-2">
-          <CompanySelect
-            companies={companies}
-            value={value()}
-            onChange={setValue}
-            loading={false}
-            mount={content()}
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Open New contact
+      </button>
+      <Dialog
+        open={open()}
+        onOpenChange={setOpen}
+        contentRef={setContent}
+        aria-label="New contact"
+        // As New contact keeps its sheet open for its list and menu.
+        onOutsidePointer={(event) => {
+          if (companyOpen() || visibilityOpen()) event.preventDefault();
+        }}
+      >
+        <div class="flex flex-col gap-3 p-4">
+          <p class="py-6 text-sm text-ink-muted">Blank space</p>
+          <input
+            aria-label="Email"
+            class="bg-transparent text-sm outline-none"
+            placeholder="Email"
           />
-        </EntityComposer.Properties>
-      </div>
-    </Dialog>
+          <EntityComposer.Properties class="px-2">
+            <CompanySelect
+              companies={companies}
+              value={value()}
+              onChange={setValue}
+              onOpenChange={setCompanyOpen}
+              loading={false}
+              mount={content()}
+            />
+            <CreateVisibilityMenu
+              value="team"
+              disabled={false}
+              onChange={() => {}}
+              onOpenChange={setVisibilityOpen}
+            />
+          </EntityComposer.Properties>
+        </div>
+      </Dialog>
+    </>
   );
 }
 

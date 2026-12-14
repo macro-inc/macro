@@ -327,7 +327,9 @@ long name is cut only once its domain is gone. A pick, Escape, Tab or Shift+Tab
 returns focus to the company field, also in the phone sheet, where Tab from the
 last field would otherwise wrap to the first; pressing or tapping another
 control closes the list and leaves focus there, and the dialog or phone sheet
-stays open.
+stays open. A tap above the phone sheet while the company list or the
+visibility menu is open closes only that, as a click outside the desktop dialog
+does; the next tap closes the sheet.
 While a deploy rolls out, a server older than the web refuses the new input
 fields as unknown; the dialog says Just me or the details can't be added yet
 instead of a generic failure, and never retries a Just me create as Team.

@@ -42,5 +42,5 @@ The database browser spec renders the picker inside the production `Dialog`, a d
 ## Prior art
 
 - [#1423](https://github.com/macro-inc/macro-internal/pull/1423): the outside-interaction rule that caught the trap's focus move.
-- [macro-inc/macro#14802](https://github.com/macro-inc/macro/pull/14802): the desktop phone-country picker handles Tab in its own search and closes with an explicit focus target; the company search does the same.
+- [macro-inc/macro#14802](https://github.com/macro-inc/macro/pull/14802): the desktop phone-country picker also handles Tab in its own search. The company search handles it in the capture phase, so it runs before the sheet's trap.
 - [#1177](https://github.com/macro-inc/macro-internal/pull/1177): Corvu's focus handling can override a component's own focus choice, so the component has to act before it.
