@@ -39,3 +39,15 @@ fn turso_debugging_can_be_explicitly_enabled() {
         assert!(!tracing::enabled!(target: "turso_core::storage::btree", Level::TRACE));
     });
 }
+
+#[test]
+fn verbose_logging_still_suppresses_the_deep_link_url_warning() {
+    let subscriber = tracing_subscriber::registry()
+        .with(deep_link_filter())
+        .with(EnvFilter::new("trace"));
+    tracing::subscriber::with_default(subscriber, || {
+        assert!(!tracing::enabled!(target: "tauri_plugin_deep_link::imp", Level::WARN));
+        assert!(tracing::enabled!(target: "tauri_plugin_deep_link::imp", Level::ERROR));
+        assert!(tracing::enabled!(target: "app_lib", Level::WARN));
+    });
+}

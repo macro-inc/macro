@@ -33,3 +33,30 @@ fn main_webview_loads_only_the_apps_own_documents() {
         );
     }
 }
+
+#[test]
+fn navigation_traces_omit_callback_credentials() {
+    let log = tempfile::NamedTempFile::new().unwrap();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::TRACE)
+        .with_span_events(tracing_subscriber::fmt::format::FmtSpan::NEW)
+        .with_writer(log.reopen().unwrap())
+        .finish();
+
+    tracing::subscriber::with_default(subscriber, || {
+        tracing::debug!("capture enabled");
+        let navigation = navigation_plugin();
+        for url in [
+            "macro:///callback?code=query-marker#fragment-marker",
+            "https://example.com/auth?token=token-marker",
+        ] {
+            assert!(!navigation.loads_in_webview(&Url::parse(url).unwrap()));
+        }
+    });
+
+    let output = std::fs::read_to_string(log.path()).unwrap();
+    assert!(output.contains("capture enabled"));
+    for marker in ["query-marker", "fragment-marker", "token-marker"] {
+        assert!(!output.contains(marker), "navigation logged {marker}");
+    }
+}

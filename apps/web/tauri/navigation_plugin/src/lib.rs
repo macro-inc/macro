@@ -105,7 +105,8 @@ impl MacroNavigationPlugin {
         self
     }
 
-    #[tracing::instrument(ret, level = tracing::Level::DEBUG, skip(self))]
+    // OAuth URLs can carry credentials in both the input and the destination.
+    // Keep them out of tracing spans, return values and error messages.
     fn get_destination<'a>(&self, url: &'a Url) -> NavigationOutput<'a> {
         // checked before the allowlist: app link hosts (e.g. dev.macro.com)
         // are not necessarily allowlisted webview domains
@@ -126,7 +127,6 @@ impl MacroNavigationPlugin {
         }
     }
 
-    #[tracing::instrument(ret, level = tracing::Level::DEBUG, skip(self))]
     fn as_app_link(&self, url: &Url) -> Option<MacroScheme> {
         if url.scheme() == "macro" {
             return MacroScheme::new(url.clone()).ok();
@@ -137,7 +137,6 @@ impl MacroNavigationPlugin {
         MacroScheme::from_url(url).ok()
     }
 
-    #[tracing::instrument(ret, level = tracing::Level::DEBUG, skip(self))]
     fn as_internal_url<'a>(&self, url: &'a Url) -> Result<(), ExternalUrl<'a>> {
         let is_allowed_domain = self.internal_domains.iter().any(|cur| {
             cur.scheme().eq(url.scheme())
@@ -236,9 +235,13 @@ impl MacroNavigationPlugin {
                 let app = app.clone();
                 let url = external_url.0.into_owned();
                 std::thread::spawn(move || {
-                    app.opener()
+                    if app
+                        .opener()
                         .open_url(transform_external_url(url).as_str(), None::<&str>)
-                        .log_and_consume();
+                        .is_err()
+                    {
+                        tracing::error!("Failed to open external URL");
+                    }
                 });
             }
             NavigationOutput::AppLink(scheme) => {
@@ -273,7 +276,6 @@ pub fn is_app_link(hosts: &[&str], url: &Url) -> bool {
         && (path == "/app" || path.starts_with("/app/"))
 }
 
-#[tracing::instrument(ret, level = tracing::Level::DEBUG)]
 fn transform_external_url(mut url: Url) -> Url {
     let Some(query) = url.query() else {
         return url;
@@ -282,7 +284,7 @@ fn transform_external_url(mut url: Url) -> Url {
     if let Ok(AuthCallbackQuery {
         original_url: Some(cb),
         remaining,
-    }) = serde_qs::from_str(query).log_err()
+    }) = serde_qs::from_str(query)
     {
         let Ok(macro_scheme) = MacroScheme::from_url(&cb) else {
             return url;

@@ -213,7 +213,10 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
         .with_line_number(true)
         .pretty();
 
-    let registry = tracing_subscriber::registry().with(filter).with(fmt_layer);
+    let registry = tracing_subscriber::registry()
+        .with(logging::deep_link_filter())
+        .with(filter)
+        .with(fmt_layer);
 
     #[cfg(target_os = "ios")]
     let registry = registry.with(tracing_oslog::OsLogger::new(
@@ -284,8 +287,7 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
         // single instance plugin should always be the first registered
         tracing::debug!("register single instance plugin");
         builder = builder
-            .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-                tracing::debug!("single instance callback with argv: {argv:?}");
+            .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
                 desktop::main_window::reveal(app);
             }))
             .plugin(window_state::plugin())
