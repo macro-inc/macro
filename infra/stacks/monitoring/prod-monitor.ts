@@ -33,6 +33,11 @@ export function prodMonitor(
     enableLogsSample?: boolean;
     /** Evaluate a group only once it has data for the whole window. */
     requireFullWindow?: boolean;
+    /**
+     * Override Datadog's default per-group notifications (e.g. `['*']` to
+     * evaluate each group alone while sending one alert for the whole monitor).
+     */
+    notifyBies?: string[];
     /** Overrides for the state-line value text in `alertMessage`. */
     alertDetail?: string;
     warningDetail?: string;
@@ -79,6 +84,7 @@ export function prodMonitor(
       monitorThresholdWindows: args.monitorThresholdWindows,
       renotifyInterval: RENOTIFY_MINUTES,
       requireFullWindow: args.requireFullWindow ?? false,
+      ...(args.notifyBies === undefined ? {} : { notifyBies: args.notifyBies }),
       includeTags: true,
       notifyAudit: false,
       ...(args.noDataTimeframe === undefined

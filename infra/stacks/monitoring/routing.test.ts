@@ -598,3 +598,52 @@ test('RDS IOPS alerts at the provisioned 12,000 IOPS, not on normal load', () =>
     warning: '11000',
   });
 });
+
+test('Outlook stalled monitor guards clamp_max against missing wait points and notifies once per incident', () => {
+  const stalled = monitors().find((r) => r.name === 'outlook-mailbox-stalled');
+  expect(stalled?.inputs.query).toBe(
+    'min(last_10m):clamp_max(default_zero(min:macro.outlook.mailbox.oldest_waiting_seconds{env:prod,sync_active:true,needs_reauth:false} by {link_id}.rollup(min, 60)) / 300, 1) - clamp_max(max:macro.outlook.mailbox.imported_5m{env:prod,sync_active:true,needs_reauth:false} by {link_id}.rollup(max, 60), 1) >= 1'
+  );
+  expect(stalled?.inputs.notifyBies).toEqual(['*']);
+  expect(stalled?.inputs.evaluationDelay).toBe(120);
+  expect(stalled?.inputs.message).not.toContain('{{link_id.name}}');
+  expect(stalled?.inputs.message).not.toContain('{{value}}');
+});
+
+test('per-mailbox Outlook monitors never fan out one GoAlert alert per link_id', () => {
+  const parked = monitors().find(
+    (r) => r.name === 'outlook-message-parked-too-long'
+  );
+  expect(parked?.inputs.notifyBies).toEqual(['*']);
+  expect(parked?.inputs.message).not.toContain('{{link_id.name}}');
+  expect(parked?.inputs.message).not.toContain('{{value}}');
+
+  // Monitors that do not opt into notifyBies keep Datadog's default unset.
+  const throttling = monitors().find(
+    (r) => r.name === 'outlook-graph-throttling'
+  );
+  expect(throttling?.inputs.notifyBies).toBeUndefined();
+
+  const linkIdGroupPattern =
+    /by\s*\{[^}]*\blink_id\b[^}]*\}|\.by\([^)]*link_id[^)]*\)/;
+  const matched: string[] = [];
+  for (const monitor of monitors()) {
+    const query = String(monitor.inputs.query ?? '');
+    if (!linkIdGroupPattern.test(query)) continue;
+    matched.push(monitor.name);
+    const collapsesOnlyInsideCountNotNull = !linkIdGroupPattern.test(
+      query.replace(/count_not_null\([^)]*\)/g, '')
+    );
+    expect({
+      name: monitor.name,
+      bounded:
+        collapsesOnlyInsideCountNotNull ||
+        JSON.stringify(monitor.inputs.notifyBies) === JSON.stringify(['*']),
+    }).toEqual({ name: monitor.name, bounded: true });
+  }
+  expect(matched.sort()).toEqual([
+    'outlook-mailbox-stalled',
+    'outlook-message-parked-too-long',
+    'outlook-reauthorization-spike',
+  ]);
+});

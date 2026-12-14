@@ -156,7 +156,10 @@ const MAILBOX = (field: string, tags = 'env:$env.value') =>
 const QUERIES = {
   // 1 while a message has been claimable for 5 minutes and nothing imported
   // in the 5 minutes before the snapshot; 0 or less otherwise.
-  stalled: `clamp_max(min:${MAILBOX('oldest_waiting_seconds', HEALTH_PROD)}.rollup(min, 60) / 300, 1) - clamp_max(max:${MAILBOX('imported_5m', HEALTH_PROD)}.rollup(max, 60), 1)`,
+  // `default_zero` keeps missing `oldest_waiting_seconds` points from turning
+  // into 1 under Datadog's `clamp_max(NaN, 1) == 1`; `imported_5m` stays
+  // unguarded so a missing import reading suppresses rather than triggers.
+  stalled: `clamp_max(default_zero(min:${MAILBOX('oldest_waiting_seconds', HEALTH_PROD)}.rollup(min, 60)) / 300, 1) - clamp_max(max:${MAILBOX('imported_5m', HEALTH_PROD)}.rollup(max, 60), 1)`,
   parked: `max:${MAILBOX('parked_until_max_seconds', 'env:prod')}`,
   graphThrottled:
     'count:macro.outlook.graph_request{env:prod,outlook.throttle_origin:graph}.as_count() / (count:macro.outlook.graph_request{env:prod,!outlook.throttle_origin:gate}.as_count() + 100)',
@@ -374,34 +377,53 @@ const dashboard = new datadog.Dashboard('outlook-sync', {
 // first snapshots (fresh backlog, nothing imported yet) from alerting on a
 // partial window. Links that need reauthorization stall by design and have
 // their own monitor.
+//
+// Each mailbox is judged on its own, but `notifyBies: ['*']` sends one alert
+// for the monitor: hundreds of mailboxes alerting together would hit GoAlert's
+// per-service unacknowledged alert cap and drop real alerts.
 prodMonitor('outlook-mailbox-stalled', {
   title: TITLES.stalled,
   service: 'email-service',
   query: `min(last_10m):${QUERIES.stalled} >= 1`,
   monitorThresholds: { critical: '1' },
+  notifyBies: ['*'],
+  // Wait for the newest 60s rollup bucket and LogsMetric ingestion to settle;
+  // otherwise `default_zero` fills an incomplete trailing bucket with 0 and
+  // pulls `min(last_10m)` below 1.
+  evaluationDelay: 120,
   pages: false,
   description:
-    'Mailbox {{link_id.name}} has had a message claimable for 15 minutes and imported none in that time. The first production import moved about 2,100 messages in 15 minutes. Throttled messages are parked, not claimable, so this means claims stopped.',
+    'At least one Outlook mailbox has had a message claimable for 15 minutes and imported none in that time. The monitor judges each mailbox alone and notifies once for all of them; check the Outlook sync dashboard ("Outlook mailbox sync stalled" and "Oldest claimable message (s) by mailbox") to list affected link_ids. The first production import moved about 2,100 messages in 15 minutes. Throttled messages are parked, not claimable, so this means claims stopped.',
   dashboard: dashboard.url,
   runbook: `${RUNBOOK}#stalled-mailbox`,
-  alertDetail: 'mailbox {{link_id.name}} stalled',
-  recoveryDetail: 'mailbox {{link_id.name}} importing again or idle',
+  alertDetail: 'one or more Outlook mailboxes stalled',
+  warningDetail: 'one or more Outlook mailboxes stalled',
+  recoveryDetail: 'all Outlook mailboxes importing again or idle',
 });
 
 // The mailbox gate parks a refused message until a slot frees, at most the
 // 10-minute window; persistence failures park for 30 s and reauthorization
 // for 5 minutes. Only a long Graph Retry-After, which the worker honours for
 // up to a day, parks past 30 minutes (3 gate windows).
+//
+// Judges each mailbox alone and notifies once (`notifyBies: ['*']`) so a
+// shared Graph Retry-After wave cannot flood GoAlert with one alert per link.
 prodMonitor('outlook-message-parked-too-long', {
   title: TITLES.parked,
   service: 'email-service',
   query: `max(last_5m):${QUERIES.parked} > 1800`,
   monitorThresholds: { critical: '1800', warning: '900' },
+  notifyBies: ['*'],
   pages: false,
   description:
-    'A message in mailbox {{link_id.name}} is parked {{value}} seconds into the future. Gate refusals park for at most the 10-minute window, so this is a Graph Retry-After or a bug; those messages stay invisible until then.',
+    'At least one Outlook mailbox has a message parked past the threshold into the future. The monitor judges each mailbox alone and notifies once for all of them; check the Outlook sync dashboard ("Outlook message parked too long" and "Parked messages by mailbox") to list affected link_ids and durations. Gate refusals park for at most the 10-minute window, so this is a Graph Retry-After or a bug; those messages stay invisible until then.',
   dashboard: dashboard.url,
   runbook: `${RUNBOOK}#parked-too-long`,
+  alertDetail:
+    'one or more Outlook mailboxes have a message parked over {{threshold}} seconds',
+  warningDetail:
+    'one or more Outlook mailboxes have a message parked over {{warn_threshold}} seconds',
+  recoveryDetail: 'no Outlook mailbox has a message parked past threshold',
 });
 
 // The gate holds each mailbox to 9,000 of Graph's 10,000 requests per 10

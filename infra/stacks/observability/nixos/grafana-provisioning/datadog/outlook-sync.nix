@@ -46,14 +46,15 @@ in
       inputs = [
         {
           id = "stalled";
-          query = q.prometheus "min_over_time((clamp_max(${reading "oldest_waiting_seconds" syncing} / 300, 1) - clamp_max(${reading "imported_5m" syncing}, 1))[10m:1m])";
+          query = q.prometheus "max(min_over_time((clamp_max(${reading "oldest_waiting_seconds" syncing} / 300, 1) - clamp_max(${reading "imported_5m" syncing}, 1))[10m:1m]))";
         }
       ];
       window = 600;
+      delay = 120;
       comparator = ">=";
       critical = 1;
       noData = "KeepLast";
-      translation = "Per syncing mailbox, each minute's oldest waiting message over 5 minutes old (capped at 1) less whether it imported any in the last 5 minutes (capped at 1), at its lowest over the minutes of the last 10 that have a reading: 1 means every reading had a message waiting over 5 minutes and nothing imported.${noProd}";
+      translation = "Per syncing mailbox, each minute's oldest waiting message over 5 minutes old (capped at 1) less whether it imported any in the last 5 minutes (capped at 1), at its lowest over the minutes of the last 10 that have a reading, then maximized across all mailboxes to match Datadog's `notify_by: *`: 1 means at least one mailbox had a message waiting over 5 minutes and nothing imported in every reading, firing once for all affected mailboxes.${noProd}";
       comparison = "Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog. ${devAgrees}";
     })
     (monitor {
@@ -62,7 +63,7 @@ in
       inputs = [
         {
           id = "seconds";
-          query = q.prometheus "max_over_time(${reading "parked_until_max_seconds" ""}[5m:1m])";
+          query = q.prometheus "max(max_over_time(${reading "parked_until_max_seconds" ""}[5m:1m]))";
         }
       ];
       window = 300;
@@ -70,7 +71,7 @@ in
       critical = 1800;
       warning = 900;
       noData = "KeepLast";
-      translation = "Per mailbox, the longest a parked message still waits, at its highest of the last 5 minutes' readings.${noProd}";
+      translation = "Across all mailboxes, the longest a parked message still waits at its highest of the last 5 minutes' readings, matching Datadog's `notify_by: *` so the rule fires once rather than per mailbox.${noProd}";
       comparison = "Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog. ${devAgrees}";
     })
     (monitor {

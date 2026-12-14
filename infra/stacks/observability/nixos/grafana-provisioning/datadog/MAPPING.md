@@ -1394,9 +1394,9 @@ Rule group `Datadog outlook-sync` (every 1m).
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog. The same query on dev, 2026-11-26 to 11-30, and Datadog's on its dev metrics never rose above 0, for the same three mailboxes.
 
 - Rules: `dd-2aa928dcb46e-crit` (critical, >= 1)
-- `stalled`: instant query. Mimir: `min_over_time((clamp_max(histogram_avg(sum by (link_id) (sum_over_time(macro_outlook_mailbox_oldest_waiting_seconds{deployment_environment="prod", sync_active="true", needs_reauth="false"}[1m]))) / 300, 1) - clamp_max(histogram_avg(sum by (link_id) (sum_over_time(macro_outlook_mailbox_imported_5m{deployment_environment="prod", sync_active="true", needs_reauth="false"}[1m]))), 1))[10m:1m])`
+- `stalled`: instant query, 2m late. Mimir: `max(min_over_time((clamp_max(histogram_avg(sum by (link_id) (sum_over_time(macro_outlook_mailbox_oldest_waiting_seconds{deployment_environment="prod", sync_active="true", needs_reauth="false"}[1m]))) / 300, 1) - clamp_max(histogram_avg(sum by (link_id) (sum_over_time(macro_outlook_mailbox_imported_5m{deployment_environment="prod", sync_active="true", needs_reauth="false"}[1m]))), 1))[10m:1m]))`
 - Value: `$stalled`; no data keeps the last state, and a missing series keeps its state for a day.
-- Translation: Per syncing mailbox, each minute's oldest waiting message over 5 minutes old (capped at 1) less whether it imported any in the last 5 minutes (capped at 1), at its lowest over the minutes of the last 10 that have a reading: 1 means every reading had a message waiting over 5 minutes and nothing imported. No data until email-service's prod logs and spans reach the cluster.
+- Translation: Per syncing mailbox, each minute's oldest waiting message over 5 minutes old (capped at 1) less whether it imported any in the last 5 minutes (capped at 1), at its lowest over the minutes of the last 10 that have a reading, then maximized across all mailboxes to match Datadog's `notify_by: *`: 1 means at least one mailbox had a message waiting over 5 minutes and nothing imported in every reading, firing once for all affected mailboxes. No data until email-service's prod logs and spans reach the cluster.
 
 ### `outlook-message-parked-too-long`
 
@@ -1405,9 +1405,9 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog. The same query on dev, 2026-11-26 to 11-30, and Datadog's on its dev metrics never rose above 0, for the same three mailboxes.
 
 - Rules: `dd-b396de001562-crit` (critical, > 1800), `dd-b396de001562-warn` (warning, > 900)
-- `seconds`: instant query. Mimir: `max_over_time(histogram_avg(sum by (link_id) (sum_over_time(macro_outlook_mailbox_parked_until_max_seconds{deployment_environment="prod"}[1m])))[5m:1m])`
+- `seconds`: instant query. Mimir: `max(max_over_time(histogram_avg(sum by (link_id) (sum_over_time(macro_outlook_mailbox_parked_until_max_seconds{deployment_environment="prod"}[1m])))[5m:1m]))`
 - Value: `$seconds`; no data keeps the last state, and a missing series keeps its state for a day.
-- Translation: Per mailbox, the longest a parked message still waits, at its highest of the last 5 minutes' readings. No data until email-service's prod logs and spans reach the cluster.
+- Translation: Across all mailboxes, the longest a parked message still waits at its highest of the last 5 minutes' readings, matching Datadog's `notify_by: *` so the rule fires once rather than per mailbox. No data until email-service's prod logs and spans reach the cluster.
 
 ### `outlook-graph-throttling`
 
