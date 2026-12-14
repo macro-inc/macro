@@ -55,6 +55,19 @@ export function ViewSwitcher(props: ViewSwitcherProps) {
     shiftHeld = event.shiftKey;
   };
 
+  // A chosen destination can replace this view, and this menu's trigger with
+  // it, before the menu closes. Kobalte would return focus to the detached
+  // trigger, focus would fall on the page, and the split would stay active
+  // with its shortcuts off until the next click in it. Focus the split instead.
+  let trigger: HTMLElement | undefined;
+  const keepKeyboardInSplit = (event: Event) => {
+    if (event.defaultPrevented || trigger?.isConnected) return;
+    const split = panel.panelRef();
+    if (!split?.isConnected) return;
+    event.preventDefault();
+    split.focus({ preventScroll: true });
+  };
+
   const open = (item: SidebarNextMenuItem) => {
     analytics.track('sidebar_click', {
       view: item.id,
@@ -97,6 +110,9 @@ export function ViewSwitcher(props: ViewSwitcherProps) {
   return (
     <Dropdown placement="bottom-start">
       <Dropdown.Trigger
+        ref={(element: HTMLElement) => {
+          trigger = element;
+        }}
         variant="ghost"
         size="sm"
         class="w-max min-w-0 max-w-full"
@@ -109,7 +125,10 @@ export function ViewSwitcher(props: ViewSwitcherProps) {
           <CaretDownIcon class="size-3 shrink-0 transition-transform in-data-expanded:rotate-180" />
         </Show>
       </Dropdown.Trigger>
-      <Dropdown.Content class="min-w-[14rem]">
+      <Dropdown.Content
+        class="min-w-[14rem]"
+        onCloseAutoFocus={keepKeyboardInSplit}
+      >
         <Dropdown.Group>
           <For each={visibleNavItems(gates())}>{item}</For>
         </Dropdown.Group>
