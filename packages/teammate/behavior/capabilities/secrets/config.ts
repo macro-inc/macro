@@ -19,10 +19,9 @@ export const pollEvery = '5m';
 /** The variable the running agent sets in a script's process: the wake it runs in. */
 export const wakeVariable = 'MUPPET_WAKE_ID';
 
-/** How long a copied value stays on the clipboard, and how many pastes it serves. */
+/** How long a copied value stays on the clipboard. */
 export const clipboard = {
   seconds: 20,
-  pastes: 1,
   readTimeoutMs: 5_000,
   /**
    * Under the agent's `$HOME` (`/home/macro/agent`): where a secret on the

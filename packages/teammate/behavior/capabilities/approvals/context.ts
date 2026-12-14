@@ -7,12 +7,14 @@ import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
 import { ApprovalNotFoundError, ApprovalUnusableError } from '@macro-inc/sdk';
 import type { Base } from '../../context/index.ts';
+import { errorClass } from '../../context/log.ts';
+import { pushed } from '../../context/stream.ts';
 import type { Danger } from '../browser/danger.ts';
 import { readPicture } from '../chat/context.ts';
 import { ensureInternal } from '../heartbeat/schedules.ts';
-import { pollEvery, pollSchedule } from './config.ts';
+import { logStream, pollEvery, pollSchedule } from './config.ts';
 import { addressOf, bareAddress, type ContactPorts } from './contact.ts';
-import type { ApprovalsPorts } from './ports.ts';
+import type { ApprovalAnswerHint, ApprovalsPorts } from './ports.ts';
 import { type ApprovalView, ApprovalViewSchema } from './wire.ts';
 
 /** How far back the contact check reads who mailed the agent: pages of its mailbox, newest first. */
@@ -59,8 +61,45 @@ export const useApproval = async (
   }
 };
 
+const nothing: AsyncIterable<ApprovalAnswerHint> = {
+  [Symbol.asyncIterator]: () => ({
+    next: async () => ({ done: true, value: undefined }),
+  }),
+};
+
+const answeredEvent = 'agent_approvals.request.answered';
+
+/**
+ * Hints that people answered an approval card, on a stream of their own:
+ * opened when the running agent first reads it; a script's process never
+ * opens one.
+ */
+const answerHints =
+  ({ macro, log, side }: Pick<Base, 'macro' | 'log' | 'side'>) =>
+  (): AsyncIterable<ApprovalAnswerHint> =>
+    side.kind === 'script'
+      ? nothing
+      : pushed<ApprovalAnswerHint>(async (emit) => {
+          const connected = await macro();
+          connected.events.on(answeredEvent, (event) =>
+            emit({ requestId: event.metadata.requestId })
+          );
+          await connected.events.listen({
+            filters: [{ events: [answeredEvent] }],
+            onError: (error) => {
+              log
+                .event(logStream, {
+                  op: 'stream',
+                  outcome: 'error',
+                  error: errorClass(error),
+                })
+                .catch(() => undefined);
+            },
+          });
+        });
+
 export const approvalsContext = (
-  { macro, config }: Pick<Base, 'macro' | 'config'>,
+  { macro, config, log, side }: Pick<Base, 'macro' | 'config' | 'log' | 'side'>,
   schedules: Pick<Schedules, 'set' | 'list' | 'remove' | 'pause'>
 ) => {
   const approvals: ApprovalsPorts = {
@@ -107,6 +146,7 @@ export const approvalsContext = (
           await schedules.remove(pollSchedule);
       },
     },
+    answers: answerHints({ macro, log, side }),
   };
   // Every chat post checks the team: read once a few minutes, not per post.
   let team:

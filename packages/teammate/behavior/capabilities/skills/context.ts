@@ -201,6 +201,7 @@ export const skillsContext = (
   };
   const kit = realKit({
     step,
+    fillSecret: areas.browser.fillSecret,
     subgoal: claudeSubgoal({ step, ask }),
     captcha: areas.captcha,
     ask,

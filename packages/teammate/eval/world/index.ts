@@ -24,6 +24,7 @@ import { aboutModule as realAbout } from '../../behavior/capabilities/about/inde
 import {
   bridgeClient,
   bridgeHandler,
+  fillSecretClient,
   saveClient,
 } from '../../behavior/capabilities/browser/bridge.ts';
 import { step } from '../../behavior/capabilities/browser/browse.ts';
@@ -272,6 +273,11 @@ export const worldContext = (
     keyHeader,
     send: (request) => fetch(request),
   });
+  const fillSecret = fillSecretClient({
+    relay: async () => bridge,
+    keyHeader,
+    send: (request) => fetch(request),
+  });
   return {
     world,
     browser: {
@@ -285,6 +291,7 @@ export const worldContext = (
       withTab: (use) => withTab(endpoint, use),
       driving,
       save: (input) => save(input),
+      fillSecret: (input) => fillSecret(input),
       busy: unmarked,
       exit: async () => undefined,
     },

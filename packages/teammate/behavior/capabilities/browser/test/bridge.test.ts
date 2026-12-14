@@ -5,7 +5,12 @@
  */
 import { expect, test } from 'bun:test';
 import { passthrough, type Trace } from '../../../agent/trace.ts';
-import { bridgeClient, bridgeHandler, saveClient } from '../bridge.ts';
+import {
+  bridgeClient,
+  bridgeHandler,
+  fillSecretClient,
+  saveClient,
+} from '../bridge.ts';
 import { onPage, type Seen, type Step, step } from '../browse.ts';
 import { unmarked } from '../busy.ts';
 import type { BrowserPorts } from '../context.ts';
@@ -69,6 +74,9 @@ const scriptNeeds = (send: ReturnType<typeof bridgeClient>) => {
     },
     save: async () => {
       throw new Error('a step never saves');
+    },
+    fillSecret: async () => {
+      throw new Error('a step never fills secrets');
     },
     driving: {
       driver: async () => ({ kind: 'agent' }),
@@ -316,4 +324,62 @@ test('saveToVault stores what the agent process read, and the script gets only t
   expect(stored).toEqual([{ value: token, field: 'secret' }]);
   expect(saved.item.itemId).toBe('i');
   expect(JSON.stringify(saved)).not.toContain(token);
+});
+
+test('fillSecret injects through the agent process over /local/browser/fill-secret, and returns only the page snapshot', async () => {
+  const filled: { target: unknown; field: string; parent?: string }[] = [];
+  const handler = bridgeHandler(
+    async () => {
+      throw new Error('no steps here');
+    },
+    undefined,
+    async (input, parent) => {
+      filled.push({
+        target: input.target,
+        field: 'code' in input ? 'totp' : input.field,
+        parent,
+      });
+      return {
+        url: 'https://example.com/login',
+        title: 'Login',
+        snapshot: '- textbox "Password" [ref=e2]',
+      };
+    }
+  );
+  const fillSecret = fillSecretClient({
+    relay: async () => ({ url: 'http://127.0.0.1:4100', token: 'capability' }),
+    keyHeader,
+    send: handler,
+  });
+
+  const item = {
+    teamId: 't',
+    itemId: 'i',
+    name: 'Example login',
+    kind: 'login' as const,
+    version: 2,
+  };
+  const stepped = await fillSecret(
+    { target: { ref: 'e2' }, item, field: 'password' },
+    '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01'
+  );
+  expect(stepped.url).toBe('https://example.com/login');
+
+  await fillSecret({ target: { label: '2FA code' }, item, code: true });
+  expect(filled).toEqual([
+    {
+      target: { ref: 'e2' },
+      field: 'password',
+      parent: '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
+    },
+    { target: { label: '2FA code' }, field: 'totp', parent: undefined },
+  ]);
+
+  const bad = await handler(
+    new Request('http://127.0.0.1:4100/local/browser/fill-secret', {
+      method: 'POST',
+      body: JSON.stringify({ target: { ref: 'e2' } }),
+    })
+  );
+  expect(bad.status).toBe(400);
 });

@@ -14,7 +14,12 @@ import {
   computerAttributes,
 } from '../../agent/computer.ts';
 import type { Trace } from '../../agent/trace.ts';
-import { type Masked, maskedJson, maskSecrets } from '../../redaction/index.ts';
+import {
+  type Masked,
+  type MaskOptions,
+  maskedJson,
+  maskSecrets,
+} from '../../redaction/index.ts';
 import {
   type Clearance,
   type Cleared,
@@ -114,8 +119,12 @@ export const staleMark = 'stale:';
 /** How a paste that left its field as it was starts its error: the clipboard held nothing, or the page refused it. */
 export const nothingPastedMark = 'nothing_pasted:';
 
-/** What a paste that pasted nothing says: copy again, then paste at once. */
-export const nothingPasted = `${nothingPastedMark} nothing was pasted, the field is as it was: the clipboard was empty (a copied secret lasts for one paste or 20 seconds), or the page refuses pastes into this field. Copy it again (copySecret or copySecretCode) right before pasteInto; if that fails too, the page refuses pastes here: say so, and don't type the secret.`;
+/** What a paste that pasted nothing says: copy again, then paste at once (or use fillSecret). */
+export const nothingPasted = `${nothingPastedMark} nothing was pasted, the field is as it was: the clipboard was empty (a copied secret lasts for 20 seconds), or the page refuses pastes into this field. Prefer fillSecret for browser fields, or copy again (copySecret or copySecretCode) right before pasteInto; if that fails too, the page refuses pastes here: say so, and don't type the secret.`;
+
+/** What a direct fillSecret that left its field unchanged says. */
+export const nothingFilled =
+  "nothing_filled: the secret could not be inserted into this field (it is unchanged). Check that the target ref points to an editable field, or try another route; don't type the secret.";
 
 /** Whether a step's error says its paste pasted nothing. */
 export const isNothingPasted = (error: unknown): boolean =>
@@ -347,10 +356,10 @@ const pageSays = (text: string): string =>
  * acts on the real element. The count includes those the session already
  * masked out of the snapshot.
  */
-export const maskSeen = (seen: Seen): Masked<Seen> => {
+export const maskSeen = (seen: Seen, options?: MaskOptions): Masked<Seen> => {
   let count = seen.snapshotMasked ?? 0;
   const mask = (text: string): string => {
-    const masked = maskSecrets(text);
+    const masked = maskSecrets(text, options);
     count += masked.count;
     return masked.value;
   };
@@ -370,7 +379,7 @@ export const maskSeen = (seen: Seen): Masked<Seen> => {
         (saved) => ({
           ...saved,
           path: mask(saved.path),
-          file: maskSecrets(saved.file).value,
+          file: maskSecrets(saved.file, options).value,
         })
       )
       .with({ name: 'computer.browser.download' }, (download) => ({

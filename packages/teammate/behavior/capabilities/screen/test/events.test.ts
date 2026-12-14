@@ -197,7 +197,7 @@ describe('a take-over during a reply', () => {
     at: '2026-12-01T12:05:00Z',
   };
 
-  test("doesn't stop the reply and wakes nothing while the person drives; the hand-back wakes the agent once, with nothing it must do", async () => {
+  test("doesn't stop the reply and wakes nothing while the person drives; the hand-back wakes the agent once to check the screen and conversation", async () => {
     const { seen, wakes, logged } = await run({
       computer: events(taken, returned),
     });
@@ -209,8 +209,10 @@ describe('a take-over during a reply', () => {
     expect(wakes).toHaveLength(2);
     expect(wakes[0]).toBe('a message');
     expect(wakes[1]).toContain('Alex Rivera has handed your computer back.');
-    expect(wakes[1]).toContain('Nothing of yours waited on it.');
-    expect(wakes[1]).toContain('end the run without a word');
+    expect(wakes[1]).toContain(
+      'Look at the screen or browser and check your recent conversation first'
+    );
+    expect(wakes[1]).not.toContain('end the run without a word');
     expect(wakes[1]).not.toContain('were refused');
     expect(logged).toEqual([
       { event: 'controlTaken', drive: 'd1' },
@@ -229,7 +231,7 @@ describe('a take-over during a reply', () => {
       askedAt: '2026-12-01T11:58:00Z',
     });
     expect(wakes[1]).toContain('You had asked for this');
-    expect(wakes[1]).toContain('carry on with what you were doing there');
+    expect(wakes[1]).toContain('Then carry on with what you were doing');
     expect(state.asked).toBeUndefined();
   });
 
@@ -248,6 +250,6 @@ describe('a take-over during a reply', () => {
     expect(wakes[1]).toContain('Alex Rivera has handed your computer back');
     expect(wakes[1]).toContain('They left a note: Signed you in; carry on.');
     expect(wakes[1]).toContain('your desktop and browser steps were refused');
-    expect(wakes[1]).toContain('Look at the screen before you act on it');
+    expect(wakes[1]).toContain('Look at the screen or browser before acting');
   });
 });

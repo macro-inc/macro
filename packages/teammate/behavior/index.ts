@@ -98,6 +98,7 @@ import {
 import { screenContext } from './capabilities/screen/context.ts';
 import { secretsContext } from './capabilities/secrets/context.ts';
 import {
+  readSecret,
   type Needs as SecretsNeeds,
   secretsCapabilities,
   storeSecret,
@@ -174,6 +175,7 @@ import { statusHandlers } from './events/handlers/status.ts';
 import { showJobs } from './events/handlers/steer.ts';
 import { teammateEventsHandlers } from './events/handlers/teammate-events.ts';
 import { telemetryHandlers } from './events/handlers/telemetry.ts';
+import { approvalsSources } from './events/sources/approvals.ts';
 import { callsSources } from './events/sources/calls.ts';
 import { chatSources } from './events/sources/chat.ts';
 import { credentialsSources } from './events/sources/credentials.ts';
@@ -359,10 +361,14 @@ export const assistant = (
   });
   const secrets = secretsContext(base, scheduled.decorations.schedules);
   const approvals = approvalsContext(base, scheduled.decorations.schedules);
+  const approvalsEvents = approvalsSources(approvals.decorations);
   const secretsEvents = secretsSources(secrets.decorations);
-  // A value the browser reads in this process (saveToVault) is stored here.
-  const browser = browserContext(base, side, (input) =>
-    storeSecret({ ...base, ...secrets.decorations }, input)
+  // Values the browser reads (saveToVault) or injects (fillSecret) stay in this process.
+  const browser = browserContext(
+    base,
+    side,
+    (input) => storeSecret({ ...base, ...secrets.decorations }, input),
+    (input) => readSecret({ ...base, ...secrets.decorations }, input)
   );
   const captcha = captchaContext(base, browser.decorations.browser, sideRun);
   const credentials = credentialsContext(base);
@@ -569,7 +575,8 @@ export const assistant = (
     .use(secretsEvents)
     .use(secretsHandlers(scheduled, secretsEvents))
     .use(approvalsCapabilities)
-    .use(approvalsHandlers(scheduled))
+    .use(approvalsEvents)
+    .use(approvalsHandlers(scheduled, approvalsEvents))
     .use(credentials)
     .use(credentialsEvents)
     .use(credentialsCapabilities)

@@ -21,7 +21,7 @@ import {
 } from 'playwright-core';
 import { match } from 'ts-pattern';
 import { z } from 'zod';
-import { maskSecrets } from '../../redaction/index.ts';
+import { type MaskOptions, maskSecrets } from '../../redaction/index.ts';
 import { navigatedAway } from '../captcha/isolated.ts';
 import {
   type AriaRole,
@@ -29,6 +29,7 @@ import {
   maskSeen,
   mostSnapshot,
   mostText,
+  nothingFilled,
   nothingPasted,
   type Places,
   type Seen,
@@ -163,6 +164,12 @@ const unlessNavigated = (error: unknown): void => {
 
 /** What a snapshot shows in place of a hidden value: the code the fast loop typed. */
 const hiddenValue = '…[hidden: the code from your mailbox]';
+
+/** Mask options for a vault secret injected by fillSecret (CS-74). */
+const vaultSecretMask = (value: string): MaskOptions | undefined =>
+  value === ''
+    ? undefined
+    : { known: [{ name: 'vault secret', value }], shortestKnown: 1 };
 
 /** What a field takes, from its `type`, `autocomplete` and `inputmode`: never typed by a model when a password. */
 const fieldKind = async (field: Locator): Promise<FieldKind | undefined> => {
@@ -508,12 +515,15 @@ export const browserSession = ({
       snapshot = true,
       from = live.page,
       hidden = [],
+      mask,
     }: {
       readonly snapshot?: boolean;
       /** The tab the result describes: the one its data came from. */
       readonly from?: Page;
       /** Values the snapshot shows as `hiddenValue`. */
       readonly hidden?: readonly string[];
+      /** Known-secret mask options (e.g. a vault secret injected by fillSecret). */
+      readonly mask?: MaskOptions;
     } = {}
   ): Promise<Seen> => {
     const page = from;
@@ -530,8 +540,13 @@ export const browserSession = ({
     const tab = { index: pages.indexOf(page), count: pages.length };
     const base = { url: page.url(), title, tab, ...more };
     const events = () => ({ events: live.events.splice(0) });
-    if (dialog !== undefined) return { ...base, ...events(), dialog };
-    if (!snapshot) return { ...base, ...events() };
+    const finalize = (result: Seen): Seen => {
+      if (mask === undefined) return result;
+      const redacted = maskSeen(result, mask);
+      return { ...redacted.value, snapshotMasked: redacted.count };
+    };
+    if (dialog !== undefined) return finalize({ ...base, ...events(), dialog });
+    if (!snapshot) return finalize({ ...base, ...events() });
     // A dialog that opens while the snapshot is taken would hang it.
     const opens = dialogOpens(live);
     const taken = await Promise.race([
@@ -539,27 +554,27 @@ export const browserSession = ({
       opens.shown,
     ]).finally(opens.done);
     if (taken === 'dialog')
-      return seen(live, more, { snapshot: false, from: page });
+      return seen(live, more, { snapshot: false, from: page, mask });
     // Masked before it is cut or written: a cut can't split a token, and the
     // file the agent reads has none either. `step` counts them on its span.
-    const { value: masked, count: snapshotMasked } = maskSecrets(taken);
+    const { value: masked, count: snapshotMasked } = maskSecrets(taken, mask);
     const full = hidden.reduce(
       (text, value) => text.replaceAll(value, hiddenValue),
       masked
     );
     live.snapshots++;
     if (full.length <= mostSnapshot)
-      return { ...base, ...events(), snapshot: full, snapshotMasked };
+      return finalize({ ...base, ...events(), snapshot: full, snapshotMasked });
     await mkdir(snapshots, { recursive: true });
     const path = join(snapshots, `${Date.now()}-${live.snapshots}.yaml`);
     await writeFile(path, full);
-    return {
+    return finalize({
       ...base,
       ...events(),
       snapshot: `${full.slice(0, mostSnapshot)}\n… (cut at ${mostSnapshot} of ${full.length} characters: the whole snapshot is in fullSnapshot)`,
       fullSnapshot: path,
       snapshotMasked,
-    };
+    });
   };
 
   /**
@@ -569,7 +584,8 @@ export const browserSession = ({
    */
   const act = async (
     live: Live,
-    run: (page: Page) => Promise<unknown>
+    run: (page: Page) => Promise<unknown>,
+    mask?: MaskOptions
   ): Promise<Seen> => {
     await refuseWhileDialog(live);
     const opens = dialogOpens(live);
@@ -581,7 +597,7 @@ export const browserSession = ({
       await Promise.race([run(live.page), opens.shown]);
     } catch (error) {
       opens.done();
-      throw await failed(live, error);
+      throw await failed(live, error, mask);
     }
     opens.done();
     if (live.dialog === undefined) {
@@ -592,22 +608,27 @@ export const browserSession = ({
         await Promise.race([opened, Bun.sleep(popupGraceMs)]);
       if (live.page !== before) await settle(live.page);
     }
-    return seen(live);
+    return seen(live, {}, { mask });
   };
 
   /**
    * A failed step's error, carrying the page as it is now so the next step
    * can use fresh refs, with the secrets in both masked like a result's.
    */
-  const failed = async (live: Live, error: unknown): Promise<Error> => {
-    const now = await seen(live).catch(() => undefined);
+  const failed = async (
+    live: Live,
+    error: unknown,
+    mask?: MaskOptions
+  ): Promise<Error> => {
+    const now = await seen(live, {}, { mask }).catch(() => undefined);
     const why = maskSecrets(
       error instanceof Error
         ? (error.message.split('\n')[0] ?? '')
-        : String(error)
+        : String(error),
+      mask
     ).value;
     return new Error(
-      `${why}\nThe page may have changed: use the refs of the page as it is now.${now === undefined ? '' : `\n${JSON.stringify(wrapped(maskSeen(now).value))}`}`
+      `${why}\nThe page may have changed: use the refs of the page as it is now.${now === undefined ? '' : `\n${JSON.stringify(wrapped(maskSeen(now, mask).value))}`}`
     );
   };
 
@@ -674,19 +695,9 @@ export const browserSession = ({
       }))
     );
 
-  /**
-   * Pastes the clipboard into the field, then checks the field grew: a
-   * clipboard that held nothing (its one paste used, or its 20 seconds up)
-   * pastes nothing, and Chromium doesn't say so. Only the field's length is
-   * read, never its value. A page may set the value a moment later (its own
-   * paste handler), so the field is read again after `pasteSettleMs`; one
-   * that is gone by then (a code field that submitted itself, a page that
-   * moved on) took the paste. Only a field still there and no longer than
-   * before fails.
-   */
-  const paste = async (page: Page, locator: Locator) => {
-    await locator.focus({ timeout: actionTimeoutMs });
-    const before = await locator.evaluate(
+  /** Only the field's length is read, never its value. */
+  const fieldLength = (locator: Locator) =>
+    locator.evaluate(
       (field: {
         readonly value?: unknown;
         readonly textContent: string | null;
@@ -697,19 +708,14 @@ export const browserSession = ({
       undefined,
       { timeout: actionTimeoutMs }
     );
-    const cdp = await page.context().newCDPSession(page);
-    const key = { key: 'v', code: 'KeyV', modifiers: control };
-    try {
-      await cdp.send('Input.dispatchKeyEvent', {
-        type: 'keyDown',
-        ...key,
-        commands: ['paste'],
-      });
-      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
-    } finally {
-      await cdp.detach().catch(() => undefined);
-    }
-    const after = await locator
+
+  /**
+   * Reads the field's length again after `pasteSettleMs`; returns undefined
+   * when the element disconnected or the page navigated away (which counts as
+   * accepting the value).
+   */
+  const settledLength = (locator: Locator) =>
+    locator
       .evaluate(
         (
           field: {
@@ -733,8 +739,54 @@ export const browserSession = ({
         { timeout: fastActionMs }
       )
       .catch(() => undefined);
+
+  /**
+   * Pastes the clipboard into the field, then checks the field grew: a
+   * clipboard that held nothing (its 20 seconds up) pastes nothing, and
+   * Chromium doesn't say so. Only the field's length is read, never its value.
+   * A page may set the value a moment later (its own paste handler), so the
+   * field is read again after `pasteSettleMs`; one that is gone by then (a
+   * code field that submitted itself, a page that moved on) took the paste.
+   * Only a field still there and no longer than before fails.
+   */
+  const paste = async (page: Page, locator: Locator) => {
+    await locator.focus({ timeout: actionTimeoutMs });
+    const before = await fieldLength(locator);
+    const cdp = await page.context().newCDPSession(page);
+    const key = { key: 'v', code: 'KeyV', modifiers: control };
+    try {
+      await cdp.send('Input.dispatchKeyEvent', {
+        type: 'keyDown',
+        ...key,
+        commands: ['paste'],
+      });
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+    } finally {
+      await cdp.detach().catch(() => undefined);
+    }
+    const after = await settledLength(locator);
     if (after !== undefined && after <= before) throw new Error(nothingPasted);
     // A field that left the page after the paste can't be in a screenshot.
+    if (after !== undefined) await markSecret(locator);
+  };
+
+  /**
+   * Injects a vault secret directly into the focused field via CDP
+   * `Input.insertText` without using the X11 clipboard. Checks that the
+   * field's length grew (or disconnected/navigated) and marks it secret so
+   * screenshots black it out.
+   */
+  const insertSecret = async (page: Page, locator: Locator, value: string) => {
+    await locator.focus({ timeout: actionTimeoutMs });
+    const before = await fieldLength(locator);
+    const cdp = await page.context().newCDPSession(page);
+    try {
+      await cdp.send('Input.insertText', { text: value });
+    } finally {
+      await cdp.detach().catch(() => undefined);
+    }
+    const after = await settledLength(locator);
+    if (after !== undefined && after <= before) throw new Error(nothingFilled);
     if (after !== undefined) await markSecret(locator);
   };
 
@@ -1309,6 +1361,21 @@ export const browserSession = ({
     /** Reads one element's value, in turn with the steps. Never for a script or the model. */
     read: (target: Target, ready?: () => Promise<void>): Promise<string> =>
       inTurn((live) => fieldValue(live, target), ready),
+    /** Injects a vault secret into a field via CDP Input.insertText, in turn with the steps. */
+    fillSecret: (
+      target: Target,
+      value: string,
+      ready?: () => Promise<void>
+    ): Promise<Seen> =>
+      inTurn(
+        (live) =>
+          act(
+            live,
+            (page) => insertSecret(page, locate(page, target), value),
+            vaultSecretMask(value)
+          ),
+        ready
+      ),
     /** Disconnects; the browser keeps running. */
     close: async () => {
       const current = live;

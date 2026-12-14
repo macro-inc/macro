@@ -113,4 +113,32 @@ describe('nextEvent', () => {
   test('an advisory without a drive id names no drive to react to', () => {
     expect(nextEvent(observed('human', record), undefined)).toBe(undefined);
   });
+
+  test('emits controlReturned once even when controlTaken was missed (restart or fast take-and-return)', () => {
+    const handedBack = {
+      ...record,
+      driveId: 'd2',
+      returnedAt: '2026-12-01T12:05:00Z',
+      note: 'Completed the login for you.',
+    };
+    const fromFresh = nextEvent(observed(undefined, handedBack), undefined);
+    expect(fromFresh).toEqual({
+      kind: 'controlReturned',
+      driveId: 'd2',
+      driver: { name: 'Alex Rivera' },
+      note: 'Completed the login for you.',
+      takenAt: record.takenAt,
+      at: '2026-12-01T12:05:00Z',
+    });
+    if (fromFresh === undefined) throw new Error('no event');
+    expect(nextEvent(observed(undefined, handedBack), ackOf(fromFresh))).toBe(
+      undefined
+    );
+
+    const fromOlderAck = nextEvent(observed(undefined, handedBack), {
+      driveId: 'd1',
+      phase: 'returned',
+    });
+    expect(fromOlderAck).toEqual(fromFresh);
+  });
 });

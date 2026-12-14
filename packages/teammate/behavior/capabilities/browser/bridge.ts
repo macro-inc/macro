@@ -7,10 +7,14 @@
  * agent's `browser.step` span joins the script's trace.
  */
 import { z } from 'zod';
-import type { SecretTarget, StoredSecret } from '../../contracts.ts';
+import type {
+  SecretLookupItem,
+  SecretTarget,
+  StoredSecret,
+} from '../../contracts.ts';
 import { CredentialUse, ItemKind, SecretFieldSchema } from '../secrets/wire.ts';
 import type { AriaRole, Step, Stepped } from './browse.ts';
-import type { Saved, SaveToVault } from './context.ts';
+import type { FillSecret, Saved, SaveToVault } from './context.ts';
 import { executed, targeted } from './fast/candidates.ts';
 import type { Observed } from './fast/observe.ts';
 
@@ -18,6 +22,7 @@ import type { Observed } from './fast/observe.ts';
 export const routeName = 'browser';
 const stepPath = 'step';
 const savePath = 'save';
+const fillSecretPath = 'fill-secret';
 export const traceparentHeader = 'traceparent';
 
 const RoleSchema = z.custom<AriaRole>((value) => typeof value === 'string');
@@ -220,6 +225,27 @@ export const SaveSchema: z.ZodType<SaveToVault> = z.object({
   field: SecretFieldSchema,
 });
 
+const SecretLookupItemSchema: z.ZodType<SecretLookupItem> = z.object({
+  teamId: z.string(),
+  itemId: z.string(),
+  name: z.string(),
+  kind: ItemKind,
+  version: z.number().int().optional(),
+});
+
+export const FillSecretSchema: z.ZodType<FillSecret> = z.union([
+  z.object({
+    target: TargetSchema,
+    item: SecretLookupItemSchema,
+    field: SecretFieldSchema,
+  }),
+  z.object({
+    target: TargetSchema,
+    item: SecretLookupItemSchema,
+    code: z.literal(true),
+  }),
+]);
+
 const StoredSchema: z.ZodType<StoredSecret> = z.object({
   teamId: z.string(),
   itemId: z.string(),
@@ -248,12 +274,15 @@ const json = (status: number, body: unknown): Response =>
 export const bridgeHandler =
   (
     run: (action: Step, parent?: string) => Promise<Stepped>,
-    save?: (input: SaveToVault, parent?: string) => Promise<Saved>
+    save?: (input: SaveToVault, parent?: string) => Promise<Saved>,
+    fillSecret?: (input: FillSecret, parent?: string) => Promise<Stepped>
   ) =>
   async (request: Request): Promise<Response> => {
     const path = new URL(request.url).pathname.split('/').slice(3).join('/');
     if (path === savePath && save !== undefined)
       return saveRoute(request, save);
+    if (path === fillSecretPath && fillSecret !== undefined)
+      return fillSecretRoute(request, fillSecret);
     if (path !== stepPath)
       return json(404, { ok: false, error: 'no such browser route' });
     if (request.method !== 'POST')
@@ -274,6 +303,76 @@ export const bridgeHandler =
         error: error instanceof Error ? error.message : String(error),
       });
     }
+  };
+
+/**
+ * `/local/browser/fill-secret`: discloses a vault secret in the agent's
+ * process and injects it directly into the target field. The answer is the
+ * resulting page snapshot; the secret value never reaches the script.
+ */
+const fillSecretRoute = async (
+  request: Request,
+  fillSecret: (input: FillSecret, parent?: string) => Promise<Stepped>
+): Promise<Response> => {
+  if (request.method !== 'POST')
+    return json(405, { ok: false, error: 'filling a secret takes POST' });
+  const body: unknown = await request.json().catch(() => undefined);
+  const parsed = FillSecretSchema.safeParse(body);
+  if (!parsed.success)
+    return json(400, {
+      ok: false,
+      error: `not a secret fill: ${parsed.error.message}`,
+    });
+  const parent = request.headers.get(traceparentHeader) ?? undefined;
+  try {
+    return json(200, {
+      ok: true,
+      stepped: await fillSecret(parsed.data, parent),
+    });
+  } catch (error) {
+    return json(200, {
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+};
+
+/** The script's side of filling a secret: asks the agent's process to disclose and inject it. */
+export const fillSecretClient =
+  ({
+    relay,
+    keyHeader,
+    send,
+  }: {
+    readonly relay: () => Promise<{
+      readonly url: string;
+      readonly token: string;
+    }>;
+    readonly keyHeader: string;
+    readonly send: (request: Request) => Promise<Response>;
+  }) =>
+  async (input: FillSecret, parent?: string): Promise<Stepped> => {
+    const { url, token } = await relay();
+    const response = await send(
+      new Request(`${url}/local/${routeName}/${fillSecretPath}`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          [keyHeader]: token,
+          ...(parent === undefined ? {} : { [traceparentHeader]: parent }),
+        },
+        body: JSON.stringify(input),
+      })
+    );
+    const answer = AnswerSchema.safeParse(
+      await response.json().catch(() => undefined)
+    );
+    if (!answer.success)
+      throw new Error(
+        `your browser's session didn't answer (HTTP ${response.status})`
+      );
+    if (!answer.data.ok) throw new Error(answer.data.error);
+    return answer.data.stepped;
   };
 
 /**

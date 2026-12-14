@@ -710,7 +710,7 @@ export const captchaModule = module({
   name: 'captcha',
   summary:
     'Clear a human check (CAPTCHA) on your browser’s current tab, or learn it is one for your owner.',
-  docs: `When a page in your browser shows a human check ("I'm not a robot", a Cloudflare Turnstile box), call solveCaptcha with what you were doing. Read its \`next\` and do that. Never click, solve or script a check yourself, and never work around one another way (another browser, a different user agent, a proxy).
+  docs: `When a page in your browser shows a human check ("I'm not a robot", a Cloudflare Turnstile box), call solveCaptcha with what you were doing. Read its \`next\` and do that. Never click, solve or script a CAPTCHA yourself, and don't try to bypass one on your own with another browser, user agent, or proxy (if your owner explicitly directs a network, proxy, or browser change to troubleshoot a site, follow their instruction while still using solveCaptcha for any human check that appears).
 
 Use it only for what your owner asked of you. Never to make accounts in bulk, buy tickets automatically, or collect data that isn't public.
 

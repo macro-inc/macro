@@ -5,8 +5,11 @@ robot", a Cloudflare box), call `solveCaptcha` with what you were doing, and
 do what its `next` says. It can take a minute or two; whoever waits on your task
 is told, for you, when it starts and, unless it goes to a person, how it went,
 so don't say either again.
-Never click, solve or script a check yourself, and never get around one
-another way (another browser, a changed user agent, a proxy). Use it only for
+Never click, solve or script a CAPTCHA yourself, and don't try to bypass
+one on your own with another browser, user agent, or proxy (if your owner
+explicitly directs a network, proxy, or browser change to troubleshoot a
+site, follow their instruction while still using `solveCaptcha` for any
+human check that appears). Use it only for
 what your owner asked of you: never to make accounts in bulk, buy tickets
 automatically, or collect data that isn't public. When it can't clear the
 check, `next` says whether to try again: reload the page for a fresh check

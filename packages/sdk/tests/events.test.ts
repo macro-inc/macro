@@ -649,7 +649,7 @@ describe('MacroEvents', () => {
     await expect(received.promise).resolves.toBe('doc_1');
   });
 
-  test("an agent's credential-change and request-answered hints reach their handlers; other vault events don't", async () => {
+  test("an agent's credential-change, access-resolved, and request-answered hints reach their handlers; other vault events don't", async () => {
     const secret = 'whsec_test';
     const timestamp = '1710000000';
     const macro = new Macro({
@@ -658,8 +658,9 @@ describe('MacroEvents', () => {
       hosts: { storage: 'https://storage.example.test' },
     });
     const changed: string[] = [];
-    let resolved = 0;
+    const resolved: string[] = [];
     const answered: string[] = [];
+    let createdCount = 0;
     macro.events.on('passwords.credential_request.answered', (event) => {
       answered.push(
         `${event.team.id}/${event.metadata.requestId}/${event.metadata.status}`,
@@ -668,8 +669,13 @@ describe('MacroEvents', () => {
     macro.events.on('passwords.credential.changed', (event) => {
       changed.push(`${event.team.id}/${event.metadata.itemId}`);
     });
-    macro.events.on('passwords.access_request.resolved', () => {
-      resolved += 1;
+    macro.events.on('passwords.access_request.resolved', (event) => {
+      resolved.push(
+        `${event.team.id}/${event.metadata.itemId}/${event.metadata.requestId}/${event.metadata.status}`,
+      );
+    });
+    macro.events.on('passwords.credential_request.created', () => {
+      createdCount += 1;
     });
     const deliver = async (event: unknown) => {
       const rawBody = JSON.stringify(event);
@@ -698,7 +704,15 @@ describe('MacroEvents', () => {
         status: 'approved',
       },
     });
-
+    await deliver({
+      event_type: 'passwords.credential_request.created',
+      metadata: {
+        teamId: 'team-1',
+        requestId: 'request-3',
+        channelId: 'chan-1',
+        need: 'login',
+      },
+    });
     await deliver({
       event_type: 'passwords.credential_request.answered',
       metadata: {
@@ -711,7 +725,8 @@ describe('MacroEvents', () => {
 
     expect(changed).toEqual(['team-1/item-1']);
     expect(answered).toEqual(['team-1/request-2/declined']);
-    expect(resolved).toBe(0);
+    expect(resolved).toEqual(['team-1/item-1/request-1/approved']);
+    expect(createdCount).toBe(0);
   });
 
   test('webhook() rejects a bad signature', async () => {

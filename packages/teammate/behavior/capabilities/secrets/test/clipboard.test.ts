@@ -1,4 +1,4 @@
-// The X clipboard: served by a child that holds the value, never in its arguments, for one paste or 20 seconds.
+// The X clipboard: served by a child that holds the value, never in its arguments, for up to 20 seconds (or until replaced).
 import { expect, test } from 'bun:test';
 import type { RunOptions, Started } from '../../../context/shell.ts';
 import { fixedClock } from '../../../context/test/fakes.ts';
@@ -42,7 +42,7 @@ const fake = (
   return { started, ran, clipboard };
 };
 
-test('a copy is served from stdin by a detached xclip that lasts 20 seconds or one paste, marked for the harness meanwhile', async () => {
+test('a copy is served from stdin by a detached xclip that lasts 20 seconds without -loops, marked for the harness meanwhile', async () => {
   const { started, clipboard } = fake();
   await clipboard.put('the-value-0123456789');
   expect(started).toEqual([
@@ -54,13 +54,13 @@ test('a copy is served from stdin by a detached xclip that lasts 20 seconds or o
         'sh',
         'state/shared/clipboard-secrets',
         '20',
-        '1',
         // When the mark's time is up: the 20 s limit and a 10 s margin.
         '1794398430',
       ],
       options: { stdin: 'the-value-0123456789', detached: true },
     },
   ]);
+  expect(serveScript).not.toContain('-loops');
   expect(JSON.stringify(started[0]?.argv)).not.toContain('the-value');
 });
 
@@ -101,7 +101,7 @@ test('a shorter hold is passed to timeout, to the millisecond, and never past 20
   // The mark lasts the whole limit and a margin whatever the hold; each put
   // waits 150 ms to see its server start, so they are made at 12:00:00, .15
   // and .3.
-  expect(started.map(({ argv }) => argv[7])).toEqual([
+  expect(started.map(({ argv }) => argv[6])).toEqual([
     '1794398430',
     '1794398431',
     '1794398431',
@@ -129,7 +129,7 @@ test('the server marks the clipboard with when its time is up while xclip serves
   // Already past, so the shell doesn't wait it out.
   const ends = String(Math.floor(Date.now() / 1000) - 1);
   const served = Bun.spawnSync(
-    ['sh', '-c', serveScript, 'sh', marks, '20', '1', ends],
+    ['sh', '-c', serveScript, 'sh', marks, '20', ends],
     {
       env: { HOME: home, PATH: `${bin}:${process.env.PATH ?? ''}` },
       stdin: new TextEncoder().encode('the-value'),
@@ -139,6 +139,45 @@ test('the server marks the clipboard with when its time is up while xclip serves
   expect((await Bun.file(join(home, 'seen')).text()).trim()).toBe(ends);
   expect(readdirSync(join(home, marks))).toEqual([]);
 });
+
+test.skipIf(Bun.which('xclip') === null || (process.env.DISPLAY ?? '') === '')(
+  'real xclip serves multiple reads until timeout expires, rather than exiting after the first request',
+  async () => {
+    const { mkdtempSync, rmSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { tmpdir } = await import('node:os');
+    const home = mkdtempSync(join(tmpdir(), 'clipboard-xclip-'));
+    try {
+      const ends = String(Math.floor(Date.now() / 1000) + 2);
+      const server = Bun.spawn(
+        [
+          'sh',
+          '-c',
+          serveScript,
+          'sh',
+          'state/shared/clipboard-secrets',
+          '1.5',
+          ends,
+        ],
+        {
+          env: { ...process.env, HOME: home },
+          stdin: new TextEncoder().encode('multi-read-secret'),
+        }
+      );
+      await Bun.sleep(150);
+      const first = Bun.spawnSync(['xclip', '-selection', 'clipboard', '-o']);
+      const second = Bun.spawnSync(['xclip', '-selection', 'clipboard', '-o']);
+      expect(first.exitCode).toBe(0);
+      expect(second.exitCode).toBe(0);
+      expect(first.stdout.toString()).toBe('multi-read-secret');
+      expect(second.stdout.toString()).toBe('multi-read-secret');
+      server.kill();
+      await server.exited;
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  }
+);
 
 test('xclip waits for the display to be ready', async () => {
   const gate: { release: () => void } = { release: () => {} };

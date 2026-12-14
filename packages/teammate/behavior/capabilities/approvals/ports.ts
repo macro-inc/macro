@@ -33,4 +33,9 @@ export type ApprovalsPorts = {
     readonly ensure: () => Promise<void>;
     readonly stop: () => Promise<void>;
   };
+  /** Approval requests people answered, as the hints arrive. Empty in a script's process. */
+  readonly answers: () => AsyncIterable<ApprovalAnswerHint>;
 };
+
+/** The hint that a person answered an approval request card. */
+export type ApprovalAnswerHint = { readonly requestId: string };

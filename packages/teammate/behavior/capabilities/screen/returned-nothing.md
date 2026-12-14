@@ -1,1 +1,1 @@
-Nothing of yours waited on it. If you have nothing to do on your computer now, end the run without a word: you don't have to act on a hand-back. If you do, look at the screen first: they may have changed what is open.
+Look at the screen or browser and check your recent conversation first: your owner may have stepped in to help with something you were working on or left it ready for the next step. If there is work to continue or a reply owed, carry on and let them know what you see or did; only end quietly if nothing needs your attention.

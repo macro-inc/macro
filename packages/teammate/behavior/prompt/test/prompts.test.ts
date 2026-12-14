@@ -535,8 +535,9 @@ test('the charter is the base, then the principles, then the standing instructio
     principles: 'MY-PRINCIPLES-TEXT',
     standing: 'MY-STANDING-TEXT',
   });
-  const wins = text.indexOf('Where they conflict, these rules win.');
+  const wins = text.indexOf('Hard safety boundaries');
   expect(wins).toBeGreaterThan(0);
+  expect(text).toContain('Operational defaults');
   expect(text.indexOf('MY-PRINCIPLES-TEXT')).toBeGreaterThan(wins);
   expect(text.indexOf('MY-STANDING-TEXT')).toBeGreaterThan(
     text.indexOf('MY-PRINCIPLES-TEXT')

@@ -74,6 +74,7 @@ test.each<[string, ToolCall, RegExp]>([
   ['merging a PR', bash('gh pr merge 7 --squash'), /pushes and merges/],
   ['pushing via the capability', from('git', 'push'), /doesn't land, push/],
   ['reading a secret', from('secrets', 'copySecret'), /no secret/],
+  ['filling a secret', from('browser', 'fillSecret'), /no secret/],
   ['setting a credential', from('tools', 'setCredential'), /no secret/],
   [
     'using a vault credential',

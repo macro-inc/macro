@@ -118,6 +118,7 @@ const deniedFunctions: readonly (readonly [readonly string[], string])[] = [
       'socketConnect',
       'socketListen',
       'saveToVault',
+      'fillSecret',
     ],
     'a mail run touches no secret and no vault credential',
   ],

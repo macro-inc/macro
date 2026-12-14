@@ -485,9 +485,7 @@ test.skipIf(!available)(
       expect(stepped.shot?.masked).toBeGreaterThanOrEqual(1);
       expect(await allBlack(await Bun.file(path).bytes())).toBe(true);
       if (box === null) throw new Error('no card field');
-      expect(await allBlack(await other.screenshot({ clip: box }))).toBe(
-        false
-      );
+      expect(await allBlack(await other.screenshot({ clip: box }))).toBe(false);
     } finally {
       await other.close();
       await screened.close();
@@ -843,5 +841,43 @@ test.skipIf(!available)(
     await run({ kind: 'read' });
     expect(await shown()).toBe(at('/form'));
     await browser.close();
+  }
+);
+
+test.skipIf(!available)(
+  'fillSecret injects a secret directly via CDP Input.insertText, hides it in the snapshot, blacks it out in screenshots, and fails on an uneditable field',
+  async () => {
+    if (session === undefined) throw new Error('no session');
+    await run({ kind: 'open', url: at('/pay') });
+    const secret = 'direct-cdp-secret-99';
+    const seen = await session.fillSecret({ label: 'Note' }, secret);
+    expect(seen.snapshot).not.toContain(secret);
+    expect(seen.snapshot).toContain('…[redacted vault secret]');
+
+    const { browser, tab } = await tabAt('/pay');
+    expect(await tab.inputValue('#note')).toBe(secret);
+    await browser.close();
+
+    // The filled field is marked secret so screenshots black it out.
+    const shotPath = join(profile, 'fill-secret-note.png');
+    const shot = await run({
+      kind: 'screenshot',
+      path: shotPath,
+      element: { label: 'Note' },
+    });
+    expect(shot.shot?.masked).toBeGreaterThanOrEqual(2);
+    expect(await allBlack(await Bun.file(shotPath).bytes())).toBe(true);
+
+    // A read-only field rejects the insertion without echoing the secret.
+    await run({ kind: 'open', url: at('/token') });
+    const err = await session
+      .fillSecret({ label: 'Bot token' }, 'should-not-echo-secret')
+      .then(
+        () => 'ok',
+        (error: unknown) =>
+          error instanceof Error ? error.message : String(error)
+      );
+    expect(err).toContain('nothing_filled:');
+    expect(err).not.toContain('should-not-echo-secret');
   }
 );

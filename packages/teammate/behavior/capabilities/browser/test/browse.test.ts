@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import type { Trace } from '../../../agent/trace.ts';
 import {
   hostOf,
+  maskSeen,
   type Seen,
   type Step,
   searchEnginePage,
@@ -473,4 +474,78 @@ test('a dangerous step is refused, nothing clicked: its span says which danger a
     'computer.outcome': 'refused',
   });
   expect(JSON.stringify(spans)).not.toContain('49.00');
+});
+
+test('maskSeen masks known vault secrets (including short codes) across snapshot, url, title, dialog, tabs, and events', () => {
+  const secret = '482913';
+  const raw: Seen = {
+    url: `https://login.example/?code=${secret}`,
+    title: `Code ${secret}`,
+    snapshot: `- textbox "Code" [ref=e2]: "${secret}"`,
+    text: `Entered ${secret}`,
+    dialog: {
+      type: 'prompt',
+      message: `Confirm ${secret}`,
+      defaultValue: secret,
+    },
+    tabs: [
+      {
+        index: 0,
+        url: `https://login.example/?code=${secret}`,
+        title: `Tab ${secret}`,
+        current: true,
+      },
+    ],
+    events: [
+      {
+        name: 'computer.browser.tab',
+        change: 'opened',
+        url: `https://login.example/done#${secret}`,
+      },
+      {
+        name: 'computer.browser.download',
+        change: 'saved',
+        file: `export-${secret}.txt`,
+        path: `/downloads/export-${secret}.txt`,
+      },
+    ],
+  };
+  const options = {
+    known: [{ name: 'vault secret', value: secret }],
+    shortestKnown: 1,
+  };
+  const masked = maskSeen(raw, options);
+  const serialized = JSON.stringify(masked.value);
+  expect(serialized).not.toContain(secret);
+  expect(masked.value.url).toBe(
+    'https://login.example/?code=…[redacted vault secret]'
+  );
+  expect(masked.value.title).toBe('Code …[redacted vault secret]');
+  expect(masked.value.snapshot).toBe(
+    '- textbox "Code" [ref=e2]: "…[redacted vault secret]"'
+  );
+  expect(masked.value.dialog).toEqual({
+    type: 'prompt',
+    message: 'Confirm …[redacted vault secret]',
+    defaultValue: '…[redacted vault secret]',
+  });
+  expect(masked.value.events).toEqual([
+    {
+      name: 'computer.browser.tab',
+      change: 'opened',
+      url: 'https://login.example/done#…[redacted vault secret]',
+    },
+    {
+      name: 'computer.browser.download',
+      change: 'saved',
+      file: 'export-…[redacted vault secret].txt',
+      path: '/downloads/export-…[redacted vault secret].txt',
+    },
+  ]);
+  expect(masked.count).toBe(10);
+  // Idempotent when re-masked with the preserved count.
+  const preserved = { ...masked.value, snapshotMasked: masked.count };
+  const again = maskSeen(preserved, options);
+  expect(again.value).toEqual(preserved);
+  expect(again.count).toBe(masked.count);
 });

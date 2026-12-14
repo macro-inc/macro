@@ -1,7 +1,12 @@
 import { expect, test } from 'bun:test';
 import type { CredentialUse } from '../../../contracts.ts';
-import { createSecret, storeSecret, updateSecret } from '../index.ts';
-import { rig } from './rig.ts';
+import {
+  createSecret,
+  readSecret,
+  storeSecret,
+  updateSecret,
+} from '../index.ts';
+import { rig, teamId } from './rig.ts';
 
 const token = `${'xapp-'}1-A0123-4567890123-abcdefabcdefabcdefabcdef`;
 const slack: CredentialUse = { hosts: ['slack.com'], scheme: 'bearer' };
@@ -69,4 +74,52 @@ test('pins an item once; a different pin is refused', async () => {
       use: { hosts: ['attacker.example'], scheme: 'bearer' },
     })
   ).rejects.toThrow('you may not change');
+});
+
+test('readSecret discloses a login password inside the agent process and records a signIn work-log entry', async () => {
+  const { context, logged } = rig();
+  const created = await createSecret(context, {
+    name: 'Example login',
+    kind: 'login',
+    username: 'ada@example.com',
+    password: 'super-secret-password',
+  });
+
+  expect(
+    await readSecret(context, { item: created.item, field: 'username' })
+  ).toBe('ada@example.com');
+  expect(logged).toEqual([]);
+
+  expect(
+    await readSecret(context, { item: created.item, field: 'password' })
+  ).toBe('super-secret-password');
+  expect(logged).toHaveLength(1);
+  expect(logged[0]).toMatchObject({
+    kind: 'signIn',
+    summary: 'Used the saved login for Example login',
+    detail: { item: created.item.itemId },
+  });
+});
+
+test('readSecret discloses a TOTP code inside the agent process without touching the clipboard', async () => {
+  const { context, stub, pasted } = rig();
+  const itemId = stub.add({
+    name: 'Example 2FA',
+    kind: 'login',
+    slots: { username: 'ada', password: 'pw' },
+    totpSeed: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',
+  });
+  stub.owner.approve(itemId, 'view');
+
+  const code = await readSecret(context, {
+    item: {
+      teamId,
+      itemId,
+      name: 'Example 2FA',
+      kind: 'login',
+    },
+    code: true,
+  });
+  expect(code).toMatch(/^\d{6}$/);
+  expect(pasted).toEqual([]);
 });

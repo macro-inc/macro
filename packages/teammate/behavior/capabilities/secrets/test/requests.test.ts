@@ -9,7 +9,7 @@ import {
 import { type Body, textOf } from '../../chat/macro.ts';
 import type { Receipt } from '../../chat/receipts.ts';
 import { pollSchedule } from '../config.ts';
-import { requestFromPeople } from '../index.ts';
+import { requestFromPeople, requestSecretAccess } from '../index.ts';
 import { readAsked } from '../requests.ts';
 import { rig, teamId } from './rig.ts';
 
@@ -260,4 +260,25 @@ test('a card in a conversation the agent is not in, or past the rate limit, is r
     'Error: you have posted too many request cards: try again in about 2 min'
   );
   expect(stub.cards.size).toBe(1);
+});
+
+test('an access_request.resolved SSE hint wakes the agent immediately without waiting for the 5-minute poll', async () => {
+  const { context, stub, woken, handling, polling } = setup();
+  const itemId = stub.add({
+    name: 'Production login',
+    kind: 'login',
+    slots: { username: 'ada', password },
+  });
+  await requestSecretAccess(context, {
+    item: { teamId, itemId, name: 'Production login', kind: 'login' },
+  });
+  expect(polling.on).toBe(true);
+  stub.owner.approve(itemId, 'view');
+  await answeredHint(
+    { kind: 'access_request', itemId, requestId: 'req-1' },
+    handling
+  );
+  expect(woken).toHaveLength(1);
+  expect(woken[0]).toContain('"Production login": approved: usable now');
+  expect(polling.on).toBe(false);
 });

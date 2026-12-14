@@ -117,14 +117,23 @@ export const pollAccess = async (
 };
 
 /**
- * The vault's hint that a person answered or declined a request card: ask
- * the vault, and wake the agent with what came of it, at once rather than at
- * the next poll.
+ * The vault's hint that a person answered/declined a request card or resolved
+ * an access request: ask the vault and wake the agent immediately rather than
+ * waiting for the next 5-minute poll.
  */
 export const answeredHint = async (
   hint: AnswerHint,
   context: Following
 ): Promise<void> => {
+  if (hint.kind === 'access_request') {
+    const decided = await checkAccessRequests(context).catch(
+      failed(context, 'access')
+    );
+    await keepPolling(context).catch(failed(context, 'polling'));
+    if (decided.length === 0) return;
+    wakeAndTell(hint, decidedWake(decided), [], context);
+    return;
+  }
   const answered = await checkCredentialRequests(context).catch(
     failed(context, 'credential_request')
   );

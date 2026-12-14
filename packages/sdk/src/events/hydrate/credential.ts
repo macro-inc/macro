@@ -43,3 +43,24 @@ export function hydrateCredentialRequestAnsweredEvent(
     team: Team.byId(client, metadata.teamId),
   };
 }
+
+export type AccessRequestResolvedEvent = Extract<
+  MacroEvent,
+  { event_type: 'passwords.access_request.resolved' }
+>;
+
+/**
+ * Attach the team handle to the hint that an owner or reviewer resolved an
+ * agent's vault access request. Sent only to the asking agent; it is a hint,
+ * so read the request's state before acting on it.
+ */
+export function hydrateAccessRequestResolvedEvent(
+  client: MacroClient,
+  { metadata }: AccessRequestResolvedEvent,
+) {
+  return {
+    event_type: 'passwords.access_request.resolved' as const,
+    metadata,
+    team: Team.byId(client, metadata.teamId),
+  };
+}

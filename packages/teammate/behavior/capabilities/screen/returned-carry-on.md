@@ -1,1 +1,1 @@
-Look at the screen before you act on it: they may have changed what is open. Then carry on with what you were doing there, if it still needs doing, and say nothing about the take-over unless it changes something for someone.
+Look at the screen or browser before acting — they may have changed what is open or completed a step for you — and check your recent conversation if needed. Then carry on with what you were doing and reply if they stepped in to help or are waiting on an update.

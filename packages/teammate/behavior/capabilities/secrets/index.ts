@@ -12,6 +12,7 @@ import type { Base } from '../../context/index.ts';
 import type {
   CredentialUse,
   SecretFieldName,
+  SecretLookup,
   SecretTarget,
   StoredSecret,
 } from '../../contracts.ts';
@@ -255,37 +256,43 @@ export const searchSecrets = async (
 };
 
 /**
- * Puts one field of an item on the computer's clipboard, to paste where it
- * is needed. You never see the value; this returns only "Copied <name> <field>".
- *
- * `field` is one of the item's `fields`: a login's `username` or `password`,
- * an API credential's `key` or `secret`. Nothing else can be copied. The
- * clipboard holds it for 20 seconds or one paste, whichever is first, and
- * the next copy replaces it. Paste it with the computer's paste keys
- * (ctrl+v) into the focused field. An item you created is always usable;
- * any other needs your owner's approval once (requestSecretAccess).
+ * Discloses one field of a vault item inside the agent's process: validates
+ * the kind and field, asks the vault, and records refusals. Callers finish by
+ * logging the outcome and any `signIn` work-log entry via `noteDisclosed`.
  */
-export const copySecret = async (
+const discloseField = async (
   context: Needs,
-  { item, field }: { readonly item: SecretItem; readonly field: SecretField }
-): Promise<`Copied ${string}`> => {
+  {
+    item,
+    field,
+    op,
+    doing,
+  }: {
+    readonly item: SecretItem;
+    readonly field: SecretField;
+    readonly op: 'copy' | 'fill';
+    readonly doing: string;
+  }
+): Promise<{
+  readonly value: string;
+  readonly wake: string;
+  readonly selector: string;
+}> => {
   const { kind } = item;
-  if (!isAgentKind(kind)) throw new Error(unusableKind(kind, 'copy from'));
+  if (!isAgentKind(kind)) throw new Error(unusableKind(kind, `${doing} from`));
   const selector = selectorFor(kind, field);
   if (selector === undefined) throw new Error(noSuchField(kind, field));
-  const { vault, clipboard } = context.secrets;
+  const { vault } = context.secrets;
   const answer = await vault.disclose(item.teamId, item.itemId, {
     selector,
     ...(item.version === undefined ? {} : { expectedVersion: item.version }),
   });
-  const entry = {
-    op: 'copy',
-    item: item.itemId,
-    selector: `${selector.kind}.${selector.field}`,
-  };
+  const selectorText = `${selector.kind}.${selector.field}`;
   if (answer.kind === 'refused') {
     await record(context, {
-      ...entry,
+      op,
+      item: item.itemId,
+      selector: selectorText,
       wake: answer.wake,
       outcome: answer.code,
     });
@@ -293,37 +300,55 @@ export const copySecret = async (
       refusal(answer.code, {
         name: item.name,
         scope: 'item',
-        doing: 'copy',
+        doing,
         field,
       })
     );
   }
-  await clipboard.put(answer.value.value);
-  await record(context, { ...entry, wake: answer.wake, outcome: 'copied' });
-  // A login's password copied for a sign-in: the work log shows it, written
-  // by this code, never the model. A failed write is logged by the work log.
-  if (kind === 'login' && field === 'password')
+  return {
+    value: answer.value.value,
+    wake: answer.wake,
+    selector: selectorText,
+  };
+};
+
+/**
+ * Records a login password disclosure in the work log, written by this code,
+ * never the model. A failed write is logged by the work log.
+ */
+const logSignInIfPassword = async (
+  context: Needs,
+  item: SecretItem,
+  field: SecretField
+): Promise<void> => {
+  if (item.kind === 'login' && field === 'password')
     await logSeen(context.secrets.workLog, {
       kind: 'signIn',
       summary: `Used the saved login for ${item.name}`,
       detail: { item: item.itemId },
     });
-  return `Copied ${item.name} ${field}`;
 };
 
 /**
- * Puts an item's current one-time (TOTP) code on the clipboard, as
- * copySecret does a field. You never see the code or its seed; this returns
- * "Copied code for <name>, valid for about N s": the clipboard holds it that
- * long (or until its one paste), and no longer than the code is good for,
- * so paste it straight away.
+ * Discloses an item's current one-time (TOTP) code with enough remaining
+ * validity (`code.spareMs`) to use immediately, retrying up to `code.attempts`.
  */
-export const copySecretCode = async (
+const discloseTotpCode = async (
   context: Needs,
-  { item }: { readonly item: SecretItem }
-): Promise<`Copied code for ${string}`> => {
-  const { vault, clipboard, monotonic } = context.secrets;
-  const entry = { op: 'code', item: item.itemId };
+  {
+    item,
+    op,
+  }: {
+    readonly item: SecretItem;
+    readonly op: 'code' | 'fill_code';
+  }
+): Promise<{
+  readonly code: string;
+  readonly wake: string;
+  readonly ttlMs: number;
+}> => {
+  const { vault, monotonic } = context.secrets;
+  const entry = { op, item: item.itemId };
   // Timed from the first request, through every retry: the vault's validForMs
   // is as of its answer, and this side's share of the round trip is unknown.
   const sent = monotonic();
@@ -345,14 +370,69 @@ export const copySecretCode = async (
     const left = answer.value.validForMs - elapsed;
     if (left < code.spareMs) continue;
     const ttlMs = Math.min(clipboardLimits.seconds * 1000, left - code.spareMs);
-    await clipboard.put(answer.value.code, ttlMs);
-    await record(context, { ...entry, wake, outcome: 'copied' });
-    return `Copied code for ${item.name}, valid for about ${Math.floor(ttlMs / 1000)} s`;
+    return { code: answer.value.code, wake, ttlMs };
   }
   await record(context, { ...entry, wake, outcome: 'too_late' });
   throw new Error(
     `the code for "${item.name}" was too close to expiring to paste: try again`
   );
+};
+
+/**
+ * Puts one field of an item on the computer's clipboard, to paste where it
+ * is needed (for browser fields, prefer the browser's `fillSecret`). You never
+ * see the value; this returns only "Copied <name> <field>".
+ *
+ * `field` is one of the item's `fields`: a login's `username` or `password`,
+ * an API credential's `key` or `secret`. Nothing else can be copied. The
+ * clipboard holds it for 20 seconds or until another copy replaces it. Paste
+ * it with the computer's paste keys (ctrl+v) into the focused field. An item
+ * you created is always usable; any other needs your owner's approval once
+ * (requestSecretAccess).
+ */
+export const copySecret = async (
+  context: Needs,
+  { item, field }: { readonly item: SecretItem; readonly field: SecretField }
+): Promise<`Copied ${string}`> => {
+  const { value, wake, selector } = await discloseField(context, {
+    item,
+    field,
+    op: 'copy',
+    doing: 'copy',
+  });
+  await context.secrets.clipboard.put(value);
+  await record(context, {
+    op: 'copy',
+    item: item.itemId,
+    selector,
+    wake,
+    outcome: 'copied',
+  });
+  await logSignInIfPassword(context, item, field);
+  return `Copied ${item.name} ${field}`;
+};
+
+/**
+ * Puts an item's current one-time (TOTP) code on the clipboard, as
+ * copySecret does a field (for browser fields, prefer the browser's
+ * `fillSecret`). You never see the code or its seed; this returns
+ * "Copied code for <name>, valid for about N s": the clipboard holds it that
+ * long (or until replaced), and no longer than the code is good for,
+ * so paste it straight away.
+ */
+export const copySecretCode = async (
+  context: Needs,
+  { item }: { readonly item: SecretItem }
+): Promise<`Copied code for ${string}`> => {
+  const disclosed = await discloseTotpCode(context, { item, op: 'code' });
+  await context.secrets.clipboard.put(disclosed.code, disclosed.ttlMs);
+  await record(context, {
+    op: 'code',
+    item: item.itemId,
+    wake: disclosed.wake,
+    outcome: 'copied',
+  });
+  return `Copied code for ${item.name}, valid for about ${Math.floor(disclosed.ttlMs / 1000)} s`;
 };
 
 /** A new item's kind and secret: a login's password (and username), or an API credential's secret (and key). */
@@ -789,15 +869,55 @@ export const storeSecret = async (
     });
 };
 
+/**
+ * Discloses a secret field or one-time (TOTP) code inside the agent's own
+ * process so the browser can inject it directly (`fillSecret`) without the
+ * value ever reaching a script, the model, or the clipboard. Not a capability
+ * function: scripts call `fillSecret` in the browser module instead.
+ */
+export const readSecret = async (
+  context: Needs,
+  input: SecretLookup
+): Promise<string> => {
+  if ('code' in input) {
+    const disclosed = await discloseTotpCode(context, {
+      item: input.item,
+      op: 'fill_code',
+    });
+    await record(context, {
+      op: 'fill_code',
+      item: input.item.itemId,
+      wake: disclosed.wake,
+      outcome: 'disclosed',
+    });
+    return disclosed.code;
+  }
+  const { value, wake, selector } = await discloseField(context, {
+    item: input.item,
+    field: input.field,
+    op: 'fill',
+    doing: 'fill',
+  });
+  await record(context, {
+    op: 'fill',
+    item: input.item.itemId,
+    selector,
+    wake,
+    outcome: 'disclosed',
+  });
+  await logSignInIfPassword(context, input.item, input.field);
+  return value;
+};
+
 export const secretsModule = module({
   name: 'secrets',
   summary:
-    "Your team's vault: find items by name, copy a field or a code to the clipboard, store and change your own, and ask your owner for the rest. You never see a value.",
+    "Your team's vault: find items by name, fill them into browser fields (fillSecret) or copy a field or code to the clipboard, store and change your own, and ask your owner for the rest. You never see a value.",
   docs: [
-    'Search first, and pass a hit as `item`. Only logins (username, password) and API credentials (key, secret) can be copied or written; other kinds show in search only. Nothing returns a value: copySecret and copySecretCode put it on the computer clipboard for one paste or 20 seconds (a code for less, as it says), so copy right before you paste, and paste with ctrl+v into the field that needs it.',
+    "Search first, and pass a hit as `item`. Only logins (username, password) and API credentials (key, secret) can be filled, copied or written; other kinds show in search only. Nothing returns a value: for browser fields, prefer the browser capability's `fillSecret` directly. For non-browser desktop fields, `copySecret` and `copySecretCode` put it on the computer clipboard for 20 seconds (a code for less, as it says, or until replaced), so copy right before you paste with ctrl+v into the field that needs it.",
     "Items you create are usable at once. Anything else needs your owner's approval once: requestSecretAccess, and you are woken when they decide.",
     'No item to find? requestFromPeople posts a card in the conversation asking for a login, card, code or API key; you are woken with the item they pick or enter, never its value.',
-    'A new login (signing up somewhere) gets its password as { generated: true }: made for you, never seen, and never improvised by you or a page of yours. Create the login first, then copySecret its password into the form. To store a secret a page showed or generated, copy it there and give that field as { fromClipboard: true }, so it never passes through you.',
+    'A new login (signing up somewhere) gets its password as { generated: true }: made for you, never seen, and never improvised by you or a page of yours. Create the login first, then use `fillSecret` (or `copySecret` outside the browser) for its password in the form. To store a secret a page showed or generated, use `saveToVault` by ref in the browser, or copy it there and give that field as { fromClipboard: true }, so it never passes through you.',
   ].join('\n\n'),
   file: import.meta.path,
   functions: {

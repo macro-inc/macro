@@ -15,6 +15,7 @@ import { hydrateCallRecordEvent } from './hydrate/callRecord';
 import { hydrateChannelEvent } from './hydrate/channel';
 import { hydrateChatEvent } from './hydrate/chat';
 import {
+  hydrateAccessRequestResolvedEvent,
   hydrateCredentialChangedEvent,
   hydrateCredentialRequestAnsweredEvent,
 } from './hydrate/credential';
@@ -168,13 +169,15 @@ function hydrate(
   client: MacroClient,
   event: MacroEvent,
 ): EventMap[EventName] | undefined {
-  // Of the vault's events only `passwords.credential.changed` and
-  // `passwords.credential_request.answered` are delivered: the ones an
+  // Of the vault's events only `passwords.credential.changed`,
+  // `passwords.credential_request.answered`, and
+  // `passwords.access_request.resolved` are delivered: the ones an
   // agent's runtime acts on, sent only to that agent.
   if (
     event.event_type.startsWith('passwords.') &&
     event.event_type !== 'passwords.credential.changed' &&
-    event.event_type !== 'passwords.credential_request.answered'
+    event.event_type !== 'passwords.credential_request.answered' &&
+    event.event_type !== 'passwords.access_request.resolved'
   ) {
     return undefined;
   }
@@ -208,6 +211,11 @@ function hydrate(
       { event_type: 'passwords.credential_request.answered' },
       (answeredEvent) =>
         hydrateCredentialRequestAnsweredEvent(client, answeredEvent),
+    )
+    .with(
+      { event_type: 'passwords.access_request.resolved' },
+      (resolvedEvent) =>
+        hydrateAccessRequestResolvedEvent(client, resolvedEvent),
     )
     .with(
       { event_type: P.string.startsWith('agent_session.') },

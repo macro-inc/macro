@@ -107,15 +107,25 @@ const returned = (observed: Observed, driveId: string): ControlEvent => {
 /**
  * The next event to deliver, or undefined when the agent is up to date. A
  * drive that ended unseen (a newer one already started) is handed back
- * first, so every `controlTaken` is followed by its `controlReturned`.
+ * first, so every `controlTaken` is followed by its `controlReturned`. If
+ * `controlTaken` was missed (for example across a restart or a sub-second
+ * take-and-return race), a finished drive record (`observed.drive.returnedAt`)
+ * for an unacknowledged drive still emits `controlReturned` once.
  */
 export const nextEvent = (
   observed: Observed,
   ack: Ack | undefined
 ): ControlEvent | undefined => {
   const advised = advisedDrive(observed.advisory);
-  if (!advised.driving)
-    return ack?.phase === 'taken' ? returned(observed, ack.driveId) : undefined;
+  if (!advised.driving) {
+    if (ack?.phase === 'taken') return returned(observed, ack.driveId);
+    if (
+      observed.drive?.returnedAt !== undefined &&
+      ack?.driveId !== observed.drive.driveId
+    )
+      return returned(observed, observed.drive.driveId);
+    return undefined;
+  }
   const driveId = advised.driveId;
   if (driveId === undefined) return undefined;
   if (ack?.driveId === driveId) return undefined;

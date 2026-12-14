@@ -11,7 +11,12 @@ import { fill as fillPrompt } from '../../prompt/fill.ts';
 import { solveCaptcha } from '../captcha/index.ts';
 import type { MailboxContext } from '../mailbox/index.ts';
 import { onPage, type Stepped, type Target } from './browse.ts';
-import type { BrowserContext, Saved, SaveToVault } from './context.ts';
+import type {
+  BrowserContext,
+  FillSecret,
+  Saved,
+  SaveToVault,
+} from './context.ts';
 import { type Outcome, runSubgoal as runFast } from './fast/loop.ts';
 import { beginMail } from './fast/mailbox.ts';
 import { decideThroughMacro } from './fast/platform.ts';
@@ -130,7 +135,7 @@ export const click = (
     ...approved(approval),
   });
 
-/** Replaces what is in a field with `value`. Never a password or a code: paste those (pasteInto). */
+/** Replaces what is in a field with `value`. Never a password or a code: use `fillSecret` instead. */
 export const fill = (
   needs: Needs,
   { value, ...target }: Target & { readonly value: string }
@@ -145,12 +150,22 @@ export const type = (
   needs.browser.step({ kind: 'type', target, text: value });
 
 /**
- * Pastes the clipboard into a field: how a password or a one-time code from
- * the vault goes into a login form. Copy it first (copySecret or
- * copySecretCode); the clipboard holds it for one paste or 20 seconds. A
- * paste that left the field as it was fails with `nothing_pasted:`: copy
- * it again, then paste at once (a second failure means the page refuses
- * pastes there).
+ * Fills a browser field directly with a vault field or one-time (TOTP) code,
+ * without the value ever reaching you, your scripts, or the clipboard: your
+ * running process discloses the secret and injects it into `target`. Pass
+ * `{ target, item, field }` (a login's `username`/`password` or an API
+ * credential's `key`/`secret`) or `{ target, item, code: true }` for a TOTP
+ * code. Prefer this over `copySecret` + `pasteInto` for browser fields.
+ */
+export const fillSecret = (needs: Needs, input: FillSecret): Promise<Stepped> =>
+  needs.browser.fillSecret(input);
+
+/**
+ * Pastes the clipboard into a field. For vault passwords, secrets or one-time
+ * codes in browser fields, prefer `fillSecret` directly. If using the
+ * clipboard (`copySecret` or `copySecretCode`), the clipboard holds the value
+ * for 20 seconds (or until replaced). A paste that left the field as it was
+ * fails with `nothing_pasted:`.
  */
 export const pasteInto = (needs: Needs, target: Target): Promise<Stepped> =>
   needs.browser.step({ kind: 'paste', target });
@@ -353,7 +368,7 @@ export const withPage = (
 export const browserModule = module({
   name: 'browser',
   summary:
-    'Your own browser, on your screen, signed in to what you sign in to: search the web (searchWeb), hand a page subgoal to the fast loop (runSubgoal), or open pages, see them as snapshots, click, fill, upload, answer dialogs, switch tabs, paste a vault secret into a login form, screenshot the page, a part of it or the whole screen, and withPage for anything else. Use it for anything on a web page.',
+    'Your own browser, on your screen, signed in to what you sign in to: search the web (searchWeb), hand a page subgoal to the fast loop (runSubgoal), or open pages, see them as snapshots, click, fill, upload, answer dialogs, switch tabs, fill a vault secret directly into a login form (fillSecret), paste from the clipboard, screenshot the page, a part of it or the whole screen, and withPage for anything else. Use it for anything on a web page.',
   docs: fillPrompt(docs),
   file: import.meta.path,
   functions: {
@@ -364,6 +379,7 @@ export const browserModule = module({
     click,
     fill,
     type,
+    fillSecret,
     pasteInto,
     saveToVault,
     select,

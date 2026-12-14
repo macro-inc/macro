@@ -5,6 +5,7 @@ import { log as makeLog } from '../../../context/log.ts';
 import { state as makeState } from '../../../context/state.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
 import {
+  answeredApprovalHint,
   noteApprovals,
   pollApprovals,
 } from '../../../events/handlers/approvals.ts';
@@ -92,6 +93,11 @@ const rig = () => {
         polling.on = false;
       },
     },
+    answers: () => ({
+      [Symbol.asyncIterator]: () => ({
+        next: async () => ({ done: true as const, value: undefined }),
+      }),
+    }),
   };
   const filed: Omit<Receipt, 'at'>[] = [];
   const context = {
@@ -348,4 +354,21 @@ test("a request's status reads where it stands", async () => {
   await expect(approvalStatus(context, { requestId: 'r9' })).rejects.toThrow(
     'no approval request r9'
   );
+});
+
+test('an approval answer SSE hint wakes the agent immediately without waiting for the poll schedule', async () => {
+  const { context, handling, answer, woken, polling } = rig();
+  await confirmWithPeople(context, {
+    question: 'Pay $49?',
+    danger: 'payment',
+  });
+  expect(polling.on).toBe(true);
+  answer('r1', 'approved', '2026-12-04T12:01:00Z');
+  await answeredApprovalHint({ requestId: 'r1' }, handling);
+  expect(woken).toHaveLength(1);
+  expect(woken[0]).toContain(
+    "- payment (r1): approved: do it with approval 'r1'"
+  );
+  expect(polling.on).toBe(false);
+  expect(await readPending(context)).toEqual([]);
 });

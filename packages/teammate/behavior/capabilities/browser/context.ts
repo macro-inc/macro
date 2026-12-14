@@ -19,7 +19,9 @@ import { keyHeader } from '../../context/relay.ts';
 import { output } from '../../context/shell.ts';
 import type { Side } from '../../context/side.ts';
 import type {
+  ReadSecret,
   SecretFieldName,
+  SecretLookup,
   SecretTarget,
   StoredSecret,
   StoreSecret,
@@ -30,10 +32,20 @@ import { checkoutBehaviorSettings } from '../settings/context.ts';
 import {
   bridgeClient,
   bridgeHandler,
+  fillSecretClient,
   routeName,
   saveClient,
 } from './bridge.ts';
-import { type Step, type Stepped, step } from './browse.ts';
+import {
+  hostOf,
+  maskedAttribute,
+  maskSeen,
+  type Step,
+  type Stepped,
+  step,
+  type Target,
+  wrapped,
+} from './browse.ts';
 import { type Busy, busyMarker, unmarked } from './busy.ts';
 import { type BrowserConfig, browserConfig } from './config.ts';
 import { type DriverPorts, driverPorts, refusal } from './driver.ts';
@@ -65,6 +77,9 @@ export type SaveToVault = {
 /** What saving stored: the item, never the value. */
 export type Saved = { readonly item: StoredSecret; readonly version: number };
 
+/** A vault field or one-time code to inject directly into a browser field, without the value leaving the agent's process. */
+export type FillSecret = { readonly target: Target } & SecretLookup;
+
 export type BrowserPorts = {
   readonly config: BrowserConfig;
   /** One step on the current tab: refused while someone else drives, and a span, wherever it was asked from. */
@@ -86,10 +101,14 @@ export type BrowserPorts = {
   readonly exit: () => Promise<BrowserExit | undefined>;
   /** Stores a field's value in the vault, read in the agent's process: the value never comes back. */
   readonly save: (input: SaveToVault) => Promise<Saved>;
+  /** Injects a vault secret directly into a field in the agent's process: the value never reaches scripts or the model. */
+  readonly fillSecret: (input: FillSecret) => Promise<Stepped>;
 };
 
 /** How the agent's process stores a value, given by the secrets area (`browserContext`). */
 const stores = new WeakMap<Base, StoreSecret>();
+/** How the agent's process reads a vault value, given by the secrets area (`browserContext`). */
+const readSecrets = new WeakMap<Base, ReadSecret>();
 
 /**
  * Connects to the tab with `targetId`. The connection answers no dialog
@@ -227,6 +246,11 @@ const makePorts = (base: Base): BrowserPorts => {
       keyHeader,
       send: (request) => fetch(request),
     });
+    const fillSecret = fillSecretClient({
+      relay: base.relay,
+      keyHeader,
+      send: (request) => fetch(request),
+    });
     return {
       ...shared,
       step: (action) =>
@@ -238,6 +262,11 @@ const makePorts = (base: Base): BrowserPorts => {
         base.trace('browser.request', async (span) => {
           span.set('browser.step', 'saveToVault');
           return save(input, span.traceparent());
+        }),
+      fillSecret: (input) =>
+        base.trace('browser.request', async (span) => {
+          span.set('browser.step', 'fillSecret');
+          return fillSecret(input, span.traceparent());
         }),
     };
   }
@@ -322,8 +351,58 @@ const makePorts = (base: Base): BrowserPorts => {
       },
       parent
     );
-  base.side.serve(routeName, bridgeHandler(guarded, save));
-  return { ...shared, step: (action) => guarded(withMandate(action)), save };
+  // Disclosed here and injected directly into Chromium via CDP: the value
+  // never leaves this process or touches the clipboard. Its span carries only
+  // the field/item id and host, never the secret value.
+  const fillSecret = (input: FillSecret, parent?: string): Promise<Stepped> =>
+    busy.hold(() =>
+      base.trace(
+        'browser.fill_secret',
+        async (span) => {
+          span.set(
+            'browser.fill_secret_field',
+            'code' in input ? 'totp' : input.field
+          );
+          span.set('browser.fill_secret_item_id', input.item.itemId);
+          const read = readSecrets.get(base);
+          if (read === undefined)
+            throw new Error("this process can't read from the vault");
+          const checkDriver = async () => {
+            const refused = refusal(await driving.driver());
+            if (refused !== undefined) throw new Error(refused);
+          };
+          await checkDriver();
+          await ready();
+          const value = await read(
+            'code' in input
+              ? { item: input.item, code: true }
+              : { item: input.item, field: input.field }
+          );
+          const mask =
+            value === ''
+              ? undefined
+              : {
+                  known: [{ name: 'vault secret', value }],
+                  shortestKnown: 1,
+                };
+          const { value: seen, count: masked } = maskSeen(
+            await session.fillSecret(input.target, value, checkDriver),
+            mask
+          );
+          span.set('browser.host', hostOf(seen.url));
+          if (masked > 0) span.set(maskedAttribute, masked);
+          return wrapped(seen);
+        },
+        parent
+      )
+    );
+  base.side.serve(routeName, bridgeHandler(guarded, save, fillSecret));
+  return {
+    ...shared,
+    step: (action) => guarded(withMandate(action)),
+    save,
+    fillSecret,
+  };
 };
 
 /** One set of ports per context: the agent's process keeps one session, and serves only it. */
@@ -339,10 +418,17 @@ export const browserPorts = (base: Base): BrowserPorts => {
 
 /**
  * What the browser adds to the agent's context; `store` is how the agent's
- * process stores a value it reads (saveToVault).
+ * process stores a value it reads (saveToVault), and `readSecret` is how it
+ * discloses a vault value for direct field injection (fillSecret).
  */
-export const browserContext = (base: Base, side: Side, store: StoreSecret) => {
+export const browserContext = (
+  base: Base,
+  side: Side,
+  store: StoreSecret,
+  readSecret: ReadSecret
+) => {
   stores.set(base, store);
+  readSecrets.set(base, readSecret);
   return behavior<Base>().decorate({
     browser: browserPorts(base),
     writeBrowserField: writeField(side),
