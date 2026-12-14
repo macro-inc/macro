@@ -135,7 +135,7 @@ impl BackfillCompletionRepository for PgBackfillWorker {
 
 impl BackfillFollowupRepository for PgBackfillWorker {
     async fn job_attachments(&self, link: Uuid) -> anyhow::Result<Vec<AttachmentUploadMetadata>> {
-        email_db_client::attachments::provider::upload::fetch_job_attachments_for_backfill(
+        email_attachments_outbound::provider::upload::fetch_job_attachments_for_backfill(
             &self.jobs.0,
             link,
         )
@@ -146,11 +146,11 @@ impl BackfillFollowupRepository for PgBackfillWorker {
         thread: Uuid,
     ) -> anyhow::Result<(Vec<AttachmentUploadMetadata>, Vec<AttachmentUploadMetadata>)> {
         tokio::try_join!(
-            email_db_client::attachments::provider::upload::thread_document_atts_for_backfill(
+            email_attachments_outbound::provider::upload::thread_document_atts_for_backfill(
                 &self.jobs.0,
                 thread
             ),
-            email_db_client::attachments::provider::upload::thread_media_atts_for_backfill(
+            email_attachments_outbound::provider::upload::thread_media_atts_for_backfill(
                 &self.jobs.0,
                 thread
             )

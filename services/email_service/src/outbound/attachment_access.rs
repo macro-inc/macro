@@ -202,7 +202,7 @@ impl AttachmentFiles for MailAttachmentFiles {
         bytes: Vec<u8>,
     ) -> Result<String, AttachmentError> {
         let attachment_metadata =
-            email_db_client::attachments::provider::upload::fetch_attachment_upload_metadata_by_id(
+            email_attachments_outbound::provider::upload::fetch_attachment_upload_metadata_by_id(
                 &self.db,
                 record.attachment.db_id,
             )

@@ -2,7 +2,7 @@ use super::*;
 use crate::outbound::inbox_source::recording::{Recorded, RecordingContactLists};
 use contacts_core::models::list::InboxProvider;
 use email_api_client_core::models::{EmailApiError, RateLimitOrigin};
-use email_db_client::attachments::provider::upload::new_email_media_atts;
+use email_attachments_outbound::provider::upload::new_email_media_atts;
 use email_types::service::link::UserProvider;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
@@ -229,7 +229,7 @@ async fn upload_state(db: &PgPool) -> UploadState {
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../crates/email/email_db_client/fixtures",
+        path = "../../../../../crates/email/email_attachments/fixtures",
         scripts("upload_claim_tests")
     )
 )]
@@ -281,7 +281,7 @@ async fn an_attachment_whose_download_keeps_being_interrupted_is_abandoned(db: P
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../crates/email/email_db_client/fixtures",
+        path = "../../../../../crates/email/email_attachments/fixtures",
         scripts("upload_claim_tests")
     )
 )]
@@ -365,7 +365,7 @@ async fn media_storage() -> wiremock::MockServer {
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../crates/email/email_db_client/fixtures",
+        path = "../../../../../crates/email/email_attachments/fixtures",
         scripts("upload_claim_tests")
     )
 )]
@@ -415,7 +415,7 @@ async fn projection_stores_media_before_retrying_a_failed_document_claim(db: PgP
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../crates/email/email_db_client/fixtures",
+        path = "../../../../../crates/email/email_attachments/fixtures",
         scripts("upload_claim_tests")
     )
 )]
@@ -496,7 +496,7 @@ impl<E: MailboxProjectionEffects> MailboxAttachmentAccess for OvertakenDownload<
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../crates/email/email_db_client/fixtures",
+        path = "../../../../../crates/email/email_attachments/fixtures",
         scripts("upload_claim_tests")
     )
 )]
@@ -548,7 +548,7 @@ async fn a_pass_that_lost_its_claim_leaves_the_next_pass_abandonment_alone(db: P
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../crates/email/email_db_client/fixtures",
+        path = "../../../../../crates/email/email_attachments/fixtures",
         scripts("upload_claim_tests")
     )
 )]
@@ -647,7 +647,7 @@ impl Logs {
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../crates/email/email_db_client/fixtures",
+        path = "../../../../../crates/email/email_attachments/fixtures",
         scripts("upload_claim_tests")
     )
 )]
@@ -709,7 +709,7 @@ async fn a_failed_upload_logs_no_part_of_its_presigned_url(db: PgPool) {
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../crates/email/email_db_client/fixtures",
+        path = "../../../../../crates/email/email_attachments/fixtures",
         scripts("upload_claim_tests")
     )
 )]
@@ -773,7 +773,7 @@ impl MailboxAttachmentAccess for LockedRowDownload {
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../crates/email/email_db_client/fixtures",
+        path = "../../../../../crates/email/email_attachments/fixtures",
         scripts("upload_claim_tests")
     )
 )]
@@ -950,7 +950,7 @@ async fn a_failed_contacts_publish_defers_the_projection() {
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../crates/email/email_db_client/fixtures",
+        path = "../../../../../crates/email/email_attachments/fixtures",
         scripts("upload_claim_tests")
     )
 )]

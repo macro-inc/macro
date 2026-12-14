@@ -1,4 +1,4 @@
-use crate::attachments::draft::{
+use crate::draft::{
     delete_draft_attachment, fetch_db_draft_attachments_in_bulk,
     fetch_draft_attachments_by_draft_id, get_total_attachments_size_by_draft_id,
     insert_draft_attachment,

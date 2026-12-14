@@ -317,12 +317,12 @@ pub(crate) fn subscriber(
 ) -> impl Subscriber + Send + Sync {
     // Apply this filter independently of RUST_LOG. Credential and transport
     // diagnostics may include raw responses, so only emit this CLI's events
-    // and the email_db_client spans it runs.
+    // and the email_attachments_outbound spans it runs.
     let cli_target = filter_fn(|metadata| {
         let target = metadata.target();
         target == APPLICATION_NAME
             || target.starts_with("backfill_shown_inline::")
-            || target == "email_db_client::attachments::provider"
+            || target == "email_attachments_outbound::provider"
     });
     tracing_subscriber::registry().with(
         tracing_subscriber::fmt::layer()

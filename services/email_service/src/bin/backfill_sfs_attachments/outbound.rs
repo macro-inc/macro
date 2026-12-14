@@ -9,7 +9,7 @@ use email_api_client_core::models::EmailApiError;
 use email_api_client_core::ports::AlwaysAllowRateLimiter;
 use email_api_client_core::service::EmailApiClientServiceImpl;
 use email_api_client_outbound::GmailApiClientRepository;
-use email_db_client::attachments::provider::upload_filters::ATTACHMENT_MIME_TYPE_FILTERS_WITH_MEDIA;
+use email_attachments_core::filters::ATTACHMENT_MIME_TYPE_FILTERS_WITH_MEDIA;
 use email_service::outbound::email_api::StaticTokenSource;
 use email_types::service::attachment::AttachmentSfs;
 use macro_env::Environment;
@@ -213,7 +213,7 @@ impl PgAttachmentBackfillStore {
 impl AttachmentBackfillStore for PgAttachmentBackfillStore {
     #[expect(
         clippy::disallowed_methods,
-        reason = "ATTACHMENT_MIME_TYPE_FILTERS_WITH_MEDIA is a shared compile-time SQL predicate with no email_db_client helper"
+        reason = "ATTACHMENT_MIME_TYPE_FILTERS_WITH_MEDIA is a shared compile-time SQL predicate with no email_attachments_outbound helper"
     )]
     async fn fetch_pending_attachments(
         &self,
@@ -292,7 +292,7 @@ impl AttachmentBackfillStore for PgAttachmentBackfillStore {
             sfs_id,
         };
 
-        email_db_client::attachments::sfs::insert_attachment_sfs(&self.pool, &attachment_sfs)
+        email_attachments_outbound::sfs::insert_attachment_sfs(&self.pool, &attachment_sfs)
             .await
             .map_err(|err| match err.downcast_ref::<sqlx::Error>() {
                 Some(sqlx_err) => {

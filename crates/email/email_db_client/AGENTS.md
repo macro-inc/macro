@@ -27,13 +27,9 @@ before treating a helper as a statement-only port.
   the row.
 - SQLx types a column read through a `LEFT JOIN` inside `LATERAL` as non-null:
   alias it `"name?"`, never `"name!"`.
-- A query that claims rows (`upload_claimed_at`) returns every row it claims;
-  abandoned attachments keep their claim and every claim query skips them.
-- `email_attachments.shown_inline` comes from the stored body
-  (`insert_attachments`, or `fill_missing_shown_inline` at import and in the
-  `backfill_shown_inline` CLI); NULL means not computed and counts as not inline.
-- Document auto-import (`attachments/provider/upload.rs`) skips drafts;
-  `document_email` cascades when a draft row is replaced.
+- Attachment statements live in
+  [`email_attachments`](../email_attachments/AGENTS.md); message ingestion
+  writes them through `provider::insert_attachments` in its transaction.
 - Route new provider string columns through `email_types::parse::service_to_db`.
 - Backfill jobs, thread summaries, inbox state, SFS mappings: own families.
 - Quote and alias camelCase columns; check the migrations for real spelling.

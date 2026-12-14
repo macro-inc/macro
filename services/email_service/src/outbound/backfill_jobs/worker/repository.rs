@@ -42,7 +42,7 @@ impl BackfillRepository for PgBackfillWorker {
         link: Uuid,
         attachment: Uuid,
     ) -> Result<Option<String>, Self::Err> {
-        email_db_client::attachments::provider::get_document_id_by_att_id_and_link(
+        email_attachments_outbound::provider::get_document_id_by_att_id_and_link(
             &self.jobs.0,
             link,
             attachment,

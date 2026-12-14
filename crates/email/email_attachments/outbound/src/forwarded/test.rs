@@ -1,4 +1,4 @@
-use crate::attachments::forwarded::{
+use crate::forwarded::{
     delete_forwarded_attachment, fetch_forwarded_attachments_by_draft_id,
     fetch_forwarded_attachments_in_bulk, insert_forwarded_attachment,
 };
@@ -253,7 +253,7 @@ async fn fetch_forwarded_attachments_in_bulk_excludes_drafts_without_attachments
 async fn scheduled_draft_blocks_all_attachment_mutations_and_preserves_manifest(
     pool: Pool<Postgres>,
 ) -> Result<()> {
-    use crate::attachments::draft::{delete_draft_attachment, insert_draft_attachment};
+    use crate::draft::{delete_draft_attachment, insert_draft_attachment};
     let link = Uuid::parse_str("00000000-0000-0000-0000-000000000f01")?;
     let draft = Uuid::parse_str("00000000-0000-0000-0000-00000000f501")?;
     let original = Uuid::parse_str("00000000-0000-0000-0000-0000000fa001")?;

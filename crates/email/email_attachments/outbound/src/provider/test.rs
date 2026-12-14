@@ -1,4 +1,4 @@
-use crate::attachments::provider::{
+use crate::provider::{
     LinkedAttachmentDocument, ShownInlineBackfillRow, fetch_db_attachments_in_bulk,
     fill_missing_shown_inline, get_document_by_att_id, insert_attachments,
     shown_inline_backfill_page,
@@ -252,13 +252,8 @@ async fn insert_attachments_sets_then_clears_calendar_flag(pool: Pool<Postgres>)
         "text/calendar",
         "prov-ics-1",
     )];
-    crate::attachments::provider::insert_attachments(
-        &mut tx,
-        message_id,
-        &HashSet::new(),
-        &mut attachments,
-    )
-    .await?;
+    crate::provider::insert_attachments(&mut tx, message_id, &HashSet::new(), &mut attachments)
+        .await?;
     tx.commit().await?;
     assert!(fetch_calendar_flag(&pool, thread_id).await?);
 
@@ -269,13 +264,8 @@ async fn insert_attachments_sets_then_clears_calendar_flag(pool: Pool<Postgres>)
         "application/pdf",
         "prov-pdf-1",
     )];
-    crate::attachments::provider::insert_attachments(
-        &mut tx,
-        message_id,
-        &HashSet::new(),
-        &mut attachments,
-    )
-    .await?;
+    crate::provider::insert_attachments(&mut tx, message_id, &HashSet::new(), &mut attachments)
+        .await?;
     tx.commit().await?;
     assert!(!fetch_calendar_flag(&pool, thread_id).await?);
 
@@ -308,26 +298,16 @@ async fn insert_attachments_maintains_attachment_kind_flags(pool: Pool<Postgres>
         "application/pdf",
         "prov-pdf-1",
     )];
-    crate::attachments::provider::insert_attachments(
-        &mut tx,
-        message_id,
-        &HashSet::new(),
-        &mut attachments,
-    )
-    .await?;
+    crate::provider::insert_attachments(&mut tx, message_id, &HashSet::new(), &mut attachments)
+        .await?;
     tx.commit().await?;
     assert_eq!(kind_flags().await?, (true, false));
 
     // Re-sync with only an image: the PDF is orphan-deleted.
     let mut tx = pool.begin().await?;
     let mut attachments = vec![service_attachment("photo.jpg", "image/jpeg", "prov-jpg-1")];
-    crate::attachments::provider::insert_attachments(
-        &mut tx,
-        message_id,
-        &HashSet::new(),
-        &mut attachments,
-    )
-    .await?;
+    crate::provider::insert_attachments(&mut tx, message_id, &HashSet::new(), &mut attachments)
+        .await?;
     tx.commit().await?;
     assert_eq!(kind_flags().await?, (false, true));
 

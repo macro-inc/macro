@@ -1,9 +1,9 @@
 #[cfg(test)]
 pub(crate) mod test;
 
-use crate::attachments::provider;
 use crate::messages;
 use crate::messages::replying_to_id;
+use email_attachments_outbound::provider;
 use email_types::parse;
 use email_types::parse::service_to_db::addresses_from_message;
 

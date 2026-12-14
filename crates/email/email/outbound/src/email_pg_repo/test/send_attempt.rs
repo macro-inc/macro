@@ -452,12 +452,12 @@ async fn attachment_edits_cannot_change_accepted_snapshot(
         s3_key: "file".into(),
     };
     assert!(
-        email_db_client::attachments::draft::insert_draft_attachment(&pool, link(), attachment)
+        email_attachments_outbound::draft::insert_draft_attachment(&pool, link(), attachment)
             .await
             .is_err()
     );
     assert_eq!(
-        email_db_client::attachments::draft::get_total_attachments_size_by_draft_id(
+        email_attachments_outbound::draft::get_total_attachments_size_by_draft_id(
             &pool,
             link(),
             message()

@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod test;
+/// Upload claims and the reads behind importing attachments as documents.
 pub mod upload;
-pub mod upload_filters;
 
 use email_types::db::attachment;
 use email_types::parse::db_to_service::map_db_attachment_to_service;
@@ -422,22 +422,8 @@ pub async fn fetch_db_attachments_in_bulk(
     Ok(attachments_map)
 }
 
-// deletes all attachments of a given message
-#[tracing::instrument(skip(executor), err)]
-pub async fn delete_message_attachments<'e, E>(executor: E, message_id: Uuid) -> anyhow::Result<()>
-where
-    E: Executor<'e, Database = Postgres>,
-{
-    sqlx::query!(
-        r#"DELETE FROM email_attachments WHERE message_id = $1"#,
-        message_id
-    )
-    .execute(executor)
-    .await?;
-
-    Ok(())
-}
-
+/// The attachment `attachment_id` in `link_id`'s inbox, with its message's
+/// provider id, if both exist.
 #[tracing::instrument(skip(pool), err)]
 pub async fn fetch_attachment_by_id(
     pool: &PgPool,
@@ -484,77 +470,6 @@ pub async fn fetch_attachment_by_id(
         }
         None => Ok(None),
     }
-}
-
-#[tracing::instrument(skip(db), err)]
-pub async fn get_attachments_by_thread_ids(
-    db: &Pool<Postgres>,
-    thread_ids: &[Uuid],
-) -> anyhow::Result<HashMap<Uuid, Vec<service::attachment::Attachment>>> {
-    if thread_ids.is_empty() {
-        return Ok(HashMap::new());
-    }
-
-    // Query all attachments for messages in the provided threads
-    // Include thread_id in the result set
-    let attachments = sqlx::query!(
-        r#"
-        SELECT 
-            a.id,
-            a.message_id,
-            a.provider_attachment_id,
-            a.filename,
-            a.mime_type,
-            a.size_bytes,
-            a.content_id,
-            eas.sfs_id as "sfs_id?",
-            a.created_at, a.reference_url,
-            m.thread_id
-        FROM 
-            email_attachments a
-        JOIN
-            email_messages m ON a.message_id = m.id
-        LEFT JOIN
-            email_attachments_sfs eas ON a.id = eas.attachment_id
-        WHERE
-            m.thread_id = ANY($1)
-        ORDER BY 
-            a.created_at ASC
-        "#,
-        thread_ids
-    )
-    .fetch_all(db)
-    .await?;
-
-    // Group attachments by thread_id
-    let mut result: HashMap<Uuid, Vec<service::attachment::Attachment>> = HashMap::new();
-
-    for record in attachments {
-        // Construct db::attachment::Attachment from the query result
-        let db_attachment = db::attachment::Attachment {
-            id: record.id,
-            message_id: record.message_id,
-            provider_attachment_id: record.provider_attachment_id,
-            filename: record.filename,
-            mime_type: record.mime_type,
-            size_bytes: record.size_bytes,
-            content_id: record.content_id,
-            sfs_id: record.sfs_id,
-            created_at: record.created_at,
-            reference_url: record.reference_url,
-        };
-
-        // Map the db attachment to a service attachment
-        let service_attachment = map_db_attachment_to_service(db_attachment);
-
-        // Add to the result map
-        result
-            .entry(record.thread_id)
-            .or_default()
-            .push(service_attachment);
-    }
-
-    Ok(result)
 }
 
 /// Get document_id for email attachment if record exists

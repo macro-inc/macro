@@ -1,7 +1,7 @@
 use super::*;
 use crate::outbound::backfill_jobs::PgBackfillJobs;
 use email_api_client_core::models::{CalendarPart, RateLimitOrigin};
-use email_db_client::attachments::provider::upload::new_email_media_atts;
+use email_attachments_outbound::provider::upload::new_email_media_atts;
 use email_links_core::ports::GmailHistories;
 use email_types::service::attachment::{AttachmentUploadArgs, AttachmentUploadDestination};
 use email_types::service::link::UserProvider;
@@ -133,7 +133,7 @@ async fn inserting_into_a_concurrently_deleted_thread_is_retryable(pool: PgPool)
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../../crates/email/email_db_client/fixtures",
+        path = "../../../../../../crates/email/email_attachments/fixtures",
         scripts("upload_claim_tests")
     )
 )]
@@ -206,7 +206,7 @@ async fn a_refused_attachment_fetch_is_claimed_again_by_the_retry(
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../../crates/email/email_db_client/fixtures",
+        path = "../../../../../../crates/email/email_attachments/fixtures",
         scripts("upload_claim_tests")
     )
 )]

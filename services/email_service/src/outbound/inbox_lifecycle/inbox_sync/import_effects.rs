@@ -157,9 +157,7 @@ impl InboxSyncContacts for InboxSyncEffects {
     }
 }
 
-use email_db_client::attachments::provider::upload_filters::{
-    attachment_is_document, attachment_is_media,
-};
+use email_attachments_core::filters::{attachment_is_document, attachment_is_media};
 #[derive(Debug, Default, PartialEq, Eq)]
 struct AttachmentUploadEligibility {
     documents: bool,

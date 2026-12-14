@@ -81,13 +81,21 @@ pub async fn delete_forwarded_attachment(
 /// Provider download facts scoped to a draft, retaining the original inbox.
 #[derive(Debug, sqlx::FromRow)]
 pub struct ForwardedAttachmentForSend {
+    /// The inbox the forwarded message was received in.
     pub source_link_id: Uuid,
+    /// The forwarded provider attachment.
     pub attachment_id: Uuid,
+    /// The draft forwarding it.
     pub draft_id: Uuid,
+    /// The provider's id for the attachment, when it has one.
     pub provider_attachment_id: Option<String>,
+    /// The provider's id for the message the attachment came on.
     pub message_provider_id: String,
+    /// The attachment's file name.
     pub filename: Option<String>,
+    /// The attachment's MIME type.
     pub mime_type: Option<String>,
+    /// The attachment's size in bytes.
     pub size_bytes: Option<i64>,
 }
 

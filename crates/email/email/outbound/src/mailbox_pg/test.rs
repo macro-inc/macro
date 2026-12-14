@@ -1054,7 +1054,7 @@ async fn completed_import_rechecks_attachments_after_later_sent_correspondence(d
     repo.ingest(&incoming, received).await.unwrap();
     repo.complete_message(&incoming).await.unwrap();
     assert!(
-        email_db_client::attachments::provider::upload::new_email_document_atts(
+        email_attachments_outbound::provider::upload::new_email_document_atts(
             &db,
             link,
             "a-incoming"
@@ -1088,7 +1088,7 @@ async fn completed_import_rechecks_attachments_after_later_sent_correspondence(d
     let queued=sqlx::query!("SELECT generation,payload FROM email_projection_outbox WHERE link_id=$1 AND payload->>'kind'='attachment_recheck'",link).fetch_all(&db).await.unwrap();
     assert_eq!(queued.len(), 1);
     assert_eq!(queued[0].generation, 1);
-    let eligible = email_db_client::attachments::provider::upload::new_email_document_atts(
+    let eligible = email_attachments_outbound::provider::upload::new_email_document_atts(
         &db,
         link,
         "a-incoming",

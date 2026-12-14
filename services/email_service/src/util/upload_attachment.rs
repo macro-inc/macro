@@ -175,7 +175,7 @@ async fn upload_media_attachment(
         UploadAttachmentError::ParseError(format!("Failed to parse SFS ID as UUID: {}", e))
     })?;
 
-    email_db_client::attachments::sfs::insert_attachment_sfs(
+    email_attachments_outbound::sfs::insert_attachment_sfs(
         ctx.db,
         &AttachmentSfs {
             id: attachment_sfs_id,
@@ -267,7 +267,7 @@ async fn store_document_attachment(
 async fn fill_shown_inline(db: &sqlx::PgPool, attachment_id: Uuid) {
     let filled = async {
         let mut transaction = db.begin().await?;
-        email_db_client::attachments::provider::fill_missing_shown_inline(
+        email_attachments_outbound::provider::fill_missing_shown_inline(
             &mut transaction,
             &[attachment_id],
         )

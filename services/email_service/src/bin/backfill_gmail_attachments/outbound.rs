@@ -11,7 +11,7 @@ use base64::{
     engine::general_purpose::{STANDARD, URL_SAFE, URL_SAFE_NO_PAD},
 };
 use bytes::Bytes;
-use email_db_client::attachments::provider::upload_filters::{
+use email_attachments_core::filters::{
     ATTACHMENT_MIME_TYPE_FILTERS, ATTACHMENT_WHITELISTED_DOMAINS,
 };
 use email_links_core::ports::LinkReads;
@@ -397,7 +397,7 @@ impl PgAttachmentBackfillStore {
 impl AttachmentBackfillStore for PgAttachmentBackfillStore {
     #[expect(
         clippy::disallowed_methods,
-        reason = "ATTACHMENT_MIME_TYPE_FILTERS and ATTACHMENT_WHITELISTED_DOMAINS are shared compile-time SQL predicates with no email_db_client helper"
+        reason = "ATTACHMENT_MIME_TYPE_FILTERS and ATTACHMENT_WHITELISTED_DOMAINS are shared compile-time SQL predicates with no email_attachments_outbound helper"
     )]
     async fn fetch_pending_attachments(
         &self,
@@ -468,7 +468,7 @@ impl AttachmentBackfillStore for PgAttachmentBackfillStore {
         link_id: Uuid,
         attachment_db_id: Uuid,
     ) -> Result<bool, Report> {
-        email_db_client::attachments::provider::get_document_id_by_att_id_and_link(
+        email_attachments_outbound::provider::get_document_id_by_att_id_and_link(
             &self.pool,
             link_id,
             attachment_db_id,

@@ -127,7 +127,7 @@ impl InboxSyncAttachmentStore for PgInboxSync {
         link: Uuid,
         provider: &str,
     ) -> Result<Vec<AttachmentUploadMetadata>, Self::Err> {
-        let claimed = email_db_client::attachments::provider::upload::new_email_document_atts(
+        let claimed = email_attachments_outbound::provider::upload::new_email_document_atts(
             &self.0, link, provider,
         )
         .await?;
@@ -141,7 +141,7 @@ impl InboxSyncAttachmentStore for PgInboxSync {
         link: Uuid,
         provider: &str,
     ) -> Result<Vec<AttachmentUploadMetadata>, Self::Err> {
-        let claimed = email_db_client::attachments::provider::upload::new_email_media_atts(
+        let claimed = email_attachments_outbound::provider::upload::new_email_media_atts(
             &self.0, link, provider,
         )
         .await?;
@@ -159,7 +159,7 @@ impl InboxSyncAttachmentStore for PgInboxSync {
             .map_err(Into::into)
     }
     async fn release_attachment(&self, attachment: Uuid) -> Result<(), Self::Err> {
-        email_db_client::attachments::provider::upload::release_upload_claim(&self.0, attachment)
+        email_attachments_outbound::provider::upload::release_upload_claim(&self.0, attachment)
             .await
             .map_err(Into::into)
     }

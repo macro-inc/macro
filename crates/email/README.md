@@ -18,13 +18,16 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`email_api_client`](email_api_client/AGENTS.md) | Provider-neutral email contracts and the Gmail and Outlook adapters. |
 | [`email_api_client/core`](email_api_client/core/AGENTS.md) (package `email_api_client_core`) | Part of the Email feature: the provider-neutral half of email provider integrations. |
 | [`email_api_client/outbound`](email_api_client/outbound/AGENTS.md) (package `email_api_client_outbound`) | Part of the Email feature: the Gmail and Outlook (Microsoft Graph) adapters for the ports in `crates/email/email_api_client/core`, and the Redis admission gate every … |
+| [`email_attachments`](email_attachments/AGENTS.md) | Part of the Email feature: provider, draft and forwarded attachments, their upload claims, document links and SFS mappings. |
+| [`email_attachments/core`](email_attachments/core/) (package `email_attachments_core`) | Part of `email_attachments`: which attachments are imported as documents or media, and the SQL predicates built from the same lists. No I/O. |
+| [`email_attachments/outbound`](email_attachments/outbound/) (package `email_attachments_outbound`) | Part of `email_attachments`: the attachment statements, on a pool or the caller's connection. |
 | [`email_backfill`](email_backfill/AGENTS.md) | Part of the Email feature: backfill jobs, their initialization lease and their completion effects. |
 | [`email_backfill/core`](email_backfill/core/AGENTS.md) (package `email_backfill_core`) | Part of `email_backfill`: the `BackfillJobStore` port and the lease and completion rules. No I/O. |
 | [`email_backfill/outbound`](email_backfill/outbound/AGENTS.md) (package `email_backfill_outbound`) | Part of `email_backfill`: the Postgres job store. |
 | [`email_contacts`](email_contacts/AGENTS.md) | Part of the Email feature: the `email_contacts` and `email_message_recipients` tables — the contacts a message names, the provider's contact sync, and the contact … |
 | [`email_contacts/core`](email_contacts/core/) (package `email_contacts_core`) | Part of `email_contacts`: contact normalization, dedupe and read policy behind its ports. No I/O. |
 | [`email_contacts/outbound`](email_contacts/outbound/) (package `email_contacts_outbound`) | Part of `email_contacts`: the Postgres statements behind the core's ports and the contact reads. |
-| [`email_db_client`](email_db_client/AGENTS.md) | Part of the Email feature: SQLx access to MacroDB's email messages and attachments, plus legacy ingestion helpers still to move into per-table families. |
+| [`email_db_client`](email_db_client/AGENTS.md) | Part of the Email feature: SQLx access to MacroDB's email messages, plus legacy ingestion helpers still to move into per-table families. |
 | [`email_inbox_state`](email_inbox_state/AGENTS.md) | Part of the Email feature: per-inbox settings and contacts sync tokens. |
 | [`email_inbox_state/core`](email_inbox_state/core/AGENTS.md) (package `email_inbox_state_core`) | Part of `email_inbox_state`: the settings and sync token ports. No I/O. |
 | [`email_inbox_state/outbound`](email_inbox_state/outbound/AGENTS.md) (package `email_inbox_state_outbound`) | Part of `email_inbox_state`: the Postgres store. |

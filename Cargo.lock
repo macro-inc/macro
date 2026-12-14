@@ -11423,6 +11423,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "email_attachments_core"
+version = "0.1.0"
+dependencies = [
+ "workspace-hack",
+]
+
+[[package]]
+name = "email_attachments_outbound"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "email_attachments_core",
+ "email_threads_outbound",
+ "email_types",
+ "email_utils",
+ "macro_db_migrator",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "workspace-hack",
+]
+
+[[package]]
 name = "email_backfill_core"
 version = "0.1.0"
 dependencies = [
@@ -11548,6 +11573,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "chrono",
+ "email_attachments_outbound",
  "email_contacts_outbound",
  "email_labels_core",
  "email_labels_outbound",
@@ -11854,6 +11880,7 @@ dependencies = [
  "either",
  "email_api_client_core",
  "email_api_client_outbound",
+ "email_attachments_outbound",
  "email_contacts_outbound",
  "email_core",
  "email_db_client",
@@ -12057,6 +12084,8 @@ dependencies = [
  "ego-tree",
  "email_api_client_core",
  "email_api_client_outbound",
+ "email_attachments_core",
+ "email_attachments_outbound",
  "email_backfill_core",
  "email_backfill_outbound",
  "email_contacts_outbound",

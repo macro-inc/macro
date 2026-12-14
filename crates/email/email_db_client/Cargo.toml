@@ -7,6 +7,7 @@ version = "0.1.0"
 [dependencies]
 anyhow = { workspace = true }
 chrono = { workspace = true }
+email_attachments_outbound = { workspace = true }
 email_contacts_outbound = { workspace = true }
 email_threads_outbound = { workspace = true }
 email_utils = { workspace = true }

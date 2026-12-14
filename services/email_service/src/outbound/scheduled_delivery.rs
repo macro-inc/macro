@@ -484,7 +484,7 @@ where
         .await?;
         apply_sent_ids(&mut message, ids);
         // Reconciliation loads cleanup metadata only, never attachment bytes.
-        let attachments = email_db_client::attachments::draft::fetch_draft_attachments_by_draft_id(
+        let attachments = email_attachments_outbound::draft::fetch_draft_attachments_by_draft_id(
             &self.db,
             claim.link.id,
             claim.delivery.schedule.message_id,

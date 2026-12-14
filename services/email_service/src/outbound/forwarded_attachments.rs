@@ -45,7 +45,7 @@ impl ForwardedAttachmentRepo for PgForwardedAttachmentRepo {
         attachment_id: Uuid,
     ) -> Result<Option<(Uuid, MessageAttachment)>, Self::Err> {
         let Some((_, source_link_id)) =
-            email_db_client::attachments::provider::get_thread_id_for_attachment(
+            email_attachments_outbound::provider::get_thread_id_for_attachment(
                 &self.0,
                 attachment_id,
             )
@@ -54,7 +54,7 @@ impl ForwardedAttachmentRepo for PgForwardedAttachmentRepo {
             return Ok(None);
         };
         Ok(
-            email_db_client::attachments::provider::fetch_attachment_by_id(
+            email_attachments_outbound::provider::fetch_attachment_by_id(
                 &self.0,
                 attachment_id,
                 source_link_id,
@@ -86,7 +86,7 @@ impl ForwardedAttachmentRepo for PgForwardedAttachmentRepo {
         attachment_id: Uuid,
     ) -> Result<(), Self::Err> {
         Ok(
-            email_db_client::attachments::forwarded::insert_forwarded_attachment(
+            email_attachments_outbound::forwarded::insert_forwarded_attachment(
                 &self.0,
                 link_id,
                 draft_id,
@@ -103,7 +103,7 @@ impl ForwardedAttachmentRepo for PgForwardedAttachmentRepo {
         draft_id: Uuid,
     ) -> Result<Vec<ForwardedAttachmentSource>, Self::Err> {
         Ok(
-            email_db_client::attachments::forwarded::fetch_forwarded_attachments_by_draft_id(
+            email_attachments_outbound::forwarded::fetch_forwarded_attachments_by_draft_id(
                 &self.0, link_id, draft_id,
             )
             .await?

@@ -19,9 +19,7 @@ use std::{
 };
 
 use clap::Parser as _;
-use email_db_client::attachments::provider::{
-    fill_missing_shown_inline, shown_inline_backfill_page,
-};
+use email_attachments_outbound::provider::{fill_missing_shown_inline, shown_inline_backfill_page};
 use rootcause::{Report, report};
 use sqlx::PgPool;
 use tracing_subscriber::util::SubscriberInitExt as _;

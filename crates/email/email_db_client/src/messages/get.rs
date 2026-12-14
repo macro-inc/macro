@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::{attachments, messages};
+use crate::messages;
 use email_labels_core::reads::LabelReads;
 use email_labels_core::statements::LabelStatements;
 use email_labels_outbound::{PgLabelCatalog, PgLabelState};
@@ -521,9 +521,18 @@ pub async fn convert_db_messages_to_service_concurrent(
         },
         messages::scheduled::get::fetch_scheduled_messages_in_bulk(pool, &message_ids),
         labels.message_labels_in_bulk(&message_ids),
-        attachments::provider::fetch_db_attachments_in_bulk(pool, &message_ids_with_attachments),
-        attachments::draft::fetch_db_draft_attachments_in_bulk(pool, &draft_message_ids),
-        attachments::forwarded::fetch_forwarded_attachments_in_bulk(pool, &draft_message_ids),
+        email_attachments_outbound::provider::fetch_db_attachments_in_bulk(
+            pool,
+            &message_ids_with_attachments
+        ),
+        email_attachments_outbound::draft::fetch_db_draft_attachments_in_bulk(
+            pool,
+            &draft_message_ids
+        ),
+        email_attachments_outbound::forwarded::fetch_forwarded_attachments_in_bulk(
+            pool,
+            &draft_message_ids
+        ),
     )?;
 
     // Build service messages concurrently by looking up data from the hashmaps

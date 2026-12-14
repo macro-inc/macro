@@ -2,7 +2,7 @@
 
 use crate::outbound::inbox_source::inbox_provider;
 use chrono::{DateTime, Utc};
-use email_db_client::attachments::provider::upload::ClaimedAttachment;
+use email_attachments_outbound::provider::upload::ClaimedAttachment;
 use email_types::{
     api::refresh::RefreshEmailEvent,
     service::{
@@ -324,13 +324,13 @@ where
         .execute(&self.db)
         .await
         .map_err(|error| database_failed(&error, Some(&error)))?;
-        let documents = email_db_client::attachments::provider::upload::new_email_document_atts(
+        let documents = email_attachments_outbound::provider::upload::new_email_document_atts(
             &self.db,
             mailbox.link_id,
             provider_id,
         )
         .await;
-        let media = email_db_client::attachments::provider::upload::new_email_media_atts(
+        let media = email_attachments_outbound::provider::upload::new_email_media_atts(
             &self.db,
             mailbox.link_id,
             provider_id,
@@ -446,7 +446,7 @@ where
         if let Some(error) = claim_error {
             return Err(error);
         }
-        let pending = email_db_client::attachments::provider::upload::oldest_pending_upload_claim(
+        let pending = email_attachments_outbound::provider::upload::oldest_pending_upload_claim(
             &self.db,
             current.message.db_id,
         )

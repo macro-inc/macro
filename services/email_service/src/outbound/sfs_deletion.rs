@@ -17,7 +17,7 @@ pub struct PgSfsDeletion(pub PgPool);
 
 impl SfsDeletionRepository for PgSfsDeletion {
     async fn delete_attachment(&self, db_id: Uuid) -> anyhow::Result<()> {
-        email_db_client::attachments::sfs::delete_attachment_sfs(&self.0, db_id).await
+        email_attachments_outbound::sfs::delete_attachment_sfs(&self.0, db_id).await
     }
 }
 

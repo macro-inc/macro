@@ -1,8 +1,8 @@
-use crate::attachments::provider::upload_filters::{
+use chrono::{DateTime, Utc};
+use email_attachments_core::filters::{
     ATTACHMENT_MIME_TYPE_FILTERS, ATTACHMENT_MIME_TYPE_FILTERS_WITH_MEDIA,
     ATTACHMENT_WHITELISTED_DOMAINS, DOCUMENT_MIME_TYPES, OCTET_STREAM_DOCUMENT_EXTENSIONS,
 };
-use chrono::{DateTime, Utc};
 use email_types::service::attachment::AttachmentUploadMetadata;
 use sqlx::types::Uuid;
 use sqlx::{Pool, Postgres, Row};
@@ -703,7 +703,9 @@ pub async fn release_upload_claim(db: &Pool<Postgres>, attachment_id: Uuid) -> a
 /// An attachment whose upload is claimed but has no document or SFS file yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PendingUploadClaim {
+    /// The claimed attachment.
     pub attachment_id: Uuid,
+    /// How long ago the claim was set, in seconds.
     pub claim_age_seconds: i64,
 }
 
@@ -739,6 +741,7 @@ pub async fn oldest_pending_upload_claim(
     Ok(claim)
 }
 
+/// The upload facts of the attachment `attachment_id`, if it exists.
 pub async fn fetch_attachment_upload_metadata_by_id(
     db: &Pool<Postgres>,
     attachment_id: Uuid,
@@ -771,10 +774,10 @@ pub async fn fetch_attachment_upload_metadata_by_id(
     Ok(row)
 }
 
-/// Helper function to map a database row to AttachmentUploadMetadata
 /// An attachment a claiming query took, with the claim it set.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClaimedAttachment {
+    /// The attachment's upload facts.
     pub metadata: AttachmentUploadMetadata,
     /// The `upload_claimed_at` the claim set. A write that must apply only
     /// while this claim holds compares the column with it.

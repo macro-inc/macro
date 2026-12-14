@@ -139,7 +139,7 @@ impl AttachmentMetadata {
         approved: Option<&ApprovedAttachments>,
     ) -> anyhow::Result<Self> {
         let (uploaded, forwarded) = tokio::try_join!(
-            email_db_client::attachments::draft::fetch_draft_attachments_by_draft_id(
+            email_attachments_outbound::draft::fetch_draft_attachments_by_draft_id(
                 db, link_id, message_id,
             ),
             async {

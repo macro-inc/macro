@@ -136,6 +136,8 @@ ego-tree = { workspace = true }
 entity_access_outbound = { workspace = true, default-features = true }
 email_api_client_core = { workspace = true  }
 email_api_client_outbound = { workspace = true, features = ["outbound-gmail", "outbound-outlook", "microsoft-gate"] }
+email_attachments_core = { workspace = true }
+email_attachments_outbound = { workspace = true }
 email_backfill_core = { workspace = true }
 email_backfill_outbound = { workspace = true }
 email_contacts_outbound = { workspace = true }

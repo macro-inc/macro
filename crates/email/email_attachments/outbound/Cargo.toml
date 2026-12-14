@@ -1,0 +1,21 @@
+[package]
+edition = "2024"
+name = "email_attachments_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+anyhow = { workspace = true }
+chrono = { workspace = true }
+email_attachments_core = { workspace = true }
+email_threads_outbound = { workspace = true }
+email_types = { workspace = true }
+email_utils = { workspace = true }
+sqlx = { workspace = true }
+tracing = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+
+[dev-dependencies]
+macro_db_migrator = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
