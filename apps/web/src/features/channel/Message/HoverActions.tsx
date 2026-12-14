@@ -1,17 +1,14 @@
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
-import {
-  autoUpdate,
-  computePosition,
-  flip,
-  offset,
-  shift,
-  size,
-} from '@floating-ui/dom';
+import { autoUpdate, computePosition } from '@floating-ui/dom';
 import { cn } from '@ui';
 import { type JSX, onCleanup, onMount } from 'solid-js';
+import {
+  type HoverActionsPlacement,
+  hoverActionsMiddleware,
+  VIEWPORT_PADDING,
+} from './hover-actions-position';
 
-const VIEWPORT_PADDING = 8;
 const ROW_INSET = 16;
 
 type HoverActionsProps = {
@@ -23,10 +20,12 @@ type HoverActionsProps = {
   /**
    * 'straddle' (default) centers the toolbar on the row's top edge — fine
    * for header rows, whose right side is empty. 'above' places it fully
-   * above the row so it never covers the row's own content — needed for
-   * grouped rows, where text starts at the very top.
+   * above the row so it doesn't cover the row's own content — needed for
+   * grouped rows, where text starts at the very top. Either way, while the
+   * row's top is scrolled out of the list the toolbar slides down onto the
+   * row (never past it; see `hover-actions-position.ts`).
    */
-  position?: 'straddle' | 'above';
+  position?: HoverActionsPlacement;
 };
 
 export function HoverActions(props: HoverActionsProps) {
@@ -58,25 +57,13 @@ export function HoverActions(props: HoverActionsProps) {
       const current = ++revision;
       const position = await computePosition(row, toolbar, {
         placement: 'top-end',
-        middleware: [
-          offset(() =>
-            props.position === 'above' ? 0 : -toolbar.offsetHeight / 2
-          ),
-          flip({ boundary: viewport, padding: VIEWPORT_PADDING }),
-          shift({
-            boundary: viewport,
-            padding: VIEWPORT_PADDING,
-            crossAxis: true,
-          }),
-          size({
-            boundary: viewport,
-            padding: VIEWPORT_PADDING,
-            apply({ availableWidth, elements }) {
-              if (current !== revision) return;
-              elements.floating.style.maxWidth = `${Math.max(0, availableWidth)}px`;
-            },
-          }),
-        ],
+        middleware: hoverActionsMiddleware(
+          props.position ?? 'straddle',
+          viewport,
+          (width) => {
+            if (current === revision) toolbar.style.maxWidth = `${width}px`;
+          }
+        ),
       });
       if (current !== revision) return;
       Object.assign(toolbar.style, {

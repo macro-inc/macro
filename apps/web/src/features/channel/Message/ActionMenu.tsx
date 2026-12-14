@@ -548,7 +548,8 @@ function ActionMenuContent(props: ActionMenuProps) {
               queueMicrotask(fitToolbar);
             }}
             // Grouped rows (the ones carrying the toolbar timestamp) have text at
-            // the very top; float the toolbar fully above so it never covers it.
+            // the very top; float the toolbar fully above so it doesn't cover it
+            // while the row's top is in view.
             position={props.showTimestamp ? 'above' : 'straddle'}
           >
             <Toolbar
