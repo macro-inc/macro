@@ -2,6 +2,7 @@ import { openChatWithInput } from '@app/features/chat/ChatWithAgentButton';
 import {
   appConnectorKey,
   connectConnector,
+  useConnectorCatalogAppsQuery,
   useConnectors,
 } from '@queries/connectors';
 import { createMemo, type JSX } from 'solid-js';
@@ -36,6 +37,15 @@ const PRODUCTION_CONTEXT: ConnectorImportContext = {
       importable,
       ready: connectors.ready,
     };
+  },
+  createCatalog() {
+    const catalogApps = useConnectorCatalogAppsQuery();
+    return () => ({
+      loaded: catalogApps.isSuccess,
+      available: (appSlug) =>
+        catalogApps.isSuccess &&
+        catalogApps.data.get(appSlug)?.availability === 'available',
+    });
   },
   connect: async (app, container) =>
     await connectConnector({ key: appConnectorKey(app.appSlug), container }),

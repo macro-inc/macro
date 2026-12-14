@@ -334,6 +334,33 @@ export function offeredCategory(
   };
 }
 
+/** What the connectors catalog offers to connect now. */
+export type CatalogOffer = {
+  /** False until the catalog has loaded, or when it failed to. */
+  loaded: boolean;
+  /** Whether the catalog lists `appSlug` as connectable now. */
+  available(appSlug: string): boolean;
+};
+
+/**
+ * The providers a user can act on: those the catalog offers to connect, plus
+ * any they already hold an importable connection to. A hardcoded row the
+ * catalog stopped serving (an integration pulled for review) would only fail
+ * on Connect. Until the catalog has loaded nothing is known, so every row
+ * stays.
+ */
+export function servedProviders(
+  providers: readonly ImportProvider[],
+  catalog: CatalogOffer,
+  importable: ReadonlySet<string>
+): ImportProvider[] {
+  if (!catalog.loaded) return [...providers];
+  return providers.filter(
+    (provider) =>
+      catalog.available(provider.appSlug) || importable.has(provider.appSlug)
+  );
+}
+
 /** Where Macro can import an app's data from, if it can. */
 export function importSourceFor(
   appSlug: string,
