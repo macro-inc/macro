@@ -17,6 +17,9 @@ import callsGuidance from '../capabilities/calls/guidance.md' with {
 import captchaGuidance from '../capabilities/captcha/guidance.md' with {
   type: 'text',
 };
+import flowsGuidance from '../capabilities/flows/guidance.md' with {
+  type: 'text',
+};
 import mailboxGuidance from '../capabilities/mailbox/guidance.md' with {
   type: 'text',
 };
@@ -53,6 +56,7 @@ const before = [
   browserGuidance,
   captchaGuidance,
   secretsGuidance,
+  flowsGuidance,
   accountManagerGuidance,
   mailboxGuidance,
   mcpGuidance,

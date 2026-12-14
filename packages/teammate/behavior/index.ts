@@ -44,6 +44,12 @@ import { type ChatContext, chatContext } from './capabilities/chat/context.ts';
 import { chatCapabilities } from './capabilities/chat/index.ts';
 import { credentialsContext } from './capabilities/credentials/context.ts';
 import { credentialsCapabilities } from './capabilities/credentials/index.ts';
+import {
+  type FlowsContext,
+  flowsContext,
+} from './capabilities/flows/context.ts';
+import { flowsCapabilities } from './capabilities/flows/index.ts';
+import { showFlows } from './capabilities/flows/section.ts';
 import { gitCapabilities } from './capabilities/git/index.ts';
 import { committer } from './capabilities/heartbeat/committer.ts';
 import { logs } from './capabilities/heartbeat/config.ts';
@@ -371,6 +377,12 @@ export const assistant = (
     (input) => readSecret({ ...base, ...secrets.decorations }, input)
   );
   const captcha = captchaContext(base, browser.decorations.browser, sideRun);
+  // Flows run in this process: their vault items and cookie jars stay here.
+  const flows = flowsContext(base, {
+    secrets: { ...base, ...secrets.decorations },
+    work: later.decorations.work,
+    browser: browser.decorations.browser,
+  });
   const credentials = credentialsContext(base);
   const credentialsEvents = credentialsSources(credentials.decorations);
   const accountManager = accountManagerContext(base);
@@ -567,6 +579,8 @@ export const assistant = (
     .use(browserCapabilities)
     .use(captcha)
     .use(captchaCapabilities)
+    .use(flows)
+    .use(flowsCapabilities)
     .use(screen)
     .use(screenEvents)
     .use(screenHandlers(screenEvents))
@@ -627,7 +641,8 @@ export const assistant = (
           SkillsContext &
           SteerNeeds &
           AboutNeeds &
-          SettingsContext
+          SettingsContext &
+          FlowsContext
       >([
         showIdentity,
         showAbout,
@@ -637,6 +652,7 @@ export const assistant = (
         noteAccess,
         noteApprovals,
         showSkills,
+        showFlows,
       ])
     );
   // Each skill is in the catalog by its full name, for describe; the

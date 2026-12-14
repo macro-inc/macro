@@ -16,6 +16,8 @@ import {
   replyPrompt,
   rescueTask,
 } from '../../capabilities/chat/prompt.ts';
+import { flowsModule } from '../../capabilities/flows/index.ts';
+import { optimizeBrief, parkedTask } from '../../capabilities/flows/prompts.ts';
 import {
   lateLine,
   lateRequest,
@@ -543,6 +545,28 @@ test('the charter is the base, then the principles, then the standing instructio
     text.indexOf('MY-PRINCIPLES-TEXT')
   );
   expect(text.endsWith('MY-STANDING-TEXT')).toBe(true);
+});
+
+test('flows: an optimize pass, a parked flow, and the module docs', () => {
+  expect(
+    optimizeBrief({
+      name: 'open-invoices',
+      goal: 'List the open invoices',
+      records: '/agent/state/private/flows/open-invoices',
+      current: 'version 2',
+      optimizeId: 'optimize-1',
+    })
+  ).toMatchSnapshot('optimize');
+  for (const reason of ['human-sign-in', 'repairs-failed'] as const)
+    expect(
+      parkedTask({
+        flow: 'open-invoices',
+        goal: 'List the open invoices',
+        version: 2,
+        reason,
+      })
+    ).toMatchSnapshot(`parked: ${reason}`);
+  expect(flowsModule.docs).toMatchSnapshot('docs');
 });
 
 test('fill', () => {

@@ -1,0 +1,10 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`the wake lists the flows, and says which are parked 1`] = `
+"## Your flows
+
+Errands you have as flows: run them with \`runFlow\` instead of doing them by hand.
+
+- \`open-invoices\`: List the open invoices
+- \`ads-status\`: List the open invoices (parked: do it by hand)"
+`;
