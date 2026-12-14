@@ -83,8 +83,10 @@ const evaluationReasons = new Set([
   '01a25289-9e72-7599-97ab-3345c6556842',
   '01a25289-9e72-7599-97ab-372e5656ff3b',
   '01a25289-9e72-7599-97ab-3abd9977b800',
+  '01a25289-9e72-7599-97ab-41b4201f6680', // Just exploring
 ]);
 const evaluationSizes = new Set([
+  '01a25284-06a2-72dc-a346-2ea3f47a2d78', // 2–4
   '01a25284-06a2-72dc-a346-30d2addb8c2c',
   '01a25284-06a2-72dc-a346-3435f2ffcae7',
   '01a25284-06a2-72dc-a346-38d6b3818bae',

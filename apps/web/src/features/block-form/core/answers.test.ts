@@ -25,41 +25,66 @@ const DIET = 'column-diet';
 const CONTRACTOR = 'option-contractor';
 const EMPLOYEE = 'option-employee';
 
-it('offers demo booking for qualifying work email and falls back to review', async () => {
-  const answers: SubmittedAnswer[] = [
-    {
-      question: '01a25289-ca76-744c-aa09-b215b74c810e',
-      value: {
-        type: 'options',
-        value: [{ id: '01a25289-9e72-7599-97ab-3345c6556842' }],
+describe('demo booking eligibility', () => {
+  const evaluation = '01a25289-9e72-7599-97ab-3345c6556842';
+  const exploring = '01a25289-9e72-7599-97ab-41b4201f6680';
+  const support = '01a25289-9e72-7599-97ab-3f83fe53a812';
+  const solo = '01a25284-06a2-72dc-a346-2a01385d7d06';
+  const twoToFour = '01a25284-06a2-72dc-a346-2ea3f47a2d78';
+  const fiveToTen = '01a25284-06a2-72dc-a346-30d2addb8c2c';
+
+  function request(
+    reason: string,
+    size: string,
+    email = 'guest@demo.test'
+  ): SubmittedAnswer[] {
+    return [
+      {
+        question: '01a25289-ca76-744c-aa09-b215b74c810e',
+        value: { type: 'options', value: [{ id: reason }] },
       },
-    },
-    {
-      question: '01a25284-076d-7778-ac4e-dec1b91de390',
-      value: {
-        type: 'options',
-        value: [{ id: '01a25284-06a2-72dc-a346-30d2addb8c2c' }],
+      {
+        question: '01a25284-076d-7778-ac4e-dec1b91de390',
+        value: { type: 'options', value: [{ id: size }] },
       },
-    },
-    {
-      question: DEMO_WORK_EMAIL_QUESTION_ID,
-      value: { type: 'text', value: 'guest@demo.test' },
-    },
-  ];
+      {
+        question: DEMO_WORK_EMAIL_QUESTION_ID,
+        value: { type: 'text', value: email },
+      },
+    ];
+  }
+
   const reachable = async () =>
     Response.json({
       Status: 0,
       Answer: [{ type: 15, data: '10 mx.demo.test.' }],
     });
 
-  expect(await qualifiesForDemo(answers, reachable)).toBe(true);
-  expect(await qualifiesForDemo(answers.slice(1), reachable)).toBe(false);
-  expect(
-    await qualifiesForDemo(
-      answers,
-      async () => new Response(null, { status: 503 })
-    )
-  ).toBe(false);
+  it.each([
+    ['an evaluating team of 2–4', request(evaluation, twoToFour)],
+    ['an evaluating team of 5–10', request(evaluation, fiveToTen)],
+    ['an exploring team of 2–4', request(exploring, twoToFour)],
+    ['an exploring team of 5–10', request(exploring, fiveToTen)],
+  ])('offers a calendar to %s', async (_, answers) => {
+    expect(await qualifiesForDemo(answers, reachable)).toBe(true);
+  });
+
+  it.each([
+    ['a solo evaluation', request(evaluation, solo)],
+    ['a solo explorer', request(exploring, solo)],
+    ['a support request', request(support, fiveToTen)],
+    ['a missing reason', request(evaluation, twoToFour).slice(1)],
+    ['a blocked domain', request(exploring, twoToFour, 'user@example.com')],
+  ])('keeps %s in review', async (_, answers) => {
+    expect(await qualifiesForDemo(answers, reachable)).toBe(false);
+  });
+
+  it('falls back to review when the mail server lookup fails', async () => {
+    const unavailable = async () => new Response(null, { status: 503 });
+    expect(
+      await qualifiesForDemo(request(exploring, twoToFour), unavailable)
+    ).toBe(false);
+  });
 });
 
 const layout: FormLayout = {
