@@ -388,7 +388,7 @@ export function CreateContactModal(props: {
                     <input
                       aria-label={t('crm.email')}
                       type="email"
-                      placeholder={t('crm.contactEmailOptional')}
+                      placeholder={t('crm.email')}
                       autocomplete="off"
                       spellcheck={false}
                       data-1p-ignore

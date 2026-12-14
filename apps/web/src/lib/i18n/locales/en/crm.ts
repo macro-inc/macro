@@ -338,7 +338,6 @@ export default {
   // The New contact and New company dialogs.
   newContact: 'New contact',
   contactName: 'Contact name',
-  contactEmailOptional: 'Email, like jane@example.com',
   contactNameRequired: 'Enter a name',
   contactNameTooLong: {
     one: 'Use a name of {{count}} character or fewer',
@@ -355,7 +354,6 @@ export default {
   newCompany: 'New company',
   companyName: 'Company name',
   companyNameRequired: 'Enter a company name',
-  companyDomainOptional: 'Domain, like acme.com',
   companyDomainHint: 'Enter a valid domain like acme.com',
   companyDomainLinksEmail: 'Emails from this domain link to the company',
   companyAddContactsByEmail: 'Add contacts to the company by email',

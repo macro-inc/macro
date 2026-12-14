@@ -212,7 +212,7 @@ export function CreateCompanyModal(props: {
                   />
                   <input
                     aria-label={t('crm.domain')}
-                    placeholder={t('crm.companyDomainOptional')}
+                    placeholder={t('crm.domain')}
                     autocomplete="off"
                     spellcheck={false}
                     data-1p-ignore
