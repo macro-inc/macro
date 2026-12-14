@@ -65,7 +65,9 @@
   a span error and logs at DEBUG. The span sets `operation.name` because
   Datadog files a client span with an HTTP method as `http.client.request`,
   and its `url.template` comes from `outlook/route.rs`, which keeps only
-  known Graph path words so ids and user-chosen names never reach it. Record
+  known Graph path words so ids and user-chosen names never reach it.
+  Requests to an attachment upload session's preauthorized URL record
+  `/{upload_session}`: that URL names the user and carries a credential. Record
   numeric fields as `i64`; unsigned values reach the collector as strings.
 - Graph reads `$top` on a delta request as a cap on the whole round, not a
   page size: it stops at that many items and returns the deltaLink, so the

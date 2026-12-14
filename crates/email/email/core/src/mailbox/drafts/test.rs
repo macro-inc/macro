@@ -1229,6 +1229,45 @@ async fn a_failed_draft_is_logged_with_its_mailbox_message_and_attempts() {
 }
 
 #[tokio::test]
+async fn a_provider_refusal_is_logged_with_what_the_provider_answered() {
+    let telemetry = crate::telemetry_capture::Telemetry::default();
+    let _guard = telemetry.install();
+    let fail = || async {
+        let h = harness(Some(DraftStage::Ready));
+        h.0.lock().unwrap().read_error = Some(EmailApiError::Permanent {
+            message: "Microsoft Graph returned HTTP 405 (ErrorInvalidRequest)".into(),
+        });
+        service(&h).execute_once().await.unwrap();
+        let state = h.0.lock().unwrap();
+        assert!(matches!(state.failure, Some(DraftFailure::Invalid)));
+        state.lease.clone()
+    };
+    // The other tests here reach the same callsites as this one installs its
+    // subscriber, and can cache them as disabled. Once this thread has reached
+    // them too, recomputing covers every one.
+    fail().await;
+    tracing::callsite::rebuild_interest_cache();
+    let lease = fail().await;
+
+    let link_id = lease.mailbox.link_id.to_string();
+    let answered =
+        "permanent email provider failure: Microsoft Graph returned HTTP 405 (ErrorInvalidRequest)";
+    let events = telemetry.events("outlook draft failed");
+    let event = events.iter().find(|(_, event)| event["link_id"] == link_id);
+    let Some((_, event)) = event else {
+        panic!("expected the failure to be logged, got {events:?}");
+    };
+    assert_eq!(event["code"], "invalid_content");
+    assert_eq!(event["provider_error"], answered);
+    let spans = telemetry.spans("outlook.draft.step");
+    let span = spans.iter().find(|span| span["mailbox.link_id"] == link_id);
+    let Some(span) = span else {
+        panic!("expected the step's span, got {spans:?}");
+    };
+    assert_eq!(span["draft.provider_error"], answered);
+}
+
+#[tokio::test]
 async fn an_edit_found_at_inspection_names_the_fields_that_changed() {
     let h = harness(Some(DraftStage::Inspect));
     edit(&h, "remote-edit");

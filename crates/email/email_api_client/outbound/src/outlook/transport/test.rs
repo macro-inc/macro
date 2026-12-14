@@ -27,7 +27,11 @@ impl Visit for Fields {
 
 type SpanRecord = (&'static str, HashMap<&'static str, String>);
 
-/// Every closed span's name and the last value recorded for each field.
+/// What every event is filed under among the spans.
+const EVENT: &str = "event";
+
+/// Every closed span's name and the last value recorded for each field, and
+/// every event's fields under [`EVENT`].
 #[derive(Clone, Default)]
 pub(in crate::outlook) struct Spans(Arc<Mutex<Vec<SpanRecord>>>);
 
@@ -38,6 +42,18 @@ impl Spans {
             .iter()
             .filter(|(span, _)| *span == name)
             .map(|(_, fields)| fields.clone())
+            .collect()
+    }
+
+    /// The fields of every event logged with `message`.
+    pub(in crate::outlook) fn events(&self, message: &str) -> Vec<HashMap<&'static str, String>> {
+        self.named(EVENT)
+            .into_iter()
+            .filter(|fields| {
+                fields
+                    .get("message")
+                    .is_some_and(|logged| logged == message)
+            })
             .collect()
     }
 }
@@ -56,6 +72,11 @@ impl<S: tracing::Subscriber + for<'a> LookupSpan<'a>> tracing_subscriber::Layer<
         {
             values.record(fields);
         }
+    }
+    fn on_event(&self, event: &tracing::Event<'_>, _: Context<'_, S>) {
+        let mut fields = Fields::default();
+        event.record(&mut fields);
+        self.0.lock().unwrap().push((EVENT, fields.0));
     }
     fn on_close(&self, id: Id, ctx: Context<'_, S>) {
         if let Some(span) = ctx.span(&id) {

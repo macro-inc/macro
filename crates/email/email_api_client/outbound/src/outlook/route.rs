@@ -3,6 +3,10 @@
 #[cfg(test)]
 mod test;
 
+/// Every request to an attachment upload session's preauthorized URL, which
+/// Graph hands out on another API root.
+pub(super) const UPLOAD_SESSION: &str = "/{upload_session}";
+
 /// Graph path words kept in a template. Every other segment is an id or a
 /// user-chosen name, such as a category, and becomes `{id}`.
 const GRAPH_PATH_WORDS: &[&str] = &[

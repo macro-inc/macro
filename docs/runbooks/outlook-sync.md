@@ -328,14 +328,18 @@ a refresh that works clears it. A disconnect or a replacing grant still revokes.
 ## Drafts that stop
 
 A draft step that gives up logs `email_send.draft_failed` (WARN) with `link_id`,
-`message_id`, the waiting `attempt_ids`, `code`, `stage`, and for a conflict
-`change` and `changed_fields`. `change=content` means the content Graph returns
+`message_id`, the waiting `attempt_ids`, `code`, `stage`, for a conflict
+`change` and `changed_fields`, and for a provider refusal `provider_error`: what
+Microsoft answered, such as `Microsoft Graph returned HTTP 400
+(ErrorInvalidRequest)`, never its message. `change=content` means the content Graph returns
 (raw, before Macro's sanitizer) differs from the last one Macro read or wrote, in
 the fields `changed_fields` names (`body`, `subject`, `toRecipients`, …);
 `change=unknown` means nothing was recorded to compare. A send admitted onto a
 draft that already stopped logs `email_send.admitted_stopped`. Every step is an
-`outlook.draft.step` span (`@draft.stage`, `@draft.error_code`) whose children
-are its Graph requests.
+`outlook.draft.step` span (`@draft.stage`, `@draft.error_code`,
+`@draft.provider_error`) whose children are its Graph requests, including those
+to a file's upload session (`@url.template:/{upload_session}`, never the URL,
+which carries a credential).
 
 A moved version goes on only when the content Macro last read or wrote is
 recorded and Graph still returns it: the step logs

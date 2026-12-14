@@ -490,7 +490,7 @@ impl MailboxDraftClient for OutlookApiClientRepository {
         url: &UploadUrl,
     ) -> Result<AttachmentUploadSession, EmailApiError> {
         let response = self
-            .gated_request(self.client.get(self.upload_url(url)?))
+            .upload_request(self.client.get(self.upload_url(url)?), Method::GET)
             .await?;
         let value = read_json(response).await?;
         self.upload_checkpoint(value, Some(url))
@@ -527,7 +527,7 @@ impl MailboxDraftClient for OutlookApiClientRepository {
                 format!("bytes {offset}-{}/{total}", end - 1),
             )
             .body(bytes.to_vec());
-        let response = self.gated_request(request).await?;
+        let response = self.upload_request(request, Method::PUT).await?;
         if response.status() == StatusCode::CREATED {
             return Ok(UploadProgress::Complete);
         }
@@ -630,8 +630,15 @@ async fn written_json<T: serde::de::DeserializeOwned>(
     read_json(response).await.map_err(uncertain_write)
 }
 
-fn uncertain_write(_: EmailApiError) -> EmailApiError {
+/// The write may have happened, so it is returned as Transient for the caller
+/// to confirm before writing again, with the sanitized reason its response
+/// could not be read.
+fn uncertain_write(error: EmailApiError) -> EmailApiError {
+    let reason = match error {
+        EmailApiError::Permanent { message } | EmailApiError::Transient { message } => message,
+        other => other.to_string(),
+    };
     EmailApiError::Transient {
-        message: "Microsoft write response could not be confirmed".into(),
+        message: format!("Microsoft write response could not be confirmed: {reason}"),
     }
 }

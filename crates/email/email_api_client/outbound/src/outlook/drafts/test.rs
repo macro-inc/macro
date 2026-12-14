@@ -1,4 +1,6 @@
 use super::*;
+use crate::outlook::transport::test::Spans;
+use tracing_subscriber::layer::SubscriberExt;
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
     matchers::{body_partial_json, header, method, path, query_param},
@@ -136,7 +138,7 @@ async fn other_native_reply_failures_surface_without_a_standalone_draft() {
             400,
             Some("ErrorInvalidRecipients"),
             EmailApiError::Permanent {
-                message: "Microsoft Graph returned HTTP 400".into(),
+                message: "Microsoft Graph returned HTTP 400 (ErrorInvalidRecipients)".into(),
             },
         ),
         (403, Some("ErrorInvalidOperation"), EmailApiError::Forbidden),
@@ -238,10 +240,13 @@ async fn truncated_creation_response_is_uncertain_and_is_not_retried() {
         .expect(1)
         .mount(&server)
         .await;
-    assert!(matches!(
-        api.create_draft(&token, &request()).await,
-        Err(EmailApiError::Transient { .. })
-    ));
+    assert_eq!(
+        api.create_draft(&token, &request()).await.unwrap_err(),
+        EmailApiError::Transient {
+            message: "Microsoft write response could not be confirmed: invalid Microsoft Graph response: truncated JSON at id"
+                .into()
+        }
+    );
 }
 
 #[tokio::test]
@@ -309,6 +314,131 @@ async fn upload_url_and_range_validation_prevents_unintended_requests() {
         .is_err()
     );
     assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_refused_upload_request_records_its_status_and_graph_code_but_never_its_url() {
+    let spans = Spans::default();
+    let _subscriber =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(spans.clone()));
+    // While only one dispatcher exists, the first thread to reach a callsite
+    // decides its interest for every thread, and another test's thread has no
+    // subscriber. A second live dispatcher makes each callsite ask them all.
+    let _second = tracing::Dispatch::new(tracing_subscriber::registry());
+    tracing::callsite::rebuild_interest_cache();
+    let (server, api, _) = setup().await;
+    let url = UploadUrl::new(format!("{}/upload?authtoken=secret", server.uri()));
+    Mock::given(method("GET"))
+        .and(path("/upload"))
+        .respond_with(
+            ResponseTemplate::new(405)
+                .insert_header("request-id", "upload-request-1")
+                .set_body_json(
+                    json!({"error":{"code":"ErrorInvalidRequest","message":"quoted text"}}),
+                ),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let error = api.inspect_upload(&url).await.unwrap_err();
+
+    assert_eq!(
+        error,
+        EmailApiError::Permanent {
+            message: "Microsoft Graph returned HTTP 405 (ErrorInvalidRequest)".into()
+        }
+    );
+    let requests = spans.named("outlook.graph_request");
+    let [request] = requests.as_slice() else {
+        panic!("expected one upload request span, got {requests:?}");
+    };
+    assert_eq!(request["url.template"], "/{upload_session}");
+    assert_eq!(request["http.request.method"], "GET");
+    assert_eq!(request["http.response.status_code"], "405");
+    assert_eq!(request["graph.error_code"], "ErrorInvalidRequest");
+    assert_eq!(request["graph.request_id"], "upload-request-1");
+    let recorded = format!("{requests:?}");
+    assert!(!recorded.contains("secret") && !recorded.contains("quoted"));
+}
+
+#[tokio::test]
+async fn a_refused_upload_range_is_logged_without_its_url() {
+    let spans = Spans::default();
+    let _subscriber =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(spans.clone()));
+    let _second = tracing::Dispatch::new(tracing_subscriber::registry());
+    tracing::callsite::rebuild_interest_cache();
+    let (server, api, _) = setup().await;
+    let url = UploadUrl::new(format!(
+        "{}/users/ada-at-example.com/upload?authtoken=secret",
+        server.uri()
+    ));
+    Mock::given(method("PUT"))
+        .and(path("/users/ada-at-example.com/upload"))
+        .respond_with(
+            ResponseTemplate::new(400).set_body_json(
+                json!({"error":{"code":"ErrorInvalidRange","message":"quoted text"}}),
+            ),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let error = api.upload_range(&url, 0, 3, b"abc").await.unwrap_err();
+
+    assert_eq!(
+        error,
+        EmailApiError::Permanent {
+            message: "Microsoft Graph returned HTTP 400 (ErrorInvalidRange)".into()
+        }
+    );
+    let refusals = spans.events("Microsoft Graph rejected a write");
+    let [refusal] = refusals.as_slice() else {
+        panic!("expected the refused range to be logged once, got {refusals:?}");
+    };
+    assert_eq!(refusal["path"], "/{upload_session}");
+    assert_eq!(refusal["graph_error_code"], "ErrorInvalidRange");
+    let requests = spans.named("outlook.graph_request");
+    let [request] = requests.as_slice() else {
+        panic!("expected one upload request span, got {requests:?}");
+    };
+    assert_eq!(request["http.request.method"], "PUT");
+    assert_eq!(request["http.response.status_code"], "400");
+    let recorded = format!("{refusals:?}{requests:?}");
+    assert!(
+        !recorded.contains("ada") && !recorded.contains("secret") && !recorded.contains("quoted")
+    );
+}
+
+#[tokio::test]
+async fn a_gone_upload_session_answers_its_status_read_without_a_span_error() {
+    let spans = Spans::default();
+    let _subscriber =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(spans.clone()));
+    let _second = tracing::Dispatch::new(tracing_subscriber::registry());
+    tracing::callsite::rebuild_interest_cache();
+    let (server, api, _) = setup().await;
+    let url = UploadUrl::new(format!("{}/upload", server.uri()));
+    Mock::given(path("/upload"))
+        .respond_with(ResponseTemplate::new(404))
+        .expect(2)
+        .mount(&server)
+        .await;
+
+    let read = api.inspect_upload(&url).await;
+    let range = api.upload_range(&url, 0, 3, b"abc").await;
+
+    assert!(matches!(read, Err(EmailApiError::NotFound)));
+    assert!(matches!(range, Err(EmailApiError::NotFound)));
+    let requests = spans.named("outlook.graph_request");
+    let [read, range] = requests.as_slice() else {
+        panic!("expected two upload request spans, got {requests:?}");
+    };
+    assert_eq!(read["http.response.status_code"], "404");
+    assert!(!read.contains_key("otel.status_description"));
+    assert_eq!(range["http.response.status_code"], "404");
+    assert!(range.contains_key("otel.status_description"));
 }
 
 #[tokio::test]
