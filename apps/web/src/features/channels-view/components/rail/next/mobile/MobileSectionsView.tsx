@@ -1,3 +1,4 @@
+import { agentDrafts } from '@app/features/agent-creator/primitives/agent-drafts';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { beginInteraction, useFlow, usePending } from '@app/observability/flow';
@@ -19,7 +20,6 @@ import { useChannelLabelsQuery } from '@queries/channel-labels/channel-labels';
 import { useFavoritesData } from '@queries/favorites/favorites';
 import { queryReadyGate } from '@queries/gate';
 import { useCurrentTeamQuery } from '@queries/team/teams';
-import { useAgentTeammatesEnabled } from '@queries/team-agents/current-team-agents';
 import {
   type Accessor,
   createEffect,
@@ -40,6 +40,7 @@ import {
   memberDiscoveryStatus,
 } from '../../../../core/member-discovery';
 import { macroMatesRevealRequest } from '../../../../primitives/macro-mates-reveal';
+import { useOwnedTeammates } from '../../../../primitives/owned-teammates';
 import {
   useDirectMessageGroups,
   useListedInChat,
@@ -91,7 +92,11 @@ export function MobileSectionsView(props: {
     { equals: deepEqual }
   );
   const [selection, setSelection] = createSignal<MobileSectionTab>('all');
-  const macroMates = useAgentTeammatesEnabled();
+  // The pill lists Macro mates; with none (nor one being invited) there is
+  // no pill, and All offers the invite row instead.
+  const mates = useOwnedTeammates();
+  const macroMates = () =>
+    mates.enabled() && (mates.owned().length > 0 || agentDrafts().length > 0);
   const keys = () =>
     mobileSectionTabKeys(labels(), state.sectionOrder, macroMates());
   const selected = () => resolveMobileSectionTab(selection(), keys());
@@ -482,6 +487,12 @@ export function MobileSectionsView(props: {
             onLoadMore={loadMoreMembers()}
           >
             {sectionTabs()}
+            <Show when={selected() === 'all' && !macroMates()}>
+              <ChannelsMacroMatesSection
+                emptyOnly
+                class="px-(--mobile-chrome-gutter) pb-3"
+              />
+            </Show>
           </ChannelsMobileView>
         }
       >

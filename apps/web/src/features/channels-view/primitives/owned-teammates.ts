@@ -8,7 +8,7 @@ import {
 } from '@queries/team-agents/agent-owner';
 import { useCurrentTeamAgents } from '@queries/team-agents/current-team-agents';
 import { createMemo } from 'solid-js';
-import { ownedTeammates } from '../core/teammate-agents';
+import { ownedTeammates, teammateListState } from '../core/teammate-agents';
 
 /**
  * The viewer's Macro mates: the team's agent teammates the viewer owns, with
@@ -40,7 +40,18 @@ export function useOwnedTeammates() {
     );
   });
 
+  // Whether the team and its agents have loaded, so an empty list is real.
+  const listState = () =>
+    teammateListState(
+      {
+        status: team.status,
+        hasTeam: queryReadyGate(team) && !!team.data?.team.id,
+      },
+      current.query.status
+    );
+
   return {
+    listState,
     enabled,
     team,
     query: current.query,

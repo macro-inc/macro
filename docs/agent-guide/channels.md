@@ -194,7 +194,8 @@ Chat list on desktop and closes the pane on touch. Agent teammates are the
 exception: they write first, so their DM is created when it opens (see Agent
 teammates in [settings.md](settings.md#agent-teammates)). Owned teammates are listed in
 Chat's **Macro mates** section (below the sections on desktop, a pill after DMs
-on phones; the Agents sidebar shows a "Go to Chat" pointer there), each row
+on phones; the Agents sidebar shows a card pointing there; with none, only an
+**Invite your first agent** row), each row
 opening its DM. With `enable-agent-teammates` on, **Direct messages** and the
 recent feed leave out a DM with one of the team's agent teammates, on desktop
 and phone, so each is listed once, and a DM

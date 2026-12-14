@@ -26,12 +26,10 @@ export function MacroMatesCard(props: {
 }) {
   const faces = () => props.mates.slice(0, 3);
   const names = () =>
-    props.mates.length > 0
-      ? new Intl.ListFormat(formatLocale(), {
-          style: 'short',
-          type: 'unit',
-        }).format(props.mates.map((mate) => mate.name))
-      : t('teamAgents.macroMatesCardNone');
+    new Intl.ListFormat(formatLocale(), {
+      style: 'short',
+      type: 'unit',
+    }).format(props.mates.map((mate) => mate.name));
   return (
     <div
       class={cn(
@@ -68,9 +66,11 @@ export function MacroMatesCard(props: {
         </Show>
         <span class="flex min-w-0 flex-1 flex-col gap-0.5">
           <span class="truncate text-sm font-medium text-ink">
-            {t('teamAgents.macroMatesMoved')}
+            {t('channelSections.macroMates')}
           </span>
-          <span class="truncate text-xs text-ink-muted">{names()}</span>
+          <span class="truncate text-xs text-ink-muted">
+            {t('teamAgents.macroMatesCardNames', { names: names() })}
+          </span>
         </span>
         <CaretRightIcon
           class={cn(

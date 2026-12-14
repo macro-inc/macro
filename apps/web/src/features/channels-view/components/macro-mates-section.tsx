@@ -61,6 +61,7 @@ import {
 import { dmPartnerId } from '../core/teammate-dms';
 import { macroMatesRevealRequest } from '../primitives/macro-mates-reveal';
 import { useOwnedTeammates } from '../primitives/owned-teammates';
+import { MacroMatesInviteRow } from './macro-mates-invite-row';
 
 function presenceLabel(presence: TeammatePresence): string {
   return match(presence)
@@ -275,6 +276,8 @@ function TeammateSkeleton() {
 
 export type MacroMatesSectionProps = {
   search: string;
+  /** Render only the invite row a viewer with no Macro mates gets, else nothing. */
+  emptyOnly?: boolean;
   /** The DM on screen, whose teammate's row reads as selected. */
   activeChannelId?: string;
   /** Shows a teammate's DM. */
@@ -416,143 +419,135 @@ export function MacroMatesSection(props: MacroMatesSectionProps) {
   };
 
   return (
-    <Show when={sectionState() !== 'hidden'}>
-      <CollapsibleSection.Root
-        open={open()}
-        onOpenChange={setOpen}
-        ref={reveal}
-        class="flex shrink-0 flex-col"
-        data-teammate-agents=""
-        data-macro-mates=""
-      >
-        <CollapsibleSection.Header>
-          <CollapsibleSection.Trigger class="flex-1">
-            <span>{t('channelSections.macroMates')}</span>
-            <Show when={!loading() && !failed()}>
-              <span class="text-ink-extra-muted tabular-nums">
-                {new Intl.NumberFormat(formatLocale()).format(
-                  matching().length +
-                    // An agent not added yet isn't one of the team's.
-                    drafts().filter((draft) => draft.channelId).length
-                )}
-              </span>
-            </Show>
-            <CollapsibleSection.Indicator />
-          </CollapsibleSection.Trigger>
-          <Show when={canInvite()}>
-            <div class="flex shrink-0 items-center gap-0.5 pr-1">
-              <CollapsibleSection.Action
-                aria-label={t('teamAgents.railInviteAgent')}
-                tooltip={t('teamAgents.railInviteAgent')}
-                onClick={invite}
-              >
-                <PlusIcon class="size-4" />
-              </CollapsibleSection.Action>
-            </div>
-          </Show>
-        </CollapsibleSection.Header>
-        <CollapsibleSection.Content class="flex flex-col gap-(--sidebar-row-gap)">
-          <ViewSidebar.Nav
-            aria-label={t('channelSections.macroMates')}
-            aria-busy={loading()}
-          >
-            <For each={drafts()}>
-              {(draft) => (
-                <AgentDraftRow
-                  draft={draft}
-                  active={
-                    props.activeChannelId === draft.id ||
-                    (!!draft.channelId &&
-                      props.activeChannelId === draft.channelId)
-                  }
-                  onOpen={() =>
-                    props.onOpenChannel(draft.channelId ?? draft.id)
-                  }
-                  onDismiss={() =>
-                    props.onDismissDraft
-                      ? props.onDismissDraft(draft.id)
-                      : dismissAgentDraft(draft.id)
-                  }
-                />
-              )}
-            </For>
-            <Switch>
-              <Match when={loading()}>
-                <TeammateSkeleton />
-              </Match>
-              <Match when={failed()}>
-                <p class="px-2 py-2 text-xs text-ink-muted">
-                  {t('teamAgents.railLoadFailed')}
-                </p>
-              </Match>
-              <Match when={sectionState() === 'empty'}>
-                <ViewSidebar.Item
-                  class="h-auto gap-3 py-2"
+    <Switch>
+      {/* No Macro mates yet: no section, only the row that invites one. */}
+      <Match when={sectionState() === 'empty'}>
+        <MacroMatesInviteRow onInvite={invite} />
+      </Match>
+      <Match when={!props.emptyOnly && sectionState() !== 'hidden'}>
+        <CollapsibleSection.Root
+          open={open()}
+          onOpenChange={setOpen}
+          ref={reveal}
+          class="flex shrink-0 flex-col"
+          data-teammate-agents=""
+          data-macro-mates=""
+        >
+          <CollapsibleSection.Header>
+            <CollapsibleSection.Trigger class="flex-1">
+              <span>{t('channelSections.macroMates')}</span>
+              <Show when={!loading() && !failed()}>
+                <span class="text-ink-extra-muted tabular-nums">
+                  {new Intl.NumberFormat(formatLocale()).format(
+                    matching().length +
+                      // An agent not added yet isn't one of the team's.
+                      drafts().filter((draft) => draft.channelId).length
+                  )}
+                </span>
+              </Show>
+              <CollapsibleSection.Indicator />
+            </CollapsibleSection.Trigger>
+            <Show when={canInvite()}>
+              <div class="flex shrink-0 items-center gap-0.5 pr-1">
+                <CollapsibleSection.Action
+                  aria-label={t('teamAgents.railInviteAgent')}
+                  tooltip={t('teamAgents.railInviteAgent')}
                   onClick={invite}
-                  data-teammate-agents-empty=""
                 >
-                  <span class="flex size-[42px] shrink-0 items-center justify-center rounded-full border border-dashed border-edge text-ink-extra-muted">
-                    <PlusIcon class="size-4" />
-                  </span>
-                  <span class="min-w-0 truncate text-[13.5px] leading-[18px]">
-                    {t('teamAgents.railInviteFirstAgent')}
-                  </span>
-                </ViewSidebar.Item>
-              </Match>
-              <Match when={true}>
-                <Key each={folded().shown} by={(row) => row.agent.userId}>
-                  {(row) => (
-                    <TeammateAgentRow
-                      row={row()}
-                      active={
-                        !!row().dm &&
-                        props.activeChannelId === row().dm?.channelId
-                      }
-                      onOpen={() => openRow(row())}
-                      onRemove={
-                        isAdmin(row().agent.teamId)
-                          ? () => setToRemove(row().agent)
-                          : undefined
-                      }
-                    />
-                  )}
-                </Key>
-              </Match>
-            </Switch>
-          </ViewSidebar.Nav>
-          <Show when={!loading() && matching().length > TEAMMATE_ROW_LIMIT}>
-            <ViewSidebar.Item
-              aria-expanded={expanded()}
-              onClick={() => setExpanded(!expanded())}
-              data-teammate-agents-more=""
+                  <PlusIcon class="size-4" />
+                </CollapsibleSection.Action>
+              </div>
+            </Show>
+          </CollapsibleSection.Header>
+          <CollapsibleSection.Content class="flex flex-col gap-(--sidebar-row-gap)">
+            <ViewSidebar.Nav
+              aria-label={t('channelSections.macroMates')}
+              aria-busy={loading()}
             >
-              <span class="flex w-[42px] shrink-0 items-center justify-center text-ink-extra-muted">
-                <CaretDownIcon
-                  class={cn(
-                    'size-2.5 transition-[rotate] duration-200 motion-reduce:transition-none',
-                    expanded() && 'rotate-180'
-                  )}
-                />
-              </span>
-              <span class="min-w-0 truncate pl-1.5 text-[13.5px]">
-                <Show
-                  when={expanded()}
-                  fallback={t('teamAgents.railMore', {
-                    count: folded().hidden,
-                  })}
-                >
-                  {t('teamAgents.railFewer')}
-                </Show>
-              </span>
-            </ViewSidebar.Item>
-          </Show>
-        </CollapsibleSection.Content>
-      </CollapsibleSection.Root>
-      <RemoveTeamAgentDialog
-        agent={toRemove()}
-        onClose={() => setToRemove(undefined)}
-      />
-    </Show>
+              <For each={drafts()}>
+                {(draft) => (
+                  <AgentDraftRow
+                    draft={draft}
+                    active={
+                      props.activeChannelId === draft.id ||
+                      (!!draft.channelId &&
+                        props.activeChannelId === draft.channelId)
+                    }
+                    onOpen={() =>
+                      props.onOpenChannel(draft.channelId ?? draft.id)
+                    }
+                    onDismiss={() =>
+                      props.onDismissDraft
+                        ? props.onDismissDraft(draft.id)
+                        : dismissAgentDraft(draft.id)
+                    }
+                  />
+                )}
+              </For>
+              <Switch>
+                <Match when={loading()}>
+                  <TeammateSkeleton />
+                </Match>
+                <Match when={failed()}>
+                  <p class="px-2 py-2 text-xs text-ink-muted">
+                    {t('teamAgents.railLoadFailed')}
+                  </p>
+                </Match>
+                <Match when={true}>
+                  <Key each={folded().shown} by={(row) => row.agent.userId}>
+                    {(row) => (
+                      <TeammateAgentRow
+                        row={row()}
+                        active={
+                          !!row().dm &&
+                          props.activeChannelId === row().dm?.channelId
+                        }
+                        onOpen={() => openRow(row())}
+                        onRemove={
+                          isAdmin(row().agent.teamId)
+                            ? () => setToRemove(row().agent)
+                            : undefined
+                        }
+                      />
+                    )}
+                  </Key>
+                </Match>
+              </Switch>
+            </ViewSidebar.Nav>
+            <Show when={!loading() && matching().length > TEAMMATE_ROW_LIMIT}>
+              <ViewSidebar.Item
+                aria-expanded={expanded()}
+                onClick={() => setExpanded(!expanded())}
+                data-teammate-agents-more=""
+              >
+                <span class="flex w-[42px] shrink-0 items-center justify-center text-ink-extra-muted">
+                  <CaretDownIcon
+                    class={cn(
+                      'size-2.5 transition-[rotate] duration-200 motion-reduce:transition-none',
+                      expanded() && 'rotate-180'
+                    )}
+                  />
+                </span>
+                <span class="min-w-0 truncate pl-1.5 text-[13.5px]">
+                  <Show
+                    when={expanded()}
+                    fallback={t('teamAgents.railMore', {
+                      count: folded().hidden,
+                    })}
+                  >
+                    {t('teamAgents.railFewer')}
+                  </Show>
+                </span>
+              </ViewSidebar.Item>
+            </Show>
+          </CollapsibleSection.Content>
+        </CollapsibleSection.Root>
+        <RemoveTeamAgentDialog
+          agent={toRemove()}
+          onClose={() => setToRemove(undefined)}
+        />
+      </Match>
+    </Switch>
   );
 }
 
@@ -561,7 +556,11 @@ export function MacroMatesSection(props: MacroMatesSectionProps) {
  * Chat's selected conversation (on its own page where Chat has no room for
  * one), and + opens the agent creator there.
  */
-export function ChannelsMacroMatesSection(props: { class?: string }) {
+export function ChannelsMacroMatesSection(props: {
+  class?: string;
+  /** Only the invite row a viewer with no Macro mates gets. */
+  emptyOnly?: boolean;
+}) {
   const enabled = useAgentTeammatesEnabled();
   const { selectedChannel, setSelectedChannel } = useChannelsView();
   const layout = useSplitLayout();
@@ -583,6 +582,7 @@ export function ChannelsMacroMatesSection(props: { class?: string }) {
       <div class={props.class}>
         <MacroMatesSection
           search=""
+          emptyOnly={props.emptyOnly}
           activeChannelId={selectedChannel()?.id}
           onOpenChannel={open}
           onInvite={() => open(openAgentDraftId())}

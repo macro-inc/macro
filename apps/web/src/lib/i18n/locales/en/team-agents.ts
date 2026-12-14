@@ -65,12 +65,10 @@ export default {
     "Its computer, mailbox and workspace are deleted, and its connected apps are disconnected. What it shared stays. This can't be undone.",
   removeConfirm: 'Remove',
   removeFailed: "Couldn't remove {{name}}. Try again.",
-  /** The Agents sidebar's pointer to where the teammate list moved. */
-  macroMatesMoved: 'Macro mates now live in Chat',
   /** Opens Chat at its Macro mates section. */
   goToMacroMates: 'Go to Chat',
-  /** The Agents sidebar's Macro mates card, before the viewer has any. */
-  macroMatesCardNone: 'Message and invite agent teammates there',
+  /** The Agents sidebar's Macro mates card: where they live now, and who. */
+  macroMatesCardNames: 'In Chat: {{names}}',
   railActionsFor: 'Actions for {{name}}',
   railInviteAgent: 'Invite agent',
   railInviteFirstAgent: 'Invite your first agent',

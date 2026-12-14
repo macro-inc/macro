@@ -105,6 +105,9 @@ vi.mock('@queries/team-agents/current-team-agents', () => ({
   useCurrentTeamAgents: () => ({ agents: () => [] }),
   useAgentTeammatesEnabled: () => () => false,
 }));
+vi.mock('../../../../primitives/owned-teammates', () => ({
+  useOwnedTeammates: () => ({ enabled: () => false, owned: () => [] }),
+}));
 // The Macro mates list reads the team; core/teammate-agents tests its logic.
 vi.mock('../../../macro-mates-section', () => ({
   ChannelsMacroMatesSection: () => null,

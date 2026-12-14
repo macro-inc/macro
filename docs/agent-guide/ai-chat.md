@@ -504,8 +504,12 @@ the shimmer.
 - The agent teammates the viewer owns (their creator while still on the team,
   else the team's owner) are listed in Chat's **Macro mates** section (behind
   `enable-agent-teammates`; see [channels.md](channels.md)); the Agents sidebar,
-  desktop and phone, shows "Macro mates now live in Chat" with **Go to Chat**,
-  which opens Chat with that section open and on screen (its pill on phones).
+  desktop and phone, shows a **Macro mates** card ("In Chat: <names>") that
+  opens Chat with that section open and on screen (its pill on phones), with
+  an invite `+` for those who can invite. A viewer with no Macro mates sees
+  neither the card nor the section: only an **Invite your first agent** row
+  (dashed circle with +) that opens the agent creator, in both views (in the
+  All pill on phones, with no Macro mates pill).
   Each row shows the teammate's face with a status badge (working, waiting on
   you, online, setting up, setup failed, offline, no computer), its name, and
   its live status line while working or else the newest DM line. The most
