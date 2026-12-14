@@ -12,7 +12,7 @@ use async_openai::{
     types::audio::{AudioInput, AudioResponseFormat, CreateTranscriptionRequest},
 };
 use dictation_core::{DictationError, Recording, Transcript, TranscriptionProvider};
-use macro_env_var::env_vars;
+use macro_env_var::{env_vars, maybe_env_vars};
 use serde::Deserialize;
 use std::time::Duration;
 use tracing::instrument::WithSubscriber;
@@ -23,15 +23,25 @@ env_vars! {
     pub struct OpenaiApiKey;
 }
 
-const MODEL: &str = "whisper-1";
+maybe_env_vars! {
+    /// Overrides the transcription API base, the OpenAI-compatible root that
+    /// `/audio/transcriptions` is appended to. Unset means OpenAI.
+    pub struct WhisperApiBase;
+    /// Overrides the transcription model. Unset means `whisper-1`.
+    pub struct WhisperModel;
+}
+
+const DEFAULT_API_BASE: &str = "https://api.openai.com/v1";
+const DEFAULT_MODEL: &str = "whisper-1";
 /// Overall request deadline, including the SDK's retries.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(90);
 /// Total budget for retrying provider 429/5xx responses before giving up.
 const RETRY_BUDGET: Duration = Duration::from_secs(10);
 
-/// Speech-to-text through OpenAI Whisper.
+/// Speech-to-text through an OpenAI-compatible Whisper endpoint.
 pub struct WhisperTranscriber {
     client: Client<OpenAIConfig>,
+    model: String,
 }
 
 /// The subset of the `verbose_json` response this adapter relies on.
@@ -42,22 +52,30 @@ struct VerboseTranscription {
 }
 
 impl WhisperTranscriber {
-    /// Construct once at startup against the public OpenAI API.
-    pub fn new(api_key: &OpenaiApiKey) -> Result<Self, WhisperConfigError> {
-        Self::with_api_base(api_key, None)
-    }
-
-    /// Construct against a custom API base, e.g. a test server.
-    pub fn with_api_base(
+    /// Construct once at startup. Unset or empty overrides keep the OpenAI API base and
+    /// `whisper-1`; a set base must be an OpenAI-compatible root, with any
+    /// trailing `/` dropped.
+    pub fn new(
         api_key: &OpenaiApiKey,
-        api_base: Option<&str>,
+        api_base: &WhisperApiBase,
+        model: &WhisperModel,
     ) -> Result<Self, WhisperConfigError> {
         if api_key.trim().is_empty() {
             return Err(WhisperConfigError::EmptyApiKey);
         }
+        let api_base = api_base
+            .value()
+            .map(|base| base.trim().trim_end_matches('/'))
+            .filter(|base| !base.is_empty())
+            .unwrap_or(DEFAULT_API_BASE);
+        let model = model
+            .value()
+            .map(str::trim)
+            .filter(|model| !model.is_empty())
+            .unwrap_or(DEFAULT_MODEL);
         let config = OpenAIConfig::new()
             .with_api_key(api_key.as_ref())
-            .with_api_base(api_base.unwrap_or("https://api.openai.com/v1"));
+            .with_api_base(api_base);
         let http_client = reqwest::Client::builder()
             .timeout(REQUEST_TIMEOUT)
             .build()?;
@@ -66,6 +84,7 @@ impl WhisperTranscriber {
             .build();
         Ok(Self {
             client: Client::build(http_client, config, backoff),
+            model: model.to_owned(),
         })
     }
 }
@@ -82,15 +101,16 @@ pub enum WhisperConfigError {
 }
 
 impl TranscriptionProvider for WhisperTranscriber {
-    fn model_id(&self) -> &'static str {
-        MODEL
+    fn model_id(&self) -> &str {
+        &self.model
     }
 
-    #[tracing::instrument(name = "transcribe whisper-1", skip_all, err, fields(
+    #[tracing::instrument(name = "whisper.transcribe", skip_all, err, fields(
+        otel.name = %format!("transcribe {}", self.model),
         otel.kind = "client",
         gen_ai.operation.name = "transcribe",
         gen_ai.provider.name = "openai",
-        gen_ai.request.model = MODEL,
+        gen_ai.request.model = self.model.as_str(),
         audio.format = recording.format().extension(),
         audio.bytes = recording.bytes().len(),
         audio.duration_seconds = tracing::field::Empty,
@@ -100,7 +120,7 @@ impl TranscriptionProvider for WhisperTranscriber {
         let (bytes, format, language) = recording.into_parts();
         let request = CreateTranscriptionRequest {
             file: AudioInput::from_bytes(format.filename(), bytes),
-            model: MODEL.to_owned(),
+            model: self.model.clone(),
             language: language.map(|hint| hint.to_string()),
             response_format: Some(AudioResponseFormat::VerboseJson),
             ..Default::default()
