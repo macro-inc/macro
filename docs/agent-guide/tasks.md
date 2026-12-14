@@ -707,8 +707,9 @@ and a separate **Remove planned session** trash button.
 The calendar's Tasks section includes your open tasks with a due date or planned
 time, plus ones you add with its **+** (the Tasks header on a phone opens the
 picker sheet). Up to eight cached recent tasks appear before typing, in Quick
-Access order, excluding listed and known closed tasks. Typing switches to indexed
-search of open assigned tasks. Picking adds a task first without setting any time or date;
+Access order, excluding listed and known closed tasks. Typing filters them at once
+and lists the other open tasks the indexed name search finds below them, any
+assignee, dated or not. Picking adds a task first without setting any time or date;
 its membership and newest-first order survive reloads per user on this browser.
 Added tasks precede dated tasks, which sort soonest due first. Adding keeps the
 current Show more/Show less choice. Five rows show initially,

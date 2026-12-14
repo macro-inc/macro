@@ -2,7 +2,7 @@ import { SidebarTaskPicker } from '@app/features/calendar/components/tasks/Sideb
 import { createMemo, createSignal } from 'solid-js';
 import { useCalendarSidebarTasks } from './sidebar-tasks-context';
 
-/** Mounted only while open. Existing recents precede typed search of my open tasks. */
+/** Mounted only while open. Matching recents precede the typed search of open tasks. */
 export function CalendarSidebarTaskPicker(props: {
   onClose: () => void;
   onAdded?: () => void;

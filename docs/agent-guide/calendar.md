@@ -854,8 +854,13 @@ The header's `Assigned to me` is a fixed label. Its **+** opens **Search tasks**
 it offers up to eight recent tasks in the existing Quick Access ranking, excluding
 listed tasks and tasks known to be completed or canceled. It reads the existing
 cache window without additional hydration or a new backend query; fewer or no suggestions
-are valid. Typing switches to indexed search of the viewer's open assigned tasks.
-Picking one adds it at the top without setting a due date or planning time.
+are valid. Typing filters that list at once (`matchesTokenSubsequences`, as the
+composer's Task tab does) and keeps it in its order, then appends, once each,
+the open tasks (Backlog through In review) the viewer can see that the indexed
+name search finds (`sidebarTaskSearchRequest`: any assignee, dated or not, 20 a
+page), whose answer never moves the rows above it; rows kept from an earlier
+query stay only while they match. The skeleton shows only while nothing matches
+yet. Picking one adds it at the top without setting a due date or planning time.
 The existing Show more/Show less choice stays unchanged, and additions retain
 their saved order after reload or background refetch. Arrow keys move through results, Enter adds, and
 Escape closes and returns focus to the opener. With no matches the picker says
@@ -870,7 +875,7 @@ the collapsed-section preference. They survive reloads on this browser. A saved
 task that gains a due date or planned time appears once in its saved position.
 Completed, canceled and inaccessible tasks stay out; reopening an added task brings
 it back. An explicitly chosen task stays even if not assigned to the viewer; the
-automatic dated list and typed search remain assigned-to-me.
+automatic dated list remains assigned-to-me.
 Planned membership follows the existing next-28-days planned marker window.
 On a phone, the menu's Tasks header opens the same picker in a sheet. A row's circle completes the task (as the Tasks list does): it
 ticks at once and the row stays until the list drops it (about a second), or
