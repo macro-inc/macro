@@ -1,4 +1,5 @@
 import { touchHandler } from '@core/directive/touchHandler';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { idToDisplayName } from '@core/user';
 import { tryMacroId } from '@core/user/macroId';
 import { Popover } from '@kobalte/core/popover';
@@ -14,6 +15,12 @@ type ReactionChipProps = {
   currentUserId: string | undefined;
   selected?: boolean;
   interactive?: boolean;
+  /**
+   * Mount the hover card naming the reactors. Rows mount it once a mouse
+   * reaches their message or focus reaches their reactions: a card per chip
+   * costs more to create than the chip.
+   */
+  hoverCard?: boolean;
   onClick?: (event: MouseEvent) => void;
 };
 
@@ -74,70 +81,95 @@ function ReactionTooltipContent(props: {
 
 export function ReactionChip(props: ReactionChipProps) {
   const [showReactors, setShowReactors] = createSignal(false);
+  // The long-press reactors popover mounts on its first long press and then
+  // stays, so closing it still animates.
+  const [reactorsMounted, setReactorsMounted] = createSignal(false);
+  let anchor: HTMLDivElement | undefined;
+  // On touch the hover card is only its trigger, so it costs nothing to
+  // mount at once.
+  const hoverCard = () => props.hoverCard === true || isTouchDevice();
 
-  return (
-    <Popover
-      open={showReactors()}
-      onOpenChange={setShowReactors}
-      placement="top"
+  const reactors = () => (
+    <ReactionTooltipContent
+      users={props.users}
+      names={props.names}
+      currentUserId={props.currentUserId}
+      emoji={props.emoji}
+    />
+  );
+
+  const chip = () => (
+    <Button
+      data-message-reaction-chip
+      data-emoji={props.emoji}
+      data-user-reacted={props.selected ? '' : undefined}
+      aria-pressed={!!props.selected}
+      ref={(el) =>
+        touchHandler(el, () => ({
+          onLongPress: () => {
+            setReactorsMounted(true);
+            setShowReactors(true);
+          },
+          stopTouchStartPropagation: true,
+        }))
+      }
+      size="sm"
+      variant="secondary"
+      appearance={props.selected ? 'bare' : undefined}
+      class={cn(
+        'flex flex-row items-center h-7 min-w-7 gap-1',
+        props.selected &&
+          'border-border-secondary bg-accent-bg text-accent aria-pressed:overlay-active not-touch:not-data-disabled:hover:overlay-accent-bg',
+        !props.interactive && 'pointer-events-auto'
+      )}
+      disabled={!props.interactive}
+      onClick={(event) => {
+        event.stopPropagation();
+        props.onClick?.(event);
+      }}
     >
-      <Popover.Anchor>
-        <HoverCard
-          placement="top"
-          content={
-            <ReactionTooltipContent
-              users={props.users}
-              names={props.names}
-              currentUserId={props.currentUserId}
-              emoji={props.emoji}
-            />
-          }
-        >
-          <Button
-            data-message-reaction-chip
-            data-emoji={props.emoji}
-            data-user-reacted={props.selected ? '' : undefined}
-            aria-pressed={!!props.selected}
-            ref={(el) =>
-              touchHandler(el, () => ({
-                onLongPress: () => {
-                  setShowReactors(true);
-                },
-                stopTouchStartPropagation: true,
-              }))
-            }
-            size="sm"
-            variant="secondary"
-            appearance={props.selected ? 'bare' : undefined}
-            class={cn(
-              'flex flex-row items-center h-7 min-w-7 gap-1',
-              props.selected &&
-                'border-border-secondary bg-accent-bg text-accent aria-pressed:overlay-active not-touch:not-data-disabled:hover:overlay-accent-bg',
-              !props.interactive && 'pointer-events-auto'
-            )}
-            disabled={!props.interactive}
-            onClick={(event) => {
-              event.stopPropagation();
-              props.onClick?.(event);
-            }}
+      <span class="text-lg leading-0">{props.emoji}</span>
+      <Show when={props.count > 1}>
+        <span class="text-xs tabular-nums">{props.count}</span>
+      </Show>
+    </Button>
+  );
+
+  // Until the hover card mounts, the chip sits in an element like its
+  // trigger, with the same box and tab stop, so mounting it changes nothing.
+  return (
+    <div ref={anchor}>
+      <Show
+        when={hoverCard()}
+        fallback={
+          <div
+            data-closed=""
+            class="inline-flex items-center"
+            role="link"
+            tabIndex={0}
           >
-            <span class="text-lg leading-0">{props.emoji}</span>
-            <Show when={props.count > 1}>
-              <span class="text-xs tabular-nums">{props.count}</span>
-            </Show>
-          </Button>
+            {chip()}
+          </div>
+        }
+      >
+        <HoverCard placement="top" content={reactors()}>
+          {chip()}
         </HoverCard>
-      </Popover.Anchor>
-      <Popover.Portal>
-        <Popover.Content class="menu-surface z-modal p-1.5 text-ink-muted text-xs">
-          <ReactionTooltipContent
-            users={props.users}
-            names={props.names}
-            currentUserId={props.currentUserId}
-            emoji={props.emoji}
-          />
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover>
+      </Show>
+      <Show when={reactorsMounted()}>
+        <Popover
+          open={showReactors()}
+          onOpenChange={setShowReactors}
+          placement="top"
+          anchorRef={() => anchor}
+        >
+          <Popover.Portal>
+            <Popover.Content class="menu-surface z-modal p-1.5 text-ink-muted text-xs">
+              {reactors()}
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover>
+      </Show>
+    </div>
   );
 }

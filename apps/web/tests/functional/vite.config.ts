@@ -120,6 +120,7 @@ export default defineConfig(async (environment) => {
           moveToFolder: resolve(directory, 'move-to-folder/index.html'),
           prPageLarge: resolve(directory, 'pr-page-large/index.html'),
           changesPaneLarge: resolve(directory, 'changes-pane-large/index.html'),
+          channelOpenLarge: resolve(directory, 'channel-open-large/index.html'),
           settingsNavigation: resolve(
             directory,
             'settings-navigation/index.html'

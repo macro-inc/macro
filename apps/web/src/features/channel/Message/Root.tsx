@@ -10,6 +10,7 @@ import { splitMessageContent } from './agent-session-link';
 import {
   MessageActionMenuVisibilityProvider,
   MessageActionsProvider,
+  MessagePointerReachedProvider,
   MessageProvider,
 } from './context';
 
@@ -89,6 +90,7 @@ export function Root(props: RootProps) {
       visible ? current | flag : current & ~flag
     );
   };
+  const [pointerReached, setPointerReached] = createSignal(false);
   const actionMenuVisibility = {
     visible: () => actionMenuVisibilityFlags() !== 0,
     setPersistent: (persistent: boolean) =>
@@ -115,6 +117,9 @@ export function Root(props: RootProps) {
       data-targeted-fading={targetFading() ? '' : undefined}
       onPointerEnter={(event) => {
         setActionMenuVisibilityFlag(ACTION_MENU_POINTER_VISIBLE, true);
+        if (event.pointerType !== 'touch' && event.buttons === 0) {
+          setPointerReached(true);
+        }
         callEventHandler(event, local.onPointerEnter);
       }}
       onPointerLeave={(event) => {
@@ -160,13 +165,15 @@ export function Root(props: RootProps) {
       <MessageProvider value={() => local.message}>
         <MessageActionsProvider value={local.actions}>
           <MessageActionMenuVisibilityProvider value={actionMenuVisibility}>
-            <TranslationProvider
-              source={() =>
-                translationSource(local.message, local.translatable)
-              }
-            >
-              {props.children}
-            </TranslationProvider>
+            <MessagePointerReachedProvider value={pointerReached}>
+              <TranslationProvider
+                source={() =>
+                  translationSource(local.message, local.translatable)
+                }
+              >
+                {props.children}
+              </TranslationProvider>
+            </MessagePointerReachedProvider>
           </MessageActionMenuVisibilityProvider>
         </MessageActionsProvider>
       </MessageProvider>

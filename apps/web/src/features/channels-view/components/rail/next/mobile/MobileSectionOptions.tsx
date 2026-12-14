@@ -3,7 +3,7 @@ import { t } from '@app/lib/i18n';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { longPressActivated } from '@core/directive/touchHandler';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { isMutedItem } from '@entity/utils/notification';
+import { indexMutePreferences, isMutedItem } from '@entity/utils/notification';
 import ArrowLeftIcon from '@icon/system/regular/arrow-left.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import FunnelIcon from '@icon/system/regular/funnel.svg';
@@ -50,13 +50,17 @@ export function MobileSectionOptions(props: {
   const [page, setPage] = createSignal<'mute' | 'settings'>();
   const muteOpen = () => page() === 'mute';
   const muted = useMutedEntitiesQuery();
-  const allMuted = () =>
-    props.notifications?.mute.muted ??
-    (queryReadyGate(muted) &&
-      props.label.channelIds.length > 0 &&
-      props.label.channelIds.every((id) =>
-        isMutedItem(muted.data ?? [], { item_type: 'channel', item_id: id })
-      ));
+  const allMuted = () => {
+    const sectionMuted = props.notifications?.mute.muted;
+    if (sectionMuted !== undefined) return sectionMuted;
+    if (!queryReadyGate(muted) || props.label.channelIds.length === 0)
+      return false;
+
+    const preferences = indexMutePreferences(muted.data ?? []);
+    return props.label.channelIds.every((id) =>
+      isMutedItem(preferences, { item_type: 'channel', item_id: id })
+    );
+  };
   // With Notification Settings, Mute joins it in a section of its own.
   const muteItem = () => (
     <MobileDrawer.Item

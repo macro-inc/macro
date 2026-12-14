@@ -12,6 +12,10 @@ type MessageActionMenuVisibility = {
 const MessageActionMenuVisibilityContext =
   createContext<MessageActionMenuVisibility>();
 
+const MessagePointerReachedContext = createContext<Accessor<boolean>>(
+  () => false
+);
+
 export type SearchHighlightTermsLookup = (
   messageId: string
 ) => readonly string[] | undefined;
@@ -28,6 +32,8 @@ export const MessageProvider = MessageContext.Provider;
 export const MessageActionsProvider = MessageActionsContext.Provider;
 export const MessageActionMenuVisibilityProvider =
   MessageActionMenuVisibilityContext.Provider;
+export const MessagePointerReachedProvider =
+  MessagePointerReachedContext.Provider;
 export const SearchHighlightTermsProvider =
   SearchHighlightTermsContext.Provider;
 export const CollapseLongContentProvider = CollapseLongContentContext.Provider;
@@ -50,6 +56,14 @@ export function useMessage(): Accessor<MessageData> {
 
 export function useMessageActions(): MessageActions | undefined {
   return useContext(MessageActionsContext);
+}
+
+/**
+ * Whether a hovering pointer (a mouse or a hovering pen, not a touch) has
+ * entered the message. It stays true once it is.
+ */
+export function useMessagePointerReached(): Accessor<boolean> {
+  return useContext(MessagePointerReachedContext);
 }
 
 export function useMessageActionMenuVisibility(): MessageActionMenuVisibility {

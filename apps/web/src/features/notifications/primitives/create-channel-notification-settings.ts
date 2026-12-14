@@ -7,7 +7,10 @@ import {
 } from '@core/constant/featureFlags';
 import { catchToResult } from '@core/util/result';
 import type { ChannelEntity } from '@entity';
-import { isMentionsOnlyItem } from '@entity/utils/notification';
+import {
+  indexMutePreferences,
+  mentionsOnlyItemIds,
+} from '@entity/utils/notification';
 import { Telemetry } from '@macro-inc/observability';
 import { queryAccountSession } from '@queries/auth/account-scope';
 import {
@@ -156,14 +159,9 @@ export function createChannelNotificationSettings(sources: Sources) {
   /** Channels still on the legacy mentions-only level, which reads as their own settings. */
   const legacyMentionsOnlyIds = createMemo(() => {
     if (!queryReadyGate(mutedQuery)) return new Set<string>();
-    return new Set(
-      (mutedQuery.data ?? [])
-        .filter(
-          (item) =>
-            item.item_type === 'channel' &&
-            isMentionsOnlyItem(mutedQuery.data ?? [], item)
-        )
-        .map((item) => item.item_id)
+    return mentionsOnlyItemIds(
+      indexMutePreferences(mutedQuery.data ?? []),
+      'channel'
     );
   });
 

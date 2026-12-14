@@ -40,6 +40,11 @@ together before callers can start another navigation, and attempts the pending
 latest request against that layout.
 The remaining list effects bridge changing insets and row indexes to DOM measurement.
 
+The first layout mounts only the rows on screen: overscan starts at zero and
+widens to its usual six rows once that frame has painted, so opening a list does
+not build rows the reader cannot see yet. Its `thread_list.first_layout` event
+on the enclosing flow records when that layout happened and how many rows it
+mounted.
 The virtualizer stays disabled while the message index is empty, so it evaluates
 the initial bottom offset against the first loaded page instead of caching zero.
 Saved sizes also seed that offset, keeping the first rendered range at latest in

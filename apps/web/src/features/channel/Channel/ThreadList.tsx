@@ -1,3 +1,4 @@
+import { useFlow } from '@app/observability/flow';
 import { CustomScrollbar } from '@core/component/CustomScrollbar';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import {
@@ -145,6 +146,7 @@ const clamp = (value: number, min: number, max: number) =>
 const NO_SCROLL_INSETS: ScrollInsets = { start: 0, end: 0 };
 
 export function ThreadList(props: ThreadListProps) {
+  const flow = useFlow();
   // Publish the ref on mount: Solid template nodes can still belong to an
   // inert document (no defaultView) when the ref callback runs.
   let scrollRef: HTMLDivElement | undefined;
@@ -210,6 +212,20 @@ export function ThreadList(props: ThreadListProps) {
   });
   let explicitScrollDownDistance = 0;
   let releaseNavigation: void | (() => void);
+  // The first layout mounts only the rows on screen; the rows past its edges
+  // mount once that frame is painted, before a reader can scroll to them.
+  const [overscan, setOverscan] = createSignal(0);
+  let overscanFrame: number | undefined;
+  let overscanTimer: ReturnType<typeof setTimeout> | undefined;
+  const overscanAfterPaint = () => {
+    overscanFrame = requestAnimationFrame(() => {
+      overscanTimer = setTimeout(() => setOverscan(OVERSCAN));
+    });
+  };
+  onCleanup(() => {
+    if (overscanFrame !== undefined) cancelAnimationFrame(overscanFrame);
+    clearTimeout(overscanTimer);
+  });
   // Rows that mounted or moved in the current tick, measured together.
   const pendingRows = new Set<HTMLDivElement>();
   // Sizes read for the batch being applied; see flushRowMeasurements.
@@ -292,6 +308,12 @@ export function ThreadList(props: ThreadListProps) {
       }
     },
     onReady: () => {
+      // When the host's view first shows its rows, and how many it mounted.
+      flow.span.event('thread_list.first_layout', {
+        'thread_list.row_count': props.keys().length,
+        'thread_list.mounted_row_count': virtualizer.getVirtualItems().length,
+      });
+      overscanAfterPaint();
       releaseNavigation = props.onReady?.(navigation);
     },
   });
@@ -353,7 +375,9 @@ export function ThreadList(props: ThreadListProps) {
       return getItemKey();
     },
     estimateSize: () => BASE_ITEM_SIZE,
-    overscan: OVERSCAN,
+    get overscan() {
+      return overscan();
+    },
     // A restored snapshot or a newly remounted message can have a different
     // height. The default sync path returns cached sizes, exposing the old
     // layout until ResizeObserver fires. Read mounted rows before first paint.

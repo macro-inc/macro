@@ -94,7 +94,7 @@ vi.mock('@entity', () => ({
 }));
 vi.mock('@entity/utils/filter', () => ({ unreadFilterFn: unreadFilter }));
 vi.mock('@components/app/GlobalAppState', () => ({
-  useGlobalNotificationSource: () => ({ mutedEntities: () => [] }),
+  useGlobalNotificationSource: () => ({ mutePreferences: () => new Map() }),
 }));
 vi.mock('@core/component/ContextMenu', () => ({
   MenuItem: (props: { text: string; onClick?: () => void }) => (

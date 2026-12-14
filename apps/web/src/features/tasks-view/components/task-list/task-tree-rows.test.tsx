@@ -425,6 +425,7 @@ async function mountTaskList(
     const notifications: Partial<NotificationSource> = {
       notificationsByEntity: () => ({}),
       mutedEntities: () => [],
+      mutePreferences: () => new Map(),
       _notificationsQuery: {
         isStarted: false,
       } as NotificationSource['_notificationsQuery'],

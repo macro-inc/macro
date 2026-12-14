@@ -277,7 +277,7 @@ export function useNotificationsMutedForEntity(
   entity: Entity
 ): Accessor<boolean> {
   return createMemo(() =>
-    isMutedItem(notificationSource.mutedEntities(), {
+    isMutedItem(notificationSource.mutePreferences(), {
       item_id: entity.id,
       item_type: entity.type,
     })

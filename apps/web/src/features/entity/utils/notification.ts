@@ -10,6 +10,7 @@ import type { NotificationStack } from '@notifications/notification-stacking';
 import type { UnifiedNotification } from '@notifications/types';
 import type { ItemEntity } from '@queries/preview';
 import type { UserUnsubscribe } from '@service-notification/generated/schemas/userUnsubscribe';
+import { unwrap } from 'solid-js/store';
 import { match, P } from 'ts-pattern';
 import type { EntityData } from '../types/entity';
 import type { Notification } from '../types/notification';
@@ -169,47 +170,99 @@ export function muteItemFallbackIconType(
     .otherwise(() => 'default' as const);
 }
 
+/**
+ * The viewer's notification preferences by normalized item type, then item
+ * id, each item's entries in list order. Build it once per list: scanning the
+ * list for every item checked is quadratic over thousands of entries.
+ */
+export type MutePreferences = ReadonlyMap<
+  string,
+  ReadonlyMap<string, readonly UserUnsubscribe[]>
+>;
+
+export function indexMutePreferences(
+  preferences: readonly UserUnsubscribe[]
+): MutePreferences {
+  const byType = new Map<string, Map<string, UserUnsubscribe[]>>();
+
+  // Query data is a store proxy; read it raw rather than through a proxy
+  // per field. Callers track the query's data, which each change replaces.
+  for (const entry of unwrap(preferences)) {
+    const type = normalizeMuteItemType(entry.item_type);
+    let byId = byType.get(type);
+    if (!byId) {
+      byId = new Map();
+      byType.set(type, byId);
+    }
+
+    const entries = byId.get(entry.item_id);
+    if (entries) entries.push(entry);
+    else byId.set(entry.item_id, [entry]);
+  }
+
+  return byType;
+}
+
+/** The first entry whose snooze, if any, has not expired. */
+function livePreference(
+  entries: readonly UserUnsubscribe[] | undefined
+): UserUnsubscribe | undefined {
+  const now = Date.now();
+  return entries?.find(
+    (entry) => !entry.snoozed_until || Date.parse(entry.snoozed_until) > now
+  );
+}
+
 /** The live preference stored for this item, if any. */
 function activePreference(
-  preferences: readonly UserUnsubscribe[],
+  preferences: MutePreferences,
   item: UserUnsubscribe
 ): UserUnsubscribe | undefined {
-  const type = normalizeMuteItemType(item.item_type);
-  return preferences.find(
-    (entry) =>
-      entry.item_id === item.item_id &&
-      normalizeMuteItemType(entry.item_type) === type &&
-      (!entry.snoozed_until || Date.parse(entry.snoozed_until) > Date.now())
+  return livePreference(
+    preferences.get(normalizeMuteItemType(item.item_type))?.get(item.item_id)
   );
+}
+
+/** Ids of items of this type whose live preference is mentions only. */
+export function mentionsOnlyItemIds(
+  preferences: MutePreferences,
+  itemType: string
+): Set<string> {
+  const ids = new Set<string>();
+  const byId = preferences.get(normalizeMuteItemType(itemType));
+  for (const [id, entries] of byId ?? []) {
+    if (livePreference(entries)?.mentions_only === true) ids.add(id);
+  }
+  return ids;
 }
 
 /** Fully silenced. A mentions-only item still notifies, so it is not muted. */
 export function isMutedItem(
-  muted: readonly UserUnsubscribe[],
+  preferences: MutePreferences,
   item: UserUnsubscribe
 ): boolean {
-  const preference = activePreference(muted, item);
+  const preference = activePreference(preferences, item);
   return preference !== undefined && !preference.mentions_only;
 }
 
 /** Silenced except for messages that @mention the viewer directly. */
 export function isMentionsOnlyItem(
-  preferences: readonly UserUnsubscribe[],
+  preferences: MutePreferences,
   item: UserUnsubscribe
 ): boolean {
   return activePreference(preferences, item)?.mentions_only === true;
 }
 
 export function entityIsMuted(
-  muted: readonly UserUnsubscribe[],
+  preferences: MutePreferences,
   entity: EntityData
 ): boolean {
   const item = muteItemForEntity(entity);
-  return item !== undefined && isMutedItem(muted, item);
+  return item !== undefined && isMutedItem(preferences, item);
 }
 
 export function entityIsMentionsOnly(
-  preferences: readonly UserUnsubscribe[],
+  preferences: MutePreferences,
   entity: EntityData
 ): boolean {
   const item = muteItemForEntity(entity);

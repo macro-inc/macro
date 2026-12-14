@@ -4,7 +4,7 @@ import { MenuGroup, MenuSeparator } from '@core/component/ContextMenu';
 import { enableChannelNotificationSettings } from '@core/constant/featureFlags';
 import { useChannelDirectory } from '@core/context/channels';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { isMutedItem } from '@entity/utils/notification';
+import { indexMutePreferences, isMutedItem } from '@entity/utils/notification';
 import { NotificationMuteMenu } from '@notifications/components/NotificationMuteMenu';
 import { NotificationSettingsMenu } from '@notifications/components/NotificationSettingsMenu';
 import { queryReadyGate } from '@queries/gate';
@@ -59,12 +59,14 @@ export function SectionMuteMenu(props: { section: ChannelSectionKey }) {
       })
       .map((channel) => channel.id);
   };
-  const allMuted = () =>
-    queryReadyGate(muted) &&
-    ids().length > 0 &&
-    ids().every((id) =>
-      isMutedItem(muted.data ?? [], { item_type: 'channel', item_id: id })
+  const allMuted = () => {
+    if (!queryReadyGate(muted) || ids().length === 0) return false;
+
+    const preferences = indexMutePreferences(muted.data ?? []);
+    return ids().every((id) =>
+      isMutedItem(preferences, { item_type: 'channel', item_id: id })
     );
+  };
   return (
     <NotificationMuteMenu
       label={t('channelSections.muteAllChannels')}

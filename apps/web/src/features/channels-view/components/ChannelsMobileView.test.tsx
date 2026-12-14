@@ -27,7 +27,7 @@ const mocks = vi.hoisted(() => ({
     >(),
   source: {
     withLocalOverrides: (notification: Notification) => notification,
-    mutedEntities: () => [],
+    mutePreferences: () => new Map(),
   },
   handle: {},
   failure: vi.fn(),

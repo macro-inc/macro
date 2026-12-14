@@ -1,7 +1,11 @@
 import { ENABLE_DOCUMENT_MENTION_NOTIFICATIONS } from '@core/constant/featureFlags';
 import type { Entity } from '@core/types';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { muteItemForRef } from '@entity/utils/notification';
+import {
+  indexMutePreferences,
+  type MutePreferences,
+  muteItemForRef,
+} from '@entity/utils/notification';
 import { Telemetry } from '@macro-inc/observability';
 import {
   currentQueryAccount,
@@ -67,6 +71,8 @@ export type NotificationSource = {
   readonly notificationsByEntity: Accessor<NotificationsByEntity>;
   readonly notifications: Accessor<UnifiedNotification[]>;
   readonly mutedEntities: Accessor<UserUnsubscribe[]>;
+  /** {@link mutedEntities} indexed once for per-item mute checks. */
+  readonly mutePreferences: Accessor<MutePreferences>;
   readonly isLoading: Accessor<boolean>;
   /** Whether the session may read notifications at all; never starts the feed. */
   readonly isEnabled: Accessor<boolean>;
@@ -282,6 +288,9 @@ export function createNotificationSource(
     if (!enabled() || mutedEntitiesQuery.isPending) return [];
     return mutedEntitiesQuery.data ?? [];
   });
+  const mutePreferences = createMemo(() =>
+    indexMutePreferences(mutedEntities())
+  );
   const muteItem = useMuteItemMutation();
   const unmuteItem = useUnmuteItemMutation();
 
@@ -523,6 +532,7 @@ export function createNotificationSource(
     notificationsByEntity,
     notifications,
     mutedEntities,
+    mutePreferences,
     isLoading,
     isEnabled: enabled,
     _notificationsQuery: notificationsQuery,

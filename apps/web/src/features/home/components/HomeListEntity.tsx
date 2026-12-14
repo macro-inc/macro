@@ -67,9 +67,9 @@ export function HomeListEntity(props: HomeListEntityProps) {
   const hoverAction = children(() => props.hoverAction);
   const notificationSource = useGlobalNotificationSource();
   const muted = () =>
-    entityIsMuted(notificationSource.mutedEntities(), props.entity);
+    entityIsMuted(notificationSource.mutePreferences(), props.entity);
   const mentionsOnly = () =>
-    entityIsMentionsOnly(notificationSource.mutedEntities(), props.entity);
+    entityIsMentionsOnly(notificationSource.mutePreferences(), props.entity);
 
   return (
     <div class="soup-list-entity relative mx-(--sidebar-gutter) my-(--sidebar-row-gap)">

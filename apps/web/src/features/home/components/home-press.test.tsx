@@ -27,7 +27,7 @@ vi.mock('@entity', () => ({
   MaybeEntityRow: (props: { children: JSX.Element }) => props.children,
 }));
 vi.mock('@components/app/GlobalAppState', () => ({
-  useGlobalNotificationSource: () => ({ mutedEntities: () => [] }),
+  useGlobalNotificationSource: () => ({ mutePreferences: () => new Map() }),
 }));
 vi.mock('./HomeEntityIcon', () => ({ HomeEntityIcon: () => null }));
 vi.mock('@ui', async () => ({

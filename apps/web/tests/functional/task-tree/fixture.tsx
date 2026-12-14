@@ -278,6 +278,7 @@ const handle: Partial<SplitHandle> = {
 const notifications: Partial<NotificationSource> = {
   notificationsByEntity: () => ({}),
   mutedEntities: () => [],
+  mutePreferences: () => new Map(),
   _notificationsQuery: {
     isStarted: false,
   } as NotificationSource['_notificationsQuery'],

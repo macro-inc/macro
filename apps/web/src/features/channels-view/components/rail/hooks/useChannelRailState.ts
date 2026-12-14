@@ -85,13 +85,13 @@ export function useChannelRailItemState(
             : rail.selectedChannel()?.id === id,
         focused: rail.list.focus.key() === rowId,
         muted:
-          isMutedItem(notificationSource.mutedEntities(), {
+          isMutedItem(notificationSource.mutePreferences(), {
             item_id: id,
             item_type: 'channel',
           }) || mutedBySections(rail, id, record()),
         mentionsOnly:
           !rail.channelNotifications.enabled() &&
-          isMentionsOnlyItem(notificationSource.mutedEntities(), {
+          isMentionsOnlyItem(notificationSource.mutePreferences(), {
             item_id: id,
             item_type: 'channel',
           }),
@@ -128,13 +128,13 @@ export function useChannelRailFavoriteItemState(favorite: Accessor<Favorite>) {
         focused: rail.list.focus.key() === rowId,
         muted:
           (muteItem !== undefined &&
-            isMutedItem(notificationSource.mutedEntities(), muteItem)) ||
+            isMutedItem(notificationSource.mutePreferences(), muteItem)) ||
           (current.entityType === 'channel' &&
             mutedBySections(rail, current.entityId, record())),
         mentionsOnly:
           !rail.channelNotifications.enabled() &&
           muteItem !== undefined &&
-          isMentionsOnlyItem(notificationSource.mutedEntities(), muteItem),
+          isMentionsOnlyItem(notificationSource.mutePreferences(), muteItem),
         unread:
           current.entityType === 'channel' &&
           rail.channelActivity.unreadChannelIds().has(current.entityId),

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const source = vi.hoisted(() => ({
   notifications: vi.fn<NotificationSource['notifications']>(() => []),
-  mutedEntities: () => [],
+  mutePreferences: () => new Map(),
   subscribe: vi.fn(() => () => {}),
   withLocalState: vi.fn<NonNullable<NotificationSource['withLocalState']>>(),
 }));

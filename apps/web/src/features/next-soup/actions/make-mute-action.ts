@@ -95,7 +95,7 @@ export const makeMuteAction = (options: MakeMuteActionOptions) => {
     options.channelSettings?.pending() === true;
 
   const isOwnMuted = (entity: EntityData): boolean =>
-    entityIsMuted(options.notificationSource().mutedEntities(), entity);
+    entityIsMuted(options.notificationSource().mutePreferences(), entity);
 
   /** The channel whose settings apply: a thread or message takes its channel's. */
   const channelOf = (
@@ -201,7 +201,10 @@ export const makeMuteAction = (options: MakeMuteActionOptions) => {
     entity.type === 'channel' && entity.channelType !== 'direct_message';
 
   const isMentionsOnly = (entity: EntityData): boolean =>
-    entityIsMentionsOnly(options.notificationSource().mutedEntities(), entity);
+    entityIsMentionsOnly(
+      options.notificationSource().mutePreferences(),
+      entity
+    );
 
   /** Turning it off returns the channels to notifying for every message. */
   const setMentionsOnly = async (entities: EntityData[], active: boolean) => {
