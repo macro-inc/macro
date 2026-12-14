@@ -127,6 +127,7 @@ export function allRecordsView(table: {
     position: '80',
     query: { filter: null, sort: [] },
     layout: { kind: 'table', columns: [] },
+    display: null,
     createdAt: epoch,
     updatedAt: epoch,
   };

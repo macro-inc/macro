@@ -56,6 +56,7 @@ async fn a_new_name_creates_the_view_through_an_op() {
                         card_fields: vec![],
                         hide_empty_lanes: true,
                     },
+                    display: None,
                 },
             },
         }])]
@@ -76,6 +77,7 @@ async fn the_name_of_an_existing_view_replaces_it() {
             layout: ViewLayout::Table { columns: vec![] },
             created_at: at,
             updated_at: at,
+            display: None,
         }],
         ..FakeService::default()
     };
@@ -103,6 +105,7 @@ async fn the_name_of_an_existing_view_replaces_it() {
                     card_fields: vec![],
                     hide_empty_lanes: true,
                 }),
+                display: None,
             },
         }])]
     );
@@ -137,6 +140,7 @@ fn stored_view() -> databases_core::models::DatabaseView {
         layout: ViewLayout::Table { columns: vec![] },
         created_at: at,
         updated_at: at,
+        display: None,
     }
 }
 
@@ -255,6 +259,7 @@ async fn a_board_by_person_saves_its_title_and_person_lanes() {
                     name: "Stages".into(),
                     query: ViewQuery::default(),
                     layout,
+                    display: None,
                 },
             },
         }])]

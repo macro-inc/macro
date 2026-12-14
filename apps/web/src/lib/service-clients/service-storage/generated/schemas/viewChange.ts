@@ -7,6 +7,7 @@
 import type { LaneKey } from './laneKey.ts';
 import type { NewView } from './newView.ts';
 import type { RequestedLayout } from './requestedLayout.ts';
+import type { ViewDisplay } from './viewDisplay.ts';
 import type { ViewQuery } from './viewQuery.ts';
 
 /**
@@ -19,6 +20,8 @@ export type ViewChange =
       view: NewView;
     }
   | {
+      /** Its new display settings, replacing the stored ones whole. */
+      display?: ViewDisplay;
       kind: 'update';
       /**
        * Its new layout. A board grouped by another column forgets where

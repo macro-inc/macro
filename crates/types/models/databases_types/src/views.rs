@@ -15,7 +15,7 @@ use crate::position::Position;
 use chrono::{DateTime, SubsecRound, Utc};
 use serde::{Deserialize, Serialize};
 
-pub use check::{SchemaColumn, ValueKind, ViewProblem, check, check_lane};
+pub use check::{SchemaColumn, ValueKind, ViewProblem, check, check_display, check_lane};
 pub use lane_key::LaneKey;
 pub use lanes::{PlacementError, arrange_lane, place_card};
 
@@ -48,6 +48,11 @@ pub struct DatabaseView {
     pub query: ViewQuery,
     /// How it draws them.
     pub layout: ViewLayout,
+    /// How a table view looks apart from its columns; the defaults when
+    /// unset.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub display: Option<ViewDisplay>,
     /// When it was created.
     pub created_at: DateTime<Utc>,
     /// When it last changed.
@@ -68,6 +73,131 @@ pub struct NewView {
     /// How it draws them; a board left without a card title gets the
     /// table's first column.
     pub layout: RequestedLayout,
+    /// How a table view looks apart from its columns; the defaults when
+    /// left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    #[specta(optional)]
+    pub display: Option<ViewDisplay>,
+}
+
+/// How a table view looks, apart from its columns: shared with everyone who
+/// opens the view. Stored apart from the layout, so a client that rebuilds
+/// the layout leaves it as it is.
+#[derive(
+    Debug, Clone, PartialEq, Default, Serialize, Deserialize, utoipa::ToSchema, specta::Type,
+)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ViewDisplay {
+    /// How many columns stay pinned on the left while the rest scroll,
+    /// counted after the row number.
+    #[serde(default)]
+    pub pinned_columns: u8,
+    /// The columns the view hides.
+    #[serde(default)]
+    #[schema(value_type = Vec<Uuid>)]
+    pub hidden_columns: Vec<ColumnId>,
+    /// How tall its rows are.
+    #[serde(default)]
+    pub row_height: RowHeight,
+    /// Whether every other row is shaded; the design's default when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    #[specta(optional)]
+    pub stripes: Option<bool>,
+    /// The calculations its footer shows, at most one per column.
+    #[serde(default)]
+    pub calculations: Vec<SavedCalculation>,
+}
+
+impl ViewDisplay {
+    /// The display settings without `column`: not hidden, and with no
+    /// calculation.
+    pub fn without_column(&self, column: ColumnId) -> ViewDisplay {
+        ViewDisplay {
+            hidden_columns: self
+                .hidden_columns
+                .iter()
+                .copied()
+                .filter(|hidden| *hidden != column)
+                .collect(),
+            calculations: self
+                .calculations
+                .iter()
+                .filter(|saved| saved.column != column)
+                .cloned()
+                .collect(),
+            ..self.clone()
+        }
+    }
+}
+
+/// How tall a table view's rows are.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Default,
+    Serialize,
+    Deserialize,
+    utoipa::ToSchema,
+    specta::Type,
+)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub enum RowHeight {
+    /// One line of text.
+    #[default]
+    Compact,
+    /// A little more than one line.
+    Medium,
+    /// Several lines.
+    Tall,
+}
+
+/// A calculation a table view's footer shows under one column.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, utoipa::ToSchema, specta::Type)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct SavedCalculation {
+    /// The column calculated over.
+    #[schema(value_type = Uuid)]
+    pub column: ColumnId,
+    /// What is calculated.
+    pub calculation: Calculation,
+}
+
+/// What a footer calculates over the cells of one column, among the rows
+/// the view shows.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema, specta::Type,
+)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub enum Calculation {
+    /// How many rows the view shows.
+    Count,
+    /// How many different values the cells hold.
+    Unique,
+    /// The sum of the numbers.
+    Sum,
+    /// The mean of the numbers.
+    Average,
+    /// The smallest value.
+    Min,
+    /// The largest value.
+    Max,
+    /// How many boxes are checked.
+    CountChecked,
+    /// How many boxes are unchecked.
+    CountUnchecked,
+    /// The share of boxes checked, as a percent.
+    PercentChecked,
+    /// The share of boxes unchecked, as a percent.
+    PercentUnchecked,
 }
 
 /// Which rows of the table a view shows, and in what order: a filter and a

@@ -531,6 +531,7 @@ async fn a_view_id_another_database_already_has_is_refused_as_taken(pool: PgPool
                         name: "Everything".into(),
                         query: ViewQuery::default(),
                         layout: RequestedLayout::Table { columns: vec![] },
+                        display: None,
                     },
                 },
             }]
@@ -551,6 +552,7 @@ async fn a_view_id_another_database_already_has_is_refused_as_taken(pool: PgPool
                         name: "Everyone".into(),
                         query: ViewQuery::default(),
                         layout: RequestedLayout::Table { columns: vec![] },
+                        display: None,
                     },
                 },
             }]
@@ -694,6 +696,7 @@ async fn a_type_change_converts_stored_cells_and_rewrites_views_testing_the_colu
                                 }],
                             },
                             layout: RequestedLayout::Table { columns: vec![] },
+                            display: None,
                         },
                     },
                 },

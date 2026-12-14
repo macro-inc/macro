@@ -50,6 +50,7 @@ async fn create_view(
                         name: name.into(),
                         query,
                         layout: layout.into(),
+                        display: None,
                     },
                 },
             }]),
@@ -186,6 +187,7 @@ async fn a_view_is_refused_when_it_does_not_fit_its_table() {
                 name: name.into(),
                 query,
                 layout: layout.into(),
+                display: None,
             },
         },
     };
@@ -292,6 +294,7 @@ async fn an_update_changes_what_it_names_and_a_regrouped_board_forgets_its_cards
                     name: Some("By size".into()),
                     query: Some(sorted.clone()),
                     layout: None,
+                    display: None,
                 },
             }]),
         )
@@ -319,6 +322,7 @@ async fn an_update_changes_what_it_names_and_a_regrouped_board_forgets_its_cards
                     name: None,
                     query: None,
                     layout: Some(RequestedLayout::Table { columns: vec![] }),
+                    display: None,
                 },
             }]),
         )
@@ -715,6 +719,7 @@ async fn a_board_takes_only_lanes_its_column_groups_by() {
                             hide_empty_lanes: false,
                         }
                         .into(),
+                        display: None,
                     },
                 },
             },
@@ -1080,6 +1085,7 @@ async fn a_new_view_under_an_existing_views_id_is_refused_as_taken() {
                         name: "Stages".into(),
                         query: ViewQuery::default(),
                         layout: RequestedLayout::Table { columns: vec![] },
+                        display: None,
                     },
                 },
             }]),
@@ -1134,6 +1140,7 @@ async fn a_board_created_without_a_title_is_titled_by_the_first_column() {
                             card_fields: vec![seeded.plus_ones_column.id],
                             hide_empty_lanes: false,
                         },
+                        display: None,
                     },
                 },
             }]),
@@ -1200,6 +1207,7 @@ async fn an_update_without_a_title_keeps_the_boards_title() {
                         card_fields: vec![],
                         hide_empty_lanes: true,
                     }),
+                    display: None,
                 },
             }]),
         )
@@ -1241,6 +1249,7 @@ async fn a_board_titled_by_an_unknown_column_is_refused() {
                             card_fields: vec![],
                             hide_empty_lanes: false,
                         },
+                        display: None,
                     },
                 },
             }]),

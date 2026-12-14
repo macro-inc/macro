@@ -134,6 +134,7 @@ it.each(['success', 'refusal'] as const)(
         cardFields: [],
         hideEmptyLanes: false,
       },
+      display: null,
       createdAt: '2026-09-01T00:00:00Z',
       updatedAt: '2026-09-01T00:00:00Z',
     };
@@ -321,6 +322,7 @@ it('keeps cached positions ready when a background refresh fails', async () => {
       cardFields: [],
       hideEmptyLanes: false,
     },
+    display: null,
     createdAt: '2026-09-01T00:00:00Z',
     updatedAt: '2026-09-01T00:00:00Z',
   };

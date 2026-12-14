@@ -578,6 +578,7 @@ impl Inverter<'_> {
                             name: image.name.clone(),
                             query: image.query.clone(),
                             layout: RequestedLayout::from(image.layout.clone()),
+                            display: image.display.clone(),
                         },
                     },
                 });
@@ -710,7 +711,9 @@ impl Inverter<'_> {
     }
 }
 
-/// The op that gives a view back its name, query and layout.
+/// The op that gives a view back its name, query, layout and display
+/// settings. Settings never stored come back as the defaults, which an
+/// unset column means.
 fn view_update(table: TableId, view: &DatabaseView) -> DatabaseOp {
     DatabaseOp::View {
         table,
@@ -719,6 +722,7 @@ fn view_update(table: TableId, view: &DatabaseView) -> DatabaseOp {
             name: Some(view.name.clone()),
             query: Some(view.query.clone()),
             layout: Some(RequestedLayout::from(view.layout.clone())),
+            display: Some(view.display.clone().unwrap_or_default()),
         },
     }
 }

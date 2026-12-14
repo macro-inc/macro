@@ -111,6 +111,7 @@ it.each(['success', 'refusal', 'sort prompt'] as const)(
         cardFields: [],
         hideEmptyLanes: false,
       },
+      display: null,
       createdAt: '2026-09-01T00:00:00Z',
       updatedAt: '2026-09-01T00:00:00Z',
     };

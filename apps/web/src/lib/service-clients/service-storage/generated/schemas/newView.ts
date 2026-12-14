@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { RequestedLayout } from './requestedLayout.ts';
+import type { ViewDisplay } from './viewDisplay.ts';
 import type { ViewQuery } from './viewQuery.ts';
 
 /**
@@ -12,6 +13,11 @@ import type { ViewQuery } from './viewQuery.ts';
  * position and times.
  */
 export interface NewView {
+  /**
+   * How a table view looks apart from its columns; the defaults when
+   * left out.
+   */
+  display?: ViewDisplay;
   /**
    * How it draws them; a board left without a card title gets the
    * table's first column.

@@ -3178,6 +3178,12 @@ export type CalculateSpreadsheetRequest = {
 };
 
 /**
+ * What a footer calculates over the cells of one column, among the rows
+ * the view shows.
+ */
+export type Calculation = 'count' | 'unique' | 'sum' | 'average' | 'min' | 'max' | 'countChecked' | 'countUnchecked' | 'percentChecked' | 'percentUnchecked';
+
+/**
  * An attendee on a calendar event.
  */
 export type CalendarAttendee = {
@@ -8882,6 +8888,7 @@ export type DatabaseView = {
      * The database the table belongs to.
      */
     databaseId: string;
+    display: null | ViewDisplay;
     /**
      * The view.
      */
@@ -19655,6 +19662,11 @@ export type NewThreadAnchor = {
  */
 export type NewView = {
     /**
+     * How a table view looks apart from its columns; the defaults when
+     * left out.
+     */
+    display?: ViewDisplay;
+    /**
      * How it draws them; a board left without a card title gets the
      * table's first column.
      */
@@ -24746,6 +24758,11 @@ export type RowChanges = {
 };
 
 /**
+ * How tall a table view's rows are.
+ */
+export type RowHeight = 'compact' | 'medium' | 'tall';
+
+/**
  * One change of a row, as its history shows it.
  */
 export type RowHistoryEntry = {
@@ -25066,6 +25083,20 @@ export type SaveQueryRequest = {
      * What the question asks: `{"version": 1, "query": "<SELECT>"}`.
      */
     definition: QueryDefinition;
+};
+
+/**
+ * A calculation a table view's footer shows under one column.
+ */
+export type SavedCalculation = {
+    /**
+     * What is calculated.
+     */
+    calculation: Calculation;
+    /**
+     * The column calculated over.
+     */
+    column: string;
 };
 
 /**
@@ -31569,6 +31600,10 @@ export type ViewChange = {
      */
     view: NewView;
 } | {
+    /**
+     * Its new display settings, replacing the stored ones whole.
+     */
+    display?: ViewDisplay;
     kind: 'update';
     /**
      * Its new layout. A board grouped by another column forgets where
@@ -31627,6 +31662,35 @@ export type ViewColumn = {
      * at the column's width. Left out, text cells wrap.
      */
     wrap?: boolean;
+};
+
+/**
+ * How a table view looks, apart from its columns: shared with everyone who
+ * opens the view. Stored apart from the layout, so a client that rebuilds
+ * the layout leaves it as it is.
+ */
+export type ViewDisplay = {
+    /**
+     * The calculations its footer shows, at most one per column.
+     */
+    calculations?: Array<SavedCalculation>;
+    /**
+     * The columns the view hides.
+     */
+    hiddenColumns?: Array<string>;
+    /**
+     * How many columns stay pinned on the left while the rest scroll,
+     * counted after the row number.
+     */
+    pinnedColumns?: number;
+    /**
+     * How tall its rows are.
+     */
+    rowHeight?: RowHeight;
+    /**
+     * Whether every other row is shaded; the design's default when unset.
+     */
+    stripes?: boolean;
 };
 
 /**

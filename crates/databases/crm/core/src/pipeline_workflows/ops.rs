@@ -191,6 +191,7 @@ pub(super) fn sort_view(
             name: None,
             query: Some(query),
             layout: None,
+            display: None,
         },
     })
 }

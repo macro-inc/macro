@@ -561,6 +561,7 @@ async fn entity_property_guards_block_invalid_configs_formulas_writes_deletes_re
                             hide_empty_lanes: false,
                         },
                         query: ViewQuery::default(),
+                        display: None,
                     },
                 },
             },
@@ -1396,6 +1397,7 @@ async fn undo_set_entity_property_restores_stripped_view_filters_and_delete_undo
                             layout: RequestedLayout::Table {
                                 columns: Vec::new(),
                             },
+                            display: None,
                         },
                     },
                 },

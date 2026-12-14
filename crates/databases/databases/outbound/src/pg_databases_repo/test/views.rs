@@ -3,7 +3,8 @@
 
 use databases_types::position::{Position, key_between, keys_between};
 use databases_types::views::{
-    CardPosition, Lane, LaneKey, NewView, RequestedLayout, ViewId, ViewLayout, ViewQuery,
+    Calculation, CardPosition, Lane, LaneKey, NewView, RequestedLayout, RowHeight,
+    SavedCalculation, ViewDisplay, ViewId, ViewLayout, ViewQuery,
 };
 use databases_types::{
     CellValue, CellWrite, ColumnChange, ColumnKind, DatabaseOp, NewColumn, NewOption, OpResult,
@@ -181,6 +182,7 @@ async fn a_board_and_its_card_places_round_trip_and_go_with_their_rows(pool: PgP
                             card_fields: vec![guests.name],
                             hide_empty_lanes: false,
                         },
+                        display: None,
                     },
                 },
             }]
@@ -335,6 +337,7 @@ async fn removing_a_column_rewrites_the_views_that_named_it(pool: PgPool) {
                             card_fields: vec![guests.name],
                             hide_empty_lanes: false,
                         },
+                        display: None,
                     },
                 },
             }]
@@ -548,6 +551,7 @@ async fn a_card_moved_to_a_persons_lane_is_stored_under_them(pool: PgPool) {
                                 card_fields: vec![],
                                 hide_empty_lanes: false,
                             },
+                            display: None,
                         },
                     },
                 },
@@ -595,5 +599,114 @@ async fn a_card_moved_to_a_persons_lane_is_stored_under_them(pool: PgPool) {
             lane: LaneKey::User("macro|sam@macro.com".try_into().unwrap()),
             position: "80".parse().unwrap(),
         }]
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn display_settings_are_stored_apart_from_the_layout(pool: PgPool) {
+    let guests = guests(&pool).await;
+    let service = service(&pool);
+    let repo = PgDatabasesRepo::new(pool.clone(), PropertiesPgRepo::new(pool.clone()));
+    let (plain, styled) = (ViewId::generate(), ViewId::generate());
+    let display = ViewDisplay {
+        pinned_columns: 1,
+        hidden_columns: vec![guests.status],
+        row_height: RowHeight::Tall,
+        stripes: Some(false),
+        calculations: vec![SavedCalculation {
+            column: guests.name,
+            calculation: Calculation::Unique,
+        }],
+    };
+    let create = |view: ViewId, name: &str, display: Option<ViewDisplay>| DatabaseOp::View {
+        table: guests.table_id,
+        view,
+        change: ViewChange::Create {
+            view: NewView {
+                name: name.into(),
+                query: ViewQuery::default(),
+                layout: RequestedLayout::Table { columns: vec![] },
+                display,
+            },
+        },
+    };
+    service
+        .apply_ops(
+            edit(guests.database_id),
+            viewer(),
+            vec![
+                create(plain, "Plain", None),
+                create(styled, "Styled", Some(display.clone())),
+            ]
+            .into(),
+        )
+        .await
+        .unwrap();
+    // The old editor rewrites only the layout.
+    service
+        .apply_ops(
+            edit(guests.database_id),
+            viewer(),
+            vec![DatabaseOp::View {
+                table: guests.table_id,
+                view: styled,
+                change: ViewChange::Update {
+                    name: None,
+                    query: None,
+                    layout: Some(RequestedLayout::Table { columns: vec![] }),
+                    display: None,
+                },
+            }]
+            .into(),
+        )
+        .await
+        .unwrap();
+
+    let stored = repo.views_for_tables(&[guests.table_id]).await.unwrap();
+    let display_of = |id: ViewId| {
+        stored
+            .iter()
+            .find(|view| view.id == id)
+            .unwrap()
+            .display
+            .clone()
+    };
+    assert_eq!(display_of(plain), None);
+    assert_eq!(display_of(styled), Some(display.clone()));
+    let column_null = sqlx::query_scalar!(
+        r#"SELECT display IS NULL AS "null!" FROM database_views WHERE id = $1"#,
+        plain.into_uuid()
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(column_null, "a view without settings stores NULL");
+
+    service
+        .apply_ops(
+            edit(guests.database_id),
+            viewer(),
+            OpBatch {
+                ops: vec![DatabaseOp::Column {
+                    table: guests.table_id,
+                    column: guests.name,
+                    change: ColumnChange::Delete,
+                }],
+                base_versions: HashMap::from([(
+                    guests.table_id,
+                    version_of(&pool, guests.table_id).await,
+                )]),
+            },
+        )
+        .await
+        .unwrap();
+    let stored = repo.views_for_tables(&[guests.table_id]).await.unwrap();
+    let styled_view = stored.iter().find(|view| view.id == styled).unwrap();
+    assert_eq!(
+        styled_view.display,
+        Some(ViewDisplay {
+            calculations: vec![],
+            ..display
+        })
     );
 }

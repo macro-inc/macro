@@ -300,6 +300,7 @@ impl DatabasesService for FakeService {
                                 .expect("a title to default to"),
                             created_at: at,
                             updated_at: at,
+                            display: None,
                         }),
                     },
                 },
@@ -311,6 +312,7 @@ impl DatabasesService for FakeService {
                             name,
                             query,
                             layout,
+                            display,
                         },
                 } => {
                     let current = self
@@ -330,6 +332,7 @@ impl DatabasesService for FakeService {
                                 layout: layout
                                     .and_then(|layout| layout.with_default_title(Some(COLUMN_ID)))
                                     .unwrap_or(current.layout),
+                                display: display.or(current.display),
                                 ..current
                             }),
                         },

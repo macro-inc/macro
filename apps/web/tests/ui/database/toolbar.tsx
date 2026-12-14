@@ -45,6 +45,7 @@ function storedView(id: string, name: string): DatabaseView {
     position: id,
     query: { filter: null, sort: [] },
     layout: { kind: 'table', columns: [] },
+    display: null,
     createdAt: '2026-11-01T00:00:00Z',
     updatedAt: '2026-11-01T00:00:00Z',
   };

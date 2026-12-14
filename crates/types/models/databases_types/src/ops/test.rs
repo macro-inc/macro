@@ -479,6 +479,7 @@ fn view_ops_read_their_table_view_and_card_from_json() {
                 name: Some("By stage".into()),
                 query: None,
                 layout: None,
+                display: None,
             },
         }
     );

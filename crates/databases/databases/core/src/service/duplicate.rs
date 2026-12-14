@@ -400,6 +400,7 @@ fn plan(
     for view in &source.views {
         let mut query = view.query.clone();
         let mut layout = Some(view.layout.clone());
+        let mut display = view.display.clone();
         for column in &dropped {
             let next_title = columns
                 .iter()
@@ -407,6 +408,7 @@ fn plan(
                 .map(|kept| kept.id);
             query = query.without_column(*column);
             layout = layout.and_then(|layout| layout.without_column(*column, next_title));
+            display = display.map(|display| display.without_column(*column));
         }
         let Some(layout) = layout else {
             continue;
@@ -419,6 +421,10 @@ fn plan(
             position: view.position.clone(),
             query: remap.value(&query)?,
             layout: remap.value(&layout)?,
+            display: display
+                .as_ref()
+                .map(|display| remap.value(display))
+                .transpose()?,
             created_at: now,
             updated_at: now,
         };

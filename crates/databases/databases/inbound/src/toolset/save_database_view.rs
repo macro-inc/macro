@@ -133,6 +133,7 @@ where
                     name: Some(self.name.clone()),
                     query: Some(self.query()),
                     layout: Some(self.layout.clone()),
+                    display: None,
                 },
             },
             None => DatabaseOp::View {
@@ -143,6 +144,7 @@ where
                         name: self.name.clone(),
                         query: self.query(),
                         layout: self.layout.clone(),
+                        display: None,
                     },
                 },
             },

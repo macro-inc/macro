@@ -41,6 +41,7 @@ mod date_ranges;
 mod delete_table;
 mod derived_columns;
 mod discovery;
+mod display;
 mod domain_events;
 mod duplicate;
 mod entity_property_columns;

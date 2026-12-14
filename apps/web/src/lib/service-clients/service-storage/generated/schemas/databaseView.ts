@@ -4,6 +4,7 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+import type { ViewDisplay } from './viewDisplay.ts';
 import type { ViewLayout } from './viewLayout.ts';
 import type { ViewQuery } from './viewQuery.ts';
 
@@ -15,6 +16,7 @@ export interface DatabaseView {
   createdAt: string;
   /** The database the table belongs to. */
   databaseId: string;
+  display: null | ViewDisplay;
   /** The view. */
   id: string;
   /** How it draws them. */

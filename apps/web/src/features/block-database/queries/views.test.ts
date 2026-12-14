@@ -111,6 +111,7 @@ const detail: DatabaseDetail = {
           position: 'a0',
           query: { filter: null, sort: [] },
           layout: { kind: 'table', columns: [] },
+          display: null,
           createdAt: '2026-10-01T00:00:00Z',
           updatedAt: '2026-10-01T00:00:00Z',
         },
@@ -122,6 +123,7 @@ const detail: DatabaseDetail = {
           position: 'a1',
           query: { filter: null, sort: [] },
           layout: { kind: 'table', columns: [] },
+          display: null,
           createdAt: '2026-10-01T00:00:00Z',
           updatedAt: '2026-10-01T00:00:00Z',
         },
@@ -147,6 +149,7 @@ describe('creating a view', () => {
       position: 'a2',
       query: { filter: null, sort: [] },
       layout: { kind: 'table' as const, columns: [] },
+      display: null,
       createdAt: '2026-10-01T00:03:00Z',
       updatedAt: '2026-10-01T00:03:00Z',
     };
@@ -363,6 +366,7 @@ describe('changing a view', () => {
       position: 'a0',
       query: { filter: null, sort: [] },
       layout: { kind: 'table', columns: [] },
+      display: null,
       createdAt: '2026-10-01T00:00:00Z',
       updatedAt: '2026-10-01T00:02:00Z',
     });

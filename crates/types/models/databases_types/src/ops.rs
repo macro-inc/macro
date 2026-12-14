@@ -18,7 +18,8 @@ use crate::date_range::DateRange;
 use crate::formula::Formula;
 use crate::ids::{ColumnId, DatabaseId, OptionId, PropertyId, RowId, TableId, TableVersion};
 use crate::views::{
-    CardPosition, DatabaseView, LaneKey, NewView, RequestedLayout, ViewId, ViewPosition, ViewQuery,
+    CardPosition, DatabaseView, LaneKey, NewView, RequestedLayout, ViewDisplay, ViewId,
+    ViewPosition, ViewQuery,
 };
 
 /// One write to a database: its tables, columns, options, rows or views,
@@ -266,7 +267,8 @@ pub enum ViewChange {
         /// What it shows and how.
         view: NewView,
     },
-    /// Change the view's name, query or layout; what is left out stays.
+    /// Change the view's name, query, layout or display settings; what is
+    /// left out stays.
     Update {
         /// Its new name.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -285,6 +287,11 @@ pub enum ViewChange {
         #[schema(nullable = false)]
         #[specta(optional)]
         layout: Option<RequestedLayout>,
+        /// Its new display settings, replacing the stored ones whole.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schema(nullable = false)]
+        #[specta(optional)]
+        display: Option<ViewDisplay>,
     },
     /// Remove the view, with where its cards were.
     Delete,

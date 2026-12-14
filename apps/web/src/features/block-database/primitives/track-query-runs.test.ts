@@ -21,6 +21,7 @@ const view = (id: string, sortKeys = 0): DatabaseView => ({
       direction: 'ascending' as const,
     })),
   },
+  display: null,
   createdAt: '2026-10-21T00:00:00Z',
   updatedAt: '2026-10-21T00:00:00Z',
 });

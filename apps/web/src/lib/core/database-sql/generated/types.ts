@@ -43,6 +43,32 @@ export type BoardLane = {
 };
 
 /**
+ *  What a footer calculates over the cells of one column, among the rows
+ *  the view shows.
+ */
+export type Calculation =
+  /**  How many rows the view shows. */
+  | 'count'
+  /**  How many different values the cells hold. */
+  | 'unique'
+  /**  The sum of the numbers. */
+  | 'sum'
+  /**  The mean of the numbers. */
+  | 'average'
+  /**  The smallest value. */
+  | 'min'
+  /**  The largest value. */
+  | 'max'
+  /**  How many boxes are checked. */
+  | 'countChecked'
+  /**  How many boxes are unchecked. */
+  | 'countUnchecked'
+  /**  The share of boxes checked, as a percent. */
+  | 'percentChecked'
+  /**  The share of boxes unchecked, as a percent. */
+  | 'percentUnchecked';
+
+/**
  *  Where one card sits on a board: its lane, and its fractional key there.
  *  A card whose row has since moved to another lane has no place until it is
  *  moved again.
@@ -478,6 +504,11 @@ export type DatabaseView = {
   query: ViewQuery;
   /**  How it draws them. */
   layout: ViewLayout;
+  /**
+   *  How a table view looks apart from its columns; the defaults when
+   *  unset.
+   */
+  display?: ViewDisplay | null;
   /**  When it was created. */
   createdAt: string;
   /**  When it last changed. */
@@ -930,6 +961,11 @@ export type NewView = {
    *  table's first column.
    */
   layout: RequestedLayout;
+  /**
+   *  How a table view looks apart from its columns; the defaults when
+   *  left out.
+   */
+  display?: ViewDisplay | null;
 };
 
 /**  How a number cell compares to a number. */
@@ -1686,6 +1722,15 @@ export type RowChanges =
       rows: RowChange[];
     };
 
+/**  How tall a table view's rows are. */
+export type RowHeight =
+  /**  One line of text. */
+  | 'compact'
+  /**  A little more than one line. */
+  | 'medium'
+  /**  Several lines. */
+  | 'tall';
+
 /**  Identifier of a row. */
 export type RowId = string;
 
@@ -2124,6 +2169,14 @@ export type RunError =
       what?: never;
     });
 
+/**  A calculation a table view's footer shows under one column. */
+export type SavedCalculation = {
+  /**  The column calculated over. */
+  column: ColumnId;
+  /**  What is calculated. */
+  calculation: Calculation;
+};
+
 /**
  *  What a catalog is built from: the viewer's databases, and the platform
  *  tables to add.
@@ -2380,7 +2433,10 @@ export type ViewChange =
       /**  What it shows and how. */
       view: NewView;
     }
-  /**  Change the view's name, query or layout; what is left out stays. */
+  /**
+   *  Change the view's name, query, layout or display settings; what is
+   *  left out stays.
+   */
   | {
       kind: 'update';
       /**  Its new name. */
@@ -2393,6 +2449,8 @@ export type ViewChange =
        *  it has, or takes the table's first column.
        */
       layout?: RequestedLayout | null;
+      /**  Its new display settings, replacing the stored ones whole. */
+      display?: ViewDisplay | null;
     }
   /**  Remove the view, with where its cards were. */
   | { kind: 'delete' }
@@ -2435,6 +2493,27 @@ export type ViewColumn = {
    *  at the column's width. Left out, text cells wrap.
    */
   wrap?: boolean | null;
+};
+
+/**
+ *  How a table view looks, apart from its columns: shared with everyone who
+ *  opens the view. Stored apart from the layout, so a client that rebuilds
+ *  the layout leaves it as it is.
+ */
+export type ViewDisplay = {
+  /**
+   *  How many columns stay pinned on the left while the rest scroll,
+   *  counted after the row number.
+   */
+  pinnedColumns?: number;
+  /**  The columns the view hides. */
+  hiddenColumns?: ColumnId[];
+  /**  How tall its rows are. */
+  rowHeight?: RowHeight;
+  /**  Whether every other row is shaded; the design's default when unset. */
+  stripes?: boolean | null;
+  /**  The calculations its footer shows, at most one per column. */
+  calculations?: SavedCalculation[];
 };
 
 /**  Identifier of a saved view of a table. */

@@ -517,6 +517,7 @@ async fn a_teammates_source_uses_its_authorized_recorded_table_and_fidelity_repo
                 name: "Work (filter approximated)".into(),
                 query: ViewQuery::default(),
                 layout: RequestedLayout::Table { columns: vec![] },
+                display: None,
             },
         ));
     }

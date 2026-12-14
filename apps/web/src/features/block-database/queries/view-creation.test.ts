@@ -26,6 +26,7 @@ const current: DatabaseView = {
   position: '',
   query: { filter: null, sort: [] },
   layout: { kind: 'table', columns: [] },
+  display: null,
   createdAt: '',
   updatedAt: '',
 };

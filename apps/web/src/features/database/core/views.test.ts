@@ -365,6 +365,7 @@ describe('allRecordsView', () => {
       position: '80',
       query: { filter: null, sort: [] },
       layout: { kind: 'table', columns: [] },
+      display: null,
       createdAt: '1970-01-01T00:00:00.000Z',
       updatedAt: '1970-01-01T00:00:00.000Z',
     });

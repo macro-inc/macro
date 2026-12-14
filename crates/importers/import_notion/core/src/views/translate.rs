@@ -168,6 +168,7 @@ fn translate_view(view: &NotionView, lookup: &ColumnLookup<'_>) -> TranslatedVie
             name,
             query: ViewQuery { filter, sort },
             layout,
+            display: None,
         },
         losses,
     }

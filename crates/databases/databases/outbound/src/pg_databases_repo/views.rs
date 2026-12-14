@@ -55,7 +55,7 @@ pub(crate) async fn views_for_tables(
     let rows = sqlx::query!(
         r#"
         SELECT view.id, view.database_id, view.table_id, view.name, view.position, view.query,
-               view.layout, view.created_at, view.updated_at,
+               view.layout, view.display, view.created_at, view.updated_at,
                (SELECT first.id FROM database_columns first
                 WHERE first.table_id = view.table_id
                 ORDER BY first.position, first.id
@@ -79,6 +79,7 @@ pub(crate) async fn views_for_tables(
                 position: row.position.parse()?,
                 query: serde_json::from_value(row.query)?,
                 layout: stored::layout(row.layout, id, row.first_column.map(ColumnId::from_uuid))?,
+                display: row.display.map(serde_json::from_value).transpose()?,
                 created_at: row.created_at,
                 updated_at: row.updated_at,
             })
@@ -121,8 +122,9 @@ pub(crate) async fn insert_view(
     sqlx::query!(
         r#"
         INSERT INTO database_views
-            (id, database_id, table_id, name, position, query, layout, created_at, updated_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            (id, database_id, table_id, name, position, query, layout, display, created_at,
+             updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
         "#,
         view.id.into_uuid(),
         view.database_id.into_uuid(),
@@ -131,6 +133,10 @@ pub(crate) async fn insert_view(
         view.position.as_str(),
         serde_json::to_value(&view.query)?,
         serde_json::to_value(&view.layout)?,
+        view.display
+            .as_ref()
+            .map(serde_json::to_value)
+            .transpose()?,
         view.created_at,
         view.updated_at,
     )
@@ -139,8 +145,8 @@ pub(crate) async fn insert_view(
     Ok(())
 }
 
-/// Replace a view's name, query and layout; `false` when the table no
-/// longer has it.
+/// Replace a view's name, query, layout and display settings; `false` when
+/// the table no longer has it.
 pub(crate) async fn update_view(
     executor: impl PgExecutor<'_>,
     view: &DatabaseView,
@@ -148,7 +154,7 @@ pub(crate) async fn update_view(
     let updated = sqlx::query!(
         r#"
         UPDATE database_views
-        SET name = $3, query = $4, layout = $5, updated_at = $6
+        SET name = $3, query = $4, layout = $5, display = $6, updated_at = $7
         WHERE id = $1 AND table_id = $2
         "#,
         view.id.into_uuid(),
@@ -156,6 +162,10 @@ pub(crate) async fn update_view(
         view.name,
         serde_json::to_value(&view.query)?,
         serde_json::to_value(&view.layout)?,
+        view.display
+            .as_ref()
+            .map(serde_json::to_value)
+            .transpose()?,
         view.updated_at,
     )
     .execute(executor)

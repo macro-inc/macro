@@ -137,6 +137,7 @@ async fn a_duplicate_copies_tables_columns_rows_relations_and_boards(pool: PgPoo
                                 hide_empty_lanes: false,
                             }
                             .into(),
+                            display: None,
                         },
                     },
                 },

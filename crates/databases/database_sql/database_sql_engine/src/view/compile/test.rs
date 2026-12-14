@@ -71,6 +71,7 @@ fn a_nested_view_is_the_select_its_sql_resolves_to() {
         layout: ViewLayout::Table { columns: vec![] },
         created_at: Utc.with_ymd_and_hms(2026, 9, 1, 0, 0, 0).unwrap(),
         updated_at: Utc.with_ymd_and_hms(2026, 9, 1, 0, 0, 0).unwrap(),
+        display: None,
     };
 
     let expected = SelectQuery {

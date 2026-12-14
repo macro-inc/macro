@@ -125,6 +125,7 @@ async fn a_timeline_spans_a_range_column_which_cannot_be_removed_while_it_does()
                         bar_fields: vec![seeded.plus_ones_column.id],
                         color_by: Some(color_by),
                     },
+                    display: None,
                 },
             },
         }]

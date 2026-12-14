@@ -113,6 +113,7 @@ async fn source() -> Source {
                                 hide_empty_lanes: false,
                             }
                             .into(),
+                            display: None,
                         },
                     },
                 },

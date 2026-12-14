@@ -209,6 +209,7 @@ async fn deferred_database_links_require_the_exact_container_and_confirmed_view(
                 layout: RequestedLayout::Table {
                     columns: Vec::new(),
                 },
+                display: None,
             },
         )]),
         ..Default::default()

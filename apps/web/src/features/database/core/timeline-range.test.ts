@@ -72,6 +72,7 @@ describe('a timeline along a new Time range column', () => {
           tableId: 'tasks',
           name: 'Table view',
           position: 'a0',
+          display: null,
           createdAt: '2026-10-01T00:00:00Z',
           updatedAt: '2026-10-01T00:00:00Z',
           query: { filter: null, sort: [] },

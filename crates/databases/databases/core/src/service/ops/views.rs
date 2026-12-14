@@ -5,8 +5,9 @@ use std::collections::{HashMap, HashSet};
 
 use databases_types::position::{key_between, keys_between};
 use databases_types::views::{
-    CardPosition, DatabaseView, LaneKey, NewView, RequestedLayout, SchemaColumn, ViewId,
-    ViewLayout, ViewPosition, ViewQuery, arrange_lane, check, check_lane, place_card,
+    CardPosition, DatabaseView, LaneKey, NewView, RequestedLayout, RowHeight, SchemaColumn,
+    ViewDisplay, ViewId, ViewLayout, ViewPosition, ViewQuery, arrange_lane, check, check_display,
+    check_lane, place_card,
 };
 use databases_types::{ColumnId, OptionId, TakenId, ViewChange};
 use properties_types::service::property_value::PropertyValue;
@@ -64,6 +65,27 @@ impl Board {
     }
 }
 
+/// How many of a view's display settings differ from the defaults.
+fn changed_settings(display: &ViewDisplay) -> usize {
+    let ViewDisplay {
+        pinned_columns,
+        hidden_columns,
+        row_height,
+        stripes,
+        calculations,
+    } = display;
+    [
+        *pinned_columns != 0,
+        !hidden_columns.is_empty(),
+        *row_height != RowHeight::default(),
+        stripes.is_some(),
+        !calculations.is_empty(),
+    ]
+    .into_iter()
+    .filter(|changed| *changed)
+    .count()
+}
+
 /// What a `MoveCard` asks: which card goes to which lane, next to which
 /// neighbour.
 struct CardMove {
@@ -94,10 +116,14 @@ impl Planner {
                     name,
                     query,
                     layout,
+                    display,
                 } = view;
                 let name = self.view_name(index, entry, None, name)?;
                 let layout = stored_layout(index, entry, layout, None)?;
                 self.check_view(index, entry, query, &layout)?;
+                if let Some(display) = display {
+                    self.check_display(index, entry, display)?;
+                }
                 let now = self.now;
                 let views = self.views_of(entry);
                 let position = key_between(views.last().map(|view| &view.position), None)
@@ -110,6 +136,7 @@ impl Planner {
                     position,
                     query: query.clone(),
                     layout,
+                    display: display.clone(),
                     created_at: now,
                     updated_at: now,
                 };
@@ -120,6 +147,7 @@ impl Planner {
                 name,
                 query,
                 layout,
+                display,
             } => {
                 let current = current?;
                 let name = match name {
@@ -131,12 +159,17 @@ impl Planner {
                     Some(layout) => stored_layout(index, entry, layout, current.layout.title())?,
                     None => current.layout.clone(),
                 };
+                let display = match display {
+                    Some(display) => Some(self.display_update(index, entry, id, display)?),
+                    None => current.display.clone(),
+                };
                 self.check_view(index, entry, &query, &layout)?;
                 let regrouped = current.layout.group_by() != layout.group_by();
                 let view = DatabaseView {
                     name,
                     query,
                     layout,
+                    display,
                     updated_at: self.now,
                     ..current
                 };
@@ -402,6 +435,37 @@ impl Planner {
         let columns = self.schema_of(entry);
         check(query, layout, &columns)
             .map_err(|problem| refuse(index, None, None, problem.to_string()))
+    }
+
+    /// Display settings an op gives a view, checked against its table.
+    fn check_display(
+        &mut self,
+        index: usize,
+        entry: &StorageTable,
+        display: &ViewDisplay,
+    ) -> Result<(), DatabaseError> {
+        let columns = self.schema_of(entry);
+        check_display(display, &columns)
+            .map_err(|problem| refuse(index, None, None, problem.to_string()))
+    }
+
+    /// The display settings an update gives a view, checked. They replace
+    /// the stored ones whole; `fields` counts the settings that differ from
+    /// the defaults.
+    #[tracing::instrument(
+        name = "database.display_update",
+        skip_all,
+        fields(view_id = %id, fields = changed_settings(settings))
+    )]
+    fn display_update(
+        &mut self,
+        index: usize,
+        entry: &StorageTable,
+        id: ViewId,
+        settings: &ViewDisplay,
+    ) -> Result<ViewDisplay, DatabaseError> {
+        self.check_display(index, entry, settings)?;
+        Ok(settings.clone())
     }
 
     /// A table's columns as a view's checks see them, with the options the

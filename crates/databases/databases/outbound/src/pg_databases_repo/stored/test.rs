@@ -139,6 +139,7 @@ fn a_journaled_card_move_and_board_from_before_people_read_in_todays_shape() {
                             card_fields: vec![],
                             hide_empty_lanes: false,
                         },
+                        display: None,
                     },
                 },
             },

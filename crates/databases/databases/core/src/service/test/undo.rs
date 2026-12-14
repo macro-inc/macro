@@ -264,6 +264,7 @@ async fn undoing_a_column_delete_restores_the_column_its_cells_and_the_view_filt
                     layout: RequestedLayout::Table {
                         columns: Vec::new(),
                     },
+                    display: None,
                 },
             },
         }],
@@ -483,6 +484,7 @@ fn hosted_board(
                         card_fields: vec![],
                         hide_empty_lanes: false,
                     },
+                    display: None,
                 },
             },
         },
@@ -643,6 +645,7 @@ async fn undoing_a_board_change_brings_back_its_person_lanes() {
                     card_fields: vec![],
                     hide_empty_lanes: false,
                 }),
+                display: None,
             },
         }],
     )

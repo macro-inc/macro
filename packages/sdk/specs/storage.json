@@ -44200,6 +44200,22 @@
           }
         }
       },
+      "Calculation": {
+        "type": "string",
+        "description": "What a footer calculates over the cells of one column, among the rows\nthe view shows.",
+        "enum": [
+          "count",
+          "unique",
+          "sum",
+          "average",
+          "min",
+          "max",
+          "countChecked",
+          "countUnchecked",
+          "percentChecked",
+          "percentUnchecked"
+        ]
+      },
       "CalendarAttendee": {
         "type": "object",
         "description": "An attendee on a calendar event.",
@@ -52280,6 +52296,7 @@
           "position",
           "query",
           "layout",
+          "display",
           "createdAt",
           "updatedAt"
         ],
@@ -52293,6 +52310,17 @@
             "type": "string",
             "format": "uuid",
             "description": "The database the table belongs to."
+          },
+          "display": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ViewDisplay",
+                "description": "How a table view looks apart from its columns; the defaults when\nunset."
+              }
+            ]
           },
           "id": {
             "type": "string",
@@ -69809,6 +69837,10 @@
         "description": "A view's contents as an op creates it; the server gives it its id,\nposition and times.",
         "required": ["name", "layout"],
         "properties": {
+          "display": {
+            "$ref": "#/components/schemas/ViewDisplay",
+            "description": "How a table view looks apart from its columns; the defaults when\nleft out."
+          },
           "layout": {
             "$ref": "#/components/schemas/RequestedLayout",
             "description": "How it draws them; a board left without a card title gets the\ntable's first column."
@@ -77716,6 +77748,11 @@
         ],
         "description": "Which rows an update writes, and with what."
       },
+      "RowHeight": {
+        "type": "string",
+        "description": "How tall a table view's rows are.",
+        "enum": ["compact", "medium", "tall"]
+      },
       "RowHistoryEntry": {
         "type": "object",
         "description": "One change of a row, as its history shows it.",
@@ -78194,6 +78231,22 @@
           "definition": {
             "$ref": "#/components/schemas/QueryDefinition",
             "description": "What the question asks: `{\"version\": 1, \"query\": \"<SELECT>\"}`."
+          }
+        }
+      },
+      "SavedCalculation": {
+        "type": "object",
+        "description": "A calculation a table view's footer shows under one column.",
+        "required": ["column", "calculation"],
+        "properties": {
+          "calculation": {
+            "$ref": "#/components/schemas/Calculation",
+            "description": "What is calculated."
+          },
+          "column": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The column calculated over."
           }
         }
       },
@@ -88192,9 +88245,13 @@
           },
           {
             "type": "object",
-            "description": "Change the view's name, query or layout; what is left out stays.",
+            "description": "Change the view's name, query, layout or display settings; what is\nleft out stays.",
             "required": ["kind"],
             "properties": {
+              "display": {
+                "$ref": "#/components/schemas/ViewDisplay",
+                "description": "Its new display settings, replacing the stored ones whole."
+              },
               "kind": {
                 "type": "string",
                 "enum": ["update"]
@@ -88276,6 +88333,41 @@
           "wrap": {
             "type": "boolean",
             "description": "Whether its text cells wrap onto more lines instead of being cut off\nat the column's width. Left out, text cells wrap."
+          }
+        }
+      },
+      "ViewDisplay": {
+        "type": "object",
+        "description": "How a table view looks, apart from its columns: shared with everyone who\nopens the view. Stored apart from the layout, so a client that rebuilds\nthe layout leaves it as it is.",
+        "properties": {
+          "calculations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SavedCalculation"
+            },
+            "description": "The calculations its footer shows, at most one per column."
+          },
+          "hiddenColumns": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The columns the view hides."
+          },
+          "pinnedColumns": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many columns stay pinned on the left while the rest scroll,\ncounted after the row number.",
+            "minimum": 0
+          },
+          "rowHeight": {
+            "$ref": "#/components/schemas/RowHeight",
+            "description": "How tall its rows are."
+          },
+          "stripes": {
+            "type": "boolean",
+            "description": "Whether every other row is shaded; the design's default when unset."
           }
         }
       },

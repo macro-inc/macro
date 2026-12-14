@@ -72,6 +72,7 @@ pub(super) fn filter(
         layout: ViewLayout::Table { columns: vec![] },
         created_at: now,
         updated_at: now,
+        display: None,
     };
     let select = database_sql_engine::compile_view(&view, &catalog).map_err(|error| {
         DatabaseError::InvalidOp(crate::models::OpRefusal {
@@ -151,6 +152,7 @@ pub(super) fn rows(
         layout: ViewLayout::Table { columns: vec![] },
         created_at: now,
         updated_at: now,
+        display: None,
     };
     let select = database_sql_engine::compile_view(&view, &catalog).map_err(|error| {
         DatabaseError::InvalidOp(crate::models::OpRefusal {

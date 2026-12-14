@@ -49,7 +49,7 @@ where
 }
 
 /// The views of a table that refer to `column`, rewritten without it, for
-/// the column's removal. A board titled by it is titled by `next_title`,
+/// the column's removal: not in their query, layout or display settings. A board titled by it is titled by `next_title`,
 /// the table's first column once `column` is gone. A board grouped by it
 /// has nothing else to group by, so the removal waits for the board to go
 /// or regroup.
@@ -73,10 +73,15 @@ pub(super) fn views_without_column(
                 }));
             };
             let query = view.query.without_column(column);
-            (query != view.query || layout != view.layout).then(|| {
+            let display = view
+                .display
+                .as_ref()
+                .map(|display| display.without_column(column));
+            (query != view.query || layout != view.layout || display != view.display).then(|| {
                 Ok(DatabaseView {
                     query,
                     layout,
+                    display,
                     updated_at: now,
                     ..view.clone()
                 })

@@ -238,6 +238,7 @@ async fn undoing_a_column_delete_restores_the_column_its_cells_and_the_view_filt
                     layout: RequestedLayout::Table {
                         columns: Vec::new(),
                     },
+                    display: None,
                 },
             },
         }],

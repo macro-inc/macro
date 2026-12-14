@@ -20274,7 +20274,11 @@ export const ApplyCrmPipelineOpsParams = zod.object({
   id: zod.uuid(),
 });
 
+export const applyCrmPipelineOpsBodyOpsItemFourChangeOneViewDisplayPinnedColumnsMin = 0;
+
 export const applyCrmPipelineOpsBodyOpsItemFourChangeOneViewLayoutOneColumnsItemWidthMin = 0;
+
+export const applyCrmPipelineOpsBodyOpsItemFourChangeTwoDisplayPinnedColumnsMin = 0;
 
 export const applyCrmPipelineOpsBodyOpsItemFourChangeTwoLayoutOneColumnsItemWidthMin = 0;
 
@@ -21619,6 +21623,68 @@ export const ApplyCrmPipelineOpsBody = zod
                         kind: zod.enum(['create']),
                         view: zod
                           .object({
+                            display: zod
+                              .object({
+                                calculations: zod
+                                  .array(
+                                    zod
+                                      .object({
+                                        calculation: zod
+                                          .enum([
+                                            'count',
+                                            'unique',
+                                            'sum',
+                                            'average',
+                                            'min',
+                                            'max',
+                                            'countChecked',
+                                            'countUnchecked',
+                                            'percentChecked',
+                                            'percentUnchecked',
+                                          ])
+                                          .describe('What is calculated.'),
+                                        column: zod
+                                          .uuid()
+                                          .describe(
+                                            'The column calculated over.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A calculation a table view's footer shows under one column."
+                                      )
+                                  )
+                                  .optional()
+                                  .describe(
+                                    'The calculations its footer shows, at most one per column.'
+                                  ),
+                                hiddenColumns: zod
+                                  .array(zod.uuid())
+                                  .optional()
+                                  .describe('The columns the view hides.'),
+                                pinnedColumns: zod
+                                  .int()
+                                  .min(
+                                    applyCrmPipelineOpsBodyOpsItemFourChangeOneViewDisplayPinnedColumnsMin
+                                  )
+                                  .optional()
+                                  .describe(
+                                    'How many columns stay pinned on the left while the rest scroll,\ncounted after the row number.'
+                                  ),
+                                rowHeight: zod
+                                  .enum(['compact', 'medium', 'tall'])
+                                  .optional()
+                                  .describe('How tall its rows are.'),
+                                stripes: zod
+                                  .boolean()
+                                  .optional()
+                                  .describe(
+                                    "Whether every other row is shaded; the design's default when unset."
+                                  ),
+                              })
+                              .optional()
+                              .describe(
+                                'How a table view looks apart from its columns; the defaults when\nleft out.'
+                              ),
                             layout: zod
                               .union([
                                 zod
@@ -22056,6 +22122,66 @@ export const ApplyCrmPipelineOpsBody = zod
                       ),
                     zod
                       .object({
+                        display: zod
+                          .object({
+                            calculations: zod
+                              .array(
+                                zod
+                                  .object({
+                                    calculation: zod
+                                      .enum([
+                                        'count',
+                                        'unique',
+                                        'sum',
+                                        'average',
+                                        'min',
+                                        'max',
+                                        'countChecked',
+                                        'countUnchecked',
+                                        'percentChecked',
+                                        'percentUnchecked',
+                                      ])
+                                      .describe('What is calculated.'),
+                                    column: zod
+                                      .uuid()
+                                      .describe('The column calculated over.'),
+                                  })
+                                  .describe(
+                                    "A calculation a table view's footer shows under one column."
+                                  )
+                              )
+                              .optional()
+                              .describe(
+                                'The calculations its footer shows, at most one per column.'
+                              ),
+                            hiddenColumns: zod
+                              .array(zod.uuid())
+                              .optional()
+                              .describe('The columns the view hides.'),
+                            pinnedColumns: zod
+                              .int()
+                              .min(
+                                applyCrmPipelineOpsBodyOpsItemFourChangeTwoDisplayPinnedColumnsMin
+                              )
+                              .optional()
+                              .describe(
+                                'How many columns stay pinned on the left while the rest scroll,\ncounted after the row number.'
+                              ),
+                            rowHeight: zod
+                              .enum(['compact', 'medium', 'tall'])
+                              .optional()
+                              .describe('How tall its rows are.'),
+                            stripes: zod
+                              .boolean()
+                              .optional()
+                              .describe(
+                                "Whether every other row is shaded; the design's default when unset."
+                              ),
+                          })
+                          .optional()
+                          .describe(
+                            'Its new display settings, replacing the stored ones whole.'
+                          ),
                         kind: zod.enum(['update']),
                         layout: zod
                           .union([
@@ -22473,7 +22599,7 @@ export const ApplyCrmPipelineOpsBody = zod
                           .describe('Its new query.'),
                       })
                       .describe(
-                        "Change the view's name, query or layout; what is left out stays."
+                        "Change the view's name, query, layout or display settings; what is\nleft out stays."
                       ),
                     zod
                       .object({
@@ -22573,7 +22699,11 @@ export const applyCrmPipelineOpsResponseResultsItemThreeChangeTwoAffectedMin = 0
 
 export const applyCrmPipelineOpsResponseResultsItemThreeChangeThreeAffectedMin = 0;
 
+export const applyCrmPipelineOpsResponseResultsItemFourChangeOneViewDisplayTwoPinnedColumnsMin = 0;
+
 export const applyCrmPipelineOpsResponseResultsItemFourChangeOneViewLayoutOneColumnsItemWidthMin = 0;
+
+export const applyCrmPipelineOpsResponseResultsItemFourChangeTwoViewDisplayTwoPinnedColumnsMin = 0;
 
 export const applyCrmPipelineOpsResponseResultsItemFourChangeTwoViewLayoutOneColumnsItemWidthMin = 0;
 
@@ -22775,6 +22905,70 @@ export const ApplyCrmPipelineOpsResponse = zod
                             databaseId: zod
                               .uuid()
                               .describe('The database the table belongs to.'),
+                            display: zod.union([
+                              zod.null(),
+                              zod
+                                .object({
+                                  calculations: zod
+                                    .array(
+                                      zod
+                                        .object({
+                                          calculation: zod
+                                            .enum([
+                                              'count',
+                                              'unique',
+                                              'sum',
+                                              'average',
+                                              'min',
+                                              'max',
+                                              'countChecked',
+                                              'countUnchecked',
+                                              'percentChecked',
+                                              'percentUnchecked',
+                                            ])
+                                            .describe('What is calculated.'),
+                                          column: zod
+                                            .uuid()
+                                            .describe(
+                                              'The column calculated over.'
+                                            ),
+                                        })
+                                        .describe(
+                                          "A calculation a table view's footer shows under one column."
+                                        )
+                                    )
+                                    .optional()
+                                    .describe(
+                                      'The calculations its footer shows, at most one per column.'
+                                    ),
+                                  hiddenColumns: zod
+                                    .array(zod.uuid())
+                                    .optional()
+                                    .describe('The columns the view hides.'),
+                                  pinnedColumns: zod
+                                    .int()
+                                    .min(
+                                      applyCrmPipelineOpsResponseResultsItemFourChangeOneViewDisplayTwoPinnedColumnsMin
+                                    )
+                                    .optional()
+                                    .describe(
+                                      'How many columns stay pinned on the left while the rest scroll,\ncounted after the row number.'
+                                    ),
+                                  rowHeight: zod
+                                    .enum(['compact', 'medium', 'tall'])
+                                    .optional()
+                                    .describe('How tall its rows are.'),
+                                  stripes: zod
+                                    .boolean()
+                                    .optional()
+                                    .describe(
+                                      "Whether every other row is shaded; the design's default when unset."
+                                    ),
+                                })
+                                .describe(
+                                  'How a table view looks apart from its columns; the defaults when\nunset.'
+                                ),
+                            ]),
                             id: zod.uuid().describe('The view.'),
                             layout: zod
                               .union([
@@ -23228,6 +23422,70 @@ export const ApplyCrmPipelineOpsResponse = zod
                             databaseId: zod
                               .uuid()
                               .describe('The database the table belongs to.'),
+                            display: zod.union([
+                              zod.null(),
+                              zod
+                                .object({
+                                  calculations: zod
+                                    .array(
+                                      zod
+                                        .object({
+                                          calculation: zod
+                                            .enum([
+                                              'count',
+                                              'unique',
+                                              'sum',
+                                              'average',
+                                              'min',
+                                              'max',
+                                              'countChecked',
+                                              'countUnchecked',
+                                              'percentChecked',
+                                              'percentUnchecked',
+                                            ])
+                                            .describe('What is calculated.'),
+                                          column: zod
+                                            .uuid()
+                                            .describe(
+                                              'The column calculated over.'
+                                            ),
+                                        })
+                                        .describe(
+                                          "A calculation a table view's footer shows under one column."
+                                        )
+                                    )
+                                    .optional()
+                                    .describe(
+                                      'The calculations its footer shows, at most one per column.'
+                                    ),
+                                  hiddenColumns: zod
+                                    .array(zod.uuid())
+                                    .optional()
+                                    .describe('The columns the view hides.'),
+                                  pinnedColumns: zod
+                                    .int()
+                                    .min(
+                                      applyCrmPipelineOpsResponseResultsItemFourChangeTwoViewDisplayTwoPinnedColumnsMin
+                                    )
+                                    .optional()
+                                    .describe(
+                                      'How many columns stay pinned on the left while the rest scroll,\ncounted after the row number.'
+                                    ),
+                                  rowHeight: zod
+                                    .enum(['compact', 'medium', 'tall'])
+                                    .optional()
+                                    .describe('How tall its rows are.'),
+                                  stripes: zod
+                                    .boolean()
+                                    .optional()
+                                    .describe(
+                                      "Whether every other row is shaded; the design's default when unset."
+                                    ),
+                                })
+                                .describe(
+                                  'How a table view looks apart from its columns; the defaults when\nunset.'
+                                ),
+                            ]),
                             id: zod.uuid().describe('The view.'),
                             layout: zod
                               .union([
@@ -24660,6 +24918,8 @@ export const GetCrmPipelineTableParams = zod.object({
   id: zod.uuid(),
 });
 
+export const getCrmPipelineTableResponseViewsItemDisplayTwoPinnedColumnsMin = 0;
+
 export const getCrmPipelineTableResponseViewsItemLayoutOneColumnsItemWidthMin = 0;
 
 export const GetCrmPipelineTableResponse = zod
@@ -25064,6 +25324,68 @@ export const GetCrmPipelineTableResponse = zod
             databaseId: zod
               .uuid()
               .describe('The database the table belongs to.'),
+            display: zod.union([
+              zod.null(),
+              zod
+                .object({
+                  calculations: zod
+                    .array(
+                      zod
+                        .object({
+                          calculation: zod
+                            .enum([
+                              'count',
+                              'unique',
+                              'sum',
+                              'average',
+                              'min',
+                              'max',
+                              'countChecked',
+                              'countUnchecked',
+                              'percentChecked',
+                              'percentUnchecked',
+                            ])
+                            .describe('What is calculated.'),
+                          column: zod
+                            .uuid()
+                            .describe('The column calculated over.'),
+                        })
+                        .describe(
+                          "A calculation a table view's footer shows under one column."
+                        )
+                    )
+                    .optional()
+                    .describe(
+                      'The calculations its footer shows, at most one per column.'
+                    ),
+                  hiddenColumns: zod
+                    .array(zod.uuid())
+                    .optional()
+                    .describe('The columns the view hides.'),
+                  pinnedColumns: zod
+                    .int()
+                    .min(
+                      getCrmPipelineTableResponseViewsItemDisplayTwoPinnedColumnsMin
+                    )
+                    .optional()
+                    .describe(
+                      'How many columns stay pinned on the left while the rest scroll,\ncounted after the row number.'
+                    ),
+                  rowHeight: zod
+                    .enum(['compact', 'medium', 'tall'])
+                    .optional()
+                    .describe('How tall its rows are.'),
+                  stripes: zod
+                    .boolean()
+                    .optional()
+                    .describe(
+                      "Whether every other row is shaded; the design's default when unset."
+                    ),
+                })
+                .describe(
+                  'How a table view looks apart from its columns; the defaults when\nunset.'
+                ),
+            ]),
             id: zod.uuid().describe('The view.'),
             layout: zod
               .union([
@@ -27329,6 +27651,8 @@ export const GetDatabaseParams = zod.object({
   id: zod.uuid().describe('Database id'),
 });
 
+export const getDatabaseResponseTablesItemViewsItemDisplayTwoPinnedColumnsMin = 0;
+
 export const getDatabaseResponseTablesItemViewsItemLayoutOneColumnsItemWidthMin = 0;
 
 export const GetDatabaseResponse = zod
@@ -27839,6 +28163,68 @@ export const GetDatabaseResponse = zod
                     databaseId: zod
                       .uuid()
                       .describe('The database the table belongs to.'),
+                    display: zod.union([
+                      zod.null(),
+                      zod
+                        .object({
+                          calculations: zod
+                            .array(
+                              zod
+                                .object({
+                                  calculation: zod
+                                    .enum([
+                                      'count',
+                                      'unique',
+                                      'sum',
+                                      'average',
+                                      'min',
+                                      'max',
+                                      'countChecked',
+                                      'countUnchecked',
+                                      'percentChecked',
+                                      'percentUnchecked',
+                                    ])
+                                    .describe('What is calculated.'),
+                                  column: zod
+                                    .uuid()
+                                    .describe('The column calculated over.'),
+                                })
+                                .describe(
+                                  "A calculation a table view's footer shows under one column."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              'The calculations its footer shows, at most one per column.'
+                            ),
+                          hiddenColumns: zod
+                            .array(zod.uuid())
+                            .optional()
+                            .describe('The columns the view hides.'),
+                          pinnedColumns: zod
+                            .int()
+                            .min(
+                              getDatabaseResponseTablesItemViewsItemDisplayTwoPinnedColumnsMin
+                            )
+                            .optional()
+                            .describe(
+                              'How many columns stay pinned on the left while the rest scroll,\ncounted after the row number.'
+                            ),
+                          rowHeight: zod
+                            .enum(['compact', 'medium', 'tall'])
+                            .optional()
+                            .describe('How tall its rows are.'),
+                          stripes: zod
+                            .boolean()
+                            .optional()
+                            .describe(
+                              "Whether every other row is shaded; the design's default when unset."
+                            ),
+                        })
+                        .describe(
+                          'How a table view looks apart from its columns; the defaults when\nunset.'
+                        ),
+                    ]),
                     id: zod.uuid().describe('The view.'),
                     layout: zod
                       .union([
@@ -28684,7 +29070,11 @@ export const ApplyDatabaseOpsParams = zod.object({
   id: zod.uuid().describe('Database id'),
 });
 
+export const applyDatabaseOpsBodyOpsItemFourChangeOneViewDisplayPinnedColumnsMin = 0;
+
 export const applyDatabaseOpsBodyOpsItemFourChangeOneViewLayoutOneColumnsItemWidthMin = 0;
+
+export const applyDatabaseOpsBodyOpsItemFourChangeTwoDisplayPinnedColumnsMin = 0;
 
 export const applyDatabaseOpsBodyOpsItemFourChangeTwoLayoutOneColumnsItemWidthMin = 0;
 
@@ -30029,6 +30419,68 @@ export const ApplyDatabaseOpsBody = zod
                         kind: zod.enum(['create']),
                         view: zod
                           .object({
+                            display: zod
+                              .object({
+                                calculations: zod
+                                  .array(
+                                    zod
+                                      .object({
+                                        calculation: zod
+                                          .enum([
+                                            'count',
+                                            'unique',
+                                            'sum',
+                                            'average',
+                                            'min',
+                                            'max',
+                                            'countChecked',
+                                            'countUnchecked',
+                                            'percentChecked',
+                                            'percentUnchecked',
+                                          ])
+                                          .describe('What is calculated.'),
+                                        column: zod
+                                          .uuid()
+                                          .describe(
+                                            'The column calculated over.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A calculation a table view's footer shows under one column."
+                                      )
+                                  )
+                                  .optional()
+                                  .describe(
+                                    'The calculations its footer shows, at most one per column.'
+                                  ),
+                                hiddenColumns: zod
+                                  .array(zod.uuid())
+                                  .optional()
+                                  .describe('The columns the view hides.'),
+                                pinnedColumns: zod
+                                  .int()
+                                  .min(
+                                    applyDatabaseOpsBodyOpsItemFourChangeOneViewDisplayPinnedColumnsMin
+                                  )
+                                  .optional()
+                                  .describe(
+                                    'How many columns stay pinned on the left while the rest scroll,\ncounted after the row number.'
+                                  ),
+                                rowHeight: zod
+                                  .enum(['compact', 'medium', 'tall'])
+                                  .optional()
+                                  .describe('How tall its rows are.'),
+                                stripes: zod
+                                  .boolean()
+                                  .optional()
+                                  .describe(
+                                    "Whether every other row is shaded; the design's default when unset."
+                                  ),
+                              })
+                              .optional()
+                              .describe(
+                                'How a table view looks apart from its columns; the defaults when\nleft out.'
+                              ),
                             layout: zod
                               .union([
                                 zod
@@ -30466,6 +30918,66 @@ export const ApplyDatabaseOpsBody = zod
                       ),
                     zod
                       .object({
+                        display: zod
+                          .object({
+                            calculations: zod
+                              .array(
+                                zod
+                                  .object({
+                                    calculation: zod
+                                      .enum([
+                                        'count',
+                                        'unique',
+                                        'sum',
+                                        'average',
+                                        'min',
+                                        'max',
+                                        'countChecked',
+                                        'countUnchecked',
+                                        'percentChecked',
+                                        'percentUnchecked',
+                                      ])
+                                      .describe('What is calculated.'),
+                                    column: zod
+                                      .uuid()
+                                      .describe('The column calculated over.'),
+                                  })
+                                  .describe(
+                                    "A calculation a table view's footer shows under one column."
+                                  )
+                              )
+                              .optional()
+                              .describe(
+                                'The calculations its footer shows, at most one per column.'
+                              ),
+                            hiddenColumns: zod
+                              .array(zod.uuid())
+                              .optional()
+                              .describe('The columns the view hides.'),
+                            pinnedColumns: zod
+                              .int()
+                              .min(
+                                applyDatabaseOpsBodyOpsItemFourChangeTwoDisplayPinnedColumnsMin
+                              )
+                              .optional()
+                              .describe(
+                                'How many columns stay pinned on the left while the rest scroll,\ncounted after the row number.'
+                              ),
+                            rowHeight: zod
+                              .enum(['compact', 'medium', 'tall'])
+                              .optional()
+                              .describe('How tall its rows are.'),
+                            stripes: zod
+                              .boolean()
+                              .optional()
+                              .describe(
+                                "Whether every other row is shaded; the design's default when unset."
+                              ),
+                          })
+                          .optional()
+                          .describe(
+                            'Its new display settings, replacing the stored ones whole.'
+                          ),
                         kind: zod.enum(['update']),
                         layout: zod
                           .union([
@@ -30883,7 +31395,7 @@ export const ApplyDatabaseOpsBody = zod
                           .describe('Its new query.'),
                       })
                       .describe(
-                        "Change the view's name, query or layout; what is left out stays."
+                        "Change the view's name, query, layout or display settings; what is\nleft out stays."
                       ),
                     zod
                       .object({
@@ -30985,7 +31497,11 @@ export const applyDatabaseOpsResponseResultsItemThreeChangeTwoAffectedMin = 0;
 
 export const applyDatabaseOpsResponseResultsItemThreeChangeThreeAffectedMin = 0;
 
+export const applyDatabaseOpsResponseResultsItemFourChangeOneViewDisplayTwoPinnedColumnsMin = 0;
+
 export const applyDatabaseOpsResponseResultsItemFourChangeOneViewLayoutOneColumnsItemWidthMin = 0;
+
+export const applyDatabaseOpsResponseResultsItemFourChangeTwoViewDisplayTwoPinnedColumnsMin = 0;
 
 export const applyDatabaseOpsResponseResultsItemFourChangeTwoViewLayoutOneColumnsItemWidthMin = 0;
 
@@ -31189,6 +31705,70 @@ export const ApplyDatabaseOpsResponse = zod
                             databaseId: zod
                               .uuid()
                               .describe('The database the table belongs to.'),
+                            display: zod.union([
+                              zod.null(),
+                              zod
+                                .object({
+                                  calculations: zod
+                                    .array(
+                                      zod
+                                        .object({
+                                          calculation: zod
+                                            .enum([
+                                              'count',
+                                              'unique',
+                                              'sum',
+                                              'average',
+                                              'min',
+                                              'max',
+                                              'countChecked',
+                                              'countUnchecked',
+                                              'percentChecked',
+                                              'percentUnchecked',
+                                            ])
+                                            .describe('What is calculated.'),
+                                          column: zod
+                                            .uuid()
+                                            .describe(
+                                              'The column calculated over.'
+                                            ),
+                                        })
+                                        .describe(
+                                          "A calculation a table view's footer shows under one column."
+                                        )
+                                    )
+                                    .optional()
+                                    .describe(
+                                      'The calculations its footer shows, at most one per column.'
+                                    ),
+                                  hiddenColumns: zod
+                                    .array(zod.uuid())
+                                    .optional()
+                                    .describe('The columns the view hides.'),
+                                  pinnedColumns: zod
+                                    .int()
+                                    .min(
+                                      applyDatabaseOpsResponseResultsItemFourChangeOneViewDisplayTwoPinnedColumnsMin
+                                    )
+                                    .optional()
+                                    .describe(
+                                      'How many columns stay pinned on the left while the rest scroll,\ncounted after the row number.'
+                                    ),
+                                  rowHeight: zod
+                                    .enum(['compact', 'medium', 'tall'])
+                                    .optional()
+                                    .describe('How tall its rows are.'),
+                                  stripes: zod
+                                    .boolean()
+                                    .optional()
+                                    .describe(
+                                      "Whether every other row is shaded; the design's default when unset."
+                                    ),
+                                })
+                                .describe(
+                                  'How a table view looks apart from its columns; the defaults when\nunset.'
+                                ),
+                            ]),
                             id: zod.uuid().describe('The view.'),
                             layout: zod
                               .union([
@@ -31642,6 +32222,70 @@ export const ApplyDatabaseOpsResponse = zod
                             databaseId: zod
                               .uuid()
                               .describe('The database the table belongs to.'),
+                            display: zod.union([
+                              zod.null(),
+                              zod
+                                .object({
+                                  calculations: zod
+                                    .array(
+                                      zod
+                                        .object({
+                                          calculation: zod
+                                            .enum([
+                                              'count',
+                                              'unique',
+                                              'sum',
+                                              'average',
+                                              'min',
+                                              'max',
+                                              'countChecked',
+                                              'countUnchecked',
+                                              'percentChecked',
+                                              'percentUnchecked',
+                                            ])
+                                            .describe('What is calculated.'),
+                                          column: zod
+                                            .uuid()
+                                            .describe(
+                                              'The column calculated over.'
+                                            ),
+                                        })
+                                        .describe(
+                                          "A calculation a table view's footer shows under one column."
+                                        )
+                                    )
+                                    .optional()
+                                    .describe(
+                                      'The calculations its footer shows, at most one per column.'
+                                    ),
+                                  hiddenColumns: zod
+                                    .array(zod.uuid())
+                                    .optional()
+                                    .describe('The columns the view hides.'),
+                                  pinnedColumns: zod
+                                    .int()
+                                    .min(
+                                      applyDatabaseOpsResponseResultsItemFourChangeTwoViewDisplayTwoPinnedColumnsMin
+                                    )
+                                    .optional()
+                                    .describe(
+                                      'How many columns stay pinned on the left while the rest scroll,\ncounted after the row number.'
+                                    ),
+                                  rowHeight: zod
+                                    .enum(['compact', 'medium', 'tall'])
+                                    .optional()
+                                    .describe('How tall its rows are.'),
+                                  stripes: zod
+                                    .boolean()
+                                    .optional()
+                                    .describe(
+                                      "Whether every other row is shaded; the design's default when unset."
+                                    ),
+                                })
+                                .describe(
+                                  'How a table view looks apart from its columns; the defaults when\nunset.'
+                                ),
+                            ]),
                             id: zod.uuid().describe('The view.'),
                             layout: zod
                               .union([

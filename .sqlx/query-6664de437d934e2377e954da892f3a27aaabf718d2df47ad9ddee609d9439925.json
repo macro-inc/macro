@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT view.id, view.database_id, view.table_id, view.name, view.position, view.query,\n               view.layout, view.created_at, view.updated_at,\n               (SELECT first.id FROM database_columns first\n                WHERE first.table_id = view.table_id\n                ORDER BY first.position, first.id\n                LIMIT 1) AS \"first_column?\"\n        FROM database_views view\n        WHERE view.table_id = ANY($1)\n        ORDER BY view.table_id, view.position, view.id\n        ",
+  "query": "\n        SELECT view.id, view.database_id, view.table_id, view.name, view.position, view.query,\n               view.layout, view.display, view.created_at, view.updated_at,\n               (SELECT first.id FROM database_columns first\n                WHERE first.table_id = view.table_id\n                ORDER BY first.position, first.id\n                LIMIT 1) AS \"first_column?\"\n        FROM database_views view\n        WHERE view.table_id = ANY($1)\n        ORDER BY view.table_id, view.position, view.id\n        ",
   "describe": {
     "columns": [
       {
@@ -40,16 +40,21 @@
       },
       {
         "ordinal": 7,
+        "name": "display",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 8,
         "name": "created_at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "updated_at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "first_column?",
         "type_info": "Uuid"
       }
@@ -67,10 +72,11 @@
       false,
       false,
       false,
+      true,
       false,
       false,
       null
     ]
   },
-  "hash": "54d0475e690c10453ee7ed6ec1ed1f8b3c83cfaeb7eb0e6447b675ba7bb05cba"
+  "hash": "6664de437d934e2377e954da892f3a27aaabf718d2df47ad9ddee609d9439925"
 }

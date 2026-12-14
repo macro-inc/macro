@@ -5,10 +5,10 @@
 
 use chrono::{TimeZone, Utc};
 use databases_types::views::{
-    CardPosition, Conjunction, DatabaseView, DateOperator, FilterCondition, FilterGroup,
-    FilterNode, FilterTest, Lane, LaneKey, NewView, NumberOperator, PresenceOperator,
-    RequestedLayout, SetOperator, SortDirection, SortKey, TextOperator, ViewColumn, ViewLayout,
-    ViewPosition, ViewQuery,
+    Calculation, CardPosition, Conjunction, DatabaseView, DateOperator, FilterCondition,
+    FilterGroup, FilterNode, FilterTest, Lane, LaneKey, NewView, NumberOperator, PresenceOperator,
+    RequestedLayout, RowHeight, SavedCalculation, SetOperator, SortDirection, SortKey,
+    TextOperator, ViewColumn, ViewDisplay, ViewLayout, ViewPosition, ViewQuery,
 };
 use databases_types::{
     CellValue, CellWrite, ColumnChange, ColumnId, ColumnKind, ColumnResult, DatabaseId, DatabaseOp,
@@ -301,6 +301,7 @@ fn ops() -> Vec<DatabaseOp> {
                     card_fields: vec![NAME],
                     hide_empty_lanes: false,
                 },
+                display: None,
             },
         }),
         view(ViewChange::Create {
@@ -308,22 +309,26 @@ fn ops() -> Vec<DatabaseOp> {
                 name: "Grid".into(),
                 query: ViewQuery::default(),
                 layout: table_layout().into(),
+                display: Some(display()),
             },
         }),
         view(ViewChange::Update {
             name: Some("Grid".into()),
             query: Some(query()),
             layout: Some(table_layout().into()),
+            display: Some(display()),
         }),
         view(ViewChange::Update {
             name: None,
             query: None,
             layout: Some(board().into()),
+            display: None,
         }),
         view(ViewChange::Update {
             name: None,
             query: None,
             layout: None,
+            display: None,
         }),
         view(ViewChange::Delete),
         view(ViewChange::MoveCard {
@@ -390,7 +395,21 @@ fn stored_view() -> Box<DatabaseView> {
         layout: board(),
         created_at: at,
         updated_at: at,
+        display: Some(display()),
     })
+}
+
+fn display() -> ViewDisplay {
+    ViewDisplay {
+        pinned_columns: 1,
+        hidden_columns: vec![STATUS],
+        row_height: RowHeight::Medium,
+        stripes: Some(false),
+        calculations: vec![SavedCalculation {
+            column: NAME,
+            calculation: Calculation::PercentChecked,
+        }],
+    }
 }
 
 fn results() -> Vec<OpResult> {

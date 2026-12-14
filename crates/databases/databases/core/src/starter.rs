@@ -89,6 +89,7 @@ impl StarterBlueprint {
             layout,
             created_at: now,
             updated_at: now,
+            display: None,
         };
         Ok([
             view(

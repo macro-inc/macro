@@ -79,6 +79,7 @@ describe('a board grouped by a new Status column', () => {
           position: '80',
           query: { filter: null, sort: [] },
           layout: { kind: 'table', columns: [] },
+          display: null,
           createdAt: '2026-10-01T00:00:00Z',
           updatedAt: '2026-10-01T00:00:00Z',
         },
