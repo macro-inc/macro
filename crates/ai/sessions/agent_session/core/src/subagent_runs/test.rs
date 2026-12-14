@@ -2748,3 +2748,64 @@ async fn a_held_runs_snapshot_lists_its_pending_approvals_until_answered() {
     let wire = serde_json::to_value(&list[0]).unwrap();
     assert!(wire.get("pendingApprovals").is_none(), "omitted when empty");
 }
+
+/// A run's log as stored: its task, a reply in progress, and, once `ended`,
+/// the turn's stop.
+fn mid_turn_run_log(run: AgentSessionId, ended: bool) -> Vec<StoredAgentSessionLog> {
+    let mut lines = vec![
+        r#"{"direction":"to_runtime","content":{"type":"acp","jsonrpc":"2.0","id":"agent_session:1","method":"session/prompt","params":{"sessionId":"s","prompt":[{"type":"text","text":"Search five times."}]}}}"#,
+        r#"{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Searching now."}}}}}"#,
+    ];
+    if ended {
+        lines.push(
+            r#"{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","id":"agent_session:1","result":{"stopReason":"end_turn"}}}"#,
+        );
+    }
+    agent_fold_core::testing::parse_log_as(run, &lines.join("\n"))
+        .into_iter()
+        .map(|entry| StoredAgentSessionLog {
+            id: macro_uuid::generate_uuid_v7(),
+            created_at: chrono::Utc::now(),
+            entry,
+        })
+        .collect()
+}
+
+/// A replica that isn't running the child reads it from its log: a turn still
+/// open there is a run still working, never `completed` before it ends.
+#[tokio::test]
+async fn a_run_another_replica_is_running_lists_as_running_until_its_turn_ends() {
+    let parent = AgentSessionId::new();
+    let run = AgentSessionId::new();
+    let repo = FakeRepo::default();
+    repo.children.lock().unwrap().push(ChildRun {
+        id: run,
+        bot_id: custom_agent(),
+        model: "google/gemini-4-hydrogen".to_owned(),
+        created_at: chrono::Utc::now(),
+    });
+    repo.logs
+        .lock()
+        .unwrap()
+        .insert(run, mid_turn_run_log(run, false));
+    let service = SubagentRunService::new(
+        FakeSessions::default(),
+        repo,
+        Arc::new(SubagentTurnWatch::default()),
+        test_models(),
+    );
+
+    let list = service.list(&test_owner(), parent).await.unwrap();
+    assert_eq!(list[0].status, SubagentRunStatus::Running);
+    assert!(list[0].finished_at.is_none());
+
+    service
+        .repo
+        .logs
+        .lock()
+        .unwrap()
+        .insert(run, mid_turn_run_log(run, true));
+    let list = service.list(&test_owner(), parent).await.unwrap();
+    assert_eq!(list[0].status, SubagentRunStatus::Completed);
+    assert!(list[0].finished_at.is_some());
+}

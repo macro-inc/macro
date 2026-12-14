@@ -29,7 +29,7 @@ use std::time::Duration;
 use agent_fold_core::lifecycle::LifecycleFold;
 use agent_fold_core::model::{
     Author, Control, ControlOutcome, FoldedMessage, MessagePart, PendingInteraction, SegmentKind,
-    StopReason, ToolDetail, ToolName, TurnSignal,
+    StopReason, ToolDetail, ToolName, TurnSignal, TurnState,
 };
 use agent_fold_core::session_config::{SessionConfigKind, SessionConfigOption};
 use agent_runtime_protocol_core::action::AgentActionId;
@@ -1709,6 +1709,8 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
         let metadata = fold.inner().metadata();
         let messages = fold.inner().messages().to_vec();
         Ok(FoldedRun {
+            turn: metadata.turn,
+            awaiting_answer: metadata.pending_elicitation().is_some(),
             reasoning_effort: extract_reasoning_effort(&messages, &metadata.config_options),
             pending_approvals: extract_pending_approvals(&messages, &metadata.pending_interactions),
             messages,
@@ -1748,6 +1750,10 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
 #[derive(Default)]
 struct FoldedRun {
     messages: Vec<FoldedMessage>,
+    /// Where the run's newest turn stands, per its log.
+    turn: TurnState,
+    /// Whether the open turn waits on a question for the owner.
+    awaiting_answer: bool,
     reasoning_effort: Option<String>,
     pending_approvals: Vec<SubagentPendingApproval>,
 }
@@ -2428,8 +2434,13 @@ fn extract_recent_steps(messages: &[FoldedMessage]) -> Vec<String> {
 }
 
 /// Infer status and tool count from folded history when a child isn't in memory
-/// (e.g. after a service restart).
-fn infer_persisted_state(messages: &[FoldedMessage]) -> (SubagentRunStatus, u32, Option<String>) {
+/// (another replica runs it, or this one restarted). An open turn in the log
+/// is a run still working: its unfinished reply has no stop reason yet.
+fn infer_persisted_state(
+    messages: &[FoldedMessage],
+    turn: TurnState,
+    awaiting_answer: bool,
+) -> (SubagentRunStatus, u32, Option<String>) {
     let tool_count = u32::try_from(
         messages
             .iter()
@@ -2441,11 +2452,19 @@ fn infer_persisted_state(messages: &[FoldedMessage]) -> (SubagentRunStatus, u32,
     .unwrap_or(u32::MAX);
     let result = result_of(messages);
     let preview = (!result.is_empty()).then(|| clip(&result, SNIPPET_CHARS).0);
-    let status = match messages
-        .iter()
-        .rev()
-        .find(|message| matches!(message.author, Author::Agent))
-    {
+    let status = match turn {
+        TurnState::Blocked if awaiting_answer => {
+            return (SubagentRunStatus::NeedsInput, tool_count, preview);
+        }
+        TurnState::Starting | TurnState::Running | TurnState::Stopping | TurnState::Blocked => {
+            return (SubagentRunStatus::Running, tool_count, preview);
+        }
+        TurnState::Idle | TurnState::Failed | TurnState::Disconnected => messages
+            .iter()
+            .rev()
+            .find(|message| matches!(message.author, Author::Agent)),
+    };
+    let status = match status {
         Some(reply) => match reply.stop.as_ref() {
             Some(StopReason::EndTurn) => SubagentRunStatus::Completed,
             Some(StopReason::Cancelled) => SubagentRunStatus::Cancelled,
@@ -2769,6 +2788,8 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRuns
             for child in children {
                 let FoldedRun {
                     messages,
+                    turn,
+                    awaiting_answer,
                     reasoning_effort,
                     pending_approvals,
                 } = self.folded_run(child.id).await.unwrap_or_default();
@@ -2781,7 +2802,8 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRuns
                     );
                 } else {
                     let title = self.child_title(&child, &messages).await;
-                    let (status, tool_count, result_preview) = infer_persisted_state(&messages);
+                    let (status, tool_count, result_preview) =
+                        infer_persisted_state(&messages, turn, awaiting_answer);
                     snapshots.insert(
                         child.id.as_uuid(),
                         SubagentRunSnapshot {
@@ -2793,7 +2815,8 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRuns
                             tier: None,
                             reasoning_effort,
                             started_at: child.created_at,
-                            finished_at: Some(child.created_at),
+                            finished_at: (status != SubagentRunStatus::Running)
+                                .then_some(child.created_at),
                             tool_count,
                             current_tool: None,
                             recent_steps: fallback_steps,
