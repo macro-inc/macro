@@ -272,10 +272,10 @@ export function CreateCompanyModal(props: {
                   </p>
                 )}
               </Show>
-              <EntityComposer.Footer class="items-center">
+              <EntityComposer.Footer class="flex-wrap items-center">
                 <span class="flex min-w-0 items-center gap-1.5 px-2 text-xs text-ink-muted">
                   <EnvelopeIcon class="size-4 shrink-0" />
-                  <span class="truncate">
+                  <span>
                     {companyDomain()
                       ? t('crm.companyDomainLinksEmail')
                       : t('crm.companyAddContactsByEmail')}
