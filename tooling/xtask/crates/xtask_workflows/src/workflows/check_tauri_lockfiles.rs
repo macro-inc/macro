@@ -9,8 +9,10 @@
 //! runs only for those.
 //! Generated into `check_tauri_lockfiles.yml`.
 
-use gh_workflow::expr::typed::{Flag, JobHandle, JobOutput, StepHandle, StepOutput};
-use gh_workflow::{Event, Job, Level, Permissions, Step, Use, Workflow, WorkflowCall};
+use gh_workflow::expr::typed::{Flag, JobHandle, JobOutput, StepHandle, StepOutput, Str, input};
+use gh_workflow::{
+    Event, Job, Level, Permissions, Step, Use, Workflow, WorkflowCall, WorkflowInput,
+};
 use xtask_paths::RepoGlob;
 
 use crate::workflows::actions::DornyPathsFilter;
@@ -27,6 +29,20 @@ pub const PATHS: &[RepoGlob<'static>] = &[
     xtask_paths::repo_glob!(".github/workflows/check_tauri_lockfiles.yml"),
 ];
 
+/// Files whose change makes `check tauri lockfiles` also run offline Nix
+/// vendoring resolution. Shared with `train_static` so non-PR callers can
+/// evaluate the filter against their own checkpoint base without needing
+/// `dorny/paths-filter` to fetch `origin/main` on a credential-free checkout.
+pub const VENDORING_PATHS: &[RepoGlob<'static>] = &[
+    xtask_paths::repo_glob!("apps/web/tauri/Cargo.lock"),
+    xtask_paths::repo_glob!("apps/web/tauri/desktop-cef/Cargo.lock"),
+    xtask_paths::repo_glob!("nix/tauri-desktop.nix"),
+    xtask_paths::repo_glob!("flake.nix"),
+    xtask_paths::repo_glob!("flake.lock"),
+    xtask_paths::repo_glob!(".github/workflows/check_tauri_lockfiles.yml"),
+];
+
+pub(crate) const RUN_VENDORING_INPUT: &str = "run_vendoring";
 struct CheckTauriLockfilesOutputs {
     /// Whether a lockfile or Nix input of the vendored sources changed.
     vendoring_inputs: JobOutput<Flag>,
@@ -61,19 +77,38 @@ pub fn check_tauri_lockfiles() -> Workflow {
             pull_requests: Some(Level::Read),
             ..Default::default()
         })
-        .on(Event::default().workflow_call(WorkflowCall::default()))
+        .on(Event::default().workflow_call(
+            WorkflowCall::default().add_input(
+                RUN_VENDORING_INPUT,
+                WorkflowInput::string()
+                    .description(
+                        "Optional precomputed vendoring flag ('true' or 'false'); when empty, runs dorny/paths-filter",
+                    )
+                    .required(false)
+                    .default(""),
+            ),
+        ))
         .add_job(CHECK_TAURI_LOCKFILES, check_tauri_lockfiles_job())
         .add_job("check-tauri-vendoring", check_tauri_vendoring_job())
 }
 
 fn check_tauri_lockfiles_job() -> Job {
+    let override_flag = input::<Str>(RUN_VENDORING_INPUT);
+    let vendoring_output = override_flag
+        .clone()
+        .eq("true")
+        .or(override_flag
+            .eq("")
+            .and(FILTER.outputs.vendoring_inputs.read().is_set()))
+        .then_else("true", "false");
+
     Job::default()
         .timeout_minutes(10u32)
         .name("check Tauri lockfiles")
         .runs_on(runners::Runner::TinyNoCache.to_string())
         .add_output(
             CHECK_TAURI_LOCKFILES.outputs.vendoring_inputs.name(),
-            FILTER.outputs.vendoring_inputs.read(),
+            vendoring_output,
         )
         .add_step(steps::checkout(false, false))
         .add_step(vendoring_inputs_filter())
@@ -87,20 +122,14 @@ fn check_tauri_lockfiles_job() -> Job {
 }
 
 fn vendoring_inputs_filter() -> Step<Use> {
-    DornyPathsFilter::new(
-        "Filter changed paths",
-        indoc::indoc! {r#"
-                vendoring_inputs:
-                  - 'apps/web/tauri/Cargo.lock'
-                  - 'apps/web/tauri/desktop-cef/Cargo.lock'
-                  - 'nix/tauri-desktop.nix'
-                  - 'flake.nix'
-                  - 'flake.lock'
-                  - '.github/workflows/check_tauri_lockfiles.yml'
-            "#},
-    )
-    .step()
-    .id(FILTER.id())
+    let mut filters = String::from("vendoring_inputs:\n");
+    for glob in VENDORING_PATHS {
+        filters.push_str(&format!("  - '{}'\n", glob.as_str()));
+    }
+    DornyPathsFilter::new("Filter changed paths", filters)
+        .step()
+        .id(FILTER.id())
+        .if_condition(input::<Str>(RUN_VENDORING_INPUT).eq(""))
 }
 
 fn check_tauri_vendoring_job() -> Job {

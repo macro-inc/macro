@@ -2,7 +2,13 @@
 # Source: tooling/xtask/crates/xtask_workflows/src/workflows/check_tauri_lockfiles.rs
 name: check tauri lockfiles
 on:
-  workflow_call: {}
+  workflow_call:
+    inputs:
+      run_vendoring:
+        description: Optional precomputed vendoring flag ('true' or 'false'); when empty, runs dorny/paths-filter
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: read
   pull-requests: read
@@ -11,7 +17,7 @@ jobs:
     name: check Tauri lockfiles
     runs-on: namespace-profile-linux-tiny-no-cache
     outputs:
-      vendoring_inputs: ${{ steps.filter.outputs.vendoring_inputs }}
+      vendoring_inputs: ${{ (inputs.run_vendoring == 'true' || (inputs.run_vendoring == '' && steps.filter.outputs.vendoring_inputs == 'true')) && 'true' || 'false' }}
     timeout-minutes: 10
     steps:
       - name: Checkout
@@ -24,6 +30,7 @@ jobs:
           GIT_HTTP_LOW_SPEED_TIME: '60'
       - id: filter
         name: Filter changed paths
+        if: inputs.run_vendoring == ''
         uses: dorny/paths-filter@d1c1ffe0248fe513906c8e24db8ea791d46f8590
         with:
           filters: |

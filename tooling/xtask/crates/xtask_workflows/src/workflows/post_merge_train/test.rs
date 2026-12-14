@@ -256,3 +256,35 @@ fn bisect_workflow_uses_warm_caches_and_broadcasts_without_checkout() {
         "broadcast job must not check out code"
     );
 }
+
+#[test]
+fn train_static_passes_precomputed_tauri_vendoring_flag() {
+    let static_wf = parse(train_static());
+    let run_vendoring = static_wf["jobs"]["tauri-lockfiles"]["with"]["run_vendoring"]
+        .as_str()
+        .expect("train_static passes run_vendoring to tauri-lockfiles");
+    assert!(
+        run_vendoring.contains("needs.static-filter.outputs.tauri_vendoring"),
+        "unexpected run_vendoring expression: {run_vendoring}"
+    );
+    assert!(
+        static_wf["jobs"]["static-filter"]["outputs"]["tauri_vendoring"]
+            .as_str()
+            .is_some(),
+        "static-filter must export tauri_vendoring"
+    );
+
+    let callee = parse(check_tauri_lockfiles::check_tauri_lockfiles());
+    let steps = callee["jobs"]["check-tauri-lockfiles"]["steps"]
+        .as_sequence()
+        .expect("steps");
+    let filter_step = steps
+        .iter()
+        .find(|s| s["id"].as_str() == Some("filter"))
+        .expect("filter step");
+    assert_eq!(
+        filter_step["if"].as_str(),
+        Some("inputs.run_vendoring == ''"),
+        "paths-filter must skip when caller precomputes run_vendoring"
+    );
+}

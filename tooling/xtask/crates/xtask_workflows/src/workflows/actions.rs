@@ -5095,6 +5095,13 @@ impl CallCheckTauriLockfiles {
         Self(CallJob::new("./.github/workflows/check_tauri_lockfiles.yml"))
     }
 
+    /// Optional precomputed vendoring flag ('true' or 'false'); when empty, runs dorny/paths-filter
+    ///
+    /// Default: ``.
+    pub fn run_vendoring(self, value: impl Into<Value>) -> Self {
+        self.with("run_vendoring", value)
+    }
+
     /// Passes every secret the caller can read (`secrets: inherit`).
     pub fn inherit_secrets(self) -> Self {
         Self(self.0.inherit_secrets())
@@ -5103,6 +5110,10 @@ impl CallCheckTauriLockfiles {
     /// The job, to set its name, `needs`, condition or permissions.
     pub fn job(self) -> CallJob {
         self.0
+    }
+
+    fn with(self, name: &str, value: impl Into<Value>) -> Self {
+        Self(self.0.add_with(name, value))
     }
 }
 

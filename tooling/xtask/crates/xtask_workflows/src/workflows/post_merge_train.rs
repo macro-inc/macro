@@ -398,6 +398,7 @@ const STATIC_CALLS: &[StaticCall] = &[
         name: "Tauri lockfiles",
         workflow: || {
             CallCheckTauriLockfiles::new()
+                .run_vendoring(STATIC_FILTER.outputs.tauri_vendoring.read())
                 .job()
                 // `check_tauri_lockfiles.yml` declares `pull-requests: read`
                 // for its path filter, so this caller job must grant it too.
@@ -493,6 +494,7 @@ const STATIC_CODEGEN_PATHS: &[RepoGlob<'static>] = &[
 struct StaticFilterOutputs {
     web_static: JobOutput<Flag>,
     web_codegen: JobOutput<Flag>,
+    tauri_vendoring: JobOutput<Flag>,
 }
 
 const STATIC_FILTER: JobHandle<StaticFilterOutputs> = JobHandle::new(
@@ -500,6 +502,7 @@ const STATIC_FILTER: JobHandle<StaticFilterOutputs> = JobHandle::new(
     StaticFilterOutputs {
         web_static: JobOutput::new("static-filter", "web_static"),
         web_codegen: JobOutput::new("static-filter", "web_codegen"),
+        tauri_vendoring: JobOutput::new("static-filter", "tauri_vendoring"),
     },
 );
 
@@ -523,6 +526,7 @@ fn static_filter_job() -> Job {
     };
     push_group("web_static", STATIC_WEB_PATHS);
     push_group("web_codegen", STATIC_CODEGEN_PATHS);
+    push_group("tauri_vendoring", check_tauri_lockfiles::VENDORING_PATHS);
     for call in STATIC_CALLS {
         if let Some(paths) = call.paths {
             push_group(&static_output_name(call), paths);
@@ -548,6 +552,10 @@ fn static_filter_job() -> Job {
         .add_output(
             STATIC_FILTER.outputs.web_codegen.name(),
             flag_out("web_codegen"),
+        )
+        .add_output(
+            STATIC_FILTER.outputs.tauri_vendoring.name(),
+            flag_out("tauri_vendoring"),
         )
         .add_step(
             steps::checkout_action(true, false)

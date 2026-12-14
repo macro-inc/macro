@@ -1234,6 +1234,7 @@ jobs:
     outputs:
       web_static: ${{ (inputs.base == '' || steps.filter.outputs.web_static == 'true') && 'true' || 'false' }}
       web_codegen: ${{ (inputs.base == '' || steps.filter.outputs.web_codegen == 'true') && 'true' || 'false' }}
+      tauri_vendoring: ${{ (inputs.base == '' || steps.filter.outputs.tauri_vendoring == 'true') && 'true' || 'false' }}
       conventions: ${{ (inputs.base == '' || steps.filter.outputs.conventions == 'true') && 'true' || 'false' }}
       generated_workflows: ${{ (inputs.base == '' || steps.filter.outputs.generated_workflows == 'true') && 'true' || 'false' }}
       proto: ${{ (inputs.base == '' || steps.filter.outputs.proto == 'true') && 'true' || 'false' }}
@@ -1299,6 +1300,13 @@ jobs:
               - 'Cargo.lock'
               - 'rust-toolchain.toml'
               - '.github/workflows/train_static.yml'
+            tauri_vendoring:
+              - 'apps/web/tauri/Cargo.lock'
+              - 'apps/web/tauri/desktop-cef/Cargo.lock'
+              - 'nix/tauri-desktop.nix'
+              - 'flake.nix'
+              - 'flake.lock'
+              - '.github/workflows/check_tauri_lockfiles.yml'
             conventions:
               - 'crates/**'
               - 'services/**'
@@ -2447,6 +2455,8 @@ jobs:
       contents: read
       pull-requests: read
     uses: ./.github/workflows/check_tauri_lockfiles.yml
+    with:
+      run_vendoring: ${{ needs.static-filter.outputs.tauri_vendoring }}
   teammate-runtime-version:
     needs:
       - static-filter
