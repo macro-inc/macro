@@ -16,6 +16,12 @@
 [alias]
 x = "run -p xtask --"
 
+# Share this dev and test setting across workspaces. At -O0 the Linux
+# shell's fortified libc headers warn, so the builder's -Werror probes
+# reject C11, byte swaps and Linux random headers.
+[profile.dev.package.aws-lc-sys]
+opt-level = 1
+
 # worker_rs_otel (wasm32-unknown-unknown) pulls getrandom 0.3 via OTLP types;
 # getrandom 0.3 needs its backend selected at
 # build time. Harmless for wasm crates that don't use getrandom 0.3.

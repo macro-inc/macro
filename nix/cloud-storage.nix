@@ -1059,15 +1059,13 @@
         # symbols while zig links against the pinned Lambda glibc, and the
         # /nix/store rpath doesn't exist in the Lambda runtime anyway. Flip
         # the override off so openssl-src compiles OpenSSL with zig cc
-        # against the pinned glibc and links it statically — same idea as
-        # AWS_LC_SYS_CMAKE_BUILDER above.
+        # against the pinned glibc and links it statically.
         OPENSSL_NO_VENDOR = "0";
         # Lambdas don't need max opt; matches the cargo-lambda CI setting.
         CARGO_PROFILE_RELEASE_OPT_LEVEL = "2";
-        # aws-lc-sys (aws-lc-rs / rustls default crypto, pulled via aws-sdk &
-        # sqlx) has a cc-builder guard that rejects the zig C compiler. Force
-        # its cmake builder instead, which has no such guard and still compiles
-        # the C against the zig-pinned glibc. cmake + nasm are its build deps.
+        # Keep the Lambda release build on the CMake path used since older
+        # aws-lc-sys versions rejected Zig in the cc builder. CMake still
+        # targets Zig's pinned glibc and needs nasm.
         AWS_LC_SYS_CMAKE_BUILDER = "1";
         nativeBuildInputs = (commonArgs.nativeBuildInputs or [ ]) ++ [
           pkgs.cargo-zigbuild
@@ -1713,8 +1711,8 @@
                     export CARGO_TARGET_${pkgs.stdenv.hostPlatform.rust.cargoEnvVarTarget}_RUSTFLAGS="''${CARGO_TARGET_${pkgs.stdenv.hostPlatform.rust.cargoEnvVarTarget}_RUSTFLAGS:--C link-arg=-fuse-ld=mold}"
                   ''}
                 fi
+                repo_root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
                 if command -v prek >/dev/null 2>&1; then
-                  repo_root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
                   if [ -n "$repo_root" ] && [ -f "$repo_root/.pre-commit-config.yaml" ]; then
                     # Install into .git/hooks. If Cursor Cloud owns core.hooksPath,
                     # unset it only for this install so we do not overwrite the
@@ -1736,6 +1734,12 @@
               ''
               + pkgs.lib.optionalString isLinux ''
                 target_dir="''${CARGO_TARGET_DIR:-target}"
+                # Keep native debug paths relative without putting the checkout
+                # in CFLAGS, which Cargo and the local dependency cache track.
+                # The Nix compiler wrapper splits these flags on whitespace.
+                if [[ "$repo_root" =~ ^/[a-zA-Z0-9_./+-]+$ ]]; then
+                  export NIX_CFLAGS_COMPILE+=" -fdebug-prefix-map=$repo_root=."
+                fi
                 current_cc="$(type -P "''${CC:-cc}" || true)"
                 if [ -n "$current_cc" ] && [ -d "$target_dir" ]; then
                   while IFS= read -r -d "" cache; do
@@ -1758,10 +1762,6 @@
               # the Nix openssl instead of vendoring, which would need perl
               # on PATH and a from-source OpenSSL compile.
               OPENSSL_NO_VENDOR = "1";
-              # Keep local cargo-lambda builds on the same aws-lc-sys path as
-              # the Nix lambda derivations. The default cc builder rejects
-              # cargo-lambda/cargo-zigbuild's Zig cc wrapper.
-              AWS_LC_SYS_CMAKE_BUILDER = "1";
               # Android builds compile with the NDK's clang, which the cc
               # builder accepts. The CMake builder needs CMake to locate the
               # NDK itself, which fails in the tauri-android shell ("Neither
@@ -1788,6 +1788,10 @@
               DATABASE_URL = "postgres://user:password@localhost:5432/macrodb";
             }
             // pkgs.lib.optionalAttrs isDarwin {
+              # Keep the Zig workaround on macOS. On Linux, the pinned
+              # aws-lc-sys supports Zig through its default cc builder and
+              # avoids caching a checkout-specific CMake build tree.
+              AWS_LC_SYS_CMAKE_BUILDER = "1";
               # The bundled librdkafka C++ build is a native macOS build.
               # cmake-rs supplies an `arm64-apple-macosx` target flag, while
               # the Nix clang wrapper is configured for `arm64-apple-darwin`.
@@ -1799,6 +1803,14 @@
               CXX = "/usr/bin/clang++";
             }
             // pkgs.lib.optionalAttrs isLinux {
+              # A dev shell installs no libraries in its own output. Its
+              # checkout-specific $out/lib would end up in every RUNPATH.
+              NIX_NO_SELF_RPATH = "1";
+              # stdenv normally seeds GCC with the dev shell output hash.
+              # An unrelated hook edit would change the bytes of native
+              # archives and force every consumer to relink. Keep the seed
+              # stable for the same compiler wrapper.
+              NIX_OUTPATH_USED_AS_RANDOM_SEED = "${pkgs.stdenv.cc}";
               LD_LIBRARY_PATH = "${pkgs.lib.makeLibraryPath libraries}";
               BINDGEN_EXTRA_CLANG_ARGS = "-I${pkgs.glibc.dev}/include -I${pkgs.gcc.cc}/lib/gcc/${pkgs.stdenv.hostPlatform.config}/${pkgs.gcc.version}/include";
             }

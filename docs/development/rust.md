@@ -95,7 +95,16 @@ Local shells also cache compiled crates with [kache](https://github.com/kunobi-n
 cache is shared by every worktree on the machine, so a new worktree or a build
 after `target/` was deleted reuses what others compiled. A workspace crate
 rebuilt in a `target/` that already built it keeps incremental state instead,
-so the edit loop stays incremental. `kache stats` shows hit rates and
+so the edit loop stays incremental.
+
+On Linux, the dev shell leaves its unused output directory out of the runtime
+library search path (RUNPATH). The Nix compiler wrapper keeps native debug
+paths relative to the checkout, so start a debugger at the repo root. The
+mapping requires a path containing only ASCII letters, digits, `_`, `.`, `/`,
+`+` and `-`. GCC uses the compiler wrapper's store path for its build seed,
+so edits to unrelated shell hooks leave native archives reusable.
+
+`kache stats` shows hit rates and
 `kache clean --cache` empties the cache (a bare `kache clean` offers to delete
 idle `target/` directories instead). kache also deletes the `target/` of a
 worktree that no longer exists. To build without it, `export RUSTC_WRAPPER=`
