@@ -2,7 +2,7 @@ use super::*;
 use email_core::scheduled_delivery::deletion::{
     MessageDeletion, delete_message_with_tx, reconcile_deferred_deletion,
 };
-use email_db_client::messages::get_simple_messages::get_simple_message_by_provider_and_link_for_update;
+use email_messages_outbound::get_simple_messages::get_simple_message_by_provider_and_link_for_update;
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
@@ -103,7 +103,7 @@ async fn provider_delete_lookup_does_not_adopt_a_replacement_sent_identity(
     )
     .execute(&pool)
     .await?;
-    email_db_client::messages::update::mark_message_as_sent(
+    email_messages_outbound::update::mark_message_as_sent(
         &mut *pool.acquire().await?,
         "provider-sent",
         "provider-thread-1",

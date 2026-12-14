@@ -588,7 +588,7 @@ async fn thread_pages_omit_discarded_moved_drafts_and_deleted_messages(db: PgPoo
             .collect();
         assert_eq!(page, expected);
         let parsed: BTreeSet<Uuid> =
-            email_db_client::messages::get_parsed::get_paginated_parsed_messages_by_thread_id(
+            email_messages_outbound::get_parsed::get_paginated_parsed_messages_by_thread_id(
                 &db, thread, 0, 50,
             )
             .await

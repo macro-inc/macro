@@ -297,7 +297,7 @@ async fn deferred_moved_send_keeps_the_source_inbox_autosave_fence(
             send_snapshot(),
         )
         .await?;
-    email_db_client::messages::delete::delete_db_message(&pool, message()).await?;
+    email_messages_outbound::delete::delete_db_message(&pool, message()).await?;
     let stale = prepared();
     let repo = EmailPgRepo::new(
         pool.clone(),

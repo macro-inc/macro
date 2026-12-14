@@ -256,7 +256,6 @@ deny = [
     "documents_cli",             # Markdown backfill sends operator diagnostics to stderr
     "documents_core",            # Import-create no-user span tests only (dev-dependency)
     "email_api_client_outbound", # Outlook transport span tests only
-    "email_db_client",           # Purge phase span tests only
     "email_labels_core",         # Label-write span tests only (dev-dependency)
     "email_service",             # backfill_contacts and cleanup_unused_sfs CLIs filter dependency logs to stderr; also test-only span checks
     "email_suppression_handler", # Notification TRACE field test only (dev-dependency)

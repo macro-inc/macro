@@ -4,14 +4,20 @@ use sqlx::{Executor, Postgres};
 
 /// Message identity locked before resolving a retained deletion.
 pub struct DeletionMessage {
+    /// Current containing thread.
     pub thread_id: Uuid,
+    /// Current provider identity.
     pub provider_id: Option<String>,
+    /// Current draft editing lifetime.
     pub draft_generation: i32,
+    /// Whether the message is a draft.
     pub is_draft: bool,
 }
 /// Identity captured when deletion was deferred.
 pub struct DeferredDeletion {
+    /// Provider identity at the request.
     pub provider_id: Option<String>,
+    /// Editing lifetime at the request.
     pub draft_generation: i32,
 }
 

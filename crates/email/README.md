@@ -27,7 +27,6 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`email_contacts`](email_contacts/AGENTS.md) | Part of the Email feature: the `email_contacts` and `email_message_recipients` tables — the contacts a message names, the provider's contact sync, and the contact … |
 | [`email_contacts/core`](email_contacts/core/) (package `email_contacts_core`) | Part of `email_contacts`: contact normalization, dedupe and read policy behind its ports. No I/O. |
 | [`email_contacts/outbound`](email_contacts/outbound/) (package `email_contacts_outbound`) | Part of `email_contacts`: the Postgres statements behind the core's ports and the contact reads. |
-| [`email_db_client`](email_db_client/AGENTS.md) | Part of the Email feature: SQLx access to MacroDB's email messages, plus legacy ingestion helpers still to move into per-table families. |
 | [`email_inbox_state`](email_inbox_state/AGENTS.md) | Part of the Email feature: per-inbox settings and contacts sync tokens. |
 | [`email_inbox_state/core`](email_inbox_state/core/AGENTS.md) (package `email_inbox_state_core`) | Part of `email_inbox_state`: the settings and sync token ports. No I/O. |
 | [`email_inbox_state/outbound`](email_inbox_state/outbound/AGENTS.md) (package `email_inbox_state_outbound`) | Part of `email_inbox_state`: the Postgres store. |
@@ -37,6 +36,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`email_links`](email_links/AGENTS.md) | Part of the Email feature: connected inboxes (`email_links`), their history and Gmail history cursors. |
 | [`email_links/core`](email_links/core/) (package `email_links_core`) | Part of `email_links`: the ports and read models. No I/O. |
 | [`email_links/outbound`](email_links/outbound/) (package `email_links_outbound`) | Part of `email_links`: `PgEmailLinks` and the transaction-scoped link writes over Postgres. |
+| [`email_messages`](email_messages/AGENTS.md) | Part of the Email feature: the `email_messages` rows — provider message ingestion, message reads, flag and delivery updates, scheduled sends and retained deletions. |
+| [`email_messages/core`](email_messages/core/) (package `email_messages_core`) | Part of `email_messages`: thread message paging types. No I/O. |
+| [`email_messages/outbound`](email_messages/outbound/) (package `email_messages_outbound`) | Part of `email_messages`: the Postgres statements, on a pool or the caller's connection. |
 | [`email_reply_writer`](email_reply_writer/AGENTS.md) | Part of Email: writes Mail's Draft reply with a model, hosted by the agent harness (plan check, metering). |
 | [`email_reply_writer/core`](email_reply_writer/core/) (package `email_reply_writer_core`) | Part of `email_reply_writer`: the writer service, model choice and prompt. No I/O. |
 | [`email_reply_writer/inbound`](email_reply_writer/inbound/) (package `email_reply_writer_inbound`) | Part of `email_reply_writer`: the internal `POST /email_reply/draft` route. |

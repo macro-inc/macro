@@ -63,7 +63,7 @@ fn markdown_message() -> CreateDraftInput {
 
 async fn stored_body(pool: &PgPool, id: Uuid) -> anyhow::Result<(String, String)> {
     let (message, _) =
-        email_db_client::messages::get::get_message_to_send(pool, id, inbox_id()).await?;
+        email_messages_outbound::get::get_message_to_send(pool, id, inbox_id()).await?;
     Ok((
         message.body_text.unwrap_or_default(),
         message.body_html.unwrap_or_default(),

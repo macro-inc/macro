@@ -1,6 +1,6 @@
 //! Postgres reads behind email search scoping.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -18,6 +18,7 @@ use email_threads_outbound::sender_mail;
 use email_threads_outbound::sender_mail::RECEIVED_FROM_INDEX;
 use email_threads_outbound::set_windows;
 use email_threads_outbound::set_windows::window_index;
+use email_types::service::message::MessageSenderInfo;
 use entity_access_outbound::{
     get_user_source_ids, project_email_threads, project_shared_email_threads, shared_email_threads,
 };
@@ -408,5 +409,19 @@ impl EmailSearchSource for EmailSearchPgSource {
         email_contacts_outbound::get::fetch_contacts_by_thread_ids(&self.db, thread_ids)
             .await
             .map_err(|error| rootcause::report!("{error:#}"))
+    }
+
+    async fn message_senders(
+        &self,
+        link_ids: &[Uuid],
+        message_ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, MessageSenderInfo>, Report> {
+        email_messages_outbound::get::get_message_sender_and_pretty_sender(
+            &self.db,
+            link_ids,
+            message_ids,
+        )
+        .await
+        .map_err(|error| rootcause::report!("{error:#}"))
     }
 }

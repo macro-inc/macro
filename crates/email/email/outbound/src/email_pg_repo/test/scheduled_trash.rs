@@ -3,7 +3,7 @@ use email_core::scheduled_delivery::state::{
     DeliveryClaim, begin_submission, claim_delivery, complete_delivery, pause_delivery,
     release_preparation,
 };
-use email_db_client::messages::scheduled::get::{
+use email_messages_outbound::scheduled::get::{
     get_and_start_processing_scheduled_message, get_scheduled_message,
 };
 

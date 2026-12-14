@@ -13,11 +13,12 @@ use crate::sender_narrowing::SenderSearch;
 use crate::set_windows::{SetWindowSearch, WindowedSet};
 use chrono::{DateTime, Utc};
 use email_contacts_core::reads::ThreadContactsMap;
+use email_types::service::message::MessageSenderInfo;
 use item_filters::ast::email::AttachmentKind;
 use item_filters::{EmailFilters, EmailSearchView, NotificationState, SharedEmailFilter};
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use rootcause::Report;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 use crate::operator_names::as_typed;
@@ -489,6 +490,15 @@ pub trait EmailSearchSource {
         &self,
         thread_ids: &[Uuid],
     ) -> impl Future<Output = Result<ThreadContactsMap, Report>> + Send;
+
+    /// The sender and display sender of each of `message_ids` in the
+    /// `link_ids` inboxes, keyed by message id; a message whose sender has no
+    /// contact row is left out.
+    fn message_senders(
+        &self,
+        link_ids: &[Uuid],
+        message_ids: &[Uuid],
+    ) -> impl Future<Output = Result<HashMap<Uuid, MessageSenderInfo>, Report>> + Send;
 }
 
 /// The one thread set a search reads a window at a time: the Sent or

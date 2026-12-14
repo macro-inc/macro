@@ -12,7 +12,7 @@ use {
 };
 
 fn skipped(
-    rows: Vec<email_db_client::messages::insert::SkippedMessage>,
+    rows: Vec<email_messages_outbound::insert::SkippedMessage>,
 ) -> Vec<SkippedBackfillMessage> {
     rows.into_iter()
         .map(|row| SkippedBackfillMessage {
@@ -66,7 +66,7 @@ impl BackfillImportRepository for PgBackfillWorker {
         link: Uuid,
         providers: &[String],
     ) -> Result<HashSet<String>, BackfillDatabaseError> {
-        email_db_client::messages::get::filter_existing_provider_message_ids(
+        email_messages_outbound::get::filter_existing_provider_message_ids(
             &self.jobs.0,
             link,
             providers,
@@ -79,7 +79,7 @@ impl BackfillImportRepository for PgBackfillWorker {
         link: Uuid,
         provider: &str,
     ) -> Result<Option<SimpleMessage>, BackfillDatabaseError> {
-        email_db_client::messages::get_simple_messages::get_simple_message_by_provider_and_link(
+        email_messages_outbound::get_simple_messages::get_simple_message_by_provider_and_link(
             &self.jobs.0,
             provider,
             &link,
@@ -93,7 +93,7 @@ impl BackfillImportRepository for PgBackfillWorker {
         provider: &str,
         messages: &mut [Message],
     ) -> Result<Option<(Uuid, Vec<SkippedBackfillMessage>)>, BackfillDatabaseError> {
-        email_db_client::messages::ingest::insert_backfilled_thread(
+        email_messages_outbound::ingest::insert_backfilled_thread(
             &self.jobs.0,
             provider,
             link,
@@ -110,7 +110,7 @@ impl BackfillImportRepository for PgBackfillWorker {
         thread: Uuid,
         messages: &mut [Message],
     ) -> Result<Vec<SkippedBackfillMessage>, BackfillDatabaseError> {
-        email_db_client::messages::insert::insert_thread_messages(
+        email_messages_outbound::insert::insert_thread_messages(
             &self.jobs.0,
             thread,
             link,
@@ -132,7 +132,7 @@ impl BackfillImportRepository for PgBackfillWorker {
             stored_labels: snapshot.stored_labels.clone(),
             pending_labels: snapshot.pending_labels.clone(),
         });
-        email_db_client::messages::insert::insert_message(
+        email_messages_outbound::insert::insert_message(
             &self.jobs.0,
             thread,
             message,
@@ -148,7 +148,7 @@ impl BackfillImportRepository for PgBackfillWorker {
         link: Uuid,
         provider: &str,
     ) -> Result<(Uuid, Uuid), BackfillDatabaseError> {
-        email_db_client::messages::get::get_message_and_thread_id_by_provider_id(
+        email_messages_outbound::get::get_message_and_thread_id_by_provider_id(
             &self.jobs.0,
             link,
             provider,

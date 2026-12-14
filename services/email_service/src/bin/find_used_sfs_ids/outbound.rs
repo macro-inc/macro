@@ -147,7 +147,7 @@ impl PgMessageScanStore {
 impl MessageScanStore for PgMessageScanStore {
     #[expect(
         clippy::disallowed_methods,
-        reason = "find_used_sfs_ids has no email_db_client helper and no offline sqlx::query! cache entry"
+        reason = "find_used_sfs_ids has no email_sfs_mappings_outbound helper and no offline sqlx::query! cache entry"
     )]
     async fn fetch_all_message_ids(&self) -> Result<Vec<Uuid>, Report> {
         sqlx::query_scalar::<_, Uuid>("SELECT id FROM public.email_messages")
@@ -158,7 +158,7 @@ impl MessageScanStore for PgMessageScanStore {
 
     #[expect(
         clippy::disallowed_methods,
-        reason = "find_used_sfs_ids has no email_db_client helper and no offline sqlx::query! cache entry"
+        reason = "find_used_sfs_ids has no email_sfs_mappings_outbound helper and no offline sqlx::query! cache entry"
     )]
     async fn fetch_message_bodies_batch(
         &self,

@@ -33,10 +33,7 @@ impl ForwardedAttachmentRepo for PgForwardedAttachmentRepo {
 
     #[tracing::instrument(skip(self), err)]
     async fn draft_exists(&self, link_id: Uuid, draft_id: Uuid) -> Result<bool, Self::Err> {
-        Ok(
-            email_db_client::messages::get::draft_exists_with_id(&self.0, link_id, draft_id)
-                .await?,
-        )
+        Ok(email_messages_outbound::get::draft_exists_with_id(&self.0, link_id, draft_id).await?)
     }
 
     #[tracing::instrument(skip(self), err)]

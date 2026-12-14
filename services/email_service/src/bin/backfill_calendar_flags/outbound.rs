@@ -184,7 +184,7 @@ impl CalendarFlagBackfillStore for PgCalendarFlagBackfillStore {
 
     #[expect(
         clippy::disallowed_methods,
-        reason = "backfill_calendar_flags dry-run count query has no email_db_client helper and no offline sqlx::query! cache entry"
+        reason = "backfill_calendar_flags dry-run count query has no email_threads_outbound helper and no offline sqlx::query! cache entry"
     )]
     async fn count_unflagged_calendar_threads(&self, link_id: Uuid) -> Result<u64, Report> {
         // Mirrors the exact predicate of the execute UPDATE query without writing.

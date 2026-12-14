@@ -1,4 +1,4 @@
-use crate::messages::scheduled::get::{
+use crate::scheduled::get::{
     fetch_scheduled_messages_in_bulk, get_and_start_processing_scheduled_message,
 };
 use anyhow::Result;

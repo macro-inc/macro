@@ -13,7 +13,7 @@ pub async fn generate_email_threading_headers(
     if let Some(replying_to_db_id) = replying_to_db_id {
         // Fetch headers from the parent message, whichever inbox holds it
         let (parent_id_header, parent_references_header) =
-            email_db_client::messages::get::get_message_threading_headers(
+            email_messages_outbound::get::get_message_threading_headers(
                 db,
                 replying_to_db_id,
             )

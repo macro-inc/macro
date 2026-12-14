@@ -77,7 +77,7 @@ async fn sender_survives_save_reopen_and_delivery_and_cannot_leak_to_another_inb
     assert_eq!(saved.sender.name.as_deref(), Some("Property manager"));
     // The worker reads this same persisted contact when constructing MIME From.
     let (_, sender) =
-        email_db_client::messages::get::get_message_to_send(&pool, saved.draft.db_id, inbox_id())
+        email_messages_outbound::get::get_message_to_send(&pool, saved.draft.db_id, inbox_id())
             .await?;
     assert_eq!(sender.email, "resident@example.com");
 
@@ -102,7 +102,7 @@ async fn sender_survives_save_reopen_and_delivery_and_cannot_leak_to_another_inb
     assert_eq!(sent.db_id, saved.draft.db_id);
     assert_eq!(sent.thread_db_id, saved.draft.thread_db_id);
     let (_, sender) =
-        email_db_client::messages::get::get_message_to_send(&pool, sent.db_id, inbox_id()).await?;
+        email_messages_outbound::get::get_message_to_send(&pool, sent.db_id, inbox_id()).await?;
     assert_eq!(sender.email, "resident@example.com");
     assert!(
         service

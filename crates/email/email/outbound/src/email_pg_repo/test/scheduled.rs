@@ -1,7 +1,7 @@
 use super::*;
 use email_core::scheduled::{EmailSchedulingRepo, EmailSchedulingService, ScheduleChange};
 use email_core::service::EmailServiceImpl;
-use email_db_client::messages::scheduled::get::get_and_start_processing_scheduled_message;
+use email_messages_outbound::scheduled::get::get_and_start_processing_scheduled_message;
 use macro_event_broker_core::NoopMacroEventBroker;
 
 fn identity() -> (Uuid, Uuid) {
@@ -714,7 +714,7 @@ impl email_core::scheduled_delivery::ScheduledDeliveryRepo for ClaimRepo {
         panic!("unexpected pause")
     }
     async fn release(&self, claim: &Self::Claim) -> anyhow::Result<()> {
-        email_db_client::messages::scheduled::upsert::clear_scheduled_message_processing(
+        email_messages_outbound::scheduled::upsert::clear_scheduled_message_processing(
             &self.0, claim.0, claim.1,
         )
         .await?;
@@ -930,7 +930,7 @@ async fn scheduled_delivery_keeps_the_latest_invocation_after_request_completion
     }
     assert_eq!(agent_attribution::context::current(), None);
     let scheduled =
-        email_db_client::messages::scheduled::get::get_scheduled_message(&pool, link, message)
+        email_messages_outbound::scheduled::get::get_scheduled_message(&pool, link, message)
             .await?
             .unwrap();
     assert_eq!(scheduled.agent_correlation_id, Some(second));
@@ -938,7 +938,7 @@ async fn scheduled_delivery_keeps_the_latest_invocation_after_request_completion
     repo.change_schedule(link, message, &actor(), future(), None, 0)
         .await?;
     let scheduled =
-        email_db_client::messages::scheduled::get::get_scheduled_message(&pool, link, message)
+        email_messages_outbound::scheduled::get::get_scheduled_message(&pool, link, message)
             .await?
             .unwrap();
     assert_eq!(scheduled.agent_correlation_id, None);

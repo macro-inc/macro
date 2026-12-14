@@ -34,7 +34,7 @@ valid:
   - |
     async fn process(ctx: Context) { ctx.service.process().await; }
   - |
-    fn process() { tracing::warn!(target: "email_db_client::messages", "sqlx::Error"); }
+    fn process() { tracing::warn!(target: "email_messages_outbound::get", "sqlx::Error"); }
   - |
     use std::fmt;
   - |
@@ -47,7 +47,7 @@ valid:
     use crate::fs::Image;
 invalid:
   - |
-    use email_db_client::Client;
+    use email_messages_outbound::Client;
   - |
     use sqlx::Client;
   - |
@@ -87,7 +87,7 @@ invalid:
   - |
     use {redis, std::sync::Arc};
   - |
-    use ::email_db_client::messages;
+    use ::email_messages_outbound::get;
   - |
     use email_api_client_outbound::{gmail, GmailApiClientRepository as Provider};
   - |

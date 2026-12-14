@@ -621,7 +621,7 @@ async fn resync_without_gmail_labels_removes_stored_labels_except_pending_ones(
         link_id,
     )
     .await?;
-    messages::update::update_message_read_status(&mut tx, message_id, link_id, false).await?;
+    crate::update::update_message_read_status(&mut tx, message_id, link_id, false).await?;
     tx.commit().await?;
     email_labels_core::state::mark_pending_label_writes(
         &mut email_labels_outbound::PgLabelCatalog(&pool),
@@ -703,7 +703,7 @@ async fn resync_keeps_labels_with_a_pending_gmail_write(
         link_id,
     )
     .await?;
-    messages::update::update_message_read_status(&mut tx, message_id, link_id, false).await?;
+    crate::update::update_message_read_status(&mut tx, message_id, link_id, false).await?;
     tx.commit().await?;
     for (label, present) in [("INBOX", false), ("UNREAD", true)] {
         email_labels_core::state::mark_pending_label_writes(
@@ -819,7 +819,7 @@ async fn resync_keeps_a_write_made_and_confirmed_while_gmail_was_fetched(
         link_id,
     )
     .await?;
-    messages::update::update_message_read_status(&mut tx, message_id, link_id, false).await?;
+    crate::update::update_message_read_status(&mut tx, message_id, link_id, false).await?;
     tx.commit().await?;
 
     // Gmail answered before the write, after the user archived it in Gmail.

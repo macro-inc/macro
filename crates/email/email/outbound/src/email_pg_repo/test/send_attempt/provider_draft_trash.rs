@@ -1,5 +1,5 @@
 use super::*;
-use email_db_client::messages::{
+use email_messages_outbound::{
     get::fetch_messages_metadata, insert::insert_message, scheduled::get::get_scheduled_message,
 };
 
@@ -50,7 +50,7 @@ async fn echo_then_trash(
     );
     if legacy {
         // Older trash implementations removed the schedule without retiring its attempt.
-        email_db_client::messages::scheduled::delete::delete_scheduled_message(
+        email_messages_outbound::scheduled::delete::delete_scheduled_message(
             pool,
             link(),
             message(),

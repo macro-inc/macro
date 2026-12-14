@@ -26,12 +26,12 @@ impl MessageReadRepository for PgMessageReads {
     type Err = MessageReadPersistenceError;
 
     async fn message(&self, id: Uuid) -> Result<Option<ParsedMessage>, Self::Err> {
-        Ok(email_db_client::messages::get_parsed::get_parsed_message_by_id(&self.0, &id).await?)
+        Ok(email_messages_outbound::get_parsed::get_parsed_message_by_id(&self.0, &id).await?)
     }
 
     async fn messages(&self, ids: &[Uuid]) -> Result<Vec<ParsedMessage>, Self::Err> {
         Ok(
-            email_db_client::messages::get_parsed::get_parsed_messages_by_id_batch(&self.0, ids)
+            email_messages_outbound::get_parsed::get_parsed_messages_by_id_batch(&self.0, ids)
                 .await?,
         )
     }
@@ -43,7 +43,7 @@ impl MessageReadRepository for PgMessageReads {
         limit: i64,
     ) -> Result<Vec<ParsedMessage>, Self::Err> {
         Ok(
-            email_db_client::messages::get_parsed::get_paginated_parsed_messages_by_thread_id(
+            email_messages_outbound::get_parsed::get_paginated_parsed_messages_by_thread_id(
                 &self.0, id, offset, limit,
             )
             .await?,
@@ -74,7 +74,7 @@ impl MessageReadRepository for PgMessageReads {
         ids: &[Uuid],
     ) -> Result<HashMap<Uuid, MessageSenderInfo>, Self::Err> {
         Ok(
-            email_db_client::messages::get::get_message_sender_and_pretty_sender(
+            email_messages_outbound::get::get_message_sender_and_pretty_sender(
                 &self.0, inboxes, ids,
             )
             .await?,

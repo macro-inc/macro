@@ -206,7 +206,7 @@ async fn older_graphql_attempt_without_prepared_content_requires_review(
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../../crates/email/email_db_client/fixtures",
+        path = "../../../../../../crates/email/email_messages/fixtures",
         scripts("get_process_scheduled_messages")
     )
 )]

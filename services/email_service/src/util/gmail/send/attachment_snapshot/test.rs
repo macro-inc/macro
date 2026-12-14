@@ -49,7 +49,7 @@ fn missing_uploaded_bytes_require_review_but_transient_storage_errors_remain_ret
 async fn source_deletion_before_preparation_rejects_incomplete_payload(
     pool: PgPool,
 ) -> anyhow::Result<()> {
-    email_db_client::messages::delete::delete_db_message(&pool, original()).await?;
+    email_messages_outbound::delete::delete_db_message(&pool, original()).await?;
     let result = AttachmentMetadata::load(&pool, link(), draft(), Some(&approved())).await;
     let Err(error) = result else {
         panic!("missing approved attachments must reject preparation");
@@ -69,7 +69,7 @@ async fn source_deletion_after_snapshot_cannot_shrink_the_payload(
     pool: PgPool,
 ) -> anyhow::Result<()> {
     let snapshot = AttachmentMetadata::load(&pool, link(), draft(), Some(&approved())).await?;
-    email_db_client::messages::delete::delete_db_message(&pool, original()).await?;
+    email_messages_outbound::delete::delete_db_message(&pool, original()).await?;
     let current = email_attachments_outbound::forwarded::fetch_forwarded_attachments_by_draft_id(
         &pool,
         link(),

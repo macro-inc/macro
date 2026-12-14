@@ -11,7 +11,8 @@ connection, composed by the email adapters. No inbound layer.
 
 - `cargo test -p email_threads_core -p email_threads_outbound` (`SQLX_OFFLINE`
   unset; outbound needs a migrated MacroDB at `DATABASE_URL`). Fixtures live in
-  `fixtures/`; `email_db_client` and `email_outbound` tests load them too.
+  `fixtures/`; `email_messages`, `email_attachments` and `email_outbound` tests
+  load them too.
 
 ## Gotchas
 
@@ -24,7 +25,7 @@ connection, composed by the email adapters. No inbound layer.
 - Inbox membership rules live in both `recompute_thread_metadata` and
   `email`'s `thread_mail_projections_by_ids`; change them together.
 - Undated provider drafts use creation time for All Mail; spam, junk and trash
-  stay excluded. Keep ingestion (`email_db_client::messages`), recomputation
+  stay excluded. Keep ingestion (`email_messages_outbound::ingest`), recomputation
   and cached projections aligned.
 - Take `provider_identity::lock_provider_thread` before a provider
   conversation's thread or message row locks, and hold the transaction for the

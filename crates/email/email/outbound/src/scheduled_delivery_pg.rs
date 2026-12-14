@@ -6,8 +6,8 @@ use email_core::scheduled_delivery::state::{
     self, ClaimStore, ClaimTransaction, CompletionQueries, DeliveryClaim, DeliveryTransitions,
     ProviderAcceptance,
 };
-use email_db_client::messages::delete;
-use email_db_client::messages::scheduled::delivery;
+use email_messages_outbound::delete;
+use email_messages_outbound::scheduled::delivery;
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use std::ops::DerefMut;
 use uuid::Uuid;
@@ -163,7 +163,7 @@ impl<C: DerefMut<Target = PgConnection> + Send>
         message_id: Uuid,
         provider_id: &str,
     ) -> anyhow::Result<Option<Uuid>> {
-        email_db_client::messages::sent_identity::imported_message(
+        email_messages_outbound::sent_identity::imported_message(
             &mut self.0,
             link_id,
             message_id,
@@ -177,7 +177,7 @@ impl<C: DerefMut<Target = PgConnection> + Send>
         message_id: Uuid,
         imported_id: Uuid,
     ) -> anyhow::Result<()> {
-        email_db_client::messages::sent_identity::adopt_metadata(
+        email_messages_outbound::sent_identity::adopt_metadata(
             &mut self.0,
             link_id,
             message_id,
@@ -186,7 +186,7 @@ impl<C: DerefMut<Target = PgConnection> + Send>
         .await
     }
     async fn adopt_labels(&mut self, message_id: Uuid, imported_id: Uuid) -> anyhow::Result<()> {
-        email_db_client::messages::sent_identity::adopt_labels(&mut self.0, message_id, imported_id)
+        email_messages_outbound::sent_identity::adopt_labels(&mut self.0, message_id, imported_id)
             .await
     }
     async fn adopt_recipients(
@@ -194,7 +194,7 @@ impl<C: DerefMut<Target = PgConnection> + Send>
         message_id: Uuid,
         imported_id: Uuid,
     ) -> anyhow::Result<()> {
-        email_db_client::messages::sent_identity::adopt_recipients(
+        email_messages_outbound::sent_identity::adopt_recipients(
             &mut self.0,
             message_id,
             imported_id,
@@ -202,27 +202,19 @@ impl<C: DerefMut<Target = PgConnection> + Send>
         .await
     }
     async fn adopt_calendar(&mut self, message_id: Uuid, imported_id: Uuid) -> anyhow::Result<()> {
-        email_db_client::messages::sent_identity::adopt_calendar(
-            &mut self.0,
-            message_id,
-            imported_id,
-        )
-        .await
+        email_messages_outbound::sent_identity::adopt_calendar(&mut self.0, message_id, imported_id)
+            .await
     }
     async fn adopt_replies(&mut self, message_id: Uuid, imported_id: Uuid) -> anyhow::Result<()> {
-        email_db_client::messages::sent_identity::adopt_replies(
-            &mut self.0,
-            message_id,
-            imported_id,
-        )
-        .await
+        email_messages_outbound::sent_identity::adopt_replies(&mut self.0, message_id, imported_id)
+            .await
     }
     async fn adopt_client_ids(
         &mut self,
         message_id: Uuid,
         imported_id: Uuid,
     ) -> anyhow::Result<()> {
-        email_db_client::messages::sent_identity::adopt_client_ids(
+        email_messages_outbound::sent_identity::adopt_client_ids(
             &mut self.0,
             message_id,
             imported_id,
@@ -234,7 +226,7 @@ impl<C: DerefMut<Target = PgConnection> + Send>
         message_id: Uuid,
         imported_id: Uuid,
     ) -> anyhow::Result<()> {
-        email_db_client::messages::sent_identity::adopt_draft_attachments(
+        email_messages_outbound::sent_identity::adopt_draft_attachments(
             &mut self.0,
             message_id,
             imported_id,
@@ -246,7 +238,7 @@ impl<C: DerefMut<Target = PgConnection> + Send>
         message_id: Uuid,
         imported_id: Uuid,
     ) -> anyhow::Result<()> {
-        email_db_client::messages::sent_identity::adopt_forwarded_attachments(
+        email_messages_outbound::sent_identity::adopt_forwarded_attachments(
             &mut self.0,
             message_id,
             imported_id,
@@ -254,7 +246,7 @@ impl<C: DerefMut<Target = PgConnection> + Send>
         .await
     }
     async fn remove_imported_message(&mut self, imported_id: Uuid) -> anyhow::Result<()> {
-        email_db_client::messages::sent_identity::remove_imported_message(&mut self.0, imported_id)
+        email_messages_outbound::sent_identity::remove_imported_message(&mut self.0, imported_id)
             .await
     }
     async fn duplicate_attachments(
@@ -262,7 +254,7 @@ impl<C: DerefMut<Target = PgConnection> + Send>
         message_id: Uuid,
         imported_id: Uuid,
     ) -> anyhow::Result<Vec<(Uuid, Uuid)>> {
-        email_db_client::messages::sent_identity::duplicate_attachments(
+        email_messages_outbound::sent_identity::duplicate_attachments(
             &mut self.0,
             message_id,
             imported_id,
@@ -274,7 +266,7 @@ impl<C: DerefMut<Target = PgConnection> + Send>
         provider_attachment_id: Uuid,
         local_attachment_id: Uuid,
     ) -> anyhow::Result<()> {
-        email_db_client::messages::sent_identity::adopt_attachment_storage(
+        email_messages_outbound::sent_identity::adopt_attachment_storage(
             &mut self.0,
             provider_attachment_id,
             local_attachment_id,
@@ -286,7 +278,7 @@ impl<C: DerefMut<Target = PgConnection> + Send>
         provider_attachment_id: Uuid,
         local_attachment_id: Uuid,
     ) -> anyhow::Result<()> {
-        email_db_client::messages::sent_identity::adopt_forwarded_references(
+        email_messages_outbound::sent_identity::adopt_forwarded_references(
             &mut self.0,
             provider_attachment_id,
             local_attachment_id,
@@ -298,7 +290,7 @@ impl<C: DerefMut<Target = PgConnection> + Send>
         provider_attachment_id: Uuid,
         local_attachment_id: Uuid,
     ) -> anyhow::Result<()> {
-        email_db_client::messages::sent_identity::adopt_document_references(
+        email_messages_outbound::sent_identity::adopt_document_references(
             &mut self.0,
             provider_attachment_id,
             local_attachment_id,
@@ -309,7 +301,7 @@ impl<C: DerefMut<Target = PgConnection> + Send>
         &mut self,
         local_attachment_id: Uuid,
     ) -> anyhow::Result<()> {
-        email_db_client::messages::sent_identity::remove_duplicate_attachment(
+        email_messages_outbound::sent_identity::remove_duplicate_attachment(
             &mut self.0,
             local_attachment_id,
         )
@@ -320,7 +312,7 @@ impl<C: DerefMut<Target = PgConnection> + Send>
         message_id: Uuid,
         imported_id: Uuid,
     ) -> anyhow::Result<()> {
-        email_db_client::messages::sent_identity::adopt_attachments(
+        email_messages_outbound::sent_identity::adopt_attachments(
             &mut self.0,
             message_id,
             imported_id,
@@ -421,7 +413,7 @@ impl<C: DerefMut<Target = PgConnection> + Send>
         link: Uuid,
         message: Uuid,
     ) -> anyhow::Result<()> {
-        email_db_client::messages::update::mark_message_as_sent(
+        email_messages_outbound::update::mark_message_as_sent(
             &mut self.0,
             provider,
             provider_thread,
@@ -536,7 +528,7 @@ impl email_core::scheduled::drafts::ScheduledDraftQueries for PgDeliveryStore<'_
         offset: u32,
         limit: u32,
     ) -> anyhow::Result<Vec<Self::Stored>> {
-        email_db_client::messages::scheduled::get::get_scheduled_db_messages_by_link_id(
+        email_messages_outbound::scheduled::get::get_scheduled_db_messages_by_link_id(
             self.0, link, offset, limit,
         )
         .await
@@ -545,8 +537,7 @@ impl email_core::scheduled::drafts::ScheduledDraftQueries for PgDeliveryStore<'_
         &self,
         rows: Vec<Self::Stored>,
     ) -> anyhow::Result<Vec<email_types::service::message::Message>> {
-        email_db_client::messages::get::convert_db_messages_to_service_concurrent(self.0, rows)
-            .await
+        email_messages_outbound::get::convert_db_messages_to_service_concurrent(self.0, rows).await
     }
 }
 

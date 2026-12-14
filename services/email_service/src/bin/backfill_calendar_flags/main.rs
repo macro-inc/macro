@@ -3,7 +3,7 @@
 //! For each selected user, flags every thread that has at least one iCalendar attachment
 //! (`*.ics` filename or `text/calendar` / `application/ics` mime). Only ever sets the flag
 //! to `true` — steady-state maintenance (including clearing it on deletes) is handled by
-//! the ingest and delete paths in `email_db_client`.
+//! the ingest and delete paths in `email_messages_outbound`.
 //!
 //! Runs in read-only dry-run mode by default (`default_transaction_read_only=on`). Pass
 //! `--execute` with explicit `--macro-id` (or `MACRO_IDS`) or `--all-users` to update

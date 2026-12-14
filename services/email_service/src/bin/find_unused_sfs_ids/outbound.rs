@@ -135,7 +135,7 @@ impl PgMappingCatalogStore {
 impl MappingCatalogStore for PgMappingCatalogStore {
     #[expect(
         clippy::disallowed_methods,
-        reason = "find_unused_sfs_ids has no email_db_client helper and no offline sqlx::query! cache entry"
+        reason = "find_unused_sfs_ids has no email_sfs_mappings_outbound helper and no offline sqlx::query! cache entry"
     )]
     async fn fetch_all_mapping_destinations(&self) -> Result<Vec<String>, Report> {
         let target = self.target.as_ref().ok_or_else(|| {

@@ -1,4 +1,7 @@
 //! PostgreSQL transaction mechanics for the domain's incremental link purge.
+//!
+//! The purge is storage-latency bound; a covering `(link_id, thread_id, id)`
+//! index was benchmarked and rejected.
 
 use super::PgMailboxSync;
 use email_core::mailbox::link_manager::purge::{

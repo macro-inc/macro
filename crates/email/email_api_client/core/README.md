@@ -16,7 +16,7 @@
 - Owns: the provider-neutral vocabulary and orchestration over it.
 - Not here: provider adapters → `crates/email/email_api_client/outbound`;
   Macro's own email domain (threads, scheduling) → `crates/email/email`; SQLx
-  storage → `email_db_client`.
+  storage → the `crates/email/email_*` families.
 
 ## Boundaries
 

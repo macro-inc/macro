@@ -11,7 +11,7 @@ valid:
   - |
     fn process<R: Repository>(repo: &R) { repo.read(); }
   - |
-    fn process() { tracing::info!(target: "email_db_client::messages::update", "redis::Client"); }
+    fn process() { tracing::info!(target: "email_messages_outbound::update", "redis::Client"); }
   - |
     // use sqlx::PgPool;
     fn process() { let redis = 1; let _ = redis; }
@@ -27,7 +27,7 @@ valid:
     use crate::fs::Image;
 invalid:
   - |
-    use email_db_client::Client;
+    use email_messages_outbound::Client;
   - |
     use sqlx::Client;
   - |
@@ -69,7 +69,7 @@ invalid:
   - |
     use {sqlx as db, std::sync::Arc};
   - |
-    use {email_db_client, std::sync::Arc};
+    use {email_messages_outbound, std::sync::Arc};
   - |
     use redis as cache;
   - |

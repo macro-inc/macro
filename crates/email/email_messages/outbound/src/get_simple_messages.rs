@@ -4,7 +4,7 @@ use email_types::service::message;
 use sqlx::types::Uuid;
 use sqlx::{Executor, PgPool, Postgres};
 
-// Attempts to fetch each message in the provided list of provider IDs, returning None for messages that do not exist.
+/// Attempts to fetch each message in the provided list of provider IDs, returning None for messages that do not exist.
 pub async fn get_simple_messages(
     pool: &PgPool,
     provider_ids: Vec<String>,
@@ -161,7 +161,7 @@ pub async fn get_simple_messages_batch(
     Ok(simple_messages)
 }
 
-// returns SimpleMessage objects for each message in the passed thread. ordered by date desc nulls last
+/// Returns SimpleMessage objects for each message in the passed thread, ordered by date desc nulls last.
 #[tracing::instrument(skip(executor), err)]
 pub async fn get_simple_messages_for_thread<'e, E>(
     executor: E,

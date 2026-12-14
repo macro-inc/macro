@@ -467,7 +467,7 @@ impl PgMailboxSync {
             return Ok(None);
         };
         let Some(message) =
-            email_db_client::messages::get::convert_db_messages_to_service_concurrent(
+            email_messages_outbound::get::convert_db_messages_to_service_concurrent(
                 &self.db,
                 vec![db_message],
             )

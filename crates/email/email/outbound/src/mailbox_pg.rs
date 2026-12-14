@@ -150,7 +150,7 @@ pub(super) fn db_error(error: sqlx::Error) -> MailboxError {
     MailboxError::database(database_failure(&error))
 }
 
-/// For `email_db_client` and `email_threads_outbound` calls, which wrap their
+/// For `email_messages_outbound` and `email_threads_outbound` calls, which wrap their
 /// `sqlx` errors in `anyhow`.
 fn wrapped_db_error(error: anyhow::Error) -> MailboxError {
     error

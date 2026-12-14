@@ -1,8 +1,8 @@
 use email_labels_core::statements::LabelStatements;
 use email_labels_outbound::PgLabelState;
+use email_messages_core::pages::{ThreadMessageKey, ThreadMessagesPage};
 use email_types::parse::db_to_service;
 
-use chrono::{DateTime, Utc};
 use email_types::db;
 use email_types::service::message;
 use email_types::service::message::{MessageWithBodyReplyless, ParsedSearchMessage};
@@ -171,23 +171,6 @@ pub async fn get_parsed_search_messages_by_thread_ids(
     let result = join_all(tasks).await;
 
     Ok(result)
-}
-
-/// Where a newest-first read of a thread's messages stands: the sort key of
-/// the last message it read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ThreadMessageKey {
-    /// The message's date, or when it was stored if it has none.
-    pub date: DateTime<Utc>,
-    pub id: Uuid,
-}
-
-/// One page of a thread's messages, newest first.
-#[derive(Debug)]
-pub struct ThreadMessagesPage {
-    pub messages: Vec<message::ParsedSearchMessage>,
-    /// The key of the page's last message, which the next page reads after.
-    pub last: Option<ThreadMessageKey>,
 }
 
 /// Up to `limit` messages of a thread, newest first, after `after` (from the

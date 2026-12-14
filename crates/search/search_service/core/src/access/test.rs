@@ -152,6 +152,17 @@ impl EmailSearchSource for NoThreads {
     ) -> Result<email_contacts_core::reads::ThreadContactsMap, Report> {
         unreachable!()
     }
+
+    async fn message_senders(
+        &self,
+        _: &[Uuid],
+        _: &[Uuid],
+    ) -> Result<
+        std::collections::HashMap<Uuid, email_types::service::message::MessageSenderInfo>,
+        Report,
+    > {
+        unreachable!()
+    }
 }
 
 /// Only the included sources read their facts, and the channel messages

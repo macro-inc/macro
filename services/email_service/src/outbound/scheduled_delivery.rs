@@ -476,7 +476,7 @@ where
                 ids
             }
         };
-        let (mut message, _) = email_db_client::messages::get::get_message_to_send(
+        let (mut message, _) = email_messages_outbound::get::get_message_to_send(
             &self.db,
             claim.delivery.schedule.message_id,
             claim.link.id,
@@ -610,7 +610,7 @@ impl<C> ScheduledDeliveryAdapter<C> {
                 provider_thread_id: message.provider_thread_id.clone(),
             }));
         };
-        let parent = email_db_client::messages::scheduled::delivery::reply_parent(
+        let parent = email_messages_outbound::scheduled::delivery::reply_parent(
             &self.db,
             claim.link.id,
             parent_id,

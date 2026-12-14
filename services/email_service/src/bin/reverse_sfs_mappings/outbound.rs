@@ -184,7 +184,7 @@ where
 impl ReverseSfsStore for PgReverseSfsStore {
     #[expect(
         clippy::disallowed_methods,
-        reason = "reverse_sfs_mappings has no email_db_client helper and no offline sqlx::query! cache entry"
+        reason = "reverse_sfs_mappings has no email_sfs_mappings_outbound helper and no offline sqlx::query! cache entry"
     )]
     async fn count_messages(&self, scope: &LinkScope) -> Result<usize, Report> {
         let count: i64 = match scope {
@@ -208,7 +208,7 @@ impl ReverseSfsStore for PgReverseSfsStore {
 
     #[expect(
         clippy::disallowed_methods,
-        reason = "reverse_sfs_mappings has no email_db_client helper and no offline sqlx::query! cache entry"
+        reason = "reverse_sfs_mappings has no email_sfs_mappings_outbound helper and no offline sqlx::query! cache entry"
     )]
     async fn fetch_message_ids_for_link(&self, link_id: Uuid) -> Result<Vec<Uuid>, Report> {
         sqlx::query_scalar(
@@ -222,7 +222,7 @@ impl ReverseSfsStore for PgReverseSfsStore {
 
     #[expect(
         clippy::disallowed_methods,
-        reason = "reverse_sfs_mappings has no email_db_client helper and no offline sqlx::query! cache entry"
+        reason = "reverse_sfs_mappings has no email_sfs_mappings_outbound helper and no offline sqlx::query! cache entry"
     )]
     async fn fetch_all_message_ids(&self) -> Result<Vec<Uuid>, Report> {
         sqlx::query_scalar(
@@ -235,7 +235,7 @@ impl ReverseSfsStore for PgReverseSfsStore {
 
     #[expect(
         clippy::disallowed_methods,
-        reason = "reverse_sfs_mappings has no email_db_client helper and no offline sqlx::query! cache entry"
+        reason = "reverse_sfs_mappings has no email_sfs_mappings_outbound helper and no offline sqlx::query! cache entry"
     )]
     async fn fetch_messages_by_ids(&self, ids: &[Uuid]) -> Result<Vec<MessageRow>, Report> {
         if ids.is_empty() {
@@ -264,7 +264,7 @@ impl ReverseSfsStore for PgReverseSfsStore {
 
     #[expect(
         clippy::disallowed_methods,
-        reason = "reverse_sfs_mappings has no email_db_client helper and no offline sqlx::query! cache entry"
+        reason = "reverse_sfs_mappings has no email_sfs_mappings_outbound helper and no offline sqlx::query! cache entry"
     )]
     async fn lookup_source_urls_bulk(
         &self,
@@ -296,7 +296,7 @@ impl ReverseSfsStore for PgReverseSfsStore {
 
     #[expect(
         clippy::disallowed_methods,
-        reason = "reverse_sfs_mappings has no email_db_client helper and no offline sqlx::query! cache entry"
+        reason = "reverse_sfs_mappings has no email_sfs_mappings_outbound helper and no offline sqlx::query! cache entry"
     )]
     async fn bulk_update_message_html(&self, updates: &[MessageHtmlUpdate]) -> Result<u64, Report> {
         if self.mode == Mode::DryRun {

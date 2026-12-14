@@ -235,7 +235,7 @@ impl AttachmentFlagBackfillStore for PgAttachmentFlagBackfillStore {
 
     #[expect(
         clippy::disallowed_methods,
-        reason = "backfill_attachment_flags dry-run link count query has no email_db_client helper and no offline sqlx::query! cache entry"
+        reason = "backfill_attachment_flags dry-run link count query has no email_threads_outbound helper and no offline sqlx::query! cache entry"
     )]
     async fn count_unflagged_link_attachment_threads(
         &self,
@@ -340,7 +340,7 @@ impl AttachmentFlagBackfillStore for PgAttachmentFlagBackfillStore {
 
     #[expect(
         clippy::disallowed_methods,
-        reason = "backfill_attachment_flags dry-run block count query has no email_db_client helper and no offline sqlx::query! cache entry"
+        reason = "backfill_attachment_flags dry-run block count query has no email_threads_outbound helper and no offline sqlx::query! cache entry"
     )]
     async fn count_unflagged_attachment_threads_in_blocks(
         &self,

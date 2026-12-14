@@ -4,35 +4,55 @@ use sqlx::{PgConnection, PgPool};
 
 /// Schedule facts, including availability decided atomically by PostgreSQL.
 pub struct ScheduleFacts {
+    /// Scheduled send time.
     pub send_time: chrono::DateTime<chrono::Utc>,
+    /// Whether an invocation already owns processing.
     pub processing: bool,
+    /// Persisted actor attribution.
     pub actor_id: Option<String>,
+    /// Persisted agent attribution.
     pub agent_correlation_id: Option<Uuid>,
+    /// Existing ownership token, if this is a managed claim.
     pub delivery_claim_id: Option<Uuid>,
+    /// Whether provider submission began.
     pub delivery_started_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// Stable provider Message-ID.
     pub delivery_message_id: Option<String>,
+    /// Provider message id recorded when the provider accepted the submission.
     pub delivery_provider_id: Option<String>,
+    /// Provider thread id recorded with it.
     pub delivery_provider_thread_id: Option<String>,
+    /// Stored recovery state.
     pub delivery_status: String,
+    /// Approved attachment identities.
     pub approved_attachments: serde_json::Value,
+    /// Atomic storage availability result.
     pub available: bool,
 }
 /// Frozen admission content selected by the existing attempt query.
 pub struct AttemptFacts {
+    /// Approved request snapshot.
     pub request: Option<serde_json::Value>,
+    /// Frozen prepared content.
     pub prepared_content: Option<serde_json::Value>,
 }
 /// The message a reply answers, in the reply's inbox, with its scheduled
 /// send when it has one.
 pub struct ReplyParent {
+    /// The parent's provider message id.
     pub provider_id: Option<String>,
+    /// The parent's provider thread id.
     pub provider_thread_id: Option<String>,
+    /// The parent's scheduled send, if it has one.
     pub schedule: Option<ParentScheduleRow>,
 }
 /// The parent's scheduled send.
 pub struct ParentScheduleRow {
+    /// Scheduled send time.
     pub send_time: chrono::DateTime<chrono::Utc>,
+    /// Whether the scheduled send went out.
     pub sent: bool,
+    /// Stored recovery state.
     pub delivery_status: String,
 }
 

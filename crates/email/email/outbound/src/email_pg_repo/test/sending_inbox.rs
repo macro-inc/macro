@@ -368,7 +368,7 @@ async fn a_verified_alias_sends_from_its_inbox_under_the_alias(
         .create_draft_impl(&resolved.link, &resolved.accessible_inboxes, input)
         .await?;
     let (_, sender) =
-        email_db_client::messages::get::get_message_to_send(&pool, draft.db_id, ALT_INBOX).await?;
+        email_messages_outbound::get::get_message_to_send(&pool, draft.db_id, ALT_INBOX).await?;
     assert_eq!(sender.email, "support@example.com");
     assert_eq!(sender.name.as_deref(), Some("Support Team"));
 
@@ -478,7 +478,7 @@ async fn a_markdown_body_that_cannot_render_leaves_the_draft_in_its_inbox(
         "got: {moved:?}"
     );
 
-    email_db_client::messages::get::get_message_to_send(&pool, draft.db_id, PRIMARY_INBOX)
+    email_messages_outbound::get::get_message_to_send(&pool, draft.db_id, PRIMARY_INBOX)
         .await
         .map_err(|error| anyhow::anyhow!("the draft was deleted from its inbox: {error}"))?;
     Ok(())

@@ -23,7 +23,7 @@ async fn delete_message_clears_calendar_flag_when_last_ics_message_removed(
     drop(conn);
     assert!(fetch_calendar_flag(&pool, thread_id).await?);
 
-    let message = email_db_client::messages::get_simple_messages::get_simple_message(
+    let message = email_messages_outbound::get_simple_messages::get_simple_message(
         &pool,
         &ics_message_id,
         fusionauth_user_id,
@@ -68,7 +68,7 @@ async fn delete_message_clears_kind_flags_of_its_attachments(
     email_threads_outbound::update::sync_thread_attachment_flags(&mut conn, thread_id).await?;
     drop(conn);
 
-    let message = email_db_client::messages::get_simple_messages::get_simple_message(
+    let message = email_messages_outbound::get_simple_messages::get_simple_message(
         &pool,
         &message_id,
         "00000000-0000-0000-0000-000000000c01",
@@ -110,7 +110,7 @@ async fn delete_message_reports_already_deleted_message(
     let ics_message_id = Uuid::parse_str("00000000-0000-0000-0000-00000000b501")?;
     let fusionauth_user_id = "00000000-0000-0000-0000-000000000b01";
 
-    let message = email_db_client::messages::get_simple_messages::get_simple_message(
+    let message = email_messages_outbound::get_simple_messages::get_simple_message(
         &pool,
         &ics_message_id,
         fusionauth_user_id,

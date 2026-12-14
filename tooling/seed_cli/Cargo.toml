@@ -11,7 +11,7 @@ base64 = { workspace = true }
 chrono = { workspace = true }
 clap = { workspace = true }
 dotenvy = { workspace = true }
-email_db_client = { workspace = true }
+email_messages_outbound = { workspace = true }
 email_labels_core = { workspace = true }
 email_labels_outbound = { workspace = true }
 email_links_core = { workspace = true }

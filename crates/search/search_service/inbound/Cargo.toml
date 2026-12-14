@@ -13,7 +13,6 @@ chrono-tz = { workspace = true }
 messages_core = { workspace = true, default-features = false }
 document_sub_type = { workspace = true, default-features = true }
 email_contacts_core = { workspace = true }
-email_db_client = { workspace = true }
 email_links_core = { workspace = true }
 email_thread_summary_core = { workspace = true }
 email_types = { workspace = true }

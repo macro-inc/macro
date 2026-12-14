@@ -130,7 +130,7 @@ async fn begin_locked<'c>(
     async {
         let mut tx = db.begin().await?;
         let thread_ids =
-            email_db_client::messages::get::thread_ids_of_messages(&mut *tx, link_id, message_ids)
+            email_messages_outbound::get::thread_ids_of_messages(&mut *tx, link_id, message_ids)
                 .await?;
         PgLabelState(&mut tx)
             .lock_thread_label_writes(&thread_ids)
@@ -159,7 +159,7 @@ async fn revert_write(
         .await
         .context("Failed to begin transaction for reversion")?;
     let thread_ids =
-        email_db_client::messages::get::thread_ids_of_messages(&mut *tx, link, &sent_ids)
+        email_messages_outbound::get::thread_ids_of_messages(&mut *tx, link, &sent_ids)
             .await
             .context("Failed to read the threads of the reverted messages")?;
     PgLabelState(&mut tx)

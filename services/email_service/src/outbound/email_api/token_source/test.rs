@@ -83,7 +83,7 @@ async fn reauth_flagged_row_is_cleared_after_a_successful_fetch(pool: PgPool) {
 }
 
 /// Pins the full token-health decision table. The DB effects of each action
-/// are covered by `clear_stale_reauth_flag` above and by email_db_client's
+/// are covered by `clear_stale_reauth_flag` above and by email_links_outbound's
 /// `set_needs_reauth_is_edge_triggered` (notify fires only on the false→true
 /// transition, so repeat failures never re-enqueue).
 #[test]

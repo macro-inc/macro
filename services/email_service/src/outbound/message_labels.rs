@@ -98,7 +98,7 @@ where
         caller_fusionauth_user_id: &str,
     ) -> Result<Vec<MessageLabelTarget>, Self::Err> {
         let message_ids = message_ids.to_vec();
-        let messages = email_db_client::messages::get_simple_messages::get_simple_messages_batch(
+        let messages = email_messages_outbound::get_simple_messages::get_simple_messages_batch(
             &self.0,
             &message_ids,
             caller_fusionauth_user_id,

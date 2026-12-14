@@ -868,11 +868,12 @@ persist in task-owned volumes; rerunning setup preserves them.
   unknown fallback at deployed boundaries; API links expose it without widening
   the database row. Recent-mail responses keep healthy messages and a typed
   `unreadable_mailboxes` list that older responses default to empty.
-- **email_db_client.** All three provider variants decode explicitly. Inbox
-  details carry the nullable `mailbox_issue` and the `unreadable_messages`
-  count, left-joined from `email_imap_link_state` (no row reads as no issue and
-  zero). Recipient reads order by message, `recipient_type` and `contact_id`,
-  matching the frozen draft aggregates that SMTP refusal positions rely on.
+- **Email stores (`email_links`, `email_contacts`, `email_messages`).** All
+  three provider variants decode explicitly. Inbox details carry the nullable
+  `mailbox_issue` and the `unreadable_messages` count, left-joined from
+  `email_imap_link_state` (no row reads as no issue and zero). Recipient reads
+  order by message, `recipient_type` and `contact_id`, matching the frozen
+  draft aggregates that SMTP refusal positions rely on.
 - **contacts and GraphQL.** Contact lists include `imap`; apply the additive
   IMAP inbox-list constraint migration and update every contacts reader
   (including document storage) before IMAP list-aware producers run.

@@ -258,7 +258,7 @@ impl PgMailboxSync {
                 .await
                 .map_err(db_error)?;
             }
-            email_db_client::messages::insert::insert_message_with_tx(
+            email_messages_outbound::insert::insert_message_with_tx(
                 &mut tx,
                 thread_id,
                 &mut message,
@@ -313,7 +313,7 @@ impl PgMailboxSync {
         email_threads_outbound::update::sync_thread_attachment_flags(&mut tx, thread_id)
             .await
             .map_err(wrapped_db_error)?;
-        email_db_client::messages::replying_to_id::update_thread_messages_replying_to(
+        email_messages_outbound::replying_to_id::update_thread_messages_replying_to(
             &mut tx,
             thread_id,
             lease.mailbox.link_id,

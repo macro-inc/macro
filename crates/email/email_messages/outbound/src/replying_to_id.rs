@@ -1,8 +1,7 @@
 #[cfg(test)]
 mod test;
 
-use crate::messages;
-use crate::messages::get;
+use crate::get;
 
 use email_types::service::message;
 use sqlx::types::Uuid;
@@ -154,12 +153,9 @@ pub async fn update_thread_messages_replying_to(
     thread_db_id: Uuid,
     link_id: Uuid,
 ) -> anyhow::Result<()> {
-    let simple_messages = messages::get_simple_messages::get_simple_messages_for_thread(
-        &mut *tx,
-        thread_db_id,
-        link_id,
-    )
-    .await?;
+    let simple_messages =
+        crate::get_simple_messages::get_simple_messages_for_thread(&mut *tx, thread_db_id, link_id)
+            .await?;
 
     // if there is only one message in the thread, we know it isn't replying to anything
     if simple_messages.len() == 1 {

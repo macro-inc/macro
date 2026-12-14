@@ -1,7 +1,7 @@
 //! PostgreSQL statements for the read and starred flag rules.
 
 use email_core::message_labels::flags::MessageFlagQueries;
-use email_db_client::messages::update;
+use email_messages_outbound::update;
 use sqlx::PgConnection;
 use uuid::Uuid;
 

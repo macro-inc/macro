@@ -4,8 +4,7 @@
 #[cfg(test)]
 mod test;
 
-use crate::messages;
-use crate::messages::replying_to_id::update_thread_messages_replying_to;
+use crate::replying_to_id::update_thread_messages_replying_to;
 use email_threads_outbound::insert::{blank_thread, insert_thread};
 use email_types::parse::service_to_db::addresses_from_message;
 
@@ -57,7 +56,7 @@ pub async fn insert_thread_and_messages(
         for mut message in service_thread.messages.clone() {
             // can't be null bc we are getting the message from gmail api directly
             let provider_id = &message.provider_id.clone().unwrap();
-            messages::insert::insert_message_with_tx(
+            crate::insert::insert_message_with_tx(
                 &mut tx,
                 thread_id,
                 &mut message,
@@ -119,8 +118,8 @@ pub async fn insert_backfilled_thread(
     link_id: Uuid,
     messages: &mut [message::Message],
     is_unstorable: impl Fn(&anyhow::Error) -> bool,
-) -> anyhow::Result<Option<(Uuid, Vec<messages::insert::SkippedMessage>)>> {
-    let writer = messages::insert::BackfillMessageWriter {
+) -> anyhow::Result<Option<(Uuid, Vec<crate::insert::SkippedMessage>)>> {
+    let writer = crate::insert::BackfillMessageWriter {
         pool,
         link_id,
         is_unstorable,

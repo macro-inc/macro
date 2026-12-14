@@ -12,7 +12,7 @@ use sqlx::{Pool, Postgres};
 async fn resyncing_an_unchanged_thread_rewrites_no_messages(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
-    use crate::messages::insert::test::{PARENT_GLOBAL_ID, SyncedMessage, row_versions};
+    use crate::insert::test::{PARENT_GLOBAL_ID, SyncedMessage, row_versions};
 
     let link_id = Uuid::parse_str("00000000-0000-0000-0000-000000000001")?;
     let parent = SyncedMessage {
@@ -90,7 +90,7 @@ async fn resyncing_an_unchanged_thread_rewrites_no_messages(
 async fn synced_threads_record_whether_they_have_received_mail(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
-    use crate::messages::insert::test::SyncedMessage;
+    use crate::insert::test::SyncedMessage;
 
     let link_id = Uuid::parse_str("00000000-0000-0000-0000-000000000001")?;
     let ts = chrono::DateTime::<Utc>::from_timestamp(1_790_000_000, 0).expect("valid timestamp");
@@ -239,7 +239,7 @@ async fn oversized_provider_values_do_not_block_the_thread_insert(
 }
 
 fn backfilled_messages(link_id: Uuid) -> Vec<message::Message> {
-    use crate::messages::insert::test::{PARENT_GLOBAL_ID, SyncedMessage};
+    use crate::insert::test::{PARENT_GLOBAL_ID, SyncedMessage};
 
     let parent = SyncedMessage {
         provider_id: "backfill-parent",
@@ -356,7 +356,7 @@ async fn missing_messages_are_written_into_their_existing_thread(
         .expect("the thread is new");
     let mut messages = backfilled_messages(link_id);
 
-    let skipped = crate::messages::insert::insert_thread_messages(
+    let skipped = crate::insert::insert_thread_messages(
         &pool,
         thread_id,
         link_id,
@@ -447,7 +447,7 @@ async fn a_message_with_nul_characters_is_written_without_them(
 async fn whole_thread_resync_recomputes_thread_state_from_stored_labels(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
-    use crate::messages::insert::test::SyncedMessage;
+    use crate::insert::test::SyncedMessage;
 
     let link_id = Uuid::parse_str("00000000-0000-0000-0000-000000000001")?;
     sqlx::query!(

@@ -202,12 +202,12 @@ snapshots:
       start: 4
       end: 77
   ? |
-    use email_db_client::Client;
+    use email_messages_outbound::Client;
   : labels:
-    - source: email_db_client::Client
+    - source: email_messages_outbound::Client
       style: primary
       start: 4
-      end: 27
+      end: 35
   ? |
     use email_outbound::EmailPgRepo;
   : labels:
@@ -417,16 +417,16 @@ snapshots:
       start: 4
       end: 31
   ? |
-    use {email_db_client, std::sync::Arc};
+    use {email_messages_outbound, std::sync::Arc};
   : labels:
-    - source: email_db_client
+    - source: email_messages_outbound
       style: primary
       start: 5
-      end: 20
-    - source: '{email_db_client, std::sync::Arc}'
+      end: 28
+    - source: '{email_messages_outbound, std::sync::Arc}'
       style: secondary
       start: 4
-      end: 37
+      end: 45
   ? |
     use {sqlx as db, std::sync::Arc};
   : labels:

@@ -11568,28 +11568,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "email_db_client"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "chrono",
- "email_attachments_outbound",
- "email_contacts_outbound",
- "email_labels_core",
- "email_labels_outbound",
- "email_threads_outbound",
- "email_types",
- "email_utils",
- "futures",
- "macro_db_migrator",
- "serde_json",
- "sqlx",
- "tokio",
- "tracing",
- "workspace-hack",
-]
-
-[[package]]
 name = "email_e2e"
 version = "0.1.0"
 dependencies = [
@@ -11863,6 +11841,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "email_messages_core"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "email_types",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "email_messages_outbound"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "email_attachments_outbound",
+ "email_contacts_outbound",
+ "email_labels_core",
+ "email_labels_outbound",
+ "email_messages_core",
+ "email_threads_outbound",
+ "email_types",
+ "email_utils",
+ "futures",
+ "macro_db_migrator",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "workspace-hack",
+]
+
+[[package]]
 name = "email_outbound"
 version = "0.1.0"
 dependencies = [
@@ -11883,11 +11894,11 @@ dependencies = [
  "email_attachments_outbound",
  "email_contacts_outbound",
  "email_core",
- "email_db_client",
  "email_labels_core",
  "email_labels_outbound",
  "email_links_core",
  "email_links_outbound",
+ "email_messages_outbound",
  "email_thread_summary_core",
  "email_thread_summary_outbound",
  "email_threads_outbound",
@@ -12090,7 +12101,6 @@ dependencies = [
  "email_backfill_outbound",
  "email_contacts_outbound",
  "email_core",
- "email_db_client",
  "email_inbound",
  "email_inbox_state_core",
  "email_inbox_state_outbound",
@@ -12098,6 +12108,7 @@ dependencies = [
  "email_labels_outbound",
  "email_links_core",
  "email_links_outbound",
+ "email_messages_outbound",
  "email_outbound",
  "email_service_rpc",
  "email_sfs_mappings_core",
@@ -26182,7 +26193,8 @@ dependencies = [
  "documents_core",
  "doppler-config",
  "email_core",
- "email_db_client",
+ "email_messages_core",
+ "email_messages_outbound",
  "email_threads_outbound",
  "email_types",
  "encoding_rs",
@@ -26274,6 +26286,7 @@ dependencies = [
  "crm_core",
  "email_contacts_core",
  "email_links_core",
+ "email_types",
  "entity_access_core",
  "futures",
  "item_filters",
@@ -26309,7 +26322,6 @@ dependencies = [
  "crm_core",
  "document_sub_type",
  "email_contacts_core",
- "email_db_client",
  "email_links_core",
  "email_thread_summary_core",
  "email_types",
@@ -26367,8 +26379,10 @@ dependencies = [
  "email_labels_outbound",
  "email_links_core",
  "email_links_outbound",
+ "email_messages_outbound",
  "email_threads_core",
  "email_threads_outbound",
+ "email_types",
  "entity_access_core",
  "entity_access_outbound",
  "entity_kind",
@@ -26536,11 +26550,11 @@ dependencies = [
  "chrono",
  "clap",
  "dotenvy",
- "email_db_client",
  "email_labels_core",
  "email_labels_outbound",
  "email_links_core",
  "email_links_outbound",
+ "email_messages_outbound",
  "email_types",
  "email_utils",
  "entity_access_core",

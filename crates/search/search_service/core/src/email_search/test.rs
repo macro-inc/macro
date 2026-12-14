@@ -194,6 +194,17 @@ impl EmailSearchSource for Source {
     ) -> Result<email_contacts_core::reads::ThreadContactsMap, Report> {
         unreachable!()
     }
+
+    async fn message_senders(
+        &self,
+        _: &[Uuid],
+        _: &[Uuid],
+    ) -> Result<
+        std::collections::HashMap<Uuid, email_types::service::message::MessageSenderInfo>,
+        Report,
+    > {
+        unreachable!()
+    }
 }
 
 fn viewer() -> MacroUserId<Lowercase<'static>> {

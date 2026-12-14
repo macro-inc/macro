@@ -1,5 +1,5 @@
-use crate::messages::get::{draft_exists_with_id, filter_existing_provider_message_ids};
-use crate::messages::scheduled::get::get_scheduled_db_messages_by_link_id;
+use crate::get::{draft_exists_with_id, filter_existing_provider_message_ids};
+use crate::scheduled::get::get_scheduled_db_messages_by_link_id;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::types::Uuid;
 use sqlx::{Pool, Postgres};
@@ -351,13 +351,9 @@ async fn update_message_read_status_batch_marks_messages_read(
         Uuid::parse_str(READ_STATUS_MSG_B)?,
     ];
 
-    let updated = crate::messages::update::update_message_read_status_batch(
-        &pool,
-        message_ids.clone(),
-        link_id,
-        true,
-    )
-    .await?;
+    let updated =
+        crate::update::update_message_read_status_batch(&pool, message_ids.clone(), link_id, true)
+            .await?;
 
     assert_eq!(updated, 2);
     for id in message_ids {
@@ -383,7 +379,7 @@ async fn update_message_read_status_batch_scopes_to_owning_link(
 
     // Ids that belong to a different link than the one supplied must not be updated,
     // and the returned count exposes the mismatch to the domain.
-    let result = crate::messages::update::update_message_read_status_batch(
+    let result = crate::update::update_message_read_status_batch(
         &pool,
         vec![message_id],
         other_link_id,
@@ -407,7 +403,7 @@ async fn update_message_read_status_batch_leaves_other_inboxes_untouched(
     let link_id = Uuid::parse_str(READ_STATUS_LINK)?;
     let other_message_id = Uuid::parse_str(READ_STATUS_OTHER_MSG)?;
 
-    let updated = crate::messages::update::update_message_read_status_batch(
+    let updated = crate::update::update_message_read_status_batch(
         &pool,
         vec![Uuid::parse_str(READ_STATUS_MSG_A)?],
         link_id,
@@ -430,13 +426,9 @@ async fn update_message_read_status_ignores_wrong_link(pool: Pool<Postgres>) -> 
     let message_id = Uuid::parse_str(READ_STATUS_MSG_A)?;
 
     let mut conn = pool.acquire().await?;
-    let updated = crate::messages::update::update_message_read_status(
-        &mut conn,
-        message_id,
-        other_link_id,
-        true,
-    )
-    .await?;
+    let updated =
+        crate::update::update_message_read_status(&mut conn, message_id, other_link_id, true)
+            .await?;
 
     assert!(updated.is_none());
     assert!(!fetch_is_read(&pool, message_id).await?);
@@ -480,7 +472,7 @@ async fn filter_existing_provider_message_ids_partitions_known_and_missing(
 async fn parsed_reads_preserve_restored_draft_generation(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
-    use crate::messages::get_parsed::{
+    use crate::get_parsed::{
         get_paginated_parsed_messages_by_thread_id, get_parsed_message_by_id,
         get_parsed_messages_by_id_batch,
     };
@@ -515,7 +507,7 @@ async fn parsed_reads_preserve_restored_draft_generation(
 async fn parsed_thread_pages_omit_messages_missing_at_the_provider(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
-    use crate::messages::get_parsed::get_paginated_parsed_messages_by_thread_id;
+    use crate::get_parsed::get_paginated_parsed_messages_by_thread_id;
     let link_id = Uuid::parse_str("00000000-0000-0000-0000-00000000001c")?;
     let thread_id = Uuid::parse_str("00000000-0000-0000-0000-000000000301")?;
     let shown: std::collections::HashSet<Uuid> =
@@ -584,7 +576,7 @@ async fn get_message_sender_and_pretty_sender_skips_messages_without_sender_cont
     .execute(&pool)
     .await?;
 
-    let senders = crate::messages::get::get_message_sender_and_pretty_sender(
+    let senders = crate::get::get_message_sender_and_pretty_sender(
         &pool,
         &[link_id],
         &[with_contact_id, without_contact_id],
@@ -607,7 +599,7 @@ async fn get_message_sender_and_pretty_sender_skips_messages_without_sender_cont
 async fn parsed_search_messages_are_excluded_by_their_mailbox_facts(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
-    use crate::messages::get_parsed_search::{
+    use crate::get_parsed_search::{
         get_parsed_search_message_by_id, get_parsed_search_messages_by_thread_ids,
         get_parsed_search_messages_page_by_thread_id,
     };
@@ -735,7 +727,7 @@ async fn parsed_search_messages_are_excluded_by_their_mailbox_facts(
 
     let deleted = Uuid::parse_str("00000000-0000-0000-0000-0000000e0635")?;
     assert_eq!(
-        crate::messages::get_parsed_search::fetch_excluded_from_search(
+        crate::get_parsed_search::fetch_excluded_from_search(
             &pool,
             &[outlook_restore_pending, deleted]
         )
@@ -786,7 +778,7 @@ async fn read_in_pages(
     thread_id: Uuid,
     limit: i64,
 ) -> anyhow::Result<Vec<Uuid>> {
-    use crate::messages::get_parsed_search::get_parsed_search_messages_page_by_thread_id;
+    use crate::get_parsed_search::get_parsed_search_messages_page_by_thread_id;
     let mut ids = Vec::new();
     let mut after = None;
     loop {
@@ -807,7 +799,7 @@ async fn read_in_pages(
 async fn a_thread_page_after_a_delete_starts_after_the_last_message_read(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
-    use crate::messages::get_parsed_search::get_parsed_search_messages_page_by_thread_id;
+    use crate::get_parsed_search::get_parsed_search_messages_page_by_thread_id;
     let thread_id = Uuid::parse_str("00000000-0000-0000-0000-000000006632")?;
     thread_of(&pool, thread_id, 101, false).await?;
 

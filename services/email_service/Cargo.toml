@@ -141,7 +141,7 @@ email_attachments_outbound = { workspace = true }
 email_backfill_core = { workspace = true }
 email_backfill_outbound = { workspace = true }
 email_contacts_outbound = { workspace = true }
-email_db_client = { workspace = true }
+email_messages_outbound = { workspace = true }
 email_inbox_state_core = { workspace = true }
 email_inbox_state_outbound = { workspace = true }
 email_service_rpc = { workspace = true }

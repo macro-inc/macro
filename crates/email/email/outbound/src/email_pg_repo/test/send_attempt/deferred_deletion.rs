@@ -1,7 +1,7 @@
 use super::*;
 use email_core::scheduled_delivery::deletion::reconcile_deferred_deletion;
 use email_core::scheduled_delivery::state as delivery;
-use email_db_client::messages::delete::delete_db_message;
+use email_messages_outbound::delete::delete_db_message;
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
@@ -217,7 +217,7 @@ async fn terminal_deletion_applies_only_to_the_captured_provider_identity(
     .execute(&pool)
     .await?;
     assert!(!delete_db_message(&pool, message()).await?);
-    email_db_client::messages::update::mark_message_as_sent(
+    email_messages_outbound::update::mark_message_as_sent(
         &mut *pool.acquire().await?,
         "provider-sent",
         "provider-thread-1",
@@ -270,7 +270,7 @@ async fn confirmed_delivery_with_unchanged_provider_identity_finishes_deferred_d
     .execute(&pool)
     .await?;
     assert!(!delete_db_message(&pool, message()).await?);
-    email_db_client::messages::update::mark_message_as_sent(
+    email_messages_outbound::update::mark_message_as_sent(
         &mut *pool.acquire().await?,
         "provider-message",
         "provider-thread-1",

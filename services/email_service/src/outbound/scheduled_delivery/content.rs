@@ -13,7 +13,7 @@ pub(super) async fn load_delivery_content(
     claim: &DeliveryClaim,
 ) -> anyhow::Result<(MessageToSend, ContactInfo)> {
     if claim.approved_snapshot.is_none() {
-        return email_db_client::messages::get::get_message_to_send(
+        return email_messages_outbound::get::get_message_to_send(
             db,
             claim.schedule.message_id,
             claim.schedule.link_id,

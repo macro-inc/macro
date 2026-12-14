@@ -209,7 +209,7 @@ impl PgMappingStore {
 impl MappingStore for PgMappingStore {
     #[expect(
         clippy::disallowed_methods,
-        reason = "email_sfs_mappings has no email_db_client delete helper and no offline sqlx::query! cache entry"
+        reason = "email_sfs_mappings has no email_sfs_mappings_outbound delete helper and no offline sqlx::query! cache entry"
     )]
     async fn bulk_delete_mappings(&self, destination_urls: &[String]) -> Result<u64, Report> {
         if destination_urls.is_empty() {
@@ -228,7 +228,7 @@ impl MappingStore for PgMappingStore {
 
     #[expect(
         clippy::disallowed_methods,
-        reason = "email_sfs_mappings has no email_db_client delete helper and no offline sqlx::query! cache entry"
+        reason = "email_sfs_mappings has no email_sfs_mappings_outbound delete helper and no offline sqlx::query! cache entry"
     )]
     async fn delete_mapping(&self, destination_url: &str) -> Result<u64, Report> {
         let result = sqlx::query("DELETE FROM public.email_sfs_mappings WHERE destination = $1")

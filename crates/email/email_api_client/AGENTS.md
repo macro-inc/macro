@@ -2,8 +2,8 @@
 
 Provider-neutral contracts for email providers (sync, send, tokens, rate
 limits) plus the Gmail and Outlook (Microsoft Graph) adapters, including
-Outlook calendar. Macro's email domain is `crates/email`; storage is
-`crates/email/email_db_client`. Layers: [`core`](core/AGENTS.md), [`outbound`](outbound/AGENTS.md).
+Outlook calendar. Macro's email domain is `crates/email`; storage is the
+`crates/email/email_*` families. Layers: [`core`](core/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Gotchas
 

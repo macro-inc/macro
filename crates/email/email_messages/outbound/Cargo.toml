@@ -1,6 +1,6 @@
 [package]
 edition = "2024"
-name = "email_db_client"
+name = "email_messages_outbound"
 publish = false
 version = "0.1.0"
 
@@ -9,17 +9,18 @@ anyhow = { workspace = true }
 chrono = { workspace = true }
 email_attachments_outbound = { workspace = true }
 email_contacts_outbound = { workspace = true }
-email_threads_outbound = { workspace = true }
-email_utils = { workspace = true }
-futures = { workspace = true }
 email_labels_core = { workspace = true }
 email_labels_outbound = { workspace = true }
+email_messages_core = { workspace = true }
+email_threads_outbound = { workspace = true }
 email_types = { workspace = true }
+email_utils = { workspace = true }
+futures = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../workspace_hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 
 [dev-dependencies]
 macro_db_migrator = { workspace = true }

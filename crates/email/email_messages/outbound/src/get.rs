@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 
-use crate::messages;
 use email_labels_core::reads::LabelReads;
 use email_labels_core::statements::LabelStatements;
 use email_labels_outbound::{PgLabelCatalog, PgLabelState};
@@ -147,6 +146,7 @@ pub async fn filter_existing_provider_message_ids(
     Ok(rows.into_iter().collect())
 }
 
+/// Whether the inbox holds a message with this provider id.
 pub async fn message_exists_by_provider_id(
     pool: &PgPool,
     provider_id: &str,
@@ -519,7 +519,7 @@ pub async fn convert_db_messages_to_service_concurrent(
                 .await
                 .map_err(anyhow::Error::from)
         },
-        messages::scheduled::get::fetch_scheduled_messages_in_bulk(pool, &message_ids),
+        crate::scheduled::get::fetch_scheduled_messages_in_bulk(pool, &message_ids),
         labels.message_labels_in_bulk(&message_ids),
         email_attachments_outbound::provider::fetch_db_attachments_in_bulk(
             pool,

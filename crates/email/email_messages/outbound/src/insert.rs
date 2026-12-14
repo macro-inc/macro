@@ -1,8 +1,7 @@
 #[cfg(test)]
 pub(crate) mod test;
 
-use crate::messages;
-use crate::messages::replying_to_id;
+use crate::replying_to_id;
 use email_attachments_outbound::provider;
 use email_types::parse;
 use email_types::parse::service_to_db::addresses_from_message;
@@ -87,7 +86,7 @@ pub async fn insert_message_with_tx(
     let kept_read = kept_label_ids.iter().any(|id| id == system_labels::UNREAD);
     let kept_starred = kept_label_ids.iter().any(|id| id == system_labels::STARRED);
     if kept_read || kept_starred {
-        messages::update::set_flags_from_labels(tx, message_db_id, kept_read, kept_starred).await?;
+        crate::update::set_flags_from_labels(tx, message_db_id, kept_read, kept_starred).await?;
     }
 
     provider::insert_attachments(

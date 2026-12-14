@@ -246,7 +246,7 @@ async fn claimed_delivery_cannot_be_cancelled(pool: Pool<Postgres>) -> anyhow::R
     input.undo_delay_secs = 0;
     repo.admit_send(&actor(), link(), attempt, input).await?;
     assert!(
-        email_db_client::messages::scheduled::get::get_and_start_processing_scheduled_message(
+        email_messages_outbound::scheduled::get::get_and_start_processing_scheduled_message(
             &pool,
             link(),
             message()
@@ -577,7 +577,7 @@ async fn delivery_remains_terminal_after_provider_deletes_the_message(
     let sent = SendAttemptId(macro_uuid::generate_uuid_v7());
     repo.admit_send(&actor(), link(), sent, prepared_generation(2))
         .await?;
-    email_db_client::messages::update::mark_message_as_sent(
+    email_messages_outbound::update::mark_message_as_sent(
         &mut *pool.acquire().await?,
         "provider-message",
         "provider-thread-1",
@@ -594,7 +594,7 @@ async fn delivery_remains_terminal_after_provider_deletes_the_message(
         .fetch_one(&pool)
         .await?
     );
-    email_db_client::messages::delete::delete_db_message(&pool, message()).await?;
+    email_messages_outbound::delete::delete_db_message(&pool, message()).await?;
     assert_eq!(
         repo.read_send_attempt(&actor(), link(), sent, None)
             .await?
@@ -651,7 +651,7 @@ async fn deletion_preserves_legacy_delivery_confirmation(
     )
     .execute(&pool)
     .await?;
-    email_db_client::messages::delete::delete_db_message(&pool, message()).await?;
+    email_messages_outbound::delete::delete_db_message(&pool, message()).await?;
     assert_eq!(
         repo.read_send_attempt(&actor(), link(), attempt, None)
             .await?
@@ -682,7 +682,7 @@ async fn cancellation_waiting_on_delivery_cannot_cancel_a_deleted_sent_message(
     let delivery_pid = sqlx::query_scalar!("SELECT pg_backend_pid() AS \"pid!\"")
         .fetch_one(&mut *delivery)
         .await?;
-    email_db_client::messages::update::mark_message_as_sent(
+    email_messages_outbound::update::mark_message_as_sent(
         &mut delivery,
         "provider-message",
         "provider-thread-1",
@@ -702,7 +702,7 @@ async fn cancellation_waiting_on_delivery_cannot_cancel_a_deleted_sent_message(
     // Ensure cancellation read the old attempt and is waiting on delivery's
     // message lock before deleting the message and committing delivery.
     wait_for_blocked_transaction(&pool, delivery_pid).await?;
-    email_db_client::messages::delete::delete_db_message(&mut *delivery, message()).await?;
+    email_messages_outbound::delete::delete_db_message(&mut *delivery, message()).await?;
     delivery.commit().await?;
     assert_eq!(cancellation.await??.status, SendAttemptStatus::Sent);
     Ok(())

@@ -52,7 +52,7 @@ async fn cancellation_and_delivery_clear_content_without_losing_replay_identity(
     let sent = SendAttemptId(macro_uuid::generate_uuid_v7());
     repo.admit_send(&actor(), link(), sent, prepared_generation(2))
         .await?;
-    email_db_client::messages::update::mark_message_as_sent(
+    email_messages_outbound::update::mark_message_as_sent(
         &mut *pool.acquire().await?,
         "provider-message",
         "provider-thread-1",
@@ -94,7 +94,7 @@ async fn deleting_an_active_message_retains_delivery_content_and_job(
     let attempt = SendAttemptId(macro_uuid::generate_uuid_v7());
     repo.admit_send(&actor(), link(), attempt, prepared())
         .await?;
-    assert!(!email_db_client::messages::delete::delete_db_message(&pool, message()).await?);
+    assert!(!email_messages_outbound::delete::delete_db_message(&pool, message()).await?);
     let retained = sqlx::query!(
         "SELECT a.prepared_content, s.message_id FROM email_send_attempts a JOIN email_scheduled_messages s ON s.message_id=a.message_id WHERE a.attempt_id=$1",
         attempt.0,

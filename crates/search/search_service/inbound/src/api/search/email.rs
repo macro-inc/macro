@@ -108,11 +108,12 @@ pub(in crate::api::search) async fn enrich_emails<Adapters: SearchAdapters>(
 
     let emails = ctx.adapters.emails();
     let (message_senders_map, contacts_map) = tokio::try_join!(
-        email_db_client::messages::get::get_message_sender_and_pretty_sender(
-            &ctx.db,
-            &link_ids,
-            &message_ids,
-        ),
+        async {
+            emails
+                .message_senders(&link_ids, &message_ids)
+                .await
+                .map_err(anyhow::Error::from)
+        },
         async {
             emails
                 .thread_senders(&thread_ids)

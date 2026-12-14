@@ -85,7 +85,7 @@ impl InboxSyncMessageStore for PgInboxSync {
             stored_labels: snapshot.stored_labels.clone(),
             pending_labels: snapshot.pending_labels.clone(),
         });
-        email_db_client::messages::insert::insert_message_gaining_labels(
+        email_messages_outbound::insert::insert_message_gaining_labels(
             &self.0,
             thread,
             message,
@@ -101,7 +101,7 @@ impl InboxSyncMessageStore for PgInboxSync {
         link: Uuid,
         thread: service::thread::Thread,
     ) -> Result<(), Self::Err> {
-        email_db_client::messages::ingest::insert_thread_and_messages(&self.0, thread, link)
+        email_messages_outbound::ingest::insert_thread_and_messages(&self.0, thread, link)
             .await
             .map(|_| ())
             .map_err(Into::into)
@@ -114,7 +114,7 @@ impl InboxSyncMessageStore for PgInboxSync {
             .map_err(Into::into)
     }
     async fn message_ids(&self, link: Uuid, provider: &str) -> Result<(Uuid, Uuid), Self::Err> {
-        email_db_client::messages::get::get_message_and_thread_id_by_provider_id(
+        email_messages_outbound::get::get_message_and_thread_id_by_provider_id(
             &self.0, link, provider,
         )
         .await

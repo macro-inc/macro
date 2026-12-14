@@ -18,6 +18,8 @@ email_labels_core = { workspace = true }
 email_labels_outbound = { workspace = true }
 email_links_core = { workspace = true }
 email_links_outbound = { workspace = true }
+email_messages_outbound = { workspace = true }
+email_types = { workspace = true }
 email_threads_core = { workspace = true }
 email_threads_outbound = { workspace = true }
 entity_access_core = { workspace = true, default-features = false  }

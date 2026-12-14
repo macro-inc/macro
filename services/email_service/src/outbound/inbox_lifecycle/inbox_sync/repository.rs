@@ -31,7 +31,7 @@ impl InboxSyncRepository for PgInboxSync {
         link_id: Uuid,
         provider_id: &str,
     ) -> Result<Option<service::message::SimpleMessage>, Self::Err> {
-        email_db_client::messages::get_simple_messages::get_simple_message_by_provider_and_link(
+        email_messages_outbound::get_simple_messages::get_simple_message_by_provider_and_link(
             &self.0,
             provider_id,
             &link_id,

@@ -249,7 +249,7 @@ impl SeedDb {
         thread: service::thread::Thread,
         link_id: uuid::Uuid,
     ) -> anyhow::Result<uuid::Uuid> {
-        let id = email_db_client::messages::ingest::insert_thread_and_messages(
+        let id = email_messages_outbound::ingest::insert_thread_and_messages(
             &self.inner,
             thread,
             link_id,

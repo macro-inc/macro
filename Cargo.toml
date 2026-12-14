@@ -330,6 +330,8 @@ members = [
   "crates/email/email_labels/outbound",
   "crates/email/email_links/core",
   "crates/email/email_links/outbound",
+  "crates/email/email_messages/core",
+  "crates/email/email_messages/outbound",
   "crates/email/email_reply_writer/core",
   "crates/email/email_reply_writer/inbound",
   "crates/email/email_reply_writer/outbound",
@@ -1289,7 +1291,6 @@ email_backfill_outbound = { path = "crates/email/email_backfill/outbound" }
 email_contacts_core = { path = "crates/email/email_contacts/core" }
 email_contacts_outbound = { path = "crates/email/email_contacts/outbound" }
 email_core = { path = "crates/email/email/core", default-features = false }
-email_db_client = { path = "crates/email/email_db_client" }
 email_formatting = { path = "crates/email/email_formatting" }
 email_inbound = { path = "crates/email/email/inbound", default-features = false }
 email_inbox_state_core = { path = "crates/email/email_inbox_state/core" }
@@ -1298,6 +1299,8 @@ email_labels_core = { path = "crates/email/email_labels/core" }
 email_labels_outbound = { path = "crates/email/email_labels/outbound" }
 email_links_core = { path = "crates/email/email_links/core" }
 email_links_outbound = { path = "crates/email/email_links/outbound" }
+email_messages_core = { path = "crates/email/email_messages/core" }
+email_messages_outbound = { path = "crates/email/email_messages/outbound" }
 email_outbound = { path = "crates/email/email/outbound", default-features = false }
 email_reply_writer_core = { path = "crates/email/email_reply_writer/core" }
 email_reply_writer_inbound = { path = "crates/email/email_reply_writer/inbound" }

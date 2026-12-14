@@ -18,6 +18,7 @@ crm_core = { workspace = true, default-features = false, features = ["search"] }
 channels_core = { workspace = true, default-features = false }
 chrono = { workspace = true }
 email_contacts_core = { workspace = true }
+email_types = { workspace = true }
 entity_access_core = { workspace = true, default-features = false  }
 futures = { workspace = true }
 item_filters = { workspace = true, default-features = false }

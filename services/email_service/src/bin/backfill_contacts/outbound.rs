@@ -99,7 +99,7 @@ pub(crate) fn build_postgres_options(target: &ValidatedPostgresTarget) -> PgConn
     options
 }
 
-/// PostgreSQL adapter implementing [`ContactsBackfillStore`] via `email_db_client`.
+/// PostgreSQL adapter implementing [`ContactsBackfillStore`] via `email_links_outbound` and `email_contacts_outbound`.
 pub(crate) struct PgContactsBackfillStore {
     pool: PgPool,
 }
