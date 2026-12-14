@@ -42,7 +42,10 @@ pub fn notify(
 /// Checks the connection gateway for active WebSocket connections to the chat entity.
 /// If the owner is already connected, no notification is sent.
 /// The sender is the system AI user, and the recipient is the chat owner.
-#[tracing::instrument(err, skip(connection_repo, notification_ingress))]
+#[tracing::instrument(
+    err,
+    skip(connection_repo, notification_ingress, summary, recipient_id)
+)]
 async fn send_chat_notification(
     connection_repo: &dyn ConnectionRepo,
     notification_ingress: &impl NotificationIngress,

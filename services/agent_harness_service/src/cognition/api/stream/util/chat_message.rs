@@ -13,7 +13,7 @@ use shared_types::chat::{AttachmentType, NewAttachment, NewChatMessage};
 use std::sync::Arc;
 
 /// Stores the incoming user message and resolves its attachments in one step.
-#[tracing::instrument(err, skip(ctx, incoming_message), fields(chat_id=?incoming_message.chat_id))]
+#[tracing::instrument(err, skip(ctx, user_id, incoming_message), fields(chat_id=?incoming_message.chat_id))]
 pub async fn store_incoming_message(
     ctx: Arc<ApiContext>,
     user_id: &str,

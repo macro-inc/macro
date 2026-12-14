@@ -92,7 +92,7 @@ where
         (status = 401, description = "Unauthorized"),
         (status = 422, body = GenericErrorResponse, description = "Not sent: a blank confirmation, an inbox or attachment the user cannot use, or a delivery failure")))]
 /// Send an email the user approved in conversation, quoting their approval.
-#[tracing::instrument(skip_all, fields(user_id = %user.authorization.user.macro_user_id), err(Debug))]
+#[tracing::instrument(skip_all, fields(fusionauth_user_id = %user.authorization.user.user_context.fusion_user_id), err(Debug))]
 pub async fn send_confirmed_email(
     State(state): State<ApiContext>,
     user: MacroAuthorizationExtractor<DcsAuthorizationService, UserOrInternal>,
@@ -114,7 +114,7 @@ pub async fn send_confirmed_email(
         (status = 401, description = "Unauthorized"),
         (status = 422, body = GenericErrorResponse, description = "Not created: a blank confirmation, a calendar the user cannot write, or a provider failure")))]
 /// Create a calendar event the user approved in conversation, quoting their approval.
-#[tracing::instrument(skip_all, fields(user_id = %user.authorization.user.macro_user_id), err(Debug))]
+#[tracing::instrument(skip_all, fields(fusionauth_user_id = %user.authorization.user.user_context.fusion_user_id), err(Debug))]
 pub async fn create_confirmed_calendar_event(
     State(state): State<ApiContext>,
     user: MacroAuthorizationExtractor<DcsAuthorizationService, UserOrInternal>,

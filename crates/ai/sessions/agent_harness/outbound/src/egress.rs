@@ -114,7 +114,7 @@ where
         external.acp_servers()
     }
 
-    #[tracing::instrument(err, skip(self), fields(%session, %owner))]
+    #[tracing::instrument(err, skip(self, owner), fields(%session))]
     async fn provision(
         &self,
         session: AgentSessionId,
@@ -135,7 +135,7 @@ where
         })
     }
 
-    #[tracing::instrument(err, skip(self, session_token), fields(%session, %owner))]
+    #[tracing::instrument(err, skip(self, owner, session_token), fields(%session))]
     async fn restore(
         &self,
         session: AgentSessionId,

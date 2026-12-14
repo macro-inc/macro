@@ -1,0 +1,33 @@
+id: rust-agent-harness-no-user-id-in-telemetry
+valid:
+  - |
+    #[tracing::instrument(err, skip(self, owner), fields(%session_id))]
+    async fn f(&self, session_id: AgentSessionId, owner: &MacroUserIdStr<'static>) {}
+  - |
+    #[tracing::instrument(err, skip(self, expected_owner), fields(%id, owner.kind = ?expected_owner.owner_type()))]
+    async fn f(&self, id: AgentSessionId, expected_owner: &Owner) {}
+  - |
+    #[tracing::instrument(skip_all, fields(fusionauth_user_id = %user.authorization.user.user_context.fusion_user_id))]
+    async fn f(user: Extractor) {}
+  - |
+    fn f() { tracing::warn!(error = ?error, bot_id = %request.bot_id, owner.kind = ?request.owner.owner_type(), "rejected"); }
+  - |
+    fn f() { tracing::info!(agent.session.idle_release.closed_actor = closed_actor, "released"); }
+invalid:
+  - |
+    #[tracing::instrument(err, skip(self, owner), fields(%session_id, %owner))]
+    async fn f(&self, session_id: AgentSessionId, owner: &MacroUserIdStr<'static>) {}
+  - |
+    #[tracing::instrument(skip(state, user), fields(user_id = %user.authorization.user.macro_user_id), err)]
+    async fn f(user: Extractor) {}
+  - |
+    #[tracing::instrument(err, skip(ctx), fields(user_id = %user_id, chat_id = %chat_id))]
+    async fn f(ctx: &Ctx, user_id: &MacroUserIdStr<'_>, chat_id: &str) {}
+  - |
+    fn f() { tracing::warn!(error = ?error, owner = %request.owner, "rejected"); }
+  - |
+    fn f() { tracing::info!(bot_id = %bot_id, sender = %actor, "declining"); }
+  - |
+    fn f() { tracing::error!(error = ?e, chat_id = %chat_id, user_id = %user_id, "failed"); }
+  - |
+    fn f() { tracing::info!(%actor, "declining"); }

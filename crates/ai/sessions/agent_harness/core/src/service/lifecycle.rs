@@ -468,7 +468,7 @@ where
     /// every turn refreshes its tools with the advertised credential: without
     /// one it could not take a turn at all. It gets a new token instead, and
     /// the old one stops working with its hash.
-    #[tracing::instrument(err, skip(self, owner), fields(%session_id, %owner))]
+    #[tracing::instrument(err, skip(self, owner), fields(%session_id))]
     pub(super) async fn resumed_mcp_servers(
         &self,
         session_id: AgentSessionId,

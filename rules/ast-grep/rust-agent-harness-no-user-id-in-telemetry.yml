@@ -1,0 +1,21 @@
+id: rust-agent-harness-no-user-id-in-telemetry
+language: rust
+severity: error
+message: A span or log field records a user id (`macro_user_id`, `owner`, `actor`, `sender`, `user_id`, `recipient_id`), which is an email address; record a session, bot or opaque id instead.
+note: |-
+  In the agent harness these names hold a `MacroUserIdStr` or an `Owner`,
+  and both print the person's email address. Spans and logs never carry
+  personal data (`.agents/rules/observability.md`): drop the field, skip the
+  argument, or record what is already opaque (the session or bot id, the
+  owner's kind, a handler's `user_context.fusion_user_id`). The rule reads
+  names only: an argument `#[tracing::instrument]` records by `Debug`
+  because it is not skipped is not caught, so skip identities there too.
+files:
+  - crates/ai/sessions/agent_harness/**
+  - services/agent_harness_service/**
+rule:
+  any:
+    - kind: attribute_item
+      regex: '^#\[(tracing::)?instrument\b[\s\S]*(\.macro_user_id\b|[%?][\w.]*\b(owner|actor|sender|user_id|recipient_id)\s*[,)]|\b(owner|actor|sender|user_id|recipient_id)\s*=\s*[%?])'
+    - kind: macro_invocation
+      regex: '^(tracing::)?(trace|debug|info|warn|error|event|span|trace_span|debug_span|info_span|warn_span|error_span)!\([\s\S]*(\.macro_user_id\b|[%?][\w.]*\b(owner|actor|sender|user_id|recipient_id)\s*[,)]|\b(owner|actor|sender|user_id|recipient_id)\s*=\s*[%?])'

@@ -5,11 +5,11 @@ use anyhow::Context;
 use macro_db_client::dcs::get_chat::{get_chat_db, get_messages, get_web_citations};
 use unfurl_service::GetUnfurlResponse;
 
-#[tracing::instrument(err, skip(ctx))]
+#[tracing::instrument(err, skip(ctx, _current_user_id))]
 pub async fn get_chat(
     ctx: &ApiContext,
     chat_id: &str,
-    current_user_id: &str,
+    _current_user_id: &str,
 ) -> anyhow::Result<ChatResponse> {
     let chat = get_chat_db(&ctx.db, chat_id)
         .await

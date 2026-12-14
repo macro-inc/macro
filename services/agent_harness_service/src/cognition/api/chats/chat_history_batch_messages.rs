@@ -29,7 +29,7 @@ use {
         (status = 500, body = String, description = "Internal server error")
     )
 )]
-#[tracing::instrument(skip(db, user, request), fields(user_id = %user.authorization.user.macro_user_id, message_count = request.message_ids.len()))]
+#[tracing::instrument(skip(db, user, request), fields(fusionauth_user_id = %user.authorization.user.user_context.fusion_user_id, message_count = request.message_ids.len()))]
 pub async fn get_chat_history_batch_messages_handler(
     State(db): State<PgPool>,
     user: MacroAuthorizationExtractor<DcsAuthorizationService, UserOrInternal>,
@@ -43,7 +43,6 @@ pub async fn get_chat_history_batch_messages_handler(
         .map_err(|err| {
             tracing::error!(
                 error = %err,
-                user_id = %user_id,
                 message_count = request.message_ids.len(),
                 "Failed to get chat IDs for messages"
             );
@@ -66,7 +65,6 @@ pub async fn get_chat_history_batch_messages_handler(
         .map_err(|err| {
             tracing::error!(
                 error = %err,
-                user_id = %user_id,
                 chat_count = chat_ids_vec.len(),
                 "Failed to check chat access for batch"
             );
@@ -86,7 +84,6 @@ pub async fn get_chat_history_batch_messages_handler(
         // Require at least View access to read messages from this chat
         if access_level.is_none() {
             tracing::warn!(
-                user_id = %user_id,
                 chat_id = %chat_id,
                 "User does not have access to chat containing requested messages"
             );
@@ -105,7 +102,6 @@ pub async fn get_chat_history_batch_messages_handler(
         .map_err(|err| {
             tracing::error!(
                 error = %err,
-                user_id = %user_id,
                 message_count = request.message_ids.len(),
                 "Failed to get chat history for messages"
             );

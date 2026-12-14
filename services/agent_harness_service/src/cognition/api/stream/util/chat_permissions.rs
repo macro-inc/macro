@@ -7,9 +7,8 @@ use permissions_types::share_permission::access_level::AccessLevel;
 
 #[tracing::instrument(
     err,
-    skip(ctx),
+    skip(ctx, user_id),
     fields(
-        user_id = %user_id,
         chat_id = %chat_id,
         stream_id = %stream_id,
     )

@@ -129,7 +129,8 @@ where
                 .map_err(|error| {
                     tracing::warn!(
                         error = ?error,
-                        owner = %request.owner,
+                        bot_id = %request.bot_id,
+                        owner.kind = ?request.owner.owner_type(),
                         "rejecting an external session whose claimed thread its owner may not post in"
                     );
                     AgentSessionError::Forbidden
@@ -536,7 +537,6 @@ where
         if let Some(blocker) = self.containers.preflight(runtime.kind, &actor).await? {
             tracing::info!(
                 bot_id = %bot_id,
-                sender = %actor,
                 ?blocker,
                 "declining a session its owner is not set up for"
             );

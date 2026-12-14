@@ -32,7 +32,7 @@ fn discovery_tools() -> ai_toolset::AsyncToolCollection<agent_tools::ToolService
         (status = 500, body = StructuredCompletionError),
         (status = 503, body = StructuredCompletionError),
         (status = 504, body = StructuredCompletionError)))]
-#[tracing::instrument(skip_all, fields(user_id = %user.authorization.user.macro_user_id,
+#[tracing::instrument(skip_all, fields(fusionauth_user_id = %user.authorization.user.user_context.fusion_user_id,
     database_query.model = %request.model), err)]
 pub async fn generate_database_query(
     State(state): State<ApiContext>,

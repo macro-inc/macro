@@ -157,7 +157,7 @@ where
     /// The event starts a turn once the session is idle, after any running
     /// one. `report_id` names the report, so a retried request produces the
     /// event once.
-    #[tracing::instrument(skip(self), fields(%session_id, %app_slug), err)]
+    #[tracing::instrument(skip(self, user), fields(%session_id, %app_slug), err)]
     pub async fn continue_session(
         &self,
         session_id: AgentSessionId,

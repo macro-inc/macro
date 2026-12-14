@@ -32,7 +32,7 @@ pub struct Params {
         ),
         params( ("attachment_id" = String, Path, description = "id of the attachment"))
     )]
-#[tracing::instrument(skip(db, user), fields(user_id=%user.authorization.user.macro_user_id))]
+#[tracing::instrument(skip(db, user), fields(fusionauth_user_id = %user.authorization.user.user_context.fusion_user_id))]
 pub async fn get_chats_for_attachment_handler(
     State(db): State<PgPool>,
     user: MacroAuthorizationExtractor<DcsAuthorizationService, UserOrInternal>,
@@ -40,21 +40,21 @@ pub async fn get_chats_for_attachment_handler(
 ) -> Result<Response, Response> {
     let user_id = user.authorization.user.macro_user_id.as_ref();
     let mut transaction = db.begin().await.map_err(|e| {
-        tracing::error!(error=?e, user_id=%user_id, attachment_id=%attachment_id, "failed to begin transaction");
+        tracing::error!(error=?e, attachment_id=%attachment_id, "failed to begin transaction");
         StatusCode::INTERNAL_SERVER_ERROR.into_response()
     })?;
 
     let recent = get_latest_single_attachment_chat(&mut transaction, &attachment_id, user_id)
         .await
         .map_err(|e| {
-            tracing::error!(error=?e, user_id=%user_id, attachment_id=%attachment_id, "failed to get latest single attachment chat");
+            tracing::error!(error=?e, attachment_id=%attachment_id, "failed to get latest single attachment chat");
             StatusCode::INTERNAL_SERVER_ERROR.into_response()
         })?;
 
     let multi = get_multi_attachment_chat(&mut transaction, &attachment_id, user_id)
         .await
         .map_err(|e| {
-            tracing::error!(error=?e, user_id=%user_id, attachment_id=%attachment_id, "failed to get multi attachment chat");
+            tracing::error!(error=?e, attachment_id=%attachment_id, "failed to get multi attachment chat");
             StatusCode::INTERNAL_SERVER_ERROR.into_response()
         })?;
 

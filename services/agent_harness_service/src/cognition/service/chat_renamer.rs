@@ -50,7 +50,7 @@ pub fn spawn_initial_chat_rename(
     });
 }
 
-#[tracing::instrument(skip(ctx, initial_question), err)]
+#[tracing::instrument(skip(ctx, user_id, initial_question), err)]
 async fn rename_initial_chat(
     ctx: Arc<ApiContext>,
     user_id: MacroUserIdStr<'static>,

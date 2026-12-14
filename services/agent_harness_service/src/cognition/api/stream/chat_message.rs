@@ -150,7 +150,7 @@ impl IntoResponse for ChatMessageError {
         (status = 503, description = "AI usage validation unavailable — retry later", body = ChatMessageError),
     )
 )]
-#[tracing::instrument(skip(state, model_access, user, bearer, request), fields(chat_id=?request.chat_id, user_id = %user.authorization.user.macro_user_id, attachment_ids=?request.attachments.as_ref().map(|a| a.iter().map(|att| att.entity_id.as_ref()).collect::<Vec<_>>()).unwrap_or_default()), ret, err)]
+#[tracing::instrument(skip(state, model_access, user, bearer, request), fields(chat_id=?request.chat_id, fusionauth_user_id = %user.authorization.user.user_context.fusion_user_id, attachment_ids=?request.attachments.as_ref().map(|a| a.iter().map(|att| att.entity_id.as_ref()).collect::<Vec<_>>()).unwrap_or_default()), ret, err)]
 pub async fn send_chat_message(
     State(state): State<ApiContext>,
     model_access: DcsChatModelAccess,
@@ -540,14 +540,14 @@ fn resolve_pending_tool_calls(parts: Vec<AssistantMessagePart>) -> Vec<Assistant
 /// Creates a payload stream, publishes it via `from_async_stream`, and stores
 /// the conversation messages after the stream finishes.
 #[expect(clippy::too_many_arguments, reason = "matches WS handler signature")]
-#[tracing::instrument(skip(ctx, request, user_message_content, cancellation_sub))]
+#[tracing::instrument(skip_all, fields(%chat_id, %message_id, %stream_id, %model))]
 fn stream_and_save_message(
     ctx: Arc<ApiContext>,
     request: Vec<ChatMessage>,
     system_prompt: String,
     tool_selection: ToolSet,
     user_id: MacroUserIdStr<'static>,
-    jwt_token: String,
+    _jwt_token: String,
     chat_id: String,
     message_id: String,
     stream_id: String,
@@ -560,7 +560,7 @@ fn stream_and_save_message(
     durable_stream_id: StreamId,
     cancellation_sub: CancellationSubscription,
 ) {
-    tracing::trace!(request=?request, "streaming chat request");
+    tracing::trace!(message_count = request.len(), "streaming chat request");
     let tool_context = ctx.tool_service_context.clone();
     let static_tools = ctx.all_tools.clone();
     let connectors = ctx.connectors.clone();
@@ -623,7 +623,7 @@ fn stream_and_save_message(
         let mut ai_stream = match session.send_message(rig_messages).await {
             Ok(stream) => stream,
             Err(e) => {
-                tracing::error!(error=?e, chat_id = %chat_id, user_id = %user_id, stream_id = %stream_id, "failed to create AI stream");
+                tracing::error!(error=?e, chat_id = %chat_id, stream_id = %stream_id, "failed to create AI stream");
                 let stream_error = StreamError::from(AgentStreamFailure {
                     error: &e,
                     stream_id: &stream_id,
@@ -659,7 +659,7 @@ fn stream_and_save_message(
                         Ok(Some(item)) => item,
                         Ok(None) => break,
                         Err(_) => {
-                            tracing::error!(chat_id = %chat_id, user_id = %user_id, stream_id = %stream_id, "AI stream idle timeout: no token received within {idle_timeout:?}");
+                            tracing::error!(chat_id = %chat_id, stream_id = %stream_id, "AI stream idle timeout: no token received within {idle_timeout:?}");
                             let stream_error = StreamError::InternalError {
                                 stream_id: stream_id.clone(),
                             };
@@ -702,7 +702,7 @@ fn stream_and_save_message(
                     if e.was_cancelled() {
                         break;
                     }
-                    tracing::error!(error=?e, chat_id = %chat_id, user_id = %user_id, stream_id = %stream_id, "error in AI stream");
+                    tracing::error!(error=?e, chat_id = %chat_id, stream_id = %stream_id, "error in AI stream");
                     let stream_error = StreamError::from(AgentStreamFailure {
                         error: &e,
                         stream_id: &stream_id,
@@ -755,7 +755,7 @@ fn stream_and_save_message(
         )
         .await
         {
-            tracing::error!(error=?err, chat_id = %chat_id, user_id = %user_id, stream_id = %stream_id, was_cancelled = was_cancelled, "failed to store conversation messages");
+            tracing::error!(error=?err, chat_id = %chat_id, stream_id = %stream_id, was_cancelled = was_cancelled, "failed to store conversation messages");
         }
 
         // Summarize and send notification in a background task. Skip if the
