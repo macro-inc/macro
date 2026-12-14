@@ -1311,6 +1311,7 @@
 
       # Local dev shells build Rust through kache (see the shellHook); CI keeps
       # sccache.
+      ciSccache = pkgs.callPackage ./_sccache.nix { };
       kache = pkgs.callPackage ./_kache.nix { };
       kacheRustcWrapper = pkgs.writeShellScript "kache-rustc-wrapper" (
         builtins.replaceStrings [ "@kache@" ] [ (pkgs.lib.getExe kache) ] (
@@ -1457,7 +1458,7 @@
           # TEMP: nixpkgs stripe-cli 1.43.2 checkPhase fails in the sandbox
           # (TestResolvePluginForInstallSucceedsForGAPluginWhenNotLoggedIn).
           # stripe-cli
-          sccache
+          ciSccache
           rustToolchain
           python3
         ]
@@ -1664,7 +1665,7 @@
               # cmake-build feature, so no system librdkafka.pc is needed here.
               PKG_CONFIG_PATH_FOR_TARGET = pkgConfigPath;
               LIBCLANG_PATH = "${pkgs.libclang.lib}/lib";
-              RUSTC_WRAPPER = "${pkgs.sccache}/bin/sccache";
+              RUSTC_WRAPPER = pkgs.lib.getExe ciSccache;
               # CI needs sccache to cache every crate. It loads this shell through
               # setup-nix-dev-shell, so these attributes reach its build steps.
               # The shellHook switches local shells to incremental builds.
@@ -1827,10 +1828,10 @@
             pkgs.cmake
             pkgs.perl
             pkgs.pkg-config
-            pkgs.sccache
+            ciSccache
             nsc
           ];
-          RUSTC_WRAPPER = "${pkgs.sccache}/bin/sccache";
+          RUSTC_WRAPPER = pkgs.lib.getExe ciSccache;
           CARGO_INCREMENTAL = "0";
           AWS_LC_SYS_CMAKE_BUILDER = "1";
         };

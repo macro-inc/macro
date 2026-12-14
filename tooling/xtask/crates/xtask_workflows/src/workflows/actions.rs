@@ -3845,7 +3845,7 @@ impl LocalSetupSccache {
 
     /// sccache release version to install
     ///
-    /// Default: `v0.15.0`.
+    /// Default: `v0.21.0`.
     pub fn version(self, value: impl ToString) -> Self {
         self.with("version", value)
     }

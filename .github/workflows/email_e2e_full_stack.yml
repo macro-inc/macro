@@ -372,6 +372,9 @@ jobs:
               esac
             done < "$env_file"
             cat "$env_file" >> "$GITHUB_ENV"
+            # This endpoint accepts direct PUTs to nested keys, just like the
+            # code-mode assets. Skip WebDAV's per-directory PROPFIND and MKCOL.
+            echo "SCCACHE_WEBDAV_DISABLE_CREATE_DIR=true" >> "$GITHUB_ENV"
             # The server checks the WebDAV backend before it reports ready, and the
             # client's default 10s wait can run out. This limit has no env var.
             sccache_conf="$RUNNER_TEMP/sccache.toml"

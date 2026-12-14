@@ -11,7 +11,8 @@ pub fn setup_sccache() -> CompositeAction {
     )
     .add_input(
         "version",
-        ActionInput::optional("sccache release version to install", "v0.15.0"),
+        // Keep the default in sync with nix/_sccache.nix so Rust cache keys match.
+        ActionInput::optional("sccache release version to install", "v0.21.0"),
     )
     .add_step(
         Step::new("Install sccache")
