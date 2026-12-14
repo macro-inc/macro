@@ -19,6 +19,9 @@ use tracing::Instrument;
 
 const UNCERTAIN_WAIT: Duration = Duration::minutes(10);
 const UPLOAD_RANGE_BYTES: usize = 10 * 320 * 1024;
+/// How many upload sessions one file may abandon before a refused range stops
+/// the draft.
+const UPLOAD_RESTARTS: u8 = 3;
 const SMALL_ATTACHMENT_BYTES: u64 = 3_000_000;
 /// How often one run writes a draft whose version moves between its read and
 /// its write before the change counts as a conflict.
@@ -521,6 +524,8 @@ impl<R: DraftRepository, G: DraftGateway, M: DraftMaterializer> MailboxDraftServ
                 index: checkpoint.completed_files,
                 started_at: Utc::now(),
                 session: None,
+                restarts: 0,
+                sent_offset: None,
             });
             self.repo.checkpoint_draft(lease, checkpoint).await?;
             match self
@@ -542,59 +547,124 @@ impl<R: DraftRepository, G: DraftGateway, M: DraftMaterializer> MailboxDraftServ
             }
             return Ok(());
         }
-        let Some(transfer) = checkpoint.transfer.as_mut() else {
-            // Losing an empty session creation can orphan only an expiring upload
-            // session, never a completed attachment; a fresh session is safe here.
-            let session = self
-                .provider
-                .create_upload(lease.mailbox, &id, content)
-                .await?;
-            checkpoint.transfer = Some(Transfer {
-                index: checkpoint.completed_files,
-                started_at: Utc::now(),
+        let session = match &checkpoint.transfer {
+            Some(Transfer {
                 session: Some(session),
-            });
-            return Ok(());
-        };
-        let session = transfer.session.as_ref().ok_or(MailboxError::Persistence)?;
-        let observed = match self
-            .provider
-            .inspect_upload(lease.mailbox, &session.url)
-            .await
-        {
-            Ok(session) => session,
-            Err(EmailApiError::NotFound | EmailApiError::OutdatedCursor) => {
-                // Final PUT may have succeeded. Give the attachment read time to
-                // converge; never restart and create a second attachment blindly.
-                if Utc::now() - transfer.started_at >= UNCERTAIN_WAIT {
-                    self.fail(lease, DraftFailure::AttachmentUnknown, None)
-                        .await?;
-                    return Err(MailboxError::Stale);
-                }
+                ..
+            }) => session.clone(),
+            transfer => {
+                // Losing an empty session creation can orphan only an expiring upload
+                // session, never a completed attachment; a fresh session is safe here.
+                let restarts = transfer.as_ref().map_or(0, |transfer| transfer.restarts);
+                let session = self
+                    .provider
+                    .create_upload(lease.mailbox, &id, content)
+                    .await?;
+                checkpoint.transfer = Some(Transfer {
+                    index: checkpoint.completed_files,
+                    started_at: Utc::now(),
+                    session: Some(session),
+                    restarts,
+                    sent_offset: None,
+                });
                 return Ok(());
             }
-            Err(error) => return Err(error.into()),
         };
-        let start = usize::try_from(observed.next_offset).map_err(|_| EmailApiError::Conflict)?;
+        // Microsoft documents no way to read an upload session's progress: the
+        // next offset is the one its creation or its last confirmed range gave.
+        let start = usize::try_from(session.next_offset).map_err(|_| EmailApiError::Conflict)?;
         if start >= data.len() {
             return Err(EmailApiError::Conflict.into());
         }
         let end = start.saturating_add(UPLOAD_RANGE_BYTES).min(data.len());
-        let result = self
-            .provider
-            .upload_range(
-                lease.mailbox,
-                &observed.url,
-                observed.next_offset,
-                file.size,
-                &data[start..end],
-            )
-            .await?;
-        if let UploadProgress::Continue(session) = result {
-            transfer.session = Some(session);
+        let last = end == data.len();
+        let transfer = checkpoint
+            .transfer
+            .as_mut()
+            .ok_or(MailboxError::Persistence)?;
+        let resend = transfer.sent_offset == Some(session.next_offset);
+        let expired = session.expires_at <= Utc::now();
+        if !resend && !expired {
+            transfer.sent_offset = Some(session.next_offset);
+            if last {
+                // The wait for a final range whose reply was lost starts when
+                // the range goes out, however long the earlier ranges took.
+                transfer.started_at = Utc::now();
+            }
+            self.repo.checkpoint_draft(lease, checkpoint).await?;
         }
-        // Completion is confirmed by listing the stable Content-ID on the next step.
-        Ok(())
+        let transfer = checkpoint
+            .transfer
+            .as_mut()
+            .ok_or(MailboxError::Persistence)?;
+        let result = if expired {
+            // Its URL's credential has expired too, so Microsoft would refuse the
+            // range as unauthorized, which reads as the mailbox's own sign-in.
+            Err(EmailApiError::NotFound)
+        } else {
+            self.provider
+                .upload_range(
+                    lease.mailbox,
+                    &session.url,
+                    session.next_offset,
+                    file.size,
+                    &data[start..end],
+                )
+                .await
+        };
+        let error = match result {
+            Ok(UploadProgress::Continue(session)) => {
+                transfer.session = Some(session);
+                return Ok(());
+            }
+            // Completion is confirmed by listing the stable Content-ID on the next step.
+            Ok(UploadProgress::Complete) => return Ok(()),
+            Err(error) => error,
+        };
+        let lost = matches!(
+            error,
+            EmailApiError::NotFound | EmailApiError::OutdatedCursor
+        );
+        let refused = matches!(
+            error,
+            EmailApiError::Conflict | EmailApiError::Permanent { .. }
+        );
+        if last && resend && (lost || refused) {
+            // The final range may have been accepted before its reply was lost.
+            // Give the attachment read time to converge; never upload a second
+            // copy blindly.
+            if Utc::now() - transfer.started_at >= UNCERTAIN_WAIT {
+                self.fail(lease, DraftFailure::AttachmentUnknown, None)
+                    .await?;
+                return Err(MailboxError::Stale);
+            }
+            return Ok(());
+        }
+        // Until Microsoft could have the last range, a session can't have become
+        // an attachment, so a fresh one is safe. A crash between a range and
+        // saving its reply leaves the stored offset behind, and Microsoft refuses
+        // a range it already has. A session's first range refused on its first
+        // send is the request's own fault, and sign-in, permission and rate
+        // limits are never about the session.
+        if lost || (refused && (start > 0 || resend)) {
+            if transfer.restarts < UPLOAD_RESTARTS {
+                transfer.session = None;
+                transfer.sent_offset = None;
+                transfer.restarts += 1;
+                super::telemetry::upload_restarts(transfer.restarts);
+                return Ok(());
+            }
+            super::telemetry::upload_restarts(transfer.restarts);
+            if lost {
+                return Err(EmailApiError::Permanent {
+                    message: format!(
+                        "the attachment's upload session was lost after {UPLOAD_RESTARTS} restarts"
+                    ),
+                }
+                .into());
+            }
+        }
+        Err(error.into())
     }
 
     async fn ready(

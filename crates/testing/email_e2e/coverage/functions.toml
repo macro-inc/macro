@@ -880,7 +880,6 @@ also = [
   "http POST /email/drafts/{id}/attachments",
   "provider outlook:uploads.create",
   "provider outlook:uploads.put",
-  "provider outlook:uploads.get",
   "provider outlook:uploads.delete",
 ]
 

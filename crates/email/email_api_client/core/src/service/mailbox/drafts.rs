@@ -172,24 +172,6 @@ impl<R: MailboxDraftClient + ScopedMailboxRepository, T: MailboxTokenSource, L: 
         )
     }
 
-    /// Validate the mailbox generation even though the upload URL is preauthorized.
-    pub async fn inspect_upload(
-        &self,
-        mailbox: MailboxAccess,
-        url: &UploadUrl,
-    ) -> Result<AttachmentUploadSession, EmailApiError> {
-        self.token(
-            mailbox,
-            ApiOperationKind::GetAttachment,
-            TokenFreshness::Cached,
-        )
-        .await?;
-        self.repository
-            .for_mailbox(mailbox)
-            .inspect_upload(url)
-            .await
-    }
-
     /// Upload one range without an OAuth header or automatic retry.
     pub async fn upload_range(
         &self,

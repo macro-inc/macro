@@ -612,10 +612,6 @@ fn top_level(ctx: &mut Ctx<'_>, segments: &[&str]) -> Handled {
             ctx.enter(R::SubscriptionsDelete)?;
             subscriptions::delete(ctx, id)
         }
-        [uploads::SEGMENT, id] if method == Method::GET => {
-            ctx.enter(R::UploadsGet)?;
-            uploads::status(ctx, id)
-        }
         [uploads::SEGMENT, id] if method == Method::PUT => {
             ctx.enter(R::UploadsPut)?;
             uploads::put(ctx, id)

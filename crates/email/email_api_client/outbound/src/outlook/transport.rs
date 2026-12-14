@@ -289,28 +289,20 @@ impl OutlookApiClientRepository {
         result
     }
 
-    /// A request to an attachment upload session's preauthorized URL. It is
+    /// A range PUT to an attachment upload session's preauthorized URL. It is
     /// gated and traced like a Graph request, but its URL is never recorded:
     /// the path names the mailbox's user and the query carries a credential.
-    /// A session that is gone answers its status read with 404, which the
-    /// draft service waits out, so only a refused range is a span error.
     pub(super) async fn upload_request(
         &self,
         request: RequestBuilder,
-        method: Method,
     ) -> Result<Response, EmailApiError> {
-        let not_found = if method == Method::GET {
-            NotFound::Answer
-        } else {
-            NotFound::Failure
-        };
         self.graph_attempt(
             request,
-            &method,
+            &Method::PUT,
             route::UPLOAD_SESSION,
             route::UPLOAD_SESSION,
             false,
-            not_found,
+            NotFound::Failure,
         )
         .await
         .map_err(|failure| failure.error)

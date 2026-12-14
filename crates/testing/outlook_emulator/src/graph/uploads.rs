@@ -20,9 +20,12 @@ pub(crate) const SEGMENT: &str = "attachmentUploadSessions";
 const SESSION_LIFETIME_MINUTES: i64 = 60;
 const MAX_ATTACHMENT_SIZE: u64 = 150 * 1024 * 1024;
 
+/// A range's reply, cased as the Outlook host that serves upload URLs
+/// documents it: `ExpirationDateTime` beside `nextExpectedRanges`, unlike the
+/// camelCase session Graph creates.
 fn progress(upload: &Upload) -> Value {
     json!({
-        "expirationDateTime": render::time(upload.expires_at),
+        "ExpirationDateTime": render::time(upload.expires_at),
         "nextExpectedRanges": [upload.received.len().to_string()],
     })
 }
@@ -73,16 +76,13 @@ pub(crate) fn create(ctx: &mut Ctx<'_>, message_id: &str) -> Handled {
     };
 
     let authorization = [("authtoken".to_string(), "preauthorized".to_string())];
-    let mut session = progress(&upload);
-    session["uploadUrl"] = json!(ctx.link(&format!("{SEGMENT}/{id}"), &authorization));
-    session["nextExpectedRanges"] = json!(["0-"]);
+    let session = json!({
+        "uploadUrl": ctx.link(&format!("{SEGMENT}/{id}"), &authorization),
+        "expirationDateTime": render::time(upload.expires_at),
+        "nextExpectedRanges": ["0-"],
+    });
     ctx.state.uploads.insert(id, upload);
     Ok(Reply::Json(201, session))
-}
-
-pub(crate) fn status(ctx: &mut Ctx<'_>, id: &str) -> Handled {
-    let upload = ctx.state.uploads.get(id).ok_or_else(session_not_found)?;
-    Ok(Reply::Json(200, progress(upload)))
 }
 
 /// `bytes <first>-<last>/<total>`
@@ -97,7 +97,15 @@ fn content_range(header: &str) -> Option<(u64, u64, u64)> {
 }
 
 /// One range of the file. Ranges arrive in order; the last one turns the
-/// session into an attachment and answers 201.
+/// session into an attachment and answers 201. Microsoft documents no status
+/// read on an Outlook upload URL, so it has none here either.
+///
+/// A range that doesn't continue the upload, such as one sent again after its
+/// reply was lost, answers 416. Outlook's guide doesn't say what it answers;
+/// OneDrive's upload sessions do: "On failures where the client sent a fragment
+/// the server already received, the server responds with HTTP 416 Requested
+/// Range Not Satisfiable" (<https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession?view=graph-rest-1.0>,
+/// Example 2, Remarks). Outlook attachment sessions are assumed to agree.
 pub(crate) fn put(ctx: &mut Ctx<'_>, id: &str) -> Handled {
     let now = ctx.now;
     let range = ctx.call.content_range.as_deref().and_then(content_range);

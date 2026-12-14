@@ -191,6 +191,7 @@ pub(super) fn draft_span(lease: &DraftLease) -> Span {
         draft.delete_requested = lease.delete_requested,
         draft.error_code = tracing::field::Empty,
         draft.provider_error = tracing::field::Empty,
+        draft.upload_restarts = tracing::field::Empty,
         draft.local_contention_retries = tracing::field::Empty,
         draft.send_due_lag_ms = tracing::field::Empty,
         retry.seconds = tracing::field::Empty,
@@ -214,6 +215,12 @@ pub(super) fn record_draft_deferred(span: &Span, error: &MailboxError) {
     span.record("outlook.outcome", "deferred");
     span.record("outlook.defer_reason", defer_reason(error));
     span.record("otel.status_description", tracing::field::display(error));
+}
+
+/// How many upload sessions the step's file has abandoned for a fresh one,
+/// recorded when the step abandons one or refuses to abandon another.
+pub(super) fn upload_restarts(restarts: u8) {
+    Span::current().record("draft.upload_restarts", i64::from(restarts));
 }
 
 /// The draft's version moved with no edit, so the step goes on with the moved

@@ -289,6 +289,41 @@ async fn upload_ranges_use_preauthorized_url_without_oauth_and_keep_checkpoint()
 }
 
 #[tokio::test]
+async fn a_range_reply_in_the_outlook_hosts_casing_keeps_the_checkpoint() {
+    let (server, api, _) = setup().await;
+    let url = UploadUrl::new(format!("{}/upload", server.uri()));
+    let bytes = vec![42; UPLOAD_BLOCK as usize];
+    let next = format!("{UPLOAD_BLOCK}");
+    for reply in [
+        json!({
+            "@odata.context": "https://outlook.office.com/api/v2.0/$metadata#Microsoft.OutlookServices.UploadSession",
+            "ExpirationDateTime": "2099-01-01T00:00:00Z",
+            "nextExpectedRanges": [next],
+        }),
+        json!({
+            "ExpirationDateTime": "2099-01-01T00:00:00Z",
+            "NextExpectedRanges": [format!("{next}-")],
+        }),
+    ] {
+        server.reset().await;
+        Mock::given(method("PUT"))
+            .and(path("/upload"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(reply))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let progress = api.upload_range(&url, 0, 2 * UPLOAD_BLOCK, &bytes).await;
+
+        let Ok(UploadProgress::Continue(checkpoint)) = progress else {
+            panic!("expected the range to continue the upload, got {progress:?}");
+        };
+        assert_eq!(checkpoint.next_offset, UPLOAD_BLOCK);
+        assert_eq!(checkpoint.url.expose(), url.expose());
+    }
+}
+
+#[tokio::test]
 async fn upload_url_and_range_validation_prevents_unintended_requests() {
     let (server, api, _) = setup().await;
     for url in [
@@ -299,7 +334,8 @@ async fn upload_url_and_range_validation_prevents_unintended_requests() {
         "https://outlook.office.com:8443/upload",
     ] {
         assert!(matches!(
-            api.inspect_upload(&UploadUrl::new(url.into())).await,
+            api.upload_range(&UploadUrl::new(url.into()), 0, 3, b"abc")
+                .await,
             Err(EmailApiError::Permanent { .. })
         ));
     }
@@ -317,53 +353,7 @@ async fn upload_url_and_range_validation_prevents_unintended_requests() {
 }
 
 #[tokio::test]
-async fn a_refused_upload_request_records_its_status_and_graph_code_but_never_its_url() {
-    let spans = Spans::default();
-    let _subscriber =
-        tracing::subscriber::set_default(tracing_subscriber::registry().with(spans.clone()));
-    // While only one dispatcher exists, the first thread to reach a callsite
-    // decides its interest for every thread, and another test's thread has no
-    // subscriber. A second live dispatcher makes each callsite ask them all.
-    let _second = tracing::Dispatch::new(tracing_subscriber::registry());
-    tracing::callsite::rebuild_interest_cache();
-    let (server, api, _) = setup().await;
-    let url = UploadUrl::new(format!("{}/upload?authtoken=secret", server.uri()));
-    Mock::given(method("GET"))
-        .and(path("/upload"))
-        .respond_with(
-            ResponseTemplate::new(405)
-                .insert_header("request-id", "upload-request-1")
-                .set_body_json(
-                    json!({"error":{"code":"ErrorInvalidRequest","message":"quoted text"}}),
-                ),
-        )
-        .expect(1)
-        .mount(&server)
-        .await;
-
-    let error = api.inspect_upload(&url).await.unwrap_err();
-
-    assert_eq!(
-        error,
-        EmailApiError::Permanent {
-            message: "Microsoft Graph returned HTTP 405 (ErrorInvalidRequest)".into()
-        }
-    );
-    let requests = spans.named("outlook.graph_request");
-    let [request] = requests.as_slice() else {
-        panic!("expected one upload request span, got {requests:?}");
-    };
-    assert_eq!(request["url.template"], "/{upload_session}");
-    assert_eq!(request["http.request.method"], "GET");
-    assert_eq!(request["http.response.status_code"], "405");
-    assert_eq!(request["graph.error_code"], "ErrorInvalidRequest");
-    assert_eq!(request["graph.request_id"], "upload-request-1");
-    let recorded = format!("{requests:?}");
-    assert!(!recorded.contains("secret") && !recorded.contains("quoted"));
-}
-
-#[tokio::test]
-async fn a_refused_upload_range_is_logged_without_its_url() {
+async fn a_refused_upload_range_records_its_status_and_graph_code_but_never_its_url() {
     let spans = Spans::default();
     let _subscriber =
         tracing::subscriber::set_default(tracing_subscriber::registry().with(spans.clone()));
@@ -377,9 +367,11 @@ async fn a_refused_upload_range_is_logged_without_its_url() {
     Mock::given(method("PUT"))
         .and(path("/users/ada-at-example.com/upload"))
         .respond_with(
-            ResponseTemplate::new(400).set_body_json(
-                json!({"error":{"code":"ErrorInvalidRange","message":"quoted text"}}),
-            ),
+            ResponseTemplate::new(400)
+                .insert_header("request-id", "upload-request-1")
+                .set_body_json(
+                    json!({"error":{"code":"ErrorInvalidRange","message":"quoted text"}}),
+                ),
         )
         .expect(1)
         .mount(&server)
@@ -403,42 +395,15 @@ async fn a_refused_upload_range_is_logged_without_its_url() {
     let [request] = requests.as_slice() else {
         panic!("expected one upload request span, got {requests:?}");
     };
+    assert_eq!(request["url.template"], "/{upload_session}");
     assert_eq!(request["http.request.method"], "PUT");
     assert_eq!(request["http.response.status_code"], "400");
+    assert_eq!(request["graph.error_code"], "ErrorInvalidRange");
+    assert_eq!(request["graph.request_id"], "upload-request-1");
     let recorded = format!("{refusals:?}{requests:?}");
     assert!(
         !recorded.contains("ada") && !recorded.contains("secret") && !recorded.contains("quoted")
     );
-}
-
-#[tokio::test]
-async fn a_gone_upload_session_answers_its_status_read_without_a_span_error() {
-    let spans = Spans::default();
-    let _subscriber =
-        tracing::subscriber::set_default(tracing_subscriber::registry().with(spans.clone()));
-    let _second = tracing::Dispatch::new(tracing_subscriber::registry());
-    tracing::callsite::rebuild_interest_cache();
-    let (server, api, _) = setup().await;
-    let url = UploadUrl::new(format!("{}/upload", server.uri()));
-    Mock::given(path("/upload"))
-        .respond_with(ResponseTemplate::new(404))
-        .expect(2)
-        .mount(&server)
-        .await;
-
-    let read = api.inspect_upload(&url).await;
-    let range = api.upload_range(&url, 0, 3, b"abc").await;
-
-    assert!(matches!(read, Err(EmailApiError::NotFound)));
-    assert!(matches!(range, Err(EmailApiError::NotFound)));
-    let requests = spans.named("outlook.graph_request");
-    let [read, range] = requests.as_slice() else {
-        panic!("expected two upload request spans, got {requests:?}");
-    };
-    assert_eq!(read["http.response.status_code"], "404");
-    assert!(!read.contains_key("otel.status_description"));
-    assert_eq!(range["http.response.status_code"], "404");
-    assert!(range.contains_key("otel.status_description"));
 }
 
 #[tokio::test]

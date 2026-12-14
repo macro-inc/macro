@@ -385,20 +385,6 @@ impl ImapDrafts for FakeImapEngine {
         )
         .await
     }
-    async fn inspect_upload(
-        &self,
-        binding: Binding,
-        class: OperationClass,
-        id: Uuid,
-    ) -> Result<UploadSession, Error> {
-        self.answer(
-            "inspect_upload",
-            Some(binding),
-            Some(class),
-            json!({"id": id}),
-        )
-        .await
-    }
     async fn upload_range(
         &self,
         binding: Binding,

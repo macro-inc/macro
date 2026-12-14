@@ -983,11 +983,6 @@ pub(crate) enum Operation {
         /// Attachment metadata.
         input: AttachmentInput,
     },
-    /// Inspect upload progress.
-    InspectUpload {
-        /// Upload id.
-        id: Uuid,
-    },
     /// Append the next byte range or retry an already accepted range.
     UploadRange {
         /// Upload id.
@@ -1061,7 +1056,6 @@ impl Operation {
             | Self::AddAttachment { .. }
             | Self::DeleteAttachment { .. }
             | Self::CreateUpload { .. }
-            | Self::InspectUpload { .. }
             | Self::UploadRange { .. }
             | Self::Submit { .. }
             | Self::Sync { .. } => OperationAccess::Command,

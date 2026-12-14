@@ -341,6 +341,14 @@ draft that already stopped logs `email_send.admitted_stopped`. Every step is an
 to a file's upload session (`@url.template:/{upload_session}`, never the URL,
 which carries a credential).
 
+A file of 3 MB or more goes up in ranges through an upload session, each range
+starting where the last reply said. Before its last range a lost or expired
+session, or a refused range past the first or sent again after a lost reply,
+starts a fresh session, at most three times per file: `@draft.upload_restarts`
+counts them on the step. After that the draft stops as `invalid_content`. A
+last range sent again and refused waits ten minutes for the attachment to
+appear and then stops as `attachment_unknown`, never uploading a second copy.
+
 A moved version goes on only when the content Macro last read or wrote is
 recorded and Graph still returns it: the step logs
 `email_send.draft_version_moved` (INFO). With nothing recorded the draft stops as

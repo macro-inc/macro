@@ -89,9 +89,6 @@ pub enum Route {
     /// `POST /me/messages/{id}/attachments/createUploadSession`
     #[strum(serialize = "uploads.create")]
     UploadsCreate,
-    /// `GET` on an upload URL
-    #[strum(serialize = "uploads.get")]
-    UploadsGet,
     /// `PUT` on an upload URL
     #[strum(serialize = "uploads.put")]
     UploadsPut,

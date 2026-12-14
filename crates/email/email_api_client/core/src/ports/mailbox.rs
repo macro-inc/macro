@@ -249,11 +249,6 @@ pub trait MailboxDraftClient: Send + Sync + 'static {
         draft: &ProviderId,
         attachment: crate::models::AttachmentContent<'_>,
     ) -> impl Future<Output = Result<crate::models::AttachmentUploadSession, EmailApiError>> + Send;
-    /// Recover the server's offset after an uncertain range upload.
-    fn inspect_upload(
-        &self,
-        url: &crate::models::UploadUrl,
-    ) -> impl Future<Output = Result<crate::models::AttachmentUploadSession, EmailApiError>> + Send;
     /// Upload one ordered range. The final range may be shorter than the block size.
     fn upload_range(
         &self,

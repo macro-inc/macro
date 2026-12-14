@@ -165,11 +165,18 @@ impl TryFrom<Attachment> for DraftAttachment {
     }
 }
 
+/// An upload session or a range's reply. Session creation answers in Graph's
+/// camelCase, but ranges are answered by the Outlook host the upload URL points
+/// at, which documents `ExpirationDateTime` beside `nextExpectedRanges`, so each
+/// property is read in either casing.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Upload {
+    #[serde(alias = "UploadUrl")]
     upload_url: Option<String>,
+    #[serde(alias = "ExpirationDateTime")]
     expiration_date_time: DateTime<Utc>,
+    #[serde(alias = "NextExpectedRanges")]
     next_expected_ranges: Vec<String>,
 }
 
@@ -485,17 +492,6 @@ impl MailboxDraftClient for OutlookApiClientRepository {
             .map_err(uncertain_write)
     }
 
-    async fn inspect_upload(
-        &self,
-        url: &UploadUrl,
-    ) -> Result<AttachmentUploadSession, EmailApiError> {
-        let response = self
-            .upload_request(self.client.get(self.upload_url(url)?), Method::GET)
-            .await?;
-        let value = read_json(response).await?;
-        self.upload_checkpoint(value, Some(url))
-    }
-
     async fn upload_range(
         &self,
         url: &UploadUrl,
@@ -527,7 +523,7 @@ impl MailboxDraftClient for OutlookApiClientRepository {
                 format!("bytes {offset}-{}/{total}", end - 1),
             )
             .body(bytes.to_vec());
-        let response = self.upload_request(request, Method::PUT).await?;
+        let response = self.upload_request(request).await?;
         if response.status() == StatusCode::CREATED {
             return Ok(UploadProgress::Complete);
         }

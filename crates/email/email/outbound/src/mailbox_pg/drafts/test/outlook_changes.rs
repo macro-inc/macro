@@ -11,10 +11,12 @@ use email_api_client_core::{
     service::mailbox::MailboxApiService,
 };
 use email_api_client_outbound::OutlookApiClientRepository;
+use email_core::mailbox::drafts::models::{AttachmentSource, DraftFile};
 use email_core::mailbox::drafts::{MailboxDraftService, ports::*};
 use email_types::service::{address::ContactInfo, message::MessageToSend};
 use outlook_emulator::{MessageChange, OutlookEmulator, Seed};
 use service_urls::MicrosoftGraphUrl;
+use sha2::{Digest, Sha256};
 use std::sync::{Arc, Mutex};
 
 const ADA: &str = "outlook-test@example.com";
@@ -37,6 +39,9 @@ struct Graph {
     api: Arc<MailboxApiService<OutlookApiClientRepository, Token, AlwaysAllowRateLimiter>>,
     before_read: Arc<Mutex<Option<Change>>>,
     before_update: Arc<Mutex<Option<Change>>>,
+    /// The next range Graph accepts loses its reply, as when the worker
+    /// crashes before saving it.
+    lose_range_reply: Arc<Mutex<bool>>,
 }
 
 fn run(change: &Mutex<Option<Change>>) {
@@ -129,13 +134,6 @@ impl DraftGateway for Graph {
     ) -> Result<AttachmentUploadSession, EmailApiError> {
         self.api.create_upload(access(mailbox), id, content).await
     }
-    async fn inspect_upload(
-        &self,
-        mailbox: MailboxKey,
-        url: &UploadUrl,
-    ) -> Result<AttachmentUploadSession, EmailApiError> {
-        self.api.inspect_upload(access(mailbox), url).await
-    }
     async fn upload_range(
         &self,
         mailbox: MailboxKey,
@@ -144,9 +142,16 @@ impl DraftGateway for Graph {
         total: u64,
         bytes: &[u8],
     ) -> Result<UploadProgress, EmailApiError> {
-        self.api
+        let progress = self
+            .api
             .upload_range(access(mailbox), url, offset, total, bytes)
-            .await
+            .await?;
+        if std::mem::take(&mut *self.lose_range_reply.lock().unwrap()) {
+            return Err(EmailApiError::Transient {
+                message: "the range's reply was lost".into(),
+            });
+        }
+        Ok(progress)
     }
     async fn submit_draft(
         &self,
@@ -157,8 +162,12 @@ impl DraftGateway for Graph {
     }
 }
 
-/// The lease's own content, with no attachments or reply parent to resolve.
-struct Content;
+/// A file the draft carries and its bytes.
+type File = Arc<Mutex<Option<(DraftFile, Vec<u8>)>>>;
+
+/// The lease's own content and the draft's file, with no reply parent to
+/// resolve.
+struct Content(File);
 impl DraftMaterializer for Content {
     async fn prepare_draft(&self, lease: &DraftLease) -> Result<PreparedDraft, MailboxError> {
         Ok(PreparedDraft {
@@ -195,7 +204,13 @@ impl DraftMaterializer for Content {
                 parent_message_id: None,
                 references: None,
             },
-            files: Vec::new(),
+            files: self
+                .0
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|(file, _)| file.clone())
+                .collect(),
             removals: Vec::new(),
         })
     }
@@ -204,7 +219,8 @@ impl DraftMaterializer for Content {
         _: &DraftLease,
         _: &DraftFile,
     ) -> Result<Vec<u8>, MailboxError> {
-        unreachable!("no attachments")
+        let file = self.0.lock().unwrap();
+        Ok(file.as_ref().expect("the draft has a file").1.clone())
     }
 }
 
@@ -217,6 +233,7 @@ struct World {
     service: MailboxDraftService<PgMailboxSync, Graph, Content>,
     input: ResolvedDraftInput,
     link: Uuid,
+    file: File,
 }
 
 impl World {
@@ -232,9 +249,11 @@ impl World {
             )),
             before_read: Arc::default(),
             before_update: Arc::default(),
+            lose_range_reply: Arc::default(),
         };
         let (sync, repo, input, link) = setup(&db, false).await;
-        let service = MailboxDraftService::new(sync.clone(), graph.clone(), Content);
+        let file = File::default();
+        let service = MailboxDraftService::new(sync.clone(), graph.clone(), Content(file.clone()));
         Self {
             db,
             emulator,
@@ -244,11 +263,67 @@ impl World {
             service,
             input,
             link,
+            file,
         }
+    }
+
+    /// The draft carries a file of `size` bytes, large enough to need an
+    /// upload session at 3 MB and above.
+    fn attach(&self, size: usize) -> Vec<u8> {
+        let bytes: Vec<u8> = (0..size).map(|n| (n % 251) as u8).collect();
+        let file = DraftFile {
+            source: AttachmentSource::Uploaded {
+                key: "scan-key".into(),
+            },
+            name: "scan.pdf".into(),
+            content_type: "application/pdf".into(),
+            content_id: "scan-cid".into(),
+            inline: false,
+            size: bytes.len() as u64,
+            sha256: format!("{:x}", Sha256::digest(&bytes)),
+        };
+        *self.file.lock().unwrap() = Some((file, bytes.clone()));
+        bytes
+    }
+
+    /// The bytes of the sent message's attachments, read back through Graph.
+    async fn sent_attachments(&self) -> Vec<Vec<u8>> {
+        let sent = self.draft();
+        assert!(!sent.is_draft);
+        let mailbox = MailboxAccess {
+            link_id: self.link,
+            sync_generation: 1,
+            grant_generation: 1,
+        };
+        let id = ProviderId::new(sent.id).unwrap();
+        let mut files = Vec::new();
+        for attachment in self
+            .graph
+            .api
+            .draft_attachments(mailbox, &id)
+            .await
+            .unwrap()
+        {
+            files.push(
+                self.graph
+                    .api
+                    .attachment(mailbox, &id, &attachment.id)
+                    .await
+                    .unwrap(),
+            );
+        }
+        files
     }
 
     /// Runs the draft worker until it has nothing due, skipping its waits.
     async fn work(&self) {
+        assert_eq!(self.work_through_deferrals().await, 0);
+    }
+
+    /// Runs the draft worker until it has nothing due, skipping its waits, and
+    /// counts the steps it deferred with an error.
+    async fn work_through_deferrals(&self) -> usize {
+        let mut deferred = 0;
         for _ in 0..20 {
             // Only skip real waits: rewriting a due settled row's available_at
             // fires the `email_mailbox_drafts_rearm` trigger, which reopens it every turn.
@@ -258,8 +333,10 @@ impl World {
             .execute(&self.db)
             .await
             .unwrap();
-            if !self.service.execute_once().await.unwrap() {
-                return;
+            match self.service.execute_once().await {
+                Ok(false) => return deferred,
+                Ok(true) => {}
+                Err(_) => deferred += 1,
             }
         }
         panic!("the draft worker never ran out of work");
@@ -533,4 +610,39 @@ async fn an_edit_in_outlook_is_neither_overwritten_nor_sent(db: PgPool) {
     assert_eq!(world.state().await, conflict);
     assert_eq!(world.writes(), writes);
     assert!(world.draft().is_draft);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_draft_with_a_large_file_uploads_it_in_ranges_and_sends(db: PgPool) {
+    let mut world = World::new(db).await;
+    let bytes = world.attach(3_500_000);
+    world.save("The scan", true).await;
+
+    world.work().await;
+
+    assert_eq!(world.state().await, ("sent".into(), None));
+    assert_eq!(world.sent_attachments().await, [bytes]);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_lost_range_reply_starts_a_fresh_upload_session_and_the_draft_still_sends(db: PgPool) {
+    let mut world = World::new(db).await;
+    let bytes = world.attach(7_000_000);
+    *world.graph.lose_range_reply.lock().unwrap() = true;
+    world.save("The scan", true).await;
+
+    assert_eq!(world.work_through_deferrals().await, 1, "the lost reply");
+
+    assert_eq!(world.state().await, ("sent".into(), None));
+    assert_eq!(world.sent_attachments().await, [bytes]);
+    let sessions = world
+        .emulator
+        .requests()
+        .iter()
+        .filter(|request| request.route == Some(outlook_emulator::Route::UploadsCreate))
+        .count();
+    assert_eq!(
+        sessions, 2,
+        "the refused repeated range starts one fresh session"
+    );
 }

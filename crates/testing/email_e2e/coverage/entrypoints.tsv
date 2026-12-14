@@ -6,7 +6,7 @@ elsewhere	document_storage_service GET /reminders/email/{thread_id}	both		crates
 elsewhere	document_storage_service POST /items/soup/ast	both		crates/search/soup/soup/inbound/src/axum_router.rs:820
 elsewhere	document_storage_service POST /properties/entities/{entity_type}/{entity_id}/{property_id}/options/{option_id}	both		crates/databases/properties/inbound/src/axum_router.rs:188
 elsewhere	document_storage_service POST /properties/tags	both		crates/databases/properties/inbound/src/axum_router.rs:163
-elsewhere	document_storage_service POST /search	both		services/document_storage_service/src/api.rs:427
+elsewhere	document_storage_service POST /search	both		services/document_storage_service/src/api.rs:414
 elsewhere	document_storage_service PUT /properties/entities/{entity_type}/{entity_id}/{property_id}	both		crates/databases/properties/inbound/src/axum_router.rs:183
 elsewhere	document_storage_service PUT /reminders/email/{thread_id}	both		crates/email/reminders/inbound/src/axum_router.rs:91
 gateway	refresh_email:Backfill	gmail	/event=backfill	crates/types/models/email_types/src/email/api/refresh.rs:23
@@ -162,7 +162,7 @@ lambda	email_scheduled_handler	both		services/email_scheduled_service/src/handle
 lambda	email_sfs_delete_handler	both		services/email_sfs_delete_service/src/handler.rs:9
 lambda	email_suppression_handler	both		services/email_suppression_service/src/handler.rs:15
 lambda	user_link_cleanup_handler	both		services/user_link_cleanup_service/src/main.rs:40
-loop	backfill_outbox::run	both		services/email_service/src/backfill_outbox.rs:11
+loop	backfill_outbox::run	both		services/email_service/src/backfill_outbox.rs:12
 loop	crm_enrichment_worker::run	both		services/email_service/src/crm_enrichment_worker.rs:13
 loop	email_policy_worker::run	both		services/email_service/src/email_policy_worker.rs:5
 loop	email_policy_worker::run_previews	both		services/email_service/src/email_policy_worker.rs:25
@@ -179,7 +179,7 @@ loop	mailbox_sync_worker::run_projections	both		services/email_service/src/mailb
 loop	mailbox_sync_worker::run_settings	both		services/email_service/src/mailbox_sync_worker.rs:355
 loop	mailbox_sync_worker::run_transfers	both		services/email_service/src/mailbox_sync_worker.rs:386
 loop	mailbox_sync_worker::run_watches	both		services/email_service/src/mailbox_sync_worker.rs:370
-loop	outlook_flags::run	outlook		services/email_service/src/outlook_flags.rs:66
+loop	outlook_flags::run	outlook		services/email_service/src/outlook_flags.rs:80
 provider	gmail:calendarList.list	gmail		crates/testing/gmail_emulator/src/fault.rs:131
 provider	gmail:channels.stop	gmail		crates/testing/gmail_emulator/src/fault.rs:158
 provider	gmail:drafts.create	gmail		crates/testing/gmail_emulator/src/fault.rs:86
@@ -235,29 +235,29 @@ provider	outlook:attachments.delete	outlook		crates/testing/outlook_emulator/src
 provider	outlook:attachments.get	outlook		crates/testing/outlook_emulator/src/fault.rs:79
 provider	outlook:attachments.list	outlook		crates/testing/outlook_emulator/src/fault.rs:76
 provider	outlook:attachments.value	outlook		crates/testing/outlook_emulator/src/fault.rs:82
-provider	outlook:batch	outlook		crates/testing/outlook_emulator/src/fault.rs:182
-provider	outlook:calendarView.delta	outlook		crates/testing/outlook_emulator/src/fault.rs:142
-provider	outlook:calendarView.list	outlook		crates/testing/outlook_emulator/src/fault.rs:145
-provider	outlook:calendars.get	outlook		crates/testing/outlook_emulator/src/fault.rs:139
-provider	outlook:calendars.list	outlook		crates/testing/outlook_emulator/src/fault.rs:136
-provider	outlook:categories.create	outlook		crates/testing/outlook_emulator/src/fault.rs:106
-provider	outlook:categories.delete	outlook		crates/testing/outlook_emulator/src/fault.rs:109
-provider	outlook:categories.list	outlook		crates/testing/outlook_emulator/src/fault.rs:103
-provider	outlook:contactFolders.list	outlook		crates/testing/outlook_emulator/src/fault.rs:121
-provider	outlook:contacts.delta	outlook		crates/testing/outlook_emulator/src/fault.rs:127
-provider	outlook:contacts.list	outlook		crates/testing/outlook_emulator/src/fault.rs:124
-provider	outlook:contacts.photo	outlook		crates/testing/outlook_emulator/src/fault.rs:130
-provider	outlook:events.create	outlook		crates/testing/outlook_emulator/src/fault.rs:157
-provider	outlook:events.delete	outlook		crates/testing/outlook_emulator/src/fault.rs:163
-provider	outlook:events.get	outlook		crates/testing/outlook_emulator/src/fault.rs:151
-provider	outlook:events.instances	outlook		crates/testing/outlook_emulator/src/fault.rs:154
-provider	outlook:events.list	outlook		crates/testing/outlook_emulator/src/fault.rs:148
-provider	outlook:events.respond	outlook		crates/testing/outlook_emulator/src/fault.rs:167
-provider	outlook:events.update	outlook		crates/testing/outlook_emulator/src/fault.rs:160
+provider	outlook:batch	outlook		crates/testing/outlook_emulator/src/fault.rs:179
+provider	outlook:calendarView.delta	outlook		crates/testing/outlook_emulator/src/fault.rs:139
+provider	outlook:calendarView.list	outlook		crates/testing/outlook_emulator/src/fault.rs:142
+provider	outlook:calendars.get	outlook		crates/testing/outlook_emulator/src/fault.rs:136
+provider	outlook:calendars.list	outlook		crates/testing/outlook_emulator/src/fault.rs:133
+provider	outlook:categories.create	outlook		crates/testing/outlook_emulator/src/fault.rs:103
+provider	outlook:categories.delete	outlook		crates/testing/outlook_emulator/src/fault.rs:106
+provider	outlook:categories.list	outlook		crates/testing/outlook_emulator/src/fault.rs:100
+provider	outlook:contactFolders.list	outlook		crates/testing/outlook_emulator/src/fault.rs:118
+provider	outlook:contacts.delta	outlook		crates/testing/outlook_emulator/src/fault.rs:124
+provider	outlook:contacts.list	outlook		crates/testing/outlook_emulator/src/fault.rs:121
+provider	outlook:contacts.photo	outlook		crates/testing/outlook_emulator/src/fault.rs:127
+provider	outlook:events.create	outlook		crates/testing/outlook_emulator/src/fault.rs:154
+provider	outlook:events.delete	outlook		crates/testing/outlook_emulator/src/fault.rs:160
+provider	outlook:events.get	outlook		crates/testing/outlook_emulator/src/fault.rs:148
+provider	outlook:events.instances	outlook		crates/testing/outlook_emulator/src/fault.rs:151
+provider	outlook:events.list	outlook		crates/testing/outlook_emulator/src/fault.rs:145
+provider	outlook:events.respond	outlook		crates/testing/outlook_emulator/src/fault.rs:164
+provider	outlook:events.update	outlook		crates/testing/outlook_emulator/src/fault.rs:157
 provider	outlook:folders.create	outlook		crates/testing/outlook_emulator/src/fault.rs:28
 provider	outlook:folders.get	outlook		crates/testing/outlook_emulator/src/fault.rs:25
 provider	outlook:folders.list	outlook		crates/testing/outlook_emulator/src/fault.rs:22
-provider	outlook:mailboxSettings.get	outlook		crates/testing/outlook_emulator/src/fault.rs:133
+provider	outlook:mailboxSettings.get	outlook		crates/testing/outlook_emulator/src/fault.rs:130
 provider	outlook:me.get	outlook		crates/testing/outlook_emulator/src/fault.rs:16
 provider	outlook:me.photo	outlook		crates/testing/outlook_emulator/src/fault.rs:19
 provider	outlook:messages.copy	outlook		crates/testing/outlook_emulator/src/fault.rs:55
@@ -275,23 +275,22 @@ provider	outlook:messages.send	outlook		crates/testing/outlook_emulator/src/faul
 provider	outlook:messages.sendMail	outlook		crates/testing/outlook_emulator/src/fault.rs:61
 provider	outlook:messages.update	outlook		crates/testing/outlook_emulator/src/fault.rs:46
 provider	outlook:messages.value	outlook		crates/testing/outlook_emulator/src/fault.rs:40
-provider	outlook:oauth.adminconsent	outlook		crates/testing/outlook_emulator/src/fault.rs:194
-provider	outlook:oauth.authorize	outlook		crates/testing/outlook_emulator/src/fault.rs:190
-provider	outlook:oauth.discovery	outlook		crates/testing/outlook_emulator/src/fault.rs:197
-provider	outlook:oauth.keys	outlook		crates/testing/outlook_emulator/src/fault.rs:200
-provider	outlook:oauth.token	outlook		crates/testing/outlook_emulator/src/fault.rs:186
-provider	outlook:oauth.userinfo	outlook		crates/testing/outlook_emulator/src/fault.rs:203
-provider	outlook:rules.create	outlook		crates/testing/outlook_emulator/src/fault.rs:115
-provider	outlook:rules.delete	outlook		crates/testing/outlook_emulator/src/fault.rs:118
-provider	outlook:rules.list	outlook		crates/testing/outlook_emulator/src/fault.rs:112
-provider	outlook:subscriptions.create	outlook		crates/testing/outlook_emulator/src/fault.rs:173
-provider	outlook:subscriptions.delete	outlook		crates/testing/outlook_emulator/src/fault.rs:179
-provider	outlook:subscriptions.list	outlook		crates/testing/outlook_emulator/src/fault.rs:170
-provider	outlook:subscriptions.update	outlook		crates/testing/outlook_emulator/src/fault.rs:176
+provider	outlook:oauth.adminconsent	outlook		crates/testing/outlook_emulator/src/fault.rs:191
+provider	outlook:oauth.authorize	outlook		crates/testing/outlook_emulator/src/fault.rs:187
+provider	outlook:oauth.discovery	outlook		crates/testing/outlook_emulator/src/fault.rs:194
+provider	outlook:oauth.keys	outlook		crates/testing/outlook_emulator/src/fault.rs:197
+provider	outlook:oauth.token	outlook		crates/testing/outlook_emulator/src/fault.rs:183
+provider	outlook:oauth.userinfo	outlook		crates/testing/outlook_emulator/src/fault.rs:200
+provider	outlook:rules.create	outlook		crates/testing/outlook_emulator/src/fault.rs:112
+provider	outlook:rules.delete	outlook		crates/testing/outlook_emulator/src/fault.rs:115
+provider	outlook:rules.list	outlook		crates/testing/outlook_emulator/src/fault.rs:109
+provider	outlook:subscriptions.create	outlook		crates/testing/outlook_emulator/src/fault.rs:170
+provider	outlook:subscriptions.delete	outlook		crates/testing/outlook_emulator/src/fault.rs:176
+provider	outlook:subscriptions.list	outlook		crates/testing/outlook_emulator/src/fault.rs:167
+provider	outlook:subscriptions.update	outlook		crates/testing/outlook_emulator/src/fault.rs:173
 provider	outlook:uploads.create	outlook		crates/testing/outlook_emulator/src/fault.rs:91
-provider	outlook:uploads.delete	outlook		crates/testing/outlook_emulator/src/fault.rs:100
-provider	outlook:uploads.get	outlook		crates/testing/outlook_emulator/src/fault.rs:94
-provider	outlook:uploads.put	outlook		crates/testing/outlook_emulator/src/fault.rs:97
+provider	outlook:uploads.delete	outlook		crates/testing/outlook_emulator/src/fault.rs:97
+provider	outlook:uploads.put	outlook		crates/testing/outlook_emulator/src/fault.rs:94
 queue	backfill:BackfillAttachment	gmail	/backfillOperation/backfill_attachment	crates/types/models/email_types/src/email/service/backfill.rs:84
 queue	backfill:BackfillMessage	gmail	/backfillOperation/backfill_message	crates/types/models/email_types/src/email/service/backfill.rs:75
 queue	backfill:BackfillThread	gmail	/backfillOperation/backfill_thread	crates/types/models/email_types/src/email/service/backfill.rs:72

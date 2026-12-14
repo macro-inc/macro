@@ -212,17 +212,6 @@ impl DraftGateway for ImapMailboxGateway {
             .await;
         Ok(upload(mailbox, self.record(mailbox, result).await?))
     }
-    async fn inspect_upload(
-        &self,
-        mailbox: MailboxKey,
-        url: &UploadUrl,
-    ) -> Result<AttachmentUploadSession, EmailApiError> {
-        let result = self
-            .engine
-            .inspect_upload(binding(mailbox), self.class, upload_id(mailbox, url)?)
-            .await;
-        Ok(upload(mailbox, self.record(mailbox, result).await?))
-    }
     async fn upload_range(
         &self,
         mailbox: MailboxKey,

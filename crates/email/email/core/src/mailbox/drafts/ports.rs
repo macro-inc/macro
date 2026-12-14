@@ -137,11 +137,6 @@ pub trait DraftGateway: Send + Sync + 'static {
         id: &ProviderId,
         content: AttachmentContent<'_>,
     ) -> impl Future<Output = Result<AttachmentUploadSession, EmailApiError>> + Send;
-    fn inspect_upload(
-        &self,
-        mailbox: MailboxKey,
-        url: &UploadUrl,
-    ) -> impl Future<Output = Result<AttachmentUploadSession, EmailApiError>> + Send;
     fn upload_range(
         &self,
         mailbox: MailboxKey,

@@ -851,13 +851,6 @@ impl Engine {
                 self.repository.save(a).await?;
                 Ok(Reply::Upload(session))
             }
-            Operation::InspectUpload { id } => {
-                let upload = a.state.uploads.get(&id).ok_or(Error::NotFound)?;
-                if upload.session.expires_at <= Utc::now() {
-                    return Err(Error::NotFound);
-                }
-                Ok(Reply::Upload(upload.session.clone()))
-            }
             Operation::UploadRange {
                 id,
                 offset,

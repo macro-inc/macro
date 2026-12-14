@@ -321,20 +321,6 @@ impl ImapDrafts for Engine {
             other => Err(other.unexpected()),
         }
     }
-    async fn inspect_upload(
-        &self,
-        binding: Binding,
-        class: OperationClass,
-        id: Uuid,
-    ) -> Result<UploadSession, Error> {
-        match self
-            .perform(binding, Operation::InspectUpload { id }, class)
-            .await?
-        {
-            Reply::Upload(session) => Ok(session),
-            other => Err(other.unexpected()),
-        }
-    }
     async fn upload_range(
         &self,
         binding: Binding,

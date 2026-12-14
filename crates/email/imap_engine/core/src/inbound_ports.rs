@@ -178,13 +178,6 @@ pub trait ImapDrafts: Send + Sync {
         id: &MessageId,
         input: AttachmentInput,
     ) -> Result<UploadSession, Error>;
-    /// Upload progress.
-    async fn inspect_upload(
-        &self,
-        binding: Binding,
-        class: OperationClass,
-        id: Uuid,
-    ) -> Result<UploadSession, Error>;
     /// Append the next byte range, or accept a retried one unchanged.
     async fn upload_range(
         &self,

@@ -60,9 +60,7 @@ pub(super) fn selection(op: &Operation) -> Result<StateSelection, Error> {
             id: id.clone(),
             reply_to: None,
         },
-        Operation::InspectUpload { id } | Operation::UploadRange { id, .. } => {
-            StateSelection::Upload(*id)
-        }
+        Operation::UploadRange { id, .. } => StateSelection::Upload(*id),
     })
 }
 

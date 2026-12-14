@@ -120,7 +120,8 @@ impl std::fmt::Debug for UploadUrl {
     }
 }
 
-/// Provider-confirmed upload checkpoint; offsets are read after uncertain PUTs.
+/// Provider-confirmed upload checkpoint: the session's creation or its last
+/// accepted range says where the next range starts.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AttachmentUploadSession {
     /// Preauthorized URL; requests to it never carry an OAuth bearer header.

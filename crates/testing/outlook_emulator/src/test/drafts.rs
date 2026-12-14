@@ -1,5 +1,5 @@
 use email_api_client_core::models::{
-    AttachmentContent, DraftRequest, SendRequest, SubmissionOutcome, UploadProgress,
+    AttachmentContent, DraftRequest, EmailApiError, SendRequest, SubmissionOutcome, UploadProgress,
 };
 use email_api_client_core::ports::{MailboxActionWriter, MailboxContentReader, MailboxDraftClient};
 use email_types::email::service::address::ContactInfo;
@@ -248,7 +248,7 @@ async fn a_refused_native_reply_falls_back_to_a_standalone_draft() {
 }
 
 #[tokio::test]
-async fn a_large_attachment_uploads_in_ranges_and_resumes_from_the_servers_offset() {
+async fn a_large_attachment_uploads_in_ranges_and_refuses_a_range_it_already_has() {
     let (emulator, api) = start(TWO_MAILBOXES).await;
     let ada = token(&emulator, ADA);
     let draft = api
@@ -276,8 +276,18 @@ async fn a_large_attachment_uploads_in_ranges_and_resumes_from_the_servers_offse
         panic!("the first range does not complete the upload");
     };
     assert_eq!(checkpoint.next_offset, block as u64);
-    let inspected = api.inspect_upload(&session.url).await.unwrap();
-    assert_eq!(inspected.next_offset, block as u64);
+    // The first range again, as after a crash lost its reply: Microsoft
+    // refuses a range it already has.
+    let repeated = api
+        .upload_range(&session.url, 0, total, &data[..block])
+        .await
+        .unwrap_err();
+    assert_eq!(
+        repeated,
+        EmailApiError::Permanent {
+            message: "Microsoft Graph returned HTTP 416 (InvalidRange)".into()
+        }
+    );
 
     let progress = api
         .upload_range(&session.url, block as u64, total, &data[block..])

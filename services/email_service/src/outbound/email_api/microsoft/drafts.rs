@@ -80,13 +80,6 @@ impl<
     ) -> Result<AttachmentUploadSession, EmailApiError> {
         self.0.create_upload(access(mailbox), id, content).await
     }
-    async fn inspect_upload(
-        &self,
-        mailbox: MailboxKey,
-        url: &UploadUrl,
-    ) -> Result<AttachmentUploadSession, EmailApiError> {
-        self.0.inspect_upload(access(mailbox), url).await
-    }
     async fn upload_range(
         &self,
         mailbox: MailboxKey,

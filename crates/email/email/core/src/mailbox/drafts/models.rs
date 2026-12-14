@@ -54,6 +54,14 @@ pub struct Transfer {
     pub index: usize,
     pub started_at: DateTime<Utc>,
     pub session: Option<AttachmentUploadSession>,
+    /// Upload sessions abandoned for this file before its last range and
+    /// replaced by a fresh one.
+    #[serde(default)]
+    pub restarts: u8,
+    /// The offset of the range last sent to the session, saved before it goes
+    /// out: if its reply was lost, Microsoft may already have that range.
+    #[serde(default)]
+    pub sent_offset: Option<u64>,
 }
 
 /// Every non-idempotent operation records its stage before calling the provider.

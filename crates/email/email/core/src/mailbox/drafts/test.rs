@@ -40,6 +40,14 @@ struct State {
     release_delays: Vec<u32>,
     /// Submission is idempotent, as the IMAP engine's is.
     replayable: bool,
+    /// What the materializer reads for every file.
+    file_bytes: Vec<u8>,
+    /// Upload sessions created.
+    sessions: usize,
+    /// Every range sent: its offset and length.
+    ranges: Vec<(u64, usize)>,
+    /// Ranges the provider refuses, once each, by offset.
+    range_refusals: Vec<(u64, EmailApiError)>,
 }
 
 fn harness(stage: Option<DraftStage>) -> Harness {
@@ -136,6 +144,10 @@ fn harness(stage: Option<DraftStage>) -> Harness {
         locked_deferred_deliveries: 0,
         release_delays: Vec::new(),
         replayable: false,
+        file_bytes: b"abc".to_vec(),
+        sessions: 0,
+        ranges: Vec::new(),
+        range_refusals: Vec::new(),
     })))
 }
 
@@ -242,7 +254,7 @@ impl DraftMaterializer for Harness {
         _: &DraftLease,
         _: &DraftFile,
     ) -> Result<Vec<u8>, MailboxError> {
-        Ok(b"abc".to_vec())
+        Ok(self.0.lock().unwrap().file_bytes.clone())
     }
 }
 
@@ -368,24 +380,48 @@ impl DraftGateway for Harness {
         _: &ProviderId,
         _: AttachmentContent<'_>,
     ) -> Result<AttachmentUploadSession, EmailApiError> {
-        panic!("unexpected upload")
-    }
-    async fn inspect_upload(
-        &self,
-        _: MailboxKey,
-        _: &UploadUrl,
-    ) -> Result<AttachmentUploadSession, EmailApiError> {
-        panic!("unexpected upload")
+        let mut state = self.0.lock().unwrap();
+        state.sessions += 1;
+        Ok(AttachmentUploadSession {
+            url: UploadUrl::new(format!("https://upload.example.com/{}", state.sessions)),
+            expires_at: Utc::now() + Duration::hours(2),
+            next_offset: 0,
+        })
     }
     async fn upload_range(
         &self,
         _: MailboxKey,
-        _: &UploadUrl,
-        _: u64,
-        _: u64,
-        _: &[u8],
+        url: &UploadUrl,
+        offset: u64,
+        total: u64,
+        bytes: &[u8],
     ) -> Result<UploadProgress, EmailApiError> {
-        panic!("unexpected upload")
+        let mut state = self.0.lock().unwrap();
+        state.ranges.push((offset, bytes.len()));
+        if let Some(index) = state
+            .range_refusals
+            .iter()
+            .position(|(refused, _)| *refused == offset)
+        {
+            return Err(state.range_refusals.remove(index).1);
+        }
+        let end = offset + bytes.len() as u64;
+        if end < total {
+            return Ok(UploadProgress::Continue(AttachmentUploadSession {
+                url: url.clone(),
+                expires_at: Utc::now() + Duration::hours(2),
+                next_offset: end,
+            }));
+        }
+        let file = large_file(total);
+        state.attachments.push(DraftAttachment {
+            id: ProviderId::new("uploaded-in-ranges").unwrap(),
+            name: file.name,
+            size: total + 212,
+            content_id: Some(file.content_id),
+            inline: false,
+        });
+        Ok(UploadProgress::Complete)
     }
     fn submission_replayable(&self) -> bool {
         self.0.lock().unwrap().replayable
@@ -436,6 +472,34 @@ fn file() -> DraftFile {
         size: 3,
         sha256: format!("{:x}", Sha256::digest(b"abc")),
     }
+}
+
+/// A file uploaded through an upload session, of `size` bytes.
+fn large_file(size: u64) -> DraftFile {
+    let bytes = large_bytes(size);
+    DraftFile {
+        name: "scan.pdf".into(),
+        content_type: "application/pdf".into(),
+        size,
+        sha256: format!("{:x}", Sha256::digest(&bytes)),
+        ..file()
+    }
+}
+
+fn large_bytes(size: u64) -> Vec<u8> {
+    (0..size).map(|n| (n % 251) as u8).collect()
+}
+
+/// A draft at its attachment stage with one file of `size` bytes to upload.
+fn large_upload(size: u64) -> Harness {
+    let h = harness(Some(DraftStage::Attachments));
+    {
+        let mut state = h.0.lock().unwrap();
+        state.file_bytes = large_bytes(size);
+        let checkpoint = state.lease.checkpoint.as_mut().unwrap();
+        checkpoint.prepared.files.push(large_file(size));
+    }
+    h
 }
 
 fn uploaded(name: &str) -> DraftAttachment {
@@ -1382,4 +1446,296 @@ async fn a_recorded_rejection_fails_a_replayable_send_without_submitting_again()
     let state = h.0.lock().unwrap();
     assert!(matches!(state.failure, Some(DraftFailure::SendRejected)));
     assert_eq!(state.submissions, 0);
+}
+
+/// Runs the draft's steps until it stops, at most `limit` of them.
+async fn run_steps(h: &Harness, limit: usize) {
+    let service = service(h);
+    for _ in 0..limit {
+        if h.0.lock().unwrap().stopped {
+            return;
+        }
+        let _ = service.execute_once().await;
+    }
+}
+
+const RANGE: u64 = UPLOAD_RANGE_BYTES as u64;
+
+#[tokio::test]
+async fn a_large_file_uploads_each_range_from_the_offset_the_last_reply_gave() {
+    let h = large_upload(2 * RANGE + 1_000);
+
+    run_steps(&h, 20).await;
+
+    let state = h.0.lock().unwrap();
+    assert!(state.failure.is_none(), "{:?}", state.failure);
+    assert_eq!(state.sessions, 1);
+    assert_eq!(
+        state.ranges,
+        [
+            (0, UPLOAD_RANGE_BYTES),
+            (RANGE, UPLOAD_RANGE_BYTES),
+            (2 * RANGE, 1_000)
+        ]
+    );
+    assert_eq!(state.submissions, 1);
+}
+
+#[tokio::test]
+async fn a_refused_repeated_range_starts_a_fresh_session_and_the_draft_still_sends() {
+    let telemetry = crate::telemetry_capture::Telemetry::default();
+    let _guard = telemetry.install();
+    let upload = || async {
+        let h = large_upload(2 * RANGE + 1_000);
+        // The second range's reply is lost, as when the worker crashes before
+        // saving it, so the range goes out again and Microsoft already has it.
+        h.0.lock().unwrap().range_refusals = vec![(RANGE, lost_reply()), (RANGE, already_have())];
+        run_steps(&h, 20).await;
+        h
+    };
+    // The other tests here reach the same callsites as this one installs its
+    // subscriber, and can cache them as disabled. Once this thread has reached
+    // them too, recomputing covers every one.
+    upload().await;
+    tracing::callsite::rebuild_interest_cache();
+    let h = upload().await;
+
+    let state = h.0.lock().unwrap();
+    assert!(state.failure.is_none(), "{:?}", state.failure);
+    assert_eq!(state.sessions, 2);
+    assert_eq!(
+        state.ranges,
+        [
+            (0, UPLOAD_RANGE_BYTES),
+            (RANGE, UPLOAD_RANGE_BYTES),
+            (RANGE, UPLOAD_RANGE_BYTES),
+            (0, UPLOAD_RANGE_BYTES),
+            (RANGE, UPLOAD_RANGE_BYTES),
+            (2 * RANGE, 1_000)
+        ]
+    );
+    assert_eq!(state.submissions, 1);
+    let link_id = state.lease.mailbox.link_id.to_string();
+    let spans = telemetry.spans("outlook.draft.step");
+    let restarted: Vec<_> = spans
+        .iter()
+        .filter(|span| span["mailbox.link_id"] == link_id)
+        .filter_map(|span| span.get("draft.upload_restarts"))
+        .collect();
+    assert_eq!(restarted, ["1"]);
+}
+
+fn lost_reply() -> EmailApiError {
+    EmailApiError::Transient {
+        message: "connection reset".into(),
+    }
+}
+
+fn already_have() -> EmailApiError {
+    EmailApiError::Permanent {
+        message: "Microsoft Graph returned HTTP 416 (InvalidRange)".into(),
+    }
+}
+
+#[tokio::test]
+async fn a_range_refused_past_the_first_starts_a_fresh_session() {
+    let h = large_upload(2 * RANGE + 1_000);
+    h.0.lock().unwrap().range_refusals = vec![(RANGE, already_have())];
+
+    run_steps(&h, 20).await;
+
+    let state = h.0.lock().unwrap();
+    assert!(state.failure.is_none(), "{:?}", state.failure);
+    assert_eq!(state.sessions, 2);
+    assert_eq!(state.submissions, 1);
+}
+
+#[tokio::test]
+async fn lost_sessions_stop_the_draft_once_the_file_has_abandoned_its_restarts() {
+    let h = large_upload(2 * RANGE + 1_000);
+    h.0.lock().unwrap().range_refusals = (0..=UPLOAD_RESTARTS)
+        .map(|_| (0, EmailApiError::NotFound))
+        .collect();
+
+    run_steps(&h, 40).await;
+
+    let state = h.0.lock().unwrap();
+    assert!(matches!(state.failure, Some(DraftFailure::Invalid)));
+    assert_eq!(state.sessions, usize::from(UPLOAD_RESTARTS) + 1);
+    assert_eq!(state.submissions, 0);
+}
+
+#[tokio::test]
+async fn a_last_range_refused_on_its_first_send_starts_a_fresh_session() {
+    let h = large_upload(RANGE + 1_000);
+    h.0.lock().unwrap().range_refusals = vec![(RANGE, EmailApiError::NotFound)];
+
+    run_steps(&h, 20).await;
+
+    let state = h.0.lock().unwrap();
+    assert!(state.failure.is_none(), "{:?}", state.failure);
+    assert_eq!(state.sessions, 2);
+    assert_eq!(state.submissions, 1);
+}
+
+#[tokio::test]
+async fn a_session_lost_before_its_last_range_is_replaced_by_a_fresh_one() {
+    let h = large_upload(2 * RANGE + 1_000);
+    h.0.lock().unwrap().range_refusals = vec![(0, EmailApiError::NotFound)];
+
+    run_steps(&h, 20).await;
+
+    let state = h.0.lock().unwrap();
+    assert!(state.failure.is_none(), "{:?}", state.failure);
+    assert_eq!(state.sessions, 2);
+    assert_eq!(state.ranges.len(), 4);
+    assert_eq!(state.submissions, 1);
+}
+
+#[tokio::test]
+async fn a_refused_first_range_stops_the_draft_instead_of_starting_over() {
+    let h = large_upload(2 * RANGE + 1_000);
+    h.0.lock().unwrap().range_refusals = vec![(
+        0,
+        EmailApiError::Permanent {
+            message: "Microsoft Graph returned HTTP 400 (ErrorInvalidRequest)".into(),
+        },
+    )];
+
+    run_steps(&h, 20).await;
+
+    let state = h.0.lock().unwrap();
+    assert!(matches!(state.failure, Some(DraftFailure::Invalid)));
+    assert_eq!(state.sessions, 1);
+    assert_eq!(state.ranges, [(0, UPLOAD_RANGE_BYTES)]);
+}
+
+#[tokio::test]
+async fn refused_ranges_stop_the_draft_once_the_file_has_abandoned_its_restarts() {
+    let h = large_upload(2 * RANGE + 1_000);
+    let refused = || EmailApiError::Permanent {
+        message: "Microsoft Graph returned HTTP 416 (InvalidRange)".into(),
+    };
+    h.0.lock().unwrap().range_refusals =
+        (0..=UPLOAD_RESTARTS).map(|_| (RANGE, refused())).collect();
+
+    run_steps(&h, 40).await;
+
+    let state = h.0.lock().unwrap();
+    assert!(matches!(state.failure, Some(DraftFailure::Invalid)));
+    assert_eq!(state.sessions, usize::from(UPLOAD_RESTARTS) + 1);
+    assert_eq!(state.submissions, 0);
+}
+
+/// Sends a file's last range, loses its reply, and sends it again to a
+/// session that answers `resent`.
+async fn last_range_sent_again(resent: EmailApiError) -> Harness {
+    let h = large_upload(RANGE + 1_000);
+    h.0.lock().unwrap().range_refusals = vec![(RANGE, lost_reply()), (RANGE, resent)];
+    let service = service(&h);
+    // Open the session, send the first range, then the last one, whose reply
+    // is lost, and send it again: the session may be the attachment already.
+    for _ in 0..4 {
+        let _ = service.execute_once().await;
+    }
+    {
+        let mut state = h.0.lock().unwrap();
+        assert!(state.failure.is_none(), "{:?}", state.failure);
+        assert_eq!(state.sessions, 1);
+        assert_eq!(state.ranges.len(), 3);
+        let transfer = state
+            .lease
+            .checkpoint
+            .as_mut()
+            .unwrap()
+            .transfer
+            .as_mut()
+            .unwrap();
+        assert_eq!(transfer.sent_offset, Some(RANGE));
+        transfer.started_at = Utc::now() - UNCERTAIN_WAIT - Duration::seconds(1);
+        state.range_refusals = vec![(RANGE, EmailApiError::NotFound)];
+    }
+    let _ = service.execute_once().await;
+    h
+}
+
+#[tokio::test]
+async fn a_last_range_lost_and_refused_when_sent_again_waits_for_the_attachment() {
+    for resent in [EmailApiError::NotFound, already_have()] {
+        let h = last_range_sent_again(resent).await;
+
+        let state = h.0.lock().unwrap();
+        assert!(matches!(
+            state.failure,
+            Some(DraftFailure::AttachmentUnknown)
+        ));
+        assert_eq!(state.sessions, 1, "never a second upload");
+    }
+}
+
+#[tokio::test]
+async fn an_expired_session_is_replaced_without_sending_it_a_range() {
+    let h = large_upload(2 * RANGE + 1_000);
+    let service = service(&h);
+    for _ in 0..2 {
+        service.execute_once().await.unwrap();
+    }
+    {
+        let mut state = h.0.lock().unwrap();
+        assert_eq!(state.ranges, [(0, UPLOAD_RANGE_BYTES)]);
+        let transfer = state
+            .lease
+            .checkpoint
+            .as_mut()
+            .unwrap()
+            .transfer
+            .as_mut()
+            .unwrap();
+        transfer.session.as_mut().unwrap().expires_at = Utc::now() - Duration::seconds(1);
+    }
+
+    service.execute_once().await.unwrap();
+
+    let state = h.0.lock().unwrap();
+    assert_eq!(
+        state.ranges.len(),
+        1,
+        "nothing is sent to an expired session"
+    );
+    let transfer = state
+        .lease
+        .checkpoint
+        .as_ref()
+        .unwrap()
+        .transfer
+        .as_ref()
+        .unwrap();
+    assert!(transfer.session.is_none());
+    assert_eq!(transfer.restarts, 1);
+}
+
+#[tokio::test]
+async fn a_first_range_refused_after_a_lost_reply_starts_a_fresh_session() {
+    let h = large_upload(2 * RANGE + 1_000);
+    h.0.lock().unwrap().range_refusals = vec![
+        (
+            0,
+            EmailApiError::Transient {
+                message: "connection reset".into(),
+            },
+        ),
+        (
+            0,
+            EmailApiError::Permanent {
+                message: "Microsoft Graph returned HTTP 416 (InvalidRange)".into(),
+            },
+        ),
+    ];
+
+    run_steps(&h, 20).await;
+
+    let state = h.0.lock().unwrap();
+    assert!(state.failure.is_none(), "{:?}", state.failure);
+    assert_eq!(state.sessions, 2);
+    assert_eq!(state.submissions, 1);
 }
