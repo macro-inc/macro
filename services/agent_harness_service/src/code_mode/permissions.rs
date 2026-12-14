@@ -30,8 +30,8 @@ mod test;
 /// (`agent_permissions_outbound::flag`): off without a flag client (local
 /// stacks without PostHog); a known owner is answered at once and refreshed
 /// in the background (stale-while-revalidate), only an owner never read
-/// waits, at most 300 ms; on a failed read the owner's last value for up to
-/// an hour, then off.
+/// waits, at most `FLAG_READ_TIMEOUT` (2 s); on a failed read the owner's
+/// last value for up to an hour, then off.
 pub struct PermissionsFlag<Flags>(agent_permissions_outbound::flag::PermissionsFlag<Flags>);
 
 impl<Flags> PermissionsFlag<Flags> {

@@ -526,6 +526,16 @@ async fn run_server() -> anyhow::Result<()> {
         Duration::from_millis(300),
     )
     .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))?;
+    // The agent-permissions flag bounds its own reads (a person's first read
+    // waits up to `FLAG_READ_TIMEOUT`, refreshes run behind), so its client
+    // must not cut them off at the 300 ms above: a call opening a new
+    // connection to PostHog often takes longer.
+    let agent_permissions_flags = feature_flags_outbound::FeatureFlagsClient::new(
+        &flag_settings,
+        config.posthog_api_key.as_ref(),
+        agent_permissions_outbound::flag::FLAG_REFRESH_TIMEOUT,
+    )
+    .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))?;
     let flag_refresh = flag_settings.refresh();
     // Read once here and fixed for this task's lifetime; a flip reaches the
     // listings at the next start.
@@ -3637,7 +3647,7 @@ async fn run_server() -> anyhow::Result<()> {
                 agent_permissions_service,
                 authorization_state.clone(),
                 Arc::new(agent_permissions_outbound::flag::PermissionsFlag::new(Some(
-                    flags.clone(),
+                    agent_permissions_flags,
                 ))),
             ),
         channel_bot_webhook_state,

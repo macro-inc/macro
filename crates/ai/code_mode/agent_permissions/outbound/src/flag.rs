@@ -21,13 +21,18 @@ use tracing::Instrument;
 mod test;
 
 /// The longest a person's first read waits on PostHog; a slower read counts
-/// as failed. The same bound DSS gives availability checks on interactive
-/// paths.
-pub const FLAG_READ_TIMEOUT: Duration = Duration::from_millis(300);
+/// as failed, and a failed first read is off until a refresh succeeds. It
+/// covers a call that opens a new connection to PostHog (each replica's first
+/// reads after a deploy, or after an idle spell), which often takes longer
+/// than 300 ms: at 300 ms those reads failed and the person's
+/// `/agent-permissions` requests went to the flag-off router (a bare 404 the
+/// browser reports as a network error) for [`FLAG_FAILURE_TTL`]. A person
+/// waits on it at most once per process.
+pub const FLAG_READ_TIMEOUT: Duration = Duration::from_secs(2);
 /// The longest a background refresh waits on PostHog. Nobody waits on it,
 /// so it may take longer than [`FLAG_READ_TIMEOUT`], but it ends: a hanging
 /// PostHog can't keep refreshes open.
-pub const FLAG_REFRESH_TIMEOUT: Duration = Duration::from_secs(2);
+pub const FLAG_REFRESH_TIMEOUT: Duration = Duration::from_secs(3);
 /// How long a person's flag value is used before it is refreshed.
 pub const FLAG_TTL: Duration = Duration::from_secs(60);
 /// How long a failed read's answer is used before it is refreshed.

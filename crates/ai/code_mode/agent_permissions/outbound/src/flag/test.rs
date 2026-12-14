@@ -1,14 +1,15 @@
 use super::*;
 use feature_flags_core::{FlagSnapshot, FlagValue};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
-/// Serves `on`, a failure (`down`) or no answer at all (`hang`), and counts
-/// how often it is asked.
+/// Serves `on`, a failure (`down`) or no answer at all (`hang`), after
+/// `delay_ms`, and counts how often it is asked.
 #[derive(Default)]
 struct Counted {
     on: AtomicBool,
     down: AtomicBool,
     hang: AtomicBool,
+    delay_ms: AtomicU64,
     reads: AtomicUsize,
 }
 
@@ -19,6 +20,10 @@ impl FeatureFlags for Handle {
     async fn load(&self, _: &MacroUserIdStr<'_>) -> Result<FlagSnapshot, rootcause::Report> {
         let this = &self.0;
         this.reads.fetch_add(1, Ordering::SeqCst);
+        let delay = this.delay_ms.load(Ordering::SeqCst);
+        if delay > 0 {
+            tokio::time::sleep(Duration::from_millis(delay)).await;
+        }
         if this.hang.load(Ordering::SeqCst) {
             std::future::pending::<()>().await;
         }
@@ -116,6 +121,28 @@ async fn a_known_person_is_answered_at_once_while_posthog_hangs() {
     assert!(answer);
     assert_eq!(took, Duration::ZERO);
     assert_eq!(flag.refreshes.len(), 1);
+}
+
+/// A first read that opens a new connection to PostHog (a replica's first
+/// reads after a deploy) took 380 ms to 1.1 s on dev and was cut off at
+/// 300 ms: the person was off for `FLAG_FAILURE_TTL`, so their
+/// `/agent-permissions` requests got the flag-off router's bare 404 and
+/// Settings → Agents showed "Couldn't load these permissions".
+#[tokio::test(start_paused = true)]
+async fn a_first_read_on_a_new_posthog_connection_is_waited_for() {
+    let (flags, flag) = counted(true);
+    flags.delay_ms.store(1_200, Ordering::SeqCst);
+    let alice = person("alice");
+
+    let (answer, took) = timed(&flag, &alice).await;
+    assert!(answer, "a slow first read still answers on");
+    assert_eq!(took, Duration::from_millis(1_200));
+    assert!(took < FLAG_READ_TIMEOUT);
+
+    let (answer, took) = timed(&flag, &alice).await;
+    assert!(answer);
+    assert_eq!(took, Duration::ZERO, "the answer is cached");
+    assert_eq!(flags.reads.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test(start_paused = true)]
