@@ -10,6 +10,7 @@ import { CombinedError, type OperationResult } from '@urql/core';
 import { createEffect, createRoot } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  type EntityFilterCacheArgs,
   type LiveQueryUpdate,
   parseCacheRevision,
 } from '../../../graphql-cache/protocol';
@@ -73,6 +74,7 @@ import {
 } from './by-id-read.test-helpers';
 import { isChannelListRow } from './channel-list-row';
 import { createSoupLiveQuery } from './create-soup-live-query';
+import { buildGraphqlNonEmailEntitySoupInput } from './entity-input';
 
 describe('a by-ID read that went direct', () => {
   it('sends its requests in its own trace and leaves them out of mutation revalidation', async () => {
@@ -381,7 +383,7 @@ describe('a by-ID read while the cache has not resolved its input', () => {
   });
 
   /** Mounts the channels-by-ID read over a cache host whose answer waits. */
-  function mountChannelsById() {
+  function mountChannelsById(emailView?: 'ALL') {
     const cachedClient = makeFakeClient();
     const network = makeFakeClient();
     getGraphqlSoupClientMock.mockReturnValue(cachedClient.client);
@@ -401,7 +403,7 @@ describe('a by-ID read while the cache has not resolved its input', () => {
     });
     const { query, dispose } = createRoot((dispose) => ({
       query: createSoupLiveQuery(
-        () => ({ sortMethod: 'CREATED_AT', limit: 3 }),
+        () => ({ sortMethod: 'CREATED_AT', limit: 3, emailView }),
         () => ({
           projection: 'channel-list',
           cacheFirstEntities: channelIds.map((entityId) => ({
@@ -479,6 +481,32 @@ describe('a by-ID read while the cache has not resolved its input', () => {
       await vi.advanceTimersByTimeAsync(10_000);
       expect(read.query.data()?.map(({ id }) => id)).toEqual(channelIds);
       expect(read.network.executions).toHaveLength(1);
+    } finally {
+      read.dispose();
+      recorded.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('reads through the cache at once when its Mail view starts no maintained query', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'performance'],
+    });
+    const recorded = vi.spyOn(cacheReadSummary, 'record');
+    // A cached Mail view evaluates on the Mail path, which never answers the
+    // maintained query a by-ID read waits on.
+    const read = mountChannelsById('ALL');
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.cachedClient.executions).toHaveLength(1);
+      read.cachedClient.executions[0].next(serverPage);
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS * 2);
+      expect(read.query.data()?.map(({ id }) => id)).toEqual(channelIds);
+      expect(read.network.executions).toHaveLength(0);
+      expect(recorded).not.toHaveBeenCalledWith('soup-by-id', {
+        kind: 'direct',
+        event: 'started',
+      });
     } finally {
       read.dispose();
       recorded.mockRestore();
@@ -862,4 +890,152 @@ describe('a by-ID read while the cache has not resolved its input', () => {
       vi.useRealTimers();
     }
   });
+});
+
+// The cost of the PR record lookup at its call sites: favorites mount one
+// read per PR favorite (the command palette two), so N and 2N are reads.
+describe('PR record reads over an engine with no foreign-entity index', () => {
+  beforeEach(() => {
+    queryClient.clear();
+    vi.clearAllMocks();
+  });
+
+  /** Mounts `count` PR record reads over one engine. */
+  function mountPrReads(count: number) {
+    const cachedClient = makeFakeClient();
+    const network = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(cachedClient.client);
+    getGraphqlSoupNetworkClientMock.mockReturnValue(network.client);
+    const changes = new Set<(revision: string) => void>();
+    // The engine compiles no foreign-entity partition, so it refuses both
+    // the maintained query and the local evaluation of this lookup.
+    const entityFilter = vi.fn(async (_args: EntityFilterCacheArgs) => ({
+      kind: 'unsupported',
+    }));
+    getGraphqlSoupCacheHostMock.mockReturnValue({
+      liveQueries: true,
+      currentRevision: async () => REVISION_0,
+      entityFilter,
+      onCacheChanged: (changed: (revision: string) => void) => {
+        changes.add(changed);
+        return () => changes.delete(changed);
+      },
+      onCacheGenerationChanged: () => () => {},
+    });
+    const ids = Array.from(
+      { length: count },
+      (_, index) => `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`
+    );
+    const { queries, dispose } = createRoot((dispose) => ({
+      queries: ids.map((id) =>
+        createSoupLiveQuery(
+          () =>
+            buildGraphqlNonEmailEntitySoupInput('FOREIGN_ENTITY', id)?.initial,
+          () => ({
+            cacheFirstEntities: [
+              { entityType: 'FOREIGN_ENTITY' as const, entityId: id },
+            ],
+          })
+        )
+      ),
+      dispose,
+    }));
+    const engineCalls = () => ({
+      maintained: entityFilter.mock.calls.filter(
+        ([args]) => args.liveQuery !== undefined && !args.liveQuery.release
+      ).length,
+      evaluations: entityFilter.mock.calls.filter(
+        ([args]) => args.liveQuery === undefined
+      ).length,
+    });
+    const changeCache = async (revision: string) => {
+      for (const changed of [...changes]) changed(revision);
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    return {
+      ids,
+      queries,
+      dispose,
+      cachedClient,
+      network,
+      engineCalls,
+      changeCache,
+    };
+  }
+
+  const prRow = (id: string, updatedAt: string) => ({
+    __typename: 'GraphqlSoupForeignEntity',
+    id,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt,
+  });
+
+  it.each([5, 10])(
+    'reads %i PR records through the cache at once, at most one engine call each per write',
+    async (count) => {
+      vi.useFakeTimers({
+        toFake: ['setTimeout', 'clearTimeout', 'performance'],
+      });
+      const read = mountPrReads(count);
+      try {
+        // One request each through the cache's client, without waiting out the
+        // deadline or reading the server directly.
+        await vi.advanceTimersByTimeAsync(0);
+        expect(read.cachedClient.executions).toHaveLength(count);
+        read.cachedClient.executions.forEach((execution, index) =>
+          execution.next(
+            graphqlSoupPage({
+              items: [prRow(read.ids[index], '2026-01-01T00:00:00Z')],
+              next_cursor: null,
+            })
+          )
+        );
+        await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS * 2);
+        expect(read.queries.map((query) => query.data()?.length)).toEqual(
+          Array(count).fill(1)
+        );
+        expect(read.network.executions).toHaveLength(0);
+        // A refused maintained query is asked again only when its server
+        // baseline changes: at mount and after the answer.
+        const loaded = read.engineCalls();
+        expect(loaded.maintained).toBeLessThanOrEqual(2 * count);
+        expect(loaded.evaluations).toBeLessThanOrEqual(count);
+
+        // A write no PR read shows.
+        await read.changeCache('2');
+        const unrelated = read.engineCalls();
+        expect(unrelated.maintained).toBe(loaded.maintained);
+        expect(unrelated.evaluations - loaded.evaluations).toBeLessThanOrEqual(
+          count
+        );
+        expect(read.cachedClient.executions).toHaveLength(count);
+        expect(read.network.executions).toHaveLength(0);
+
+        // One PR record changes: the cache re-reads its page in place.
+        read.cachedClient.executions[0].next(
+          graphqlSoupPage({
+            items: [prRow(read.ids[0], '2026-01-02T00:00:00Z')],
+            next_cursor: null,
+          }),
+          { source: 'affected-cache-reread', revision: '3' }
+        );
+        await read.changeCache('3');
+        const updated = read.engineCalls();
+        expect(read.queries[0].data()).toMatchObject([
+          { updatedAt: '2026-01-02T00:00:00Z' },
+        ]);
+        expect(updated.maintained - unrelated.maintained).toBeLessThanOrEqual(
+          1
+        );
+        expect(updated.evaluations - unrelated.evaluations).toBeLessThanOrEqual(
+          count
+        );
+        expect(read.cachedClient.executions).toHaveLength(count);
+        expect(read.network.executions).toHaveLength(0);
+      } finally {
+        read.dispose();
+        vi.useRealTimers();
+      }
+    }
+  );
 });

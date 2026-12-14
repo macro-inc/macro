@@ -2,7 +2,7 @@ import {
   type GithubPullRequestEntity,
   isGithubPrEntity,
 } from '@entity/types/entity';
-import { buildGraphqlEntitySoupInput } from '@queries/soup/graphql/entity-input';
+import { buildGraphqlNonEmailEntitySoupInput } from '@queries/soup/graphql/entity-input';
 import { useSoupItemsQuery } from '@queries/soup/items';
 import type { GithubPullRequestWithDetails } from '@queries/storage/github-pull-requests';
 import type { GithubPullRequestReview } from '@service-storage/generated/schemas/githubPullRequestReview';
@@ -160,7 +160,8 @@ export function prForeignEntityDataFromSoup(
 /** Read one internal foreign-entity record through Soup's cache-first identity. */
 export function usePrForeignEntityQuery(id: Accessor<string>) {
   const query = useSoupItemsQuery(
-    () => buildGraphqlEntitySoupInput('FOREIGN_ENTITY', id())?.initial,
+    // No mail view, which would evaluate the lookup on the Mail path.
+    () => buildGraphqlNonEmailEntitySoupInput('FOREIGN_ENTITY', id())?.initial,
     () => ({
       enabled: Boolean(id()),
       staleTime: PR_STALE_TIME,

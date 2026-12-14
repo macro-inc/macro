@@ -355,6 +355,22 @@ export function buildGraphqlEntitySoupInput(
 }
 
 /**
+ * An exact single-entity Soup query for a kind that is not email, without a
+ * mail view. The server reads no mail for it, and a cached mail view would
+ * send a cache-first read down the Mail path, which evaluates the filter
+ * locally again on every cache change.
+ */
+export function buildGraphqlNonEmailEntitySoupInput(
+  entityType: Exclude<SoupLookupEntityType, 'THREAD'>,
+  entityId: string
+): SoupInput | undefined {
+  const input = buildGraphqlEntitySoupInput(entityType, entityId);
+  if (!input || !('initial' in input) || !input.initial) return input;
+  const { emailView: _, ...initial } = input.initial;
+  return { initial };
+}
+
+/**
  * An exact one-contact Soup query. CRM contacts join Soup only through their
  * opt-in filter, so the query selects nothing else.
  */

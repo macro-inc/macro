@@ -1135,23 +1135,26 @@ export function createSoupLiveQuery(
       },
     };
   });
+  // The maintained query's request, or nothing when it does not run: Mail
+  // pages evaluate on their own path and never answer it.
+  const liveRequest = () => {
+    const definition = localSource();
+    if (
+      !getGraphqlSoupCacheHost()?.liveQueries ||
+      !definition ||
+      definition.mailView ||
+      !definition.source.baseline
+    )
+      return;
+    return {
+      source: { ...definition.source, baseline: definition.source.baseline },
+      select: definition.select,
+      ...(definition.row ? { row: definition.row } : {}),
+    };
+  };
   const live = createPredicateQuery<SoupLiveRecord>({
     host: getGraphqlSoupCacheHost,
-    query: () => {
-      const definition = localSource();
-      if (
-        !getGraphqlSoupCacheHost()?.liveQueries ||
-        !definition ||
-        definition.mailView ||
-        !definition.source.baseline
-      )
-        return;
-      return {
-        source: { ...definition.source, baseline: definition.source.baseline },
-        select: definition.select,
-        ...(definition.row ? { row: definition.row } : {}),
-      };
-    },
+    query: liveRequest,
   });
   maintainedQueryAvailable = () =>
     live.status() !== 'idle' &&
@@ -1263,8 +1266,9 @@ export function createSoupLiveQuery(
     enabled: () => options().enabled !== false,
     holding: () =>
       query.isFetching || query.hasNextPage || activeQueryError() !== undefined,
-    readable: () =>
-      Boolean(getGraphqlSoupCacheHost()?.liveQueries && localSource()),
+    // Only a running maintained query answers: waiting on one that never
+    // starts holds the read until its deadline.
+    readable: () => liveRequest() !== undefined,
     status: live.status,
     known: () =>
       new Set(

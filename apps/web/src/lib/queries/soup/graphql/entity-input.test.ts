@@ -4,6 +4,7 @@ import {
   buildGraphqlCrmContactSoupInput,
   buildGraphqlEntitiesSoupInput,
   buildGraphqlEntitySoupInput,
+  buildGraphqlNonEmailEntitySoupInput,
   soupEntityKey,
   soupEntityRefKey,
   soupFiltersForKind,
@@ -101,6 +102,26 @@ describe('batched entity Soup inputs', () => {
   it('skips an entity type from a newer server', () => {
     const fromNewerServer = JSON.parse('"NEW_KIND"');
     expect(buildGraphqlEntitySoupInput(fromNewerServer, 'id')).toBeUndefined();
+  });
+});
+
+describe('non-email entity lookups', () => {
+  it('select the same entity as the exact lookup, without a mail view', () => {
+    const exact = buildGraphqlEntitySoupInput('FOREIGN_ENTITY', 'pr-1');
+    const input = buildGraphqlNonEmailEntitySoupInput('FOREIGN_ENTITY', 'pr-1');
+    expect(exact?.initial?.emailView).toBe('ALL');
+    expect(input?.initial).not.toHaveProperty('emailView');
+    const { emailView: _, ...rest } = exact!.initial!;
+    expect(input).toEqual({ initial: rest });
+    expect(input?.initial?.filters?.emailFilter).toEqual({
+      tree: { literal: { threadId: nil } },
+    });
+  });
+
+  it('skip entities that are not Soup items', () => {
+    expect(
+      buildGraphqlNonEmailEntitySoupInput('USER', 'user-1')
+    ).toBeUndefined();
   });
 });
 
