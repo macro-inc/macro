@@ -23,6 +23,7 @@ import TrayArrowDownIcon from '@icon/system/regular/tray-arrow-down.svg';
 import { Button, Dropdown } from '@ui';
 import { err } from 'neverthrow';
 import {
+  type ComponentProps,
   createEffect,
   createSignal,
   type JSX,
@@ -31,6 +32,7 @@ import {
   onCleanup,
   Show,
   Switch,
+  splitProps,
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { FailureNotice } from '../components/failure-notice';
@@ -424,6 +426,26 @@ function loadLogo(source: ReturnType<typeof usePasswords>['source']) {
 }
 
 /**
+ * Choosing a sidebar collection while the detail replaces the list returns to
+ * that collection's list; wide inline mode keeps the open item beside it.
+ */
+function VaultAside(
+  props: ComponentProps<typeof VaultSidebar> & { onLeaveDetail: () => void }
+) {
+  const shell = useViewShell();
+  const [local, rest] = splitProps(props, ['onFilter', 'onLeaveDetail']);
+  return (
+    <VaultSidebar
+      {...rest}
+      onFilter={(filter) => {
+        local.onFilter(filter);
+        if (shell.detail.placement() === 'replace') local.onLeaveDetail();
+      }}
+    />
+  );
+}
+
+/**
  * The touch list header (pills). Like the shell's own Content, it goes away
  * while a detail replaces the list on phones; a tablet split keeps it.
  */
@@ -746,13 +768,14 @@ export function VaultView(props: {
         detailOpen={!!selection()}
       >
         <ViewShell.Aside>
-          <VaultSidebar
+          <VaultAside
             {...sidebarProps()}
             editing={isTouchDevice() && mobileFolders() ? undefined : editing()}
             destination={destination()}
             onCreate={create}
             onImport={openImport}
             onLock={vault.lock}
+            onLeaveDetail={() => vault.select(undefined)}
           />
         </ViewShell.Aside>
         <ViewShell.Main>
@@ -928,7 +951,7 @@ export function VaultView(props: {
             </div>
           </ViewShell.Content>
         </ViewShell.Main>
-        <ViewShell.Detail class="border-l border-edge-muted">
+        <ViewShell.Detail class="data-[view-shell-detail-placement=inline]:border-l data-[view-shell-detail-placement=inline]:border-edge-muted">
           {/* Keyed: a pane gets its own value, never a getter over the Match
               accessor, which throws a stale read once the selection moves on. */}
           <Switch>

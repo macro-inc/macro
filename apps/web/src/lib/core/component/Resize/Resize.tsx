@@ -182,6 +182,7 @@ function Zone(props: ParentProps<ZoneProps>) {
     offsetOf,
     sizeOf,
     registerSizeChangeEndHandler,
+    hasPanel: solver.hasPanel,
     canFit: solver.canFitPanel,
     swap: solver.swap,
     hide: solver.hide,

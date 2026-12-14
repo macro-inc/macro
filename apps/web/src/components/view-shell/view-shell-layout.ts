@@ -67,7 +67,7 @@ export const DEFAULT_DETAIL_LAYOUT: DetailLayout = {
  *
  * - `inline` — docked beside Content, reserving width in the resize solver.
  * - `overlay` — floats above Content.
- * - `replace` — takes over the Content area.
+ * - `replace` — takes over Main, hiding Main while keeping any docked aside beside it.
  * - `hidden` — closed, or suppressed at the layout breakpoint.
  */
 export type DetailPlacement = 'inline' | 'overlay' | 'replace' | 'hidden';

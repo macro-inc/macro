@@ -14,8 +14,8 @@ export function VaultSearch(props: {
 }) {
   const panel = useSplitPanel();
   const shell = useViewShell();
-  // A narrow pane draws the open item over the list and keeps the header
-  // mounted under it, where the field can't be seen.
+  // A narrow pane replaces Main with the open item and keeps the list header
+  // collapsed and hidden, so Ctrl/Cmd+F must not focus the hidden search field.
   const listCovered = () => shell.detail.placement() === 'replace';
   let focusSearch: (() => void) | undefined;
   if (panel) {

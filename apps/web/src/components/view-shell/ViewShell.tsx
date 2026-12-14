@@ -8,7 +8,7 @@ import { FloatRegionScope } from '@components/app/mobile/float-regions/FloatRegi
 import { SplitHeaderContextMenu } from '@components/app/split-layout/components/SplitHeaderContextMenu';
 import { SplitPanelContext } from '@components/app/split-layout/context';
 import { useListReturn } from '@components/app/split-layout/list-return';
-import { Resize } from '@core/component/Resize';
+import { Resize, ResizeZoneContext } from '@core/component/Resize';
 import { registerHotkey } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -768,6 +768,8 @@ function Main(props: ViewShellMainProps) {
     'onWidthChangeEnd',
   ]);
   const ws = useViewShellInternal();
+  const resizeCtx = useContext(ResizeZoneContext);
+  const replacedByDetail = () => ws.detail.placement() === 'replace';
   const enclosingReturnToList = useContext(ViewShellReturnToListContext);
   // While Main has taken the list's place, a view nested in it (the Calendar
   // a notification opens) offers Back to the list in place of its own
@@ -819,17 +821,18 @@ function Main(props: ViewShellMainProps) {
   return (
     <Resize.Panel
       id={`${ws.id}-main`}
-      index={1}
+      index={untrack(() => resizeCtx?.hasPanel(`${ws.id}-aside`)) ? 1 : 0}
       minSize={layout().min}
       maxSize={ws.detail.placement() === 'inline' ? layout().max : undefined}
       redistributionPreferredSize={widthBesideDetail()}
       target={target()}
+      collapsed={replacedByDetail}
       onSizeChangeEnd={local.onWidthChangeEnd}
     >
       <ViewShellPaneContext.Provider value="main">
         <FloatRegionScope
           anchor={frame}
-          active={() => ws.narrowList() !== 'list'}
+          active={() => ws.narrowList() !== 'list' && !replacedByDetail()}
         >
           <TouchTopBarInsetProvider value={topBarInset.value}>
             <main
@@ -846,8 +849,8 @@ function Main(props: ViewShellMainProps) {
               )}
               style={mainStyle()}
               data-view-shell-main=""
-              inert={ws.narrowList() === 'list'}
-              aria-hidden={ws.narrowList() === 'list'}
+              inert={ws.narrowList() === 'list' || replacedByDetail()}
+              aria-hidden={ws.narrowList() === 'list' || replacedByDetail()}
             >
               <ViewShellReturnToListContext.Provider value={returnToList}>
                 {local.children}
@@ -971,21 +974,40 @@ function Detail(props: JSX.HTMLAttributes<HTMLDivElement>) {
       >
         <TouchTopBarInsetProvider value={topBarInset.value}>
           <Switch>
-            <Match when={ws.detail.placement() === 'inline'}>
+            <Match
+              when={
+                ws.detail.placement() === 'inline' ||
+                ws.detail.placement() === 'replace'
+              }
+            >
               <Resize.Panel
                 id={`${ws.id}-detail`}
                 index={2}
-                minSize={layout().min}
-                maxSize={layout().max}
-                target={target()}
+                minSize={
+                  ws.detail.placement() === 'replace'
+                    ? ws.main.layout().min
+                    : layout().min
+                }
+                maxSize={
+                  ws.detail.placement() === 'replace' ? undefined : layout().max
+                }
+                target={
+                  ws.detail.placement() === 'replace' ? undefined : target()
+                }
               >
                 <div
                   {...rest}
                   ref={mergeRefs(setDetailFrame, local.ref)}
-                  class={cn('relative size-full min-h-0 min-w-0', local.class)}
-                  style={touchTopBarInsetStyle(topBarInset.height(), '0px')}
+                  class={cn(
+                    'relative size-full min-h-0 min-w-0 bg-panel',
+                    local.class
+                  )}
+                  style={touchTopBarInsetStyle(
+                    topBarInset.height(),
+                    ws.detail.placement() === 'inline' ? '0px' : undefined
+                  )}
                   data-view-shell-detail=""
-                  data-view-shell-detail-placement="inline"
+                  data-view-shell-detail-placement={ws.detail.placement()}
                 >
                   {local.children}
                   <TouchTopBarFade height={topBarInset.height()} />
@@ -1007,19 +1029,6 @@ function Detail(props: JSX.HTMLAttributes<HTMLDivElement>) {
                 }}
                 data-view-shell-detail=""
                 data-view-shell-detail-placement="overlay"
-              >
-                {local.children}
-                <TouchTopBarFade height={topBarInset.height()} />
-              </div>
-            </Match>
-            <Match when={ws.detail.placement() === 'replace'}>
-              <div
-                {...rest}
-                ref={mergeRefs(setDetailFrame, local.ref)}
-                class={cn('absolute inset-0 z-10 min-h-0 min-w-0', local.class)}
-                style={touchTopBarInsetStyle(topBarInset.height())}
-                data-view-shell-detail=""
-                data-view-shell-detail-placement="replace"
               >
                 {local.children}
                 <TouchTopBarFade height={topBarInset.height()} />

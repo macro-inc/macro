@@ -56,6 +56,7 @@ export type ResizeZoneCtx = {
     id: PanelId,
     handler: (size: number) => void
   ) => () => void;
+  hasPanel: (id: PanelId) => boolean;
   canFit: (panel: Partial<PanelConfig>) => boolean;
   /** Swap two registered panels without changing their sizing intent. */
   swap: (firstId: PanelId, secondId: PanelId) => void;

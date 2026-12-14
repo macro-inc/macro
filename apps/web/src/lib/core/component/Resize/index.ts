@@ -1,1 +1,1 @@
-export { Gutter, Resize } from './Resize';
+export { Gutter, Resize, ResizeZoneContext } from './Resize';

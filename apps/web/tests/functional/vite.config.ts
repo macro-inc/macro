@@ -111,6 +111,10 @@ export default defineConfig(async (environment) => {
             directory,
             'optimistic-mutations/index.html'
           ),
+          passwordsDetailLayout: resolve(
+            directory,
+            'passwords-detail-layout/index.html'
+          ),
           phoneMonthFocus: resolve(directory, 'phone-month-focus/index.html'),
           outlookTeamsFocus: resolve(
             directory,
