@@ -17,6 +17,7 @@ chrono = { workspace = true }
 harness_id = { workspace = true }
 macro_auth = { workspace = true }
 macro_authorization_core = { workspace = true, default-features = false }
+macro_cors = { workspace = true }
 macro_env_var = { workspace = true, optional = true }
 macro_tower_layers = { workspace = true }
 macro_user_id = { workspace = true }

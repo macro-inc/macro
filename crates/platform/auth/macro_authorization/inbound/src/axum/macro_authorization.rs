@@ -15,7 +15,9 @@ use super::{
     bot::authorize_optional_bot_request,
     harness::authorize_optional_harness_request,
     internal::{authorize_internal_request, internal_header_convention},
-    rejection, status_rejection,
+    rejection,
+    socket_origin::foreign_socket_origin,
+    status_rejection,
     user::{UserToken, authorize_optional_user_request},
     user_api_key::authorize_user_api_key_request,
 };
@@ -78,6 +80,20 @@ where
     // scope check, so the two can't pick different ones.
     let credential = macro_auth::credential::request_credential(parts)
         .map_err(|error| status_rejection(StatusCode::BAD_REQUEST, error.code()))?;
+    if matches!(
+        credential.kind,
+        CredentialKind::UserToken {
+            source: TokenSource::Cookie,
+            ..
+        }
+    ) && let Some(origin) = foreign_socket_origin(parts)
+    {
+        tracing::warn!(
+            origin = ?origin,
+            "refused a cookie WebSocket handshake from a foreign origin"
+        );
+        return Err(status_rejection(StatusCode::FORBIDDEN, "forbidden"));
+    }
     let user_token = match credential.kind {
         CredentialKind::Internal => {
             let Some(convention) = internal_header_convention(&parts.headers) else {

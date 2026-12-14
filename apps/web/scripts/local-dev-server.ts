@@ -1,4 +1,22 @@
-import type { ServerOptions } from 'vite';
+import type { ClientRequest, IncomingMessage } from 'node:http';
+import type { ProxyOptions, ServerOptions } from 'vite';
+
+/**
+ * Forward the page's own requests without an Origin, as a server-side client
+ * would send them. The stack refuses a cookie socket whose Origin is neither a
+ * Macro origin nor its own host, and behind this proxy its host is the target,
+ * never the MagicDNS name the browser used. Another page's Origin goes through
+ * unchanged, so the stack still refuses it.
+ */
+export function dropOwnOrigin(
+  proxyReq: Pick<ClientRequest, 'removeHeader'>,
+  req: Pick<IncomingMessage, 'headers'>
+) {
+  const { origin, host } = req.headers;
+  if (!origin || !host || !URL.canParse(origin)) return;
+  if (new URL(origin).host === host.toLowerCase())
+    proxyReq.removeHeader('origin');
+}
 
 /** The stack's backend address is server-only; browsers use the Vite origin. */
 export function localDevServer(
@@ -39,9 +57,22 @@ export function localDevServer(
         `^${route}(?:/|\\?|$)`,
         // Use the backend hostname for TLS SNI/certificate verification;
         // xfwd still records the browser's original host.
-        { target, ws: true, xfwd: true, changeOrigin: true },
+        proxyOptions(target),
       ])
     ),
+  };
+}
+
+function proxyOptions(target: string): ProxyOptions {
+  return {
+    target,
+    ws: true,
+    xfwd: true,
+    changeOrigin: true,
+    configure: (proxy) => {
+      proxy.on('proxyReq', dropOwnOrigin);
+      proxy.on('proxyReqWs', dropOwnOrigin);
+    },
   };
 }
 

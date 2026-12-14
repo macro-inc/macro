@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { featureFlagsLine, localDevServer } from './local-dev-server';
+import { dropOwnOrigin, featureFlagsLine, localDevServer } from './local-dev-server';
 
 describe('localDevServer', () => {
   it('lets browser HMR infer the page origin and leaves hosted dev unproxied', () => {
@@ -50,7 +50,7 @@ describe('localDevServer', () => {
       ).toBe(false);
     }
     for (const options of Object.values(config.proxy ?? {})) {
-      expect(options).toEqual({
+      expect(options).toMatchObject({
         target,
         ws: true,
         xfwd: true,
@@ -69,6 +69,30 @@ describe('localDevServer', () => {
           MACRO_LOCAL_BACKEND_ROUTES: routes,
         })
       ).toThrow(/MACRO_LOCAL_BACKEND_ROUTES/);
+    }
+  });
+});
+
+describe('dropOwnOrigin', () => {
+  const forwarded = (origin: string | undefined, host: string) => {
+    const headers = new Map<string, string>(origin ? [['origin', origin]] : []);
+    dropOwnOrigin(
+      { removeHeader: (name: string) => headers.delete(name) },
+      { headers: { origin, host } }
+    );
+    return headers.get('origin');
+  };
+
+  it("drops the page's own origin, which the stack would not know", () => {
+    expect(
+      forwarded('https://dev-box.tail1.ts.net:3000', 'Dev-Box.tail1.ts.net:3000')
+    ).toBeUndefined();
+    expect(forwarded('http://localhost:20110', 'localhost:20110')).toBeUndefined();
+  });
+
+  it("keeps another page's origin so the stack still refuses it", () => {
+    for (const origin of ['https://evil.example', 'null', 'https://dev-box.tail1.ts.net:4000']) {
+      expect(forwarded(origin, 'dev-box.tail1.ts.net:3000'), origin).toBe(origin);
     }
   });
 });

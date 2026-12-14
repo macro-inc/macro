@@ -19150,6 +19150,7 @@ dependencies = [
  "macro_auth",
  "macro_authorization_core",
  "macro_authorization_outbound",
+ "macro_cors",
  "macro_env_var",
  "macro_tower_layers",
  "macro_user_id",

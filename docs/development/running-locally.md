@@ -824,7 +824,9 @@ An SSH forward to the HTTP Vite port still works for localhost-only access:
 The launcher sets `VITE_LOCAL_BACKEND_ORIGIN=same-origin` and supplies Vite's
 server-only `MACRO_LOCAL_BACKEND_PROXY` and `MACRO_LOCAL_BACKEND_ROUTES` from the
 selected instance and backend inventory. The proxy preserves paths, query
-strings, cookies, streaming responses and WebSocket upgrades. AI-editing and
+strings, cookies, streaming responses and WebSocket upgrades. It drops the
+page's own `Origin`, which the stack would refuse on a cookie socket since it
+sees the proxy target as its host; another page's `Origin` passes through. AI-editing and
 enabled browser telemetry also use same-origin paths. Bare `bun run dev` without
 these variables still uses hosted services; `TAURI_DEV_HOST` remains an explicit
 native HMR override. Keep local dev stacks private: same-origin routing does not

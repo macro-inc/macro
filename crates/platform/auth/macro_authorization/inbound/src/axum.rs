@@ -11,6 +11,7 @@ mod policy;
 mod program;
 mod program_json;
 mod route_guard;
+mod socket_origin;
 mod user;
 mod user_api_key;
 

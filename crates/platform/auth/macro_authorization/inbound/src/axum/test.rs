@@ -3413,3 +3413,116 @@ async fn require_internal_lets_internal_callers_through_with_either_key_header()
         .repeat(4)
     );
 }
+
+fn socket_request(path: &str) -> ::axum::http::request::Builder {
+    request(path)
+        .header("sec-websocket-version", "13")
+        .header("upgrade", "websocket")
+        .header("connection", "Upgrade")
+}
+
+#[tokio::test]
+async fn cookie_socket_handshakes_from_foreign_origins_are_forbidden() {
+    let (router, service) = test_router();
+
+    for path in ["/required", "/optional"] {
+        for origin in [
+            "https://location.macro.com",
+            "https://email-attachments.macro.com",
+            "https://evil.example",
+            "null",
+        ] {
+            let request = empty_body(
+                socket_request(path)
+                    .header("origin", origin)
+                    .header("cookie", format!("{ACCESS_TOKEN_COOKIE}=cookie")),
+            );
+            let (status, body) = send(&router, request).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{path} {origin}");
+            assert_eq!(body, json!({ "message": "forbidden" }));
+        }
+
+        // HTTP/2 extended CONNECT carries no Upgrade header.
+        let request = empty_body(
+            request(path)
+                .header("sec-websocket-version", "13")
+                .header("origin", "https://evil.example")
+                .header("cookie", format!("{ACCESS_TOKEN_COOKIE}=cookie")),
+        );
+        let (status, _) = send(&router, request).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path} h2");
+    }
+
+    assert!(service.calls().is_empty());
+}
+
+#[tokio::test]
+async fn cookie_socket_handshakes_from_macro_pages_and_non_browsers_are_served() {
+    let (router, service) = test_router();
+    let cookie = format!("{ACCESS_TOKEN_COOKIE}=cookie");
+
+    let requests = [
+        socket_request("/required").header("origin", "https://macro.com"),
+        socket_request("/required").header("origin", "https://dev.macro.com"),
+        socket_request("/required").header("origin", "http://localhost:3000"),
+        socket_request("/required").header("origin", "tauri://localhost"),
+        socket_request("/required").header("origin", "http://tauri.localhost"),
+        socket_request("/required").header("origin", "https://tauri.localhost"),
+        socket_request("/required")
+            .header("host", "stack.example")
+            .header("origin", "https://stack.example"),
+        socket_request("/required"),
+    ];
+    let count = requests.len();
+    for request in requests {
+        let (status, body) = send(&router, empty_body(request.header("cookie", &cookie))).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["macro_user_id"], COOKIE_USER_ID);
+    }
+
+    assert_eq!(
+        service.calls(),
+        vec![AuthorizationCall::Jwt("cookie".to_string()); count]
+    );
+}
+
+#[tokio::test]
+async fn explicit_tokens_and_plain_requests_skip_the_socket_origin_check() {
+    let (router, service) = test_router();
+
+    let requests = [
+        // A page holding the token gains nothing from the socket.
+        (
+            socket_request("/required?macro-api-token=query")
+                .header("origin", "https://evil.example"),
+            QUERY_USER_ID,
+        ),
+        (
+            socket_request("/required")
+                .header("origin", "https://evil.example")
+                .header("authorization", "Bearer bearer"),
+            BEARER_USER_ID,
+        ),
+        // An ordinary request is CORS's to answer, not this check's.
+        (
+            request("/required")
+                .header("origin", "https://evil.example")
+                .header("cookie", format!("{ACCESS_TOKEN_COOKIE}=cookie")),
+            COOKIE_USER_ID,
+        ),
+    ];
+    for (request, user_id) in requests {
+        let (status, body) = send(&router, empty_body(request)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["macro_user_id"], user_id);
+    }
+
+    assert_eq!(
+        service.calls(),
+        [
+            AuthorizationCall::Jwt("query".to_string()),
+            AuthorizationCall::Jwt("bearer".to_string()),
+            AuthorizationCall::Jwt("cookie".to_string()),
+        ]
+    );
+}

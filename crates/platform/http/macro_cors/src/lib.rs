@@ -4,8 +4,8 @@ mod test;
 use std::{borrow::Cow, time::Duration};
 
 use axum::http::{
-    HeaderName, HeaderValue, Method,
-    header::{AUTHORIZATION, CONTENT_TYPE, RETRY_AFTER},
+    HeaderMap, HeaderName, HeaderValue, Method, Uri,
+    header::{AUTHORIZATION, CONTENT_TYPE, HOST, RETRY_AFTER},
 };
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
@@ -62,8 +62,8 @@ pub fn is_allowed_origin(origin: &str) -> bool {
         return true;
     }
 
-    // Allow all preview endpoints `https://*preview.macro.com`
-    if origin.ends_with("preview.macro.com") && origin.starts_with("https://") {
+    // Allow all preview endpoints `https://*.preview.macro.com`
+    if origin.ends_with(".preview.macro.com") && origin.starts_with("https://") {
         return true;
     }
 
@@ -78,6 +78,51 @@ pub fn is_allowed_origin(origin: &str) -> bool {
     }
 
     false
+}
+
+/// The origins of Macro's own webviews: iOS, macOS and Linux
+/// (`tauri://localhost`), macOS on CEF (`http://tauri.localhost`), and
+/// Android and Windows, which serve the app over https.
+pub const NATIVE_APP_ORIGINS: [&str; 3] = [
+    "tauri://localhost",
+    "http://tauri.localhost",
+    "https://tauri.localhost",
+];
+
+/// Whether `origin` is one of Macro's own pages: a web origin
+/// [`is_allowed_origin`] accepts, or one of its native webviews.
+pub fn is_app_origin(origin: &str) -> bool {
+    is_allowed_origin(origin) || NATIVE_APP_ORIGINS.contains(&origin)
+}
+
+/// Whether `origin` names the host this request was sent to: a page the same
+/// host served, such as a local stack's proxy or a tunnel to it. Plain http
+/// counts only on a loopback host: elsewhere a network attacker could serve
+/// that page and the browser would treat it as same-site.
+pub fn is_same_host_origin(origin: &str, headers: &HeaderMap, uri: &Uri) -> bool {
+    let authority = origin.strip_prefix("https://").or_else(|| {
+        origin
+            .strip_prefix("http://")
+            .filter(|authority| is_loopback_authority(authority))
+    });
+    // HTTP/2 carries the host in the request's authority, not a Host header.
+    let host = headers
+        .get(HOST)
+        .and_then(|host| host.to_str().ok())
+        .or_else(|| uri.authority().map(|authority| authority.as_str()));
+    authority
+        .zip(host)
+        .is_some_and(|(origin, host)| origin.eq_ignore_ascii_case(host))
+}
+
+/// `localhost`, `*.localhost`, `127.0.0.1` or `[::1]`, with or without a port.
+fn is_loopback_authority(authority: &str) -> bool {
+    let host = match authority.strip_prefix('[') {
+        Some(ipv6) => ipv6.split(']').next().unwrap_or_default(),
+        None => authority.split(':').next().unwrap_or_default(),
+    };
+    let host = host.to_ascii_lowercase();
+    host == "localhost" || host.ends_with(".localhost") || host == "127.0.0.1" || host == "::1"
 }
 
 /// Generates the Cors layer with additional headers which can be used in the `ServiceBuilder::layer` method.

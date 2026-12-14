@@ -41,15 +41,6 @@ fn removal(mut cookie: Cookie<'static>) -> Cookie<'static> {
     cookie
 }
 
-/// The origins of Macro's own webviews, which the native HTTP plugin sends as
-/// `Origin`: iOS and macOS (WKWebView), macOS on CEF, and Android and Windows,
-/// which serve the app over https.
-const NATIVE_APP_ORIGINS: [&str; 3] = [
-    "tauri://localhost",
-    "http://tauri.localhost",
-    "https://tauri.localhost",
-];
-
 /// A browser request from a page that may not call this service: cross-site
 /// forgery. Without this, any site could sign a visitor out with a form post,
 /// since signing out needs no valid access token. Browsers send `Origin` on
@@ -66,21 +57,7 @@ fn forged_origin(headers: &HeaderMap, uri: &Uri) -> bool {
     let Ok(origin) = origin.to_str() else {
         return true;
     };
-    if macro_cors::is_allowed_origin(origin) || NATIVE_APP_ORIGINS.contains(&origin) {
-        return false;
-    }
-    let authority = origin
-        .strip_prefix("https://")
-        .or_else(|| origin.strip_prefix("http://"));
-    // HTTP/2 carries the host in the request's authority, not a Host header.
-    let host = headers
-        .get(header::HOST)
-        .and_then(|host| host.to_str().ok())
-        .or_else(|| uri.authority().map(|authority| authority.as_str()));
-    let same_host = authority
-        .zip(host)
-        .is_some_and(|(origin, host)| origin.eq_ignore_ascii_case(host));
-    !same_host
+    !macro_cors::is_app_origin(origin) && !macro_cors::is_same_host_origin(origin, headers, uri)
 }
 
 /// Signs this device out and tries to end the user's single sign-on sessions.

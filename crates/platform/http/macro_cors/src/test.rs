@@ -95,3 +95,114 @@ async fn browsers_can_read_how_long_a_rate_limit_asks_to_wait() {
         "{exposed}"
     );
 }
+
+#[test]
+fn app_origins_are_the_web_origins_and_every_native_webview() {
+    for origin in [
+        "https://macro.com",
+        "https://dev.macro.com",
+        "http://localhost:3000",
+        "tauri://localhost",
+        "http://tauri.localhost",
+        "https://tauri.localhost",
+    ] {
+        assert!(is_app_origin(origin), "{origin}");
+    }
+    for origin in [
+        "https://location.macro.com",
+        "https://email-attachments.macro.com",
+        "https://evil.example",
+        "null",
+        "https://tauri.localhost.evil.example",
+    ] {
+        assert!(!is_app_origin(origin), "{origin}");
+    }
+}
+
+#[test]
+fn same_host_origin_matches_the_host_header_or_the_http2_authority() {
+    let mut headers = HeaderMap::new();
+    headers.insert(HOST, HeaderValue::from_static("stack.example:8443"));
+    let uri = Uri::from_static("/ws");
+    assert!(is_same_host_origin(
+        "https://stack.example:8443",
+        &headers,
+        &uri
+    ));
+    assert!(is_same_host_origin(
+        "https://STACK.example:8443",
+        &headers,
+        &uri
+    ));
+    // A plain-http page there could be any network attacker's.
+    assert!(!is_same_host_origin(
+        "http://stack.example:8443",
+        &headers,
+        &uri
+    ));
+    assert!(!is_same_host_origin(
+        "https://stack.example",
+        &headers,
+        &uri
+    ));
+    assert!(!is_same_host_origin(
+        "https://other.example:8443",
+        &headers,
+        &uri
+    ));
+    assert!(!is_same_host_origin("null", &headers, &uri));
+
+    let http2 = Uri::from_static("https://stack.example/ws");
+    assert!(is_same_host_origin(
+        "https://stack.example",
+        &HeaderMap::new(),
+        &http2
+    ));
+    assert!(!is_same_host_origin(
+        "https://stack.example",
+        &HeaderMap::new(),
+        &uri
+    ));
+}
+
+#[test]
+fn plain_http_is_same_host_only_on_loopback() {
+    let uri = Uri::from_static("/ws");
+    for host in [
+        "localhost:8090",
+        "alice.localhost:8090",
+        "127.0.0.1:8090",
+        "[::1]:8090",
+    ] {
+        let mut headers = HeaderMap::new();
+        headers.insert(HOST, HeaderValue::from_str(host).unwrap());
+        assert!(
+            is_same_host_origin(&format!("http://{host}"), &headers, &uri),
+            "{host}"
+        );
+    }
+    for host in [
+        "connect.macro.com",
+        "localhost.evil.example:80",
+        "127.0.0.1.evil.example",
+    ] {
+        let mut headers = HeaderMap::new();
+        headers.insert(HOST, HeaderValue::from_str(host).unwrap());
+        assert!(
+            !is_same_host_origin(&format!("http://{host}"), &headers, &uri),
+            "{host}"
+        );
+    }
+}
+
+#[test]
+fn previews_need_their_own_label() {
+    assert!(is_allowed_origin("https://pr-1.preview.macro.com"));
+    for origin in [
+        "https://agentpreview.macro.com",
+        "https://x-preview.macro.com",
+        "http://pr-1.preview.macro.com",
+    ] {
+        assert!(!is_allowed_origin(origin), "{origin}");
+    }
+}
