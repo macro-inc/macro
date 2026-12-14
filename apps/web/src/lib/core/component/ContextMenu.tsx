@@ -379,9 +379,15 @@ function MenuContentList(props: ParentProps<{ flush?: boolean }>) {
   );
 }
 
-export const MENU_CONTENT_CLASS = `menu-surface flex flex-col justify-start items-start cursor-default select-none max-w-full max-h-[calc(100dvh-10rem)] overflow-clip z-modal menu-open-animation`;
+/**
+ * The menu's surface: a flex column whose list scrolls once the menu reaches
+ * its height cap, 20rem or the room the popper has when that is less. A
+ * caller's `max-h-*` in `class` replaces the cap.
+ */
+export const MENU_CONTENT_CLASS = `menu-surface flex flex-col justify-start items-start cursor-default select-none max-w-full max-h-[min(20rem,var(--kb-popper-content-available-height,100dvh))] overflow-clip z-modal menu-open-animation`;
 
 type MenuContentProps = ParentProps<{
+  /** Merged over the surface's classes: a `max-h-*` here replaces the 20rem cap. */
   class?: string;
   /** Reuse the surface with click-menu dismissal and focus behavior. */
   contentComponent?: typeof ContextMenu.Content;

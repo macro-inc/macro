@@ -746,7 +746,7 @@ test.describe('a column moved in a sideways-scrolled list', () => {
     // Alt+Right on Due date's header moves it after Project.
     await page
       .getByRole('columnheader', { name: 'Due date', exact: true })
-      .getByRole('button')
+      .getByRole('button', { name: 'Due date', exact: true })
       .press('Alt+ArrowRight');
 
     // Due date starts where it was, a Project's width to the left, and
@@ -767,7 +767,7 @@ test.describe('a column moved in a sideways-scrolled list', () => {
     // its column.
     await page
       .getByRole('columnheader', { name: 'Due date', exact: true })
-      .getByRole('button')
+      .getByRole('button', { name: 'Due date', exact: true })
       .press('Alt+ArrowLeft');
     await columnGlidesEnd(page);
     const after = await columnEdges(page, 'task-3');
@@ -788,7 +788,7 @@ test.describe('a column moved in a sideways-scrolled list', () => {
 
     await page
       .getByRole('columnheader', { name: 'Due date', exact: true })
-      .getByRole('button')
+      .getByRole('button', { name: 'Due date', exact: true })
       .press('Alt+ArrowRight');
 
     await expect

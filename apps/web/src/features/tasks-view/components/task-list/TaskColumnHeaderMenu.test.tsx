@@ -1,4 +1,5 @@
 import type { ColumnLayout } from '@app/components/list/columns/column-layout';
+import { ListColumnHeader } from '@app/components/list/ListColumnHeader';
 import type { PropertyDefinitionDomain } from '@property/types';
 import {
   fireEvent,
@@ -7,7 +8,7 @@ import {
   waitFor,
   within,
 } from '@solidjs/testing-library';
-import { createSignal, For } from 'solid-js';
+import { createSignal, For, type JSX } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { isTaskListColumn } from '../../core/task-columns';
@@ -54,7 +55,15 @@ afterEach(() => {
  * A header row of a real column controller, in the menu. The title and Due
  * date can sort; the sort is a signal here.
  */
-function mountHeader(stored?: ColumnLayout, disabled = false) {
+function mountHeader(
+  stored?: ColumnLayout,
+  disabled = false,
+  cell: (column: { id: string; label: string }) => JSX.Element = (column) => (
+    <span role="columnheader" data-column={column.id}>
+      <button type="button">{column.label}</button>
+    </span>
+  )
+) {
   const [sort, setSort] = createSignal<{
     column: string;
     direction: TaskColumnSortDirection;
@@ -98,13 +107,7 @@ function mountHeader(stored?: ColumnLayout, disabled = false) {
             <span role="columnheader" data-column="content">
               <button type="button">Task</button>
             </span>
-            <For each={shown()}>
-              {(column) => (
-                <span role="columnheader" data-column={column.id}>
-                  <button type="button">{column.label}</button>
-                </span>
-              )}
-            </For>
+            <For each={shown()}>{cell}</For>
           </div>
         </div>
       </TaskColumnHeaderMenu>
@@ -260,6 +263,31 @@ it('opens on Shift+F10 and the menu key from a focused header, and gives the foc
   await waitFor(() =>
     expect(document.activeElement).toBe(header.header('Task'))
   );
+});
+
+it('opens from the header menu button, with no sort, and marks the cell while open', async () => {
+  const sortClick = vi.fn();
+  const header = mountHeader(undefined, false, (column) => (
+    <ListColumnHeader
+      label={column.label}
+      area={column.id}
+      column={column.id}
+      menu
+      onClick={sortClick}
+    />
+  ));
+  const cell = header.view.getByRole('columnheader', { name: 'Due date' });
+  fireEvent.click(
+    within(cell).getByRole('button', { name: 'Due date options' })
+  );
+  await screen.findByRole('menu');
+  expect(header.item('Hide column')).not.toBeNull();
+  expect(sortClick).not.toHaveBeenCalled();
+  expect(cell.hasAttribute('data-menu-open')).toBe(true);
+
+  fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  expect(cell.hasAttribute('data-menu-open')).toBe(false);
 });
 
 it('opens no menu while disabled', () => {

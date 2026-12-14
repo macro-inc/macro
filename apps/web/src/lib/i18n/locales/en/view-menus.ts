@@ -97,6 +97,7 @@ export default {
   columns: 'Columns',
   resetColumns: 'Reset to default',
   resizeColumn: 'Resize {{label}}',
+  columnMenu: '{{label}} options',
   sortAscending: 'Sort ascending',
   sortDescending: 'Sort descending',
   hideColumn: 'Hide column',

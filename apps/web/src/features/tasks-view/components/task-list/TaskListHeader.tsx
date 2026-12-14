@@ -153,6 +153,9 @@ export function TaskListHeader(props: {
   const chosenColumns = view.columns;
   let row: HTMLDivElement | undefined;
 
+  // The header menu opens from a button where the list has a menu at all.
+  const menuButton = () => chosenColumns.enabled() && !isTouchDevice();
+
   const widthsOnScreen = () =>
     row ? taskColumnTrackWidths(row, props.columns) : {};
   // The layout's width. An unmodified list draws its columns from CSS, and a
@@ -360,6 +363,7 @@ export function TaskListHeader(props: {
             column={TASK_TITLE_COLUMN.id}
             sortId="title"
             resize={chosenColumns.enabled() ? titleHandle : undefined}
+            menu={menuButton()}
           />
           {/* Keyed by id: a moved column keeps its header, so it can glide. */}
           <Key each={props.columns} by={(column) => column.id}>
@@ -402,6 +406,7 @@ export function TaskListHeader(props: {
                   iconOnly={header().iconOnly}
                   onWidthChange={onWidthChange()}
                   resize={resize()}
+                  menu={menuButton() && !header().iconOnly}
                   drag={drag}
                 />
               );

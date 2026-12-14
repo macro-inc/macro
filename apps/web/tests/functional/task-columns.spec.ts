@@ -528,6 +528,7 @@ test("a column header's right-click menu sorts, hides, moves and adds columns, a
   // back to it.
   const updated = header(page, 'Updated').getByRole('button', {
     name: 'Updated',
+    exact: true,
   });
   await updated.focus();
   await page.keyboard.press('Shift+F10');

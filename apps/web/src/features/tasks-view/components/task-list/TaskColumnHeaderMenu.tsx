@@ -1,14 +1,18 @@
 import { t } from '@app/lib/i18n';
 import {
   ContextMenuContent,
+  MENU_ITEM_CLASS,
   MenuItem,
   MenuSeparator,
   SubTrigger,
 } from '@core/component/ContextMenu';
 import ArrowLeftIcon from '@icon/system/regular/arrow-left.svg';
 import ArrowRightIcon from '@icon/system/regular/arrow-right.svg';
+import CheckIcon from '@icon/system/regular/check.svg';
 import AddColumnIcon from '@icon/system/regular/columns-plus-right.svg';
 import HideIcon from '@icon/system/regular/eye-slash.svg';
+import SortAscendingIcon from '@icon/system/regular/sort-ascending.svg';
+import SortDescendingIcon from '@icon/system/regular/sort-descending.svg';
 import { ContextMenu } from '@kobalte/core/context-menu';
 import {
   type Accessor,
@@ -19,8 +23,10 @@ import {
   type ParentProps,
   Show,
 } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import type { TaskListColumn } from '../../core/task-columns';
 import type { TaskColumns } from '../../primitives/create-task-columns';
+import { taskColumnIcon } from './task-column-icons';
 
 export type TaskColumnSortDirection = 'asc' | 'desc';
 
@@ -30,6 +36,31 @@ export type TaskColumnSort = {
   direction: Accessor<TaskColumnSortDirection | undefined>;
   setDirection: (direction: TaskColumnSortDirection) => void;
 };
+
+/** A sort direction of the header menu; the chosen one shows a check. */
+function SortDirectionItem(props: {
+  value: TaskColumnSortDirection;
+  text: string;
+}) {
+  return (
+    <ContextMenu.RadioItem
+      class={MENU_ITEM_CLASS}
+      value={props.value}
+      closeOnSelect
+    >
+      <Dynamic
+        component={
+          props.value === 'asc' ? SortAscendingIcon : SortDescendingIcon
+        }
+        class="size-4 shrink-0 text-ink-muted"
+      />
+      <span class="flex-1 truncate pr-[2em]">{props.text}</span>
+      <ContextMenu.ItemIndicator>
+        <CheckIcon class="size-3.5 text-accent" />
+      </ContextMenu.ItemIndicator>
+    </ContextMenu.RadioItem>
+  );
+}
 
 /** The checkbox and the title: the header cells that never move or hide. */
 const FIXED_COLUMNS: ReadonlySet<string> = new Set(['indicator', 'content']);
@@ -112,19 +143,33 @@ export function TaskColumnHeaderMenu(
     cell?.querySelector<HTMLElement>(HEADER_CONTROL)?.focus();
   };
 
+  // The header cell the open menu belongs to carries `data-menu-open`, which
+  // keeps its menu button shown.
+  let menuCell: Element | undefined;
+  const markOpenCell = (open: boolean) => {
+    if (open) menuCell?.setAttribute('data-menu-open', '');
+    else {
+      menuCell?.removeAttribute('data-menu-open');
+      menuCell = undefined;
+    }
+  };
+
   return (
-    <ContextMenu>
+    <ContextMenu onOpenChange={markOpenCell}>
       <ContextMenu.Trigger as="div" class="contents" disabled={props.disabled}>
         <div
           class="contents"
           onContextMenu={(event) => {
-            const column =
+            const cell =
               event.target instanceof Element
-                ? event.target.closest(HEADER_CELL)?.getAttribute('data-column')
-                : undefined;
+                ? event.target.closest(HEADER_CELL)
+                : null;
+            const column = cell?.getAttribute('data-column');
             // Between two cells the browser's own menu opens.
-            if (column) setTarget(column);
-            else event.stopPropagation();
+            if (cell && column) {
+              setTarget(column);
+              menuCell = cell;
+            } else event.stopPropagation();
           }}
           onKeyDown={(event) => {
             const control = event.target;
@@ -161,26 +206,24 @@ export function TaskColumnHeaderMenu(
             {(columnSort) => (
               <>
                 {/* Kobalte radio items only work inside a RadioGroup. The
-                    radio takes the icon's place, so the labels line up. */}
+                    chosen direction ends in a check, as in the view's
+                    dropdowns. */}
+                {/* The menu's list is items-start: a group is as wide as its
+                    items unless it says w-full. */}
                 <ContextMenu.RadioGroup
+                  class="w-full"
                   value={columnSort().direction() ?? ''}
                   onChange={(direction) => {
                     if (direction === 'asc' || direction === 'desc')
                       columnSort().setDirection(direction);
                   }}
                 >
-                  <MenuItem
-                    selectorType="radio"
-                    closeOnSelect
+                  <SortDirectionItem
                     value="asc"
-                    groupValue={columnSort().direction() ?? ''}
                     text={t('viewMenus.sortAscending')}
                   />
-                  <MenuItem
-                    selectorType="radio"
-                    closeOnSelect
+                  <SortDirectionItem
                     value="desc"
-                    groupValue={columnSort().direction() ?? ''}
                     text={t('viewMenus.sortDescending')}
                   />
                 </ContextMenu.RadioGroup>
@@ -224,6 +267,8 @@ export function TaskColumnHeaderMenu(
               <For each={hidden()}>
                 {(column) => (
                   <MenuItem
+                    icon={taskColumnIcon(column)}
+                    iconClass="text-ink-muted"
                     text={column.label}
                     onClick={() => addColumn(column.id)}
                   />

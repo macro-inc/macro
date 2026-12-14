@@ -1,7 +1,8 @@
 import { t } from '@app/lib/i18n';
 import ArrowDownIcon from '@icon/system/regular/arrow-down.svg';
+import DotsIcon from '@icon/system/regular/dots-three.svg';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
-import { cn, Tooltip } from '@ui';
+import { cn, RowActionFade, Tooltip } from '@ui';
 import { type JSX, Match, Show, Switch } from 'solid-js';
 import {
   type ColumnResizeOptions,
@@ -71,6 +72,51 @@ export function ListColumnResizeHandle(
 }
 
 /**
+ * The button at a header cell's end that opens the cell's menu. It is
+ * always laid over the cell's end, with a fade from the cell's surface, so a
+ * cell too narrow for it loses the end of its label under the fade and not
+ * its room. It shows on hover and on focus within the cell.
+ */
+function ListColumnMenuButton(props: { label: string }) {
+  return (
+    <button
+      type="button"
+      aria-label={t('viewMenus.columnMenu', { label: props.label })}
+      aria-haspopup="menu"
+      data-blocks-navigation
+      class="absolute inset-y-0 right-2 z-1 isolate flex items-center rounded-r-md pl-5 pr-0.5 text-ink-extra-muted opacity-0 outline-none transition-opacity duration-120 ease-out hover:text-ink focus-visible:opacity-100 group-hover/header:opacity-100 group-focus-within/header:opacity-100 group-data-[menu-open]/header:opacity-100 motion-reduce:transition-none"
+      // Native listeners, as on the resize handle: the press is no sort click
+      // and no header drag.
+      on:mousedown={(event) => {
+        event.stopPropagation();
+        event.preventDefault();
+      }}
+      on:click={(event) => {
+        event.stopPropagation();
+        const cell = event.currentTarget.closest('[role="columnheader"]');
+        const box = cell?.getBoundingClientRect();
+        if (!cell || !box) return;
+        cell.dispatchEvent(
+          new MouseEvent('contextmenu', {
+            bubbles: true,
+            cancelable: true,
+            clientX: box.right,
+            clientY: box.bottom,
+          })
+        );
+      }}
+    >
+      <RowActionFade
+        surface="var(--color-panel)"
+        overlay="transparent"
+        class="rounded-r-md"
+      />
+      <DotsIcon class="size-4" />
+    </button>
+  );
+}
+
+/**
  * A header that a person moves to a new place in its row: by a drag, or with
  * the keyboard while the focus is inside it.
  */
@@ -98,6 +144,12 @@ export type ListColumnHeaderProps = {
   resize?: ListColumnResize;
   /** Lets a person move the header's column. */
   drag?: ListColumnDrag;
+  /**
+   * Shows a menu button at the cell's end while the pointer or focus is on
+   * the cell. It opens the cell's context menu, so the menu's list must
+   * listen for `contextmenu` on the cell.
+   */
+  menu?: boolean;
   onClick?: () => void;
   active?: boolean;
   reversed?: boolean;
@@ -162,7 +214,8 @@ export function ListColumnHeader(props: ListColumnHeaderProps) {
         props.narrowIcon &&
           props.align !== 'end' &&
           '@max-[840px]/u-list:justify-center',
-        props.resize ? 'relative self-stretch ps-2' : 'ms-2',
+        'group/header',
+        props.resize || props.menu ? 'relative self-stretch ps-2' : 'ms-2',
         props.drag?.dragging && 'opacity-40',
         props.class
       )}
@@ -204,6 +257,9 @@ export function ListColumnHeader(props: ListColumnHeaderProps) {
           <span class="truncate">{label()}</span>
         </Match>
       </Switch>
+      <Show when={props.menu}>
+        <ListColumnMenuButton label={props.label} />
+      </Show>
       <Show when={props.resize}>
         {(resize) => (
           <ListColumnResizeHandle label={props.label} {...resize()} />
