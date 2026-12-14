@@ -29,7 +29,7 @@ Object.defineProperty(window, 'matchMedia', {
 });
 
 // Imported after matchMedia is installed: isTouchDevice reads it at load.
-const { ListViewMenu } = await import('./ListViewMenu');
+const { ListViewMenu, SelectionRow } = await import('./ListViewMenu');
 
 /** isTouchDevice reads the pointer again on a resize. */
 function setTouchDevice(touch: boolean) {
@@ -165,7 +165,10 @@ function pillsIn(container: ReturnType<typeof within>) {
     .map((pill) => [pill.textContent, pill.getAttribute('aria-pressed')]);
 }
 
-/** Mounts the open menu with a Columns section over a real column list. */
+/**
+ * Mounts the open menu with List options over a real column list, and opens
+ * the columns menu from its Display row.
+ */
 function setupColumns(initial: ListViewColumnItem<string>[] = COLUMNS) {
   const [items, setItems] = createSignal(initial);
   render(() => (
@@ -185,7 +188,21 @@ function setupColumns(initial: ListViewColumnItem<string>[] = COLUMNS) {
     />
   ));
   const panel = within(screen.getByRole('dialog'));
-  return { panel, columns: () => pillsIn(panel) };
+  fireEvent.keyDown(panel.getByRole('button', { name: 'Display' }), {
+    key: 'ArrowDown',
+  });
+  const menu = within(screen.getByRole('menu'));
+  /** Each row of the columns menu in order: its label and whether it's checked. */
+  const columns = () =>
+    menu
+      .queryAllByRole('menuitemcheckbox')
+      .map((row) => [row.textContent, row.getAttribute('aria-checked')]);
+  return { panel, menu, columns };
+}
+
+/** Chooses a row of an open menu with the pointer: a menu item acts on pointerup. */
+function select(row: HTMLElement) {
+  fireEvent(row, new MouseEvent('pointerup', { button: 0, bubbles: true }));
 }
 
 it('changes the layout from its tabs', () => {
@@ -203,12 +220,12 @@ it('changes the layout from its tabs', () => {
 it('changes the grouping and the sort from their selects', async () => {
   const { group, sort, panel } = setup();
 
-  await choose('Group by', 'Status');
+  await choose('Grouping', 'Status');
   await choose('Sort', 'Created');
 
   expect(group()).toBe('status');
   expect(sort()).toBe('created');
-  expect(panel.getByRole('button', { name: /Group by/ }).textContent).toContain(
+  expect(panel.getByRole('button', { name: /Grouping/ }).textContent).toContain(
     'Status'
   );
 });
@@ -237,7 +254,7 @@ it('reports no change when its options are replaced and the chosen one stays', (
 
   expect(changes).toEqual([]);
   expect(
-    screen.getByRole('button', { name: /Group by/ }).textContent
+    screen.getByRole('button', { name: /Grouping/ }).textContent
   ).toContain('Status');
 });
 
@@ -296,14 +313,7 @@ it('reports a press on a switch and keeps focus on it', () => {
   expect(toggle.checked).toBe(false);
 });
 
-it('has no switch outside the columns unless the caller passes one', () => {
-  const { columns } = setupColumns();
-
-  expect(columns().map(([label]) => label)).not.toContain('Show subtasks');
-  expect(columns()).toHaveLength(COLUMNS.length);
-});
-
-it('lists the columns as pills in the order the caller gives', () => {
+it('lists the columns in a menu in the order the caller gives', () => {
   const { columns } = setupColumns();
 
   expect(columns()).toEqual([
@@ -314,34 +324,72 @@ it('lists the columns as pills in the order the caller gives', () => {
   ]);
 });
 
-it('toggles the column whose pill is pressed in place, and keeps focus on it', () => {
-  const { panel, columns } = setupColumns();
-  const assignee = panel.getByRole('button', { name: 'Assignee' });
-  const priority = panel.getByRole('button', { name: 'Priority' });
-  assignee.focus();
+it('lists built-in columns first and custom ones under their own heading', () => {
+  const { menu } = setupColumns([
+    { id: 'status', label: 'Status', shown: true },
+    { id: 'property:a', label: 'Effort', shown: false, custom: true },
+    { id: 'priority', label: 'Priority', shown: false },
+  ]);
+  const rowsOf = (group: string) =>
+    within(menu.getByRole('group', { name: group }))
+      .getAllByRole('menuitemcheckbox')
+      .map((row) => row.textContent);
 
-  fireEvent.click(assignee);
-  expect(document.activeElement).toBe(assignee);
-  priority.focus();
-  fireEvent.click(priority);
+  expect(rowsOf('Built-in')).toEqual(['Status', 'Priority']);
+  expect(rowsOf('Custom')).toEqual(['Effort']);
+});
+
+it('has no Custom group without custom columns', () => {
+  const { menu } = setupColumns();
+
+  expect(menu.getByRole('group', { name: 'Built-in' })).toBeTruthy();
+  expect(menu.queryByRole('group', { name: 'Custom' })).toBeNull();
+});
+
+it('toggles a column in place and stays open on the same row', () => {
+  const { menu, columns } = setupColumns();
+  const priority = menu.getByRole('menuitemcheckbox', { name: 'Priority' });
+
+  select(priority);
 
   expect(columns()).toEqual([
     ['Status', 'true'],
     ['Priority', 'true'],
-    ['Assignee', 'false'],
+    ['Assignee', 'true'],
     ['Due date', 'false'],
   ]);
-  expect(document.activeElement).toBe(priority);
+  // The groups are built again on every toggle; the chosen row is the same
+  // element, so its highlight and focus stay.
+  expect(priority.isConnected).toBe(true);
+  expect(screen.getByRole('menu')).toBeTruthy();
 });
 
-it('enables Reset only while the columns are modified', () => {
-  const { panel, columns } = setupColumns();
-  const reset = panel.getByRole('button', { name: 'Reset to default' });
-  expect(reset).toHaveProperty('disabled', true);
+it('filters the columns by the search text', () => {
+  const { menu, columns } = setupColumns([
+    ...COLUMNS,
+    { id: 'property:a', label: 'Effort', shown: false, custom: true },
+  ]);
+  const search = menu.getByRole('textbox', { name: 'Search columns' });
 
-  fireEvent.click(panel.getByRole('button', { name: 'Priority' }));
-  expect(reset).toHaveProperty('disabled', false);
-  fireEvent.click(reset);
+  fireEvent.input(search, { target: { value: 'DU' } });
+  expect(columns()).toEqual([['Due date', 'false']]);
+  expect(menu.queryByRole('group', { name: 'Custom' })).toBeNull();
+
+  fireEvent.input(search, { target: { value: 'eff' } });
+  expect(columns()).toEqual([['Effort', 'false']]);
+
+  fireEvent.input(search, { target: { value: 'nothing like it' } });
+  expect(columns()).toEqual([]);
+});
+
+it('enables Reset only while the columns are modified, and Reset undoes a toggle', () => {
+  const { menu, columns } = setupColumns();
+  const reset = () => menu.getByRole('menuitem', { name: 'Reset to default' });
+  expect(reset().getAttribute('aria-disabled')).toBe('true');
+
+  select(menu.getByRole('menuitemcheckbox', { name: 'Priority' }));
+  expect(reset().getAttribute('aria-disabled')).not.toBe('true');
+  select(reset());
 
   expect(columns()).toEqual([
     ['Status', 'true'],
@@ -349,7 +397,80 @@ it('enables Reset only while the columns are modified', () => {
     ['Assignee', 'true'],
     ['Due date', 'false'],
   ]);
-  expect(reset).toHaveProperty('disabled', true);
+  expect(reset().getAttribute('aria-disabled')).toBe('true');
+});
+
+it('shows Reset layout only while the layout is modified', () => {
+  const { panel, menu } = setupColumns();
+  // The open columns menu is modal and hides the Display menu from the
+  // accessibility tree; the row is still there to read.
+  const resetLayout = () =>
+    panel.queryByRole('button', { name: 'Reset layout', hidden: true });
+  expect(resetLayout()).toBeNull();
+
+  select(menu.getByRole('menuitemcheckbox', { name: 'Priority' }));
+  fireEvent.click(
+    panel.getByRole('button', { name: 'Reset layout', hidden: true })
+  );
+
+  expect(resetLayout()).toBeNull();
+  expect(
+    menu
+      .getByRole('menuitemcheckbox', { name: 'Priority' })
+      .getAttribute('aria-checked')
+  ).toBe('false');
+});
+
+it("draws the caller's List options rows before Display", () => {
+  render(() => (
+    <ListViewMenu
+      open
+      listProperties={<span>Subtask depth</span>}
+      columns={{
+        items: COLUMNS,
+        modified: false,
+        onToggle: () => {},
+        onReset: () => {},
+      }}
+    />
+  ));
+  const panel = within(screen.getByRole('dialog'));
+
+  expect(
+    follows(
+      panel.getByRole('button', { name: 'Display' }),
+      panel.getByText('Subtask depth')
+    )
+  ).toBe(true);
+});
+
+it('keeps the Display menu open when a List options select changes', async () => {
+  const [depth, setDepth] = createSignal<'1' | '2'>('1');
+  const openChanges: boolean[] = [];
+  render(() => (
+    <ListViewMenu
+      open
+      onOpenChange={(open) => openChanges.push(open)}
+      listProperties={
+        <SelectionRow
+          label="Subtask depth"
+          selection={{
+            value: depth(),
+            options: [
+              { id: '1', label: '1 level' },
+              { id: '2', label: '2 levels' },
+            ],
+            onChange: setDepth,
+          }}
+        />
+      }
+    />
+  ));
+
+  await choose('Subtask depth', '2 levels');
+
+  expect(depth()).toBe('2');
+  expect(openChanges).not.toContain(false);
 });
 
 describe('on a touch device', () => {

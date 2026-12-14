@@ -29,6 +29,7 @@ export {
   type ListViewMenuProps,
   type ListViewSelection,
   type ListViewSwitch,
+  SelectionRow,
 } from './ListViewMenu';
 export { MobileFilterDrawer } from './MobileFilterDrawer';
 export { SearchBar, type SearchBarProps } from './SearchBar';

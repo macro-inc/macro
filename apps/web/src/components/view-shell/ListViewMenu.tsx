@@ -2,6 +2,8 @@ import { t } from '@app/lib/i18n';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { deepEqual } from '@core/util/compareUtils';
+import CaretDownIcon from '@icon/system/regular/caret-down.svg';
+import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import DisplayIcon from '@icon/system/regular/sliders-horizontal.svg';
 import { Key } from '@solid-primitives/keyed';
 import {
@@ -9,15 +11,28 @@ import {
   ButtonGroup,
   type ButtonSize,
   cn,
+  Dropdown,
+  InlineCheckbox,
+  Layer,
   Popover,
   Select,
-  SelectFieldTrigger,
   Tabs,
   ToggleSwitch,
   TruncatedText,
 } from '@ui';
 import { ButtonGroupBoundary } from '@ui/components/ButtonGroup';
-import { createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
+import {
+  type Component,
+  children,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  type JSX,
+  onCleanup,
+  Show,
+} from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import type { ListControlOption } from './ListDropdowns';
 import { MobileFilterDrawer } from './MobileFilterDrawer';
 
@@ -37,6 +52,10 @@ export type ListViewColumnItem<TId extends string> = {
   id: TId;
   label: string;
   shown: boolean;
+  /** A custom property's column: it is listed after the built-in ones. */
+  custom?: boolean;
+  /** A neutral icon for the column, shown in the Display menu. */
+  icon?: Component<{ class?: string }>;
 };
 
 /** Which columns a list draws: the caller owns the layout and its default. */
@@ -73,6 +92,11 @@ export type ListViewMenuProps<
   /** On/off settings of the view, drawn below Sort. */
   switches?: readonly ListViewSwitch[];
   columns?: ListViewColumns<TColumn>;
+  /**
+   * More rows under List options, as cells of its grid, drawn before
+   * Display. Desktop only.
+   */
+  listProperties?: JSX.Element;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   /** Render the trigger as a segment of the surrounding `ButtonGroup`. */
@@ -123,13 +147,22 @@ function LayoutTabs<TId extends string>(props: {
 }
 
 /**
+ * The least width of a menu opened from a row of the Display menu, so none
+ * is narrower than its options need. The Grouping and columns menus are wider.
+ */
+const MENU_MIN_WIDTH = 'min-w-40';
+const WIDE_MENU_MIN_WIDTH = 'min-w-44';
+
+/**
  * A label and its select, as two cells of the surrounding grid. The select
  * fits its value and sits at the end of its row.
  */
-function SelectionRow<TId extends string>(props: {
+export function SelectionRow<TId extends string>(props: {
   label: string;
   selection: ListViewSelection<TId>;
   disabledReason?: string;
+  /** A wider minimum than `MENU_MIN_WIDTH`, such as the Grouping menu's. */
+  contentClass?: string;
 }) {
   const options = createStableOptions(() => props.selection.options);
   const selected = () =>
@@ -163,10 +196,7 @@ function SelectionRow<TId extends string>(props: {
       )}
     >
       <Select.Label class="text-sm text-ink-muted">{props.label}</Select.Label>
-      <Select.Trigger
-        as={SelectFieldTrigger}
-        class="w-auto max-w-full justify-self-end"
-      >
+      <Select.Trigger class="w-auto max-w-full justify-between gap-2 justify-self-end">
         {/* Select.Value draws nothing while no option is selected. */}
         <Show
           when={props.disabledReason}
@@ -189,7 +219,11 @@ function SelectionRow<TId extends string>(props: {
         </Show>
         <Select.Icon />
       </Select.Trigger>
-      <Select.Content class="max-w-80">
+      <Select.Content
+        // One level deeper than the Display menu behind it, to stand out.
+        depthOffset={1}
+        class={cn('max-w-80', MENU_MIN_WIDTH, props.contentClass)}
+      >
         <Select.Listbox />
       </Select.Content>
     </Select>
@@ -250,7 +284,7 @@ function SwitchRows(props: {
   );
 }
 
-/** One column as a pill: outlined while hidden, filled while shown. */
+/** One column as a pill of the touch sheet: outlined while hidden, filled while shown. */
 function ColumnPill(props: {
   label: string;
   shown: boolean;
@@ -274,56 +308,277 @@ function ColumnPill(props: {
   );
 }
 
-/** The columns as a wrapping set of pills, in the caller's order. */
-function ColumnPills<TId extends string>(props: {
-  columns: ListViewColumns<TId>;
+/** How long the search field waits between tries to take focus, in ms. */
+const SEARCH_FOCUS_RETRY_MS = 40;
+const SEARCH_FOCUS_TRIES = 5;
+
+/**
+ * The search field over the columns menu. It takes focus once the menu has
+ * opened, ArrowDown moves to the first row, and Escape clears typed text
+ * before it closes the menu.
+ */
+function ColumnsSearch(props: {
+  query: string;
+  onQuery: (query: string) => void;
+  ref: (input: HTMLInputElement) => void;
 }) {
+  // On the window, ahead of the menu's own Escape handling, while the field
+  // has focus.
+  const clearOnEscape = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || !props.query) return;
+    event.preventDefault();
+    event.stopPropagation();
+    props.onQuery('');
+  };
+  const stopClearing = () =>
+    window.removeEventListener('keydown', clearOnEscape, true);
+  onCleanup(stopClearing);
   return (
-    // Keyed by id: the caller builds new items on every toggle, and the
-    // pressed pill must stay the same element to keep keyboard focus.
-    <Key each={props.columns.items} by="id">
-      {(item) => (
-        <ColumnPill
-          label={item().label}
-          shown={item().shown}
-          onToggle={() => props.columns.onToggle(item().id)}
-        />
-      )}
-    </Key>
+    <div class="flex items-center gap-2 border-b border-edge-divider px-3 py-2">
+      <SearchIcon class="size-3.5 shrink-0 text-ink-muted" />
+      <input
+        ref={props.ref}
+        type="text"
+        value={props.query}
+        placeholder={t('viewMenus.searchColumns')}
+        aria-label={t('viewMenus.searchColumns')}
+        class="min-w-0 flex-1 bg-transparent text-sm caret-accent outline-none placeholder:text-ink-placeholder"
+        onInput={(event) => props.onQuery(event.currentTarget.value)}
+        onFocus={() => window.addEventListener('keydown', clearOnEscape, true)}
+        onBlur={stopClearing}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            event.stopPropagation();
+            event.currentTarget
+              .closest('[role="menu"]')
+              ?.querySelector<HTMLElement>('[role="menuitemcheckbox"]')
+              ?.focus();
+            return;
+          }
+          // Typed letters are text, not the menu's typeahead.
+          if (event.key !== 'Escape') event.stopPropagation();
+        }}
+      />
+    </div>
   );
 }
 
-function ColumnsSection<TId extends string>(props: {
+/**
+ * The Display row of List options: a label, and a trigger with the count of
+ * shown columns that opens a menu of checkbox items, built-in columns first
+ * and custom ones under their own heading. Choosing an item toggles its
+ * column and the menu stays open. A search field filters the list by label,
+ * and Reset sits in the footer.
+ */
+function ColumnsMenuRow<TId extends string>(props: {
   columns: ListViewColumns<TId>;
 }) {
-  const headingId = createUniqueId();
+  const shownCount = () =>
+    props.columns.items.filter((item) => item.shown).length;
+  const [query, setQuery] = createSignal('');
+  let searchInput: HTMLInputElement | undefined;
+
+  // Kobalte focuses the menu itself after it opens, and a focus made before
+  // this layer registers with the popover behind it reads as focus outside
+  // and closes both. Try again until the field holds the focus.
+  let focusTimer: ReturnType<typeof setTimeout> | undefined;
+  const stopFocusing = () => clearTimeout(focusTimer);
+  const focusSearchSoon = (triesLeft = SEARCH_FOCUS_TRIES) => {
+    stopFocusing();
+    focusTimer = setTimeout(() => {
+      searchInput?.focus();
+      if (document.activeElement !== searchInput && triesLeft > 1)
+        focusSearchSoon(triesLeft - 1);
+    }, SEARCH_FOCUS_RETRY_MS);
+  };
+  onCleanup(stopFocusing);
+
+  const matches = (label: string) =>
+    label.toLowerCase().includes(query().trim().toLowerCase());
+  const groups = () =>
+    [
+      { label: t('viewMenus.builtInColumns'), custom: false },
+      { label: t('viewMenus.customColumns'), custom: true },
+    ].flatMap((group) => {
+      const items = props.columns.items.filter(
+        (item) => !!item.custom === group.custom && matches(item.label)
+      );
+      return items.length > 0 ? [{ label: group.label, items }] : [];
+    });
+
   return (
     <>
-      <Popover.Section class="[contain:inline-size]">
-        <h3 id={headingId} class="text-sm text-ink-muted">
-          {t('viewMenus.columns')}
-        </h3>
-        <div
-          role="group"
-          aria-labelledby={headingId}
-          class="flex flex-wrap gap-1.5"
+      <span class="text-sm text-ink-muted">
+        {t('viewMenus.listPropertiesDisplay')}
+      </span>
+      <Dropdown
+        placement="bottom-end"
+        onOpenChange={(open) => {
+          if (open) return;
+          stopFocusing();
+          setQuery('');
+        }}
+      >
+        <Dropdown.Trigger
+          variant="secondary"
+          size="sm"
+          class="w-auto max-w-full justify-between gap-2 justify-self-end"
+          aria-label={t('viewMenus.listPropertiesDisplay')}
         >
-          <ColumnPills columns={props.columns} />
+          <span class="truncate">
+            {t('viewMenus.columnsShown', { count: shownCount() })}
+          </span>
+          <CaretDownIcon class="size-3 shrink-0 text-ink-extra-muted" />
+        </Dropdown.Trigger>
+        {/* One level deeper than the Display menu behind it, as its selects. */}
+        <Layer offset={1}>
+          <Dropdown.Content
+            class={cn('max-w-80', WIDE_MENU_MIN_WIDTH)}
+            onOpenAutoFocus={(event: Event) => {
+              event.preventDefault();
+              focusSearchSoon();
+            }}
+            onKeyDown={(event: KeyboardEvent) => {
+              // Up from the first row returns to the search field.
+              if (
+                event.key !== 'ArrowUp' ||
+                !(event.currentTarget instanceof HTMLElement)
+              )
+                return;
+              const first = event.currentTarget.querySelector(
+                '[role="menuitemcheckbox"]'
+              );
+              if (document.activeElement !== first) return;
+              event.preventDefault();
+              event.stopPropagation();
+              searchInput?.focus();
+            }}
+            header={
+              <ColumnsSearch
+                query={query()}
+                onQuery={setQuery}
+                ref={(input) => {
+                  searchInput = input;
+                }}
+              />
+            }
+            footer={
+              <Dropdown.Group>
+                <Dropdown.Item
+                  class="text-failure-ink data-highlighted:text-failure-ink"
+                  disabled={!props.columns.modified}
+                  closeOnSelect={false}
+                  onSelect={() => props.columns.onReset()}
+                >
+                  {t('viewMenus.resetColumns')}
+                </Dropdown.Item>
+              </Dropdown.Group>
+            }
+          >
+            <Show when={query().trim() && groups().length === 0}>
+              <div class="px-2 py-3 text-center text-xs text-ink-muted">
+                {t('viewMenus.noOptionsMatch', { query: query() })}
+              </div>
+            </Show>
+            {/* Keyed by label and id: `groups()` is built again on every
+                toggle, and a group built again would remount its rows and
+                drop the highlight from the row just chosen. */}
+            <Key each={groups()} by="label">
+              {(group) => (
+                <Dropdown.Group>
+                  <Dropdown.GroupLabel>{group().label}</Dropdown.GroupLabel>
+                  <Key each={group().items} by="id">
+                    {(item) => (
+                      <Dropdown.CheckboxItem
+                        checked={item().shown}
+                        onChange={() => props.columns.onToggle(item().id)}
+                        closeOnSelect={false}
+                        // The filter menus' checkbox cell
+                        // (MultiSelectItemContent): the same box, with the
+                        // same 4px after it.
+                        indicator={
+                          <span
+                            aria-hidden="true"
+                            class="-my-1.5 -ml-2 inline-flex items-center self-stretch pr-1 pl-2"
+                          >
+                            <InlineCheckbox checked={item().shown} />
+                          </span>
+                        }
+                      >
+                        <Show when={item().icon}>
+                          {(icon) => (
+                            <Dynamic
+                              component={icon()}
+                              class="size-4 shrink-0 text-ink-muted"
+                            />
+                          )}
+                        </Show>
+                        <span class="min-w-0 flex-1 truncate">
+                          {item().label}
+                        </span>
+                      </Dropdown.CheckboxItem>
+                    )}
+                  </Key>
+                </Dropdown.Group>
+              )}
+            </Key>
+          </Dropdown.Content>
+        </Layer>
+      </Dropdown>
+    </>
+  );
+}
+
+/**
+ * List options: a heading, then its rows as cells of one grid. The caller's
+ * rows come first (such as the subtask depth), then Display. Nothing while
+ * there are no rows.
+ */
+function ListOptionsSection<TId extends string>(props: {
+  columns?: ListViewColumns<TId>;
+  extras?: JSX.Element;
+}) {
+  // Resolved once, here inside the popover: the prop is JSX, each read would
+  // build the rows again, and a select built outside the popover's context
+  // reads a choice in its list as a press outside the popover, which closes it.
+  const extras = children(() => props.extras);
+  return (
+    <Show when={props.columns || extras()}>
+      <Popover.Section class="[contain:inline-size]">
+        <h3 class="text-sm text-ink">{t('viewMenus.listProperties')}</h3>
+        <div class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
+          {extras()}
+          <Show when={props.columns}>
+            {(columns) => <ColumnsMenuRow columns={columns()} />}
+          </Show>
         </div>
       </Popover.Section>
-      {/* The menu's footer: its own section, so the divider above it spans the menu. */}
-      <Popover.Section>
-        <Button
-          variant="ghost"
-          size="sm"
-          class="self-start"
-          disabled={!props.columns.modified}
-          onClick={() => props.columns.onReset()}
-        >
-          {t('viewMenus.resetColumns')}
-        </Button>
-      </Popover.Section>
-    </>
+    </Show>
+  );
+}
+
+/**
+ * The menu's footer while a layout is saved: one full-width row that puts the
+ * stored layout (the columns shown, their order and widths) back to the
+ * default. Filters, grouping and sort are not part of it.
+ */
+function ResetLayoutFooter<TId extends string>(props: {
+  columns: ListViewColumns<TId>;
+}) {
+  return (
+    // Its own section, so the divider above it spans the menu. A Popover
+    // can't host a Dropdown.Item, so the row is a button with a menu item's
+    // classes, as the Clear filters item draws.
+    <Popover.Section class="flex flex-col p-1.5">
+      <button
+        type="button"
+        class="menu-row-icon flex w-full cursor-default items-center gap-2 rounded-lg p-1.5 px-2 text-left font-normal text-failure-ink outline-none hover:bg-ink/5 focus-visible:bg-ink/5"
+        onClick={() => props.columns.onReset()}
+      >
+        {t('viewMenus.resetLayout')}
+      </button>
+    </Popover.Section>
   );
 }
 
@@ -358,18 +613,19 @@ function DisplayPopover<
         <Show when={props.layout}>
           {(layout) => (
             // No divider under the tabs: they head the menu.
-            <Popover.Section class="border-b-0 pb-0">
+            <Popover.Section class="border-b-0">
               <LayoutTabs selection={layout()} />
             </Popover.Section>
           )}
         </Show>
         <Show when={props.group || props.sort || props.switches?.length}>
-          <Popover.Section class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 [contain:inline-size]">
+          <Popover.Section class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 [contain:inline-size]">
             <Show when={props.group}>
               {(group) => (
                 <SelectionRow
-                  label={t('viewMenus.groupBy')}
+                  label={t('viewMenus.grouping')}
                   selection={group()}
+                  contentClass={WIDE_MENU_MIN_WIDTH}
                 />
               )}
             </Show>
@@ -389,8 +645,12 @@ function DisplayPopover<
             </Show>
           </Popover.Section>
         </Show>
-        <Show when={props.columns}>
-          {(columns) => <ColumnsSection columns={columns()} />}
+        <ListOptionsSection
+          columns={props.columns}
+          extras={props.listProperties}
+        />
+        <Show when={props.columns?.modified ? props.columns : undefined}>
+          {(columns) => <ResetLayoutFooter columns={columns()} />}
         </Show>
       </Popover.Content>
     </Popover>
@@ -452,7 +712,17 @@ function SheetColumns<TId extends string>(props: {
           aria-labelledby={headingId}
           class="flex flex-wrap gap-2 p-3"
         >
-          <ColumnPills columns={props.columns} />
+          {/* Keyed by id: the caller builds new items on every toggle, and the
+              pressed pill must stay the same element to keep keyboard focus. */}
+          <Key each={props.columns.items} by="id">
+            {(item) => (
+              <ColumnPill
+                label={item().label}
+                shown={item().shown}
+                onToggle={() => props.columns.onToggle(item().id)}
+              />
+            )}
+          </Key>
         </MobileDrawer.Section>
         <MobileDrawer.Section>
           <MobileDrawer.Item

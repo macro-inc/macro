@@ -259,6 +259,39 @@ export function withTaskTitleWidth(
 
 const PROPERTY_COLUMN_PREFIX = 'property:';
 
+const SYSTEM_PROPERTY_ID_SET: ReadonlySet<string> = new Set(
+  Object.values(SYSTEM_PROPERTY_IDS)
+);
+
+/**
+ * Whether a property definition is one the product ships (Blocked by, Start
+ * date, Effort...) and not one a person made. The definition's own `isSystem`
+ * decides; the system property ids are the fallback.
+ */
+export function isBuiltInPropertyDefinition(
+  definition: Pick<PropertyDefinitionDomain, 'id' | 'isSystem'>
+): boolean {
+  return definition.isSystem || SYSTEM_PROPERTY_ID_SET.has(definition.id);
+}
+
+/**
+ * Whether a column is a custom property: a `property:` column of a definition
+ * a person made. Built-in columns and system property columns are not.
+ */
+export function isCustomTaskColumn(
+  column:
+    | { kind: 'builtin' }
+    | {
+        kind: 'property';
+        definition: Pick<PropertyDefinitionDomain, 'id' | 'isSystem'>;
+      }
+): boolean {
+  return (
+    column.kind === 'property' &&
+    !isBuiltInPropertyDefinition(column.definition)
+  );
+}
+
 export type TaskPropertyColumnId = `${typeof PROPERTY_COLUMN_PREFIX}${string}`;
 export type TaskColumnId = TaskBuiltinColumnId | TaskPropertyColumnId;
 
