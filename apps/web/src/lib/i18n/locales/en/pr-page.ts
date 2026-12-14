@@ -66,6 +66,7 @@ export default {
   labels: 'Labels',
   linkedWork: 'Linked work',
   sessions: 'Agent sessions',
+  references: 'References',
   agentSession: 'Agent session',
   privateAgentSession: 'Private agent session',
   deletedAgentSession: 'Deleted agent session',

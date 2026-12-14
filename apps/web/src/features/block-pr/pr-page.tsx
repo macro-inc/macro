@@ -18,7 +18,7 @@ import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { NotificationReadMarker } from '@notifications';
-import { Skeleton } from '@ui';
+import { useAttachmentReferencesQuery } from '@queries/storage/attachment-references';
 import {
   type Accessor,
   createEffect,
@@ -33,9 +33,11 @@ import {
   confirmMergePullRequest,
 } from './component/MergePullRequestButton';
 import { PrAgentSessionsContent } from './component/sidepanel/PrAgentSessionsSection';
+import { PrReferencesContent } from './component/sidepanel/PrReferencesSection';
 import { PrPageProvider } from './context/pr-page-context';
 import type { PrForeignEntityData } from './data/queries';
 import { usePrShare } from './hooks/usePrShare';
+import { PrViewSkeleton } from './pr-view-skeleton';
 import type { PrActions } from './primitives/create-pr-actions';
 import { usePrFileOperations } from './primitives/pr-file-operations';
 import { usePrPageContext } from './queries/pr-page-source';
@@ -139,6 +141,12 @@ function PrPageSource(props: {
     () => source.page()?.pullRequest.name ?? t('prPage.loading')
   );
   usePending('pr.page', () => source.status?.() === 'pending');
+  // Read with the page, not after its details column mounts.
+  const references = useAttachmentReferencesQuery(
+    () => props.foreignEntityId,
+    () => 'foreign'
+  );
+  usePending('pr.references', () => references.isLoading);
   const askMacro = () => {
     const current = source.detail?.();
     if (!current) return;
@@ -192,6 +200,19 @@ function PrPageSource(props: {
         >
           {render}
         </PrAgentSessionsContent>
+      );
+    },
+    get references() {
+      return (
+        render: (count: () => number, content: JSX.Element) => JSX.Element,
+        onOpen?: () => void
+      ) => (
+        <PrReferencesContent
+          foreignEntityId={props.foreignEntityId}
+          onOpen={onOpen}
+        >
+          {render}
+        </PrReferencesContent>
       );
     },
     get shareEnabled() {
@@ -262,17 +283,7 @@ export function PrPage(props: {
   onBack?: () => void;
 }) {
   return (
-    <Suspense
-      fallback={
-        <Skeleton.Root
-          label={t('prPage.loading')}
-          class="flex size-full flex-col gap-4 p-6"
-        >
-          <Skeleton.Box radius="full" class="h-6 w-3/4" />
-          <Skeleton.Box radius="full" class="h-2.5 w-1/2" />
-        </Skeleton.Root>
-      }
-    >
+    <Suspense fallback={<PrViewSkeleton />}>
       <TraceFlow
         name="pr.page.view"
         key={() => props.foreignEntityId}

@@ -32,12 +32,18 @@ export const DEFAULT_ITEM_TYPE: ItemType = 'document';
  *
  * Email threads are `thread` in that system (`ReferencedShareItemType::EmailThread`).
  * Mentions already map `email` → `thread`; share-menu attachments must do the same
- * or they will not appear in the references side panel.
+ * or they will not appear in the references side panel. Pull requests are
+ * attached as `foreign_entity`, so their references are looked up under it.
  */
 export function itemTypeToReferenceEntityType(itemType: ItemType): string {
-  // The reference API retains its original discriminator for routines.
-  if (itemType === 'routine') return 'automation';
-  return itemType === 'email' ? 'thread' : itemType;
+  return (
+    match<ItemType, string>(itemType)
+      .with('email', () => 'thread')
+      // The reference API retains its original discriminator for routines.
+      .with('routine', () => 'automation')
+      .with('foreign', () => 'foreign_entity')
+      .otherwise((type) => type)
+  );
 }
 
 /**

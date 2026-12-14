@@ -39,6 +39,8 @@ import { UserIcon } from './UserIcon';
 type ReferenceProps = {
   documentId: string;
   entityType?: ItemType;
+  /** Runs after a reference opens, e.g. to close the sheet that lists them. */
+  onOpen?: () => void;
 };
 
 type ChannelRef = EntityReference & {
@@ -422,14 +424,15 @@ export function References(props: ReferenceProps) {
               return (
                 <ChannelReferenceRow
                   reference={ref}
-                  onOpen={(e) =>
+                  onOpen={(e) => {
                     navigateToMessage({
                       event: e,
                       channelId: ref.channel_id,
                       messageId: ref.message_id,
                       threadId: ref.thread_id,
-                    })
-                  }
+                    });
+                    props.onOpen?.();
+                  }}
                 />
               );
             }
@@ -437,7 +440,10 @@ export function References(props: ReferenceProps) {
               return (
                 <CommentReferenceRow
                   reference={ref}
-                  onOpen={(parent) => navigateToComment(ref, parent)}
+                  onOpen={(parent) => {
+                    navigateToComment(ref, parent);
+                    props.onOpen?.();
+                  }}
                 />
               );
             }
@@ -445,7 +451,10 @@ export function References(props: ReferenceProps) {
               return (
                 <GenericReferenceRow
                   reference={ref}
-                  onOpen={navigateToGenericReference}
+                  onOpen={(item, event) => {
+                    navigateToGenericReference(item, event);
+                    props.onOpen?.();
+                  }}
                 />
               );
             }

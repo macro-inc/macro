@@ -11,6 +11,11 @@ export type PrPageViewProps = {
     render: (headerAction: JSX.Element, content: JSX.Element) => JSX.Element,
     onOpen?: () => void
   ) => JSX.Element;
+  /** Production-owned references to this pull request; hidden while there are none. */
+  references?: (
+    render: (count: () => number, content: JSX.Element) => JSX.Element,
+    onOpen?: () => void
+  ) => JSX.Element;
   share: () => void;
   shareEnabled?: boolean;
   shareModal?: JSX.Element;

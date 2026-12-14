@@ -537,7 +537,7 @@ export function appRouteElements(): JSX.Element {
           <Route
             definition={reviewsPrRoute}
             component={ReviewsPrDetailRouteView}
-            loading={RouteDetailSkeleton}
+            loading={PrViewSkeleton}
           />
         </Route>
         <Route

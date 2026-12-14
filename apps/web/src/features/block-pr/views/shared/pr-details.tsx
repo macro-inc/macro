@@ -341,6 +341,7 @@ export function PrDetailsColumn(props: {
   onChecksOpenChange?: (open: boolean) => void;
   checksRef?: (element: HTMLElement) => void;
   agentSessions?: PrPageViewProps['agentSessions'];
+  references?: PrPageViewProps['references'];
   onNavigate?: () => void;
 }) {
   const { model } = useChanges();
@@ -411,6 +412,18 @@ export function PrDetailsColumn(props: {
         >
           <PrLinkedWorkList page={props.page} onTask={props.onTask} />
         </PrDetailsSection>
+      </Show>
+      <Show when={props.references}>
+        {(renderReferences) =>
+          renderReferences()(
+            (count, content) => (
+              <PrDetailsSection title={t('prPage.references')} count={count()}>
+                {content}
+              </PrDetailsSection>
+            ),
+            props.onNavigate
+          )
+        }
       </Show>
     </div>
   );

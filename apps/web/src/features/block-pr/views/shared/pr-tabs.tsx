@@ -11,6 +11,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { Tabs } from '@ui';
 import { Show } from 'solid-js';
 import { usePrPage } from '../../context/pr-page-context';
+import { PrTabsSkeleton } from './pr-overview-skeleton';
 import type { PrPageTab, PrTabSelectionSource } from './pr-page-pager';
 
 /** Both touch input paths commit through the same traced, host-owned layout. */
@@ -34,7 +35,9 @@ export function PrTabs(props: {
   size?: 'xs' | 'sm' | 'md' | 'lg';
   onSelect?: (tab: PrPageTab) => void;
 }) {
-  const { page } = usePrPage();
+  const { page, status } = usePrPage();
+  // The tabs arrive with the page they switch, not ahead of it.
+  const loading = () => !page() && status?.() !== 'error';
   const { layout } = useChanges();
   const commit = usePrTabSelection();
   const panel = useSplitPanel();
@@ -55,38 +58,45 @@ export function PrTabs(props: {
         id === 'overview' ? t('prPage.overview') : t('prPage.changes'),
     });
   return (
-    <Tabs
-      ref={(element) => (tabs = element)}
-      aria-label={t('prPage.sections')}
-      value={active()}
-      onChange={select}
-      size={props.size ?? 'md'}
-      touch="pill"
-      fullWidth={props.fullWidth}
-      options={[
-        {
-          value: 'overview',
-          label: t('prPage.overview'),
-        },
-        {
-          value: 'changes',
-          label: t('prPage.changes'),
-          prioritizeLabel: props.fullWidth,
-          accessory: (
-            <Show
-              when={
-                page()?.pullRequest.additions != null &&
-                page()?.pullRequest.deletions != null
-              }
-            >
-              <DiffCounts
-                additions={page()?.pullRequest.additions ?? 0}
-                deletions={page()?.pullRequest.deletions ?? 0}
-              />
-            </Show>
-          ),
-        },
-      ]}
-    />
+    <Show
+      when={!loading()}
+      fallback={
+        <PrTabsSkeleton size={props.size} fullWidth={props.fullWidth} />
+      }
+    >
+      <Tabs
+        ref={(element) => (tabs = element)}
+        aria-label={t('prPage.sections')}
+        value={active()}
+        onChange={select}
+        size={props.size ?? 'md'}
+        touch="pill"
+        fullWidth={props.fullWidth}
+        options={[
+          {
+            value: 'overview',
+            label: t('prPage.overview'),
+          },
+          {
+            value: 'changes',
+            label: t('prPage.changes'),
+            prioritizeLabel: props.fullWidth,
+            accessory: (
+              <Show
+                when={
+                  page()?.pullRequest.additions != null &&
+                  page()?.pullRequest.deletions != null
+                }
+              >
+                <DiffCounts
+                  additions={page()?.pullRequest.additions ?? 0}
+                  deletions={page()?.pullRequest.deletions ?? 0}
+                />
+              </Show>
+            ),
+          },
+        ]}
+      />
+    </Show>
   );
 }

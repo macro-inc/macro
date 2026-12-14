@@ -265,6 +265,7 @@ export function PrPageMobile(props: PrPageViewProps) {
         onAskMacro={props.onAskMacro}
         onTask={props.onTask}
         agentSessions={props.agentSessions}
+        references={props.references}
       />
       <MobileDrawer
         open={state.sheet === 'review'}

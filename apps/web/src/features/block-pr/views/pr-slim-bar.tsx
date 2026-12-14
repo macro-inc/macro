@@ -10,6 +10,11 @@ import type { PrActionKey } from '../primitives/create-pr-actions';
 import { prLifecycleStatus } from '../primitives/pr-page-state';
 import { PrStatusFade } from './shared/pr-header';
 import { PrMergeButton } from './shared/pr-merge-box';
+import {
+  PR_TABS_BAR_CLASS,
+  PR_TABS_ROW_CLASS,
+  PR_TABS_WIDTH_CLASS,
+} from './shared/pr-page-classes';
 import { PrTabs } from './shared/pr-tabs';
 
 /** Instant band/strip layouts share mounted, full-size controls and one opaque cover. */
@@ -37,17 +42,17 @@ export function PrSlimBar(props: {
     );
   };
   return (
-    <div class={cn('relative box-border h-12', props.scrolled && 'bg-panel')}>
+    <div class={cn(PR_TABS_BAR_CLASS, props.scrolled && 'bg-panel')}>
       <Show when={props.scrolled}>
         <PrStatusFade strip top="var(--pr-header-inset, 0px)" />
       </Show>
       <div
         class={cn(
-          'relative mx-auto h-full w-full px-6 @max-[719px]/pr-page:px-4 @min-[1441px]/pr-page:max-w-344',
+          PR_TABS_WIDTH_CLASS,
           props.scrolled && '@max-[599px]/pr-page:px-2'
         )}
       >
-        <div class="relative flex h-full items-center gap-2 @min-[720px]/pr-page:pl-8.5 @max-[599px]/pr-page:gap-1">
+        <div class={PR_TABS_ROW_CLASS}>
           <div class="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none] @max-[599px]/pr-page:gap-1 [&::-webkit-scrollbar]:hidden">
             <div class="shrink-0">
               <PrTabs />

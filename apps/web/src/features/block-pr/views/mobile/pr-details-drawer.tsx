@@ -18,7 +18,7 @@ import { PrChecksSheetBody } from './pr-checks-sheet';
 
 type PrDetailsDrawerProps = Pick<
   PrPageViewProps,
-  'onAskMacro' | 'onTask' | 'agentSessions'
+  'onAskMacro' | 'onTask' | 'agentSessions' | 'references'
 > & {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -152,6 +152,26 @@ function PrDetailsDrawerSession(
                         />
                       </MobileDrawer.Section>
                     </div>
+                  </Show>
+                  <Show when={props.references}>
+                    {(renderReferences) =>
+                      renderReferences()(
+                        (count, content) => (
+                          <div>
+                            <MobileDrawer.Label class="flex items-center justify-between gap-2">
+                              <span>{t('prPage.references')}</span>
+                              <span class="font-normal text-ink-muted">
+                                {count()}
+                              </span>
+                            </MobileDrawer.Label>
+                            <MobileDrawer.Section class="px-3 py-1">
+                              {content}
+                            </MobileDrawer.Section>
+                          </div>
+                        ),
+                        () => props.onOpenChange(false)
+                      )
+                    }
                   </Show>
                 </ScrollArea.Viewport>
                 <ScrollArea.Scrollbar />

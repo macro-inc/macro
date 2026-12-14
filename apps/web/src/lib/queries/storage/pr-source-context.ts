@@ -1,4 +1,5 @@
 import { prSourceContextQueryKey } from '@app/features/block-pr/data/keys';
+import type { PrRef } from '@app/features/block-pr/util/prKey';
 import { throwOnErr } from '@core/util/result';
 import { storageServiceClient } from '@service-storage/client';
 import type { StoredGithubPullRequest } from '@service-storage/generated/schemas';
@@ -12,8 +13,13 @@ import {
 } from '../auth/account-scope';
 import { queryClient } from '../client';
 
-/** Source-authorized identity links only; Soup owns the PR record and stack. */
-type PrSourceContext = Pick<StoredGithubPullRequest, 'linkedMacroUsers'>;
+/**
+ * Source-authorized identity links, and the pull request's GitHub identity so
+ * reads keyed on it start before Soup answers. Soup owns the PR record and stack.
+ */
+type PrSourceContext = Pick<StoredGithubPullRequest, 'linkedMacroUsers'> & {
+  prRef: PrRef;
+};
 
 export function prSourceContextQueryOptions(
   id: string,
@@ -38,6 +44,11 @@ export function prSourceContextQueryOptions(
             // title, stack, status, checks, reviews, comments, or counts into Soup.
             return {
               linkedMacroUsers: response.linkedMacroUsers,
+              prRef: {
+                owner: response.owner,
+                repo: response.repo,
+                number: response.number,
+              },
             };
           }
         : skipToken,

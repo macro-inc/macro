@@ -72,14 +72,3 @@ export function PrDetailSkeleton() {
     </Skeleton.Root>
   );
 }
-
-/** The pull request page while its code loads, in the body's reading column. */
-export function PrPageSkeleton() {
-  return (
-    <span class="block size-full overflow-hidden">
-      <span class="mx-auto block min-w-0 max-w-3xl px-6 pt-12 pb-12 touch:pt-[calc(var(--mobile-content-inset-top,0px)+1.5rem)]">
-        <PrDetailSkeleton />
-      </span>
-    </span>
-  );
-}

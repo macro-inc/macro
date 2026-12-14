@@ -138,11 +138,7 @@ function useAppShareDeliveryContext(
 
 function toAttachment(item: ShareItemRef): NewAttachment {
   return {
-    // Attachments name a pull request `foreign_entity`, unlike its item type.
-    entity_type:
-      item.kind === 'foreign'
-        ? 'foreign_entity'
-        : itemTypeToReferenceEntityType(item.kind),
+    entity_type: itemTypeToReferenceEntityType(item.kind),
     entity_id: item.id,
   };
 }

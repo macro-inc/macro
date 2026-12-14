@@ -393,8 +393,12 @@ describe('PR gateway updates', () => {
       const identityKey = prSourceContextQueryOptions('related', true, {
         ...account,
       }).queryKey;
-      const identityRead = vi.fn(async () => ({ linkedMacroUsers: {} }));
-      queryClient.setQueryData(identityKey, { linkedMacroUsers: {} });
+      const identityData = {
+        linkedMacroUsers: {},
+        prRef: { owner: 'owner', repo: 'repo', number: 11 },
+      };
+      const identityRead = vi.fn(async () => identityData);
+      queryClient.setQueryData(identityKey, identityData);
       const identity = new QueryObserver(queryClient, {
         queryKey: identityKey,
         queryFn: identityRead,
@@ -1034,6 +1038,7 @@ describe('PR source context cache ownership', () => {
       const result = await queryClient.fetchQuery(options);
       expect(result).toEqual({
         linkedMacroUsers: { '7': 'viewer' },
+        prRef: reference,
       });
       expect(queryClient.getQueryData(options.queryKey)).toEqual(result);
       expect(result).not.toHaveProperty('title');
@@ -1058,6 +1063,7 @@ describe('PR source context cache ownership', () => {
       });
       expect(result).toEqual({
         linkedMacroUsers: { '7': 'viewer' },
+        prRef: reference,
       });
       expect(read).toHaveBeenCalledTimes(2);
     } finally {

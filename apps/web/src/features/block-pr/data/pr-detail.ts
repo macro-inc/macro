@@ -39,8 +39,19 @@ export function usePrDetail(
   );
   const mergeability = () =>
     mergeabilityQuery.isPending ? undefined : mergeabilityQuery.data?.state;
+  // Identity links use the record ID directly; stored stack data arrives in Soup.
+  const sourceContextQuery = usePrSourceContextQuery(
+    foreignEntityId,
+    () => options.sourceContext?.() ?? false
+  );
+  const sourceContext = () =>
+    queryReadyGate(sourceContextQuery) ? sourceContextQuery.data : undefined;
+  // The source record names the PR long before Soup's by-ID read answers, so
+  // merge options start from whichever identity arrives first.
   const mergeOptionsReference = () =>
-    options.mergeOptions?.() ? data()?.prRef : undefined;
+    options.mergeOptions?.()
+      ? (data()?.prRef ?? sourceContext()?.prRef)
+      : undefined;
   const mergeOptionsQuery = usePrMergeOptionsQuery(
     foreignEntityId,
     mergeOptionsReference
@@ -56,13 +67,6 @@ export function usePrDetail(
   );
   const mergeOptions = () =>
     queryReadyGate(mergeOptionsQuery) ? mergeOptionsQuery.data : undefined;
-  // Identity links use the record ID directly; stored stack data arrives in Soup.
-  const sourceContextQuery = usePrSourceContextQuery(
-    foreignEntityId,
-    () => options.sourceContext?.() ?? false
-  );
-  const sourceContext = () =>
-    queryReadyGate(sourceContextQuery) ? sourceContextQuery.data : undefined;
   const changeCounts = () => {
     const pullRequest = data()?.pullRequest;
     return pullRequest?.additions != null && pullRequest.deletions != null

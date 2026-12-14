@@ -1,5 +1,5 @@
 import { t } from '@app/lib/i18n';
-import { Card, cn, Skeleton } from '@ui';
+import { Card, cn, Skeleton, Tabs } from '@ui';
 import { For, Show } from 'solid-js';
 
 /** Keep the loaded title and wrapping metadata geometry inside the real band. */
@@ -31,6 +31,38 @@ export function PrHeaderSkeleton(props: { metadataClass?: string }) {
           </div>
         </div>
       </div>
+    </Skeleton.Root>
+  );
+}
+
+/**
+ * The tab bar while the page loads: the real tabs' footprint, inert and
+ * covered by one shimmer, so nothing moves when the live tabs replace it.
+ */
+export function PrTabsSkeleton(props: {
+  size?: 'xs' | 'sm' | 'md' | 'lg';
+  fullWidth?: boolean;
+}) {
+  return (
+    <Skeleton.Root
+      label={t('prPage.loading')}
+      class={cn('relative', props.fullWidth && 'w-full')}
+    >
+      <div class="invisible" inert aria-hidden="true">
+        <Tabs
+          aria-label={t('prPage.sections')}
+          value="overview"
+          onChange={() => {}}
+          size={props.size ?? 'md'}
+          touch="pill"
+          fullWidth={props.fullWidth}
+          options={[
+            { value: 'overview', label: t('prPage.overview') },
+            { value: 'changes', label: t('prPage.changes') },
+          ]}
+        />
+      </div>
+      <Skeleton.Box radius="full" class="absolute inset-0" />
     </Skeleton.Root>
   );
 }

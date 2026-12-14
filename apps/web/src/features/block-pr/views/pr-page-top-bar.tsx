@@ -150,6 +150,7 @@ function FloatingDetailsToggle(props: Parameters<typeof PrPageTopBar>[0]) {
                         onTask={props.onTask}
                         checksOpen={props.checksOpen}
                         agentSessions={props.agentSessions}
+                        references={props.references}
                         onNavigate={() => props.onDetailsOpenChange(false)}
                         onChecksOpenChange={(open) =>
                           props.onChecksOpenChange(open)

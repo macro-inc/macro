@@ -15,6 +15,7 @@ import {
   prSlimBarVisible,
 } from '../../primitives/pr-page-state';
 import { PrStatusFade, prStatusFadeState } from './pr-header';
+import { PR_PAGE_WIDTH_CLASS, PR_TABS_GAP_CLASS } from './pr-page-classes';
 
 /** One background and vertical scroll owner for both PR tabs. */
 export function PrPageContent(props: {
@@ -94,10 +95,7 @@ export function PrPageContent(props: {
             ref={(element) => props.bandRef?.(element)}
             class="relative w-full pt-[var(--pr-header-inset,0px)]"
           >
-            <div
-              ref={setHeader}
-              class="relative mx-auto w-full @min-[1441px]/pr-page:max-w-344"
-            >
+            <div ref={setHeader} class={PR_PAGE_WIDTH_CLASS}>
               {props.header}
             </div>
           </div>
@@ -107,10 +105,7 @@ export function PrPageContent(props: {
           >
             {props.tabs(scrolled, scrollToTop)}
           </div>
-          <div
-            aria-hidden="true"
-            class="h-0 not-touch:@min-[720px]/pr-page:h-1 not-touch:@min-[1224px]/pr-page:h-2 not-touch:@min-[1441px]/pr-page:h-3"
-          />
+          <div aria-hidden="true" class={PR_TABS_GAP_CLASS} />
           <Layer depth={1}>
             <div
               class={cn(

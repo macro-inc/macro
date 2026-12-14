@@ -26,6 +26,12 @@ describe('itemTypeToReferenceEntityType', () => {
   test('preserves the routine reference wire contract', () => {
     expect(itemTypeToReferenceEntityType('routine')).toBe('automation');
   });
+  test('looks up pull requests under the type their attachments store', () => {
+    expect(itemTypeToReferenceEntityType('foreign')).toBe('foreign_entity');
+    expect(stringToItemType(itemTypeToReferenceEntityType('foreign'))).toBe(
+      'foreign'
+    );
+  });
 
   test.each([
     'document',

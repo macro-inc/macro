@@ -46,6 +46,14 @@ tabs replaces the content in the same pane; it does not open a nested split.
 Old `/app/pr/<foreignEntityId>` links still redirect into Reviews, and copied
 links use `/app/reviews/pr/<foreignEntityId>`.
 
+A cold load shows one skeleton (`PrViewSkeleton`) built from the page's own
+loading pieces in the page's geometry: header, tab bar, Overview and, on wide
+desktop panes, Details. The Overview/Changes tabs stay an inert placeholder with
+the real tabs' footprint until the PR record arrives, so no control appears
+ahead of its content and nothing moves when the page fills in. The load is the
+`pr.page.view` flow; its phases include `pr.detail`, `pr.merge_options`,
+`pr.mergeability`, `pr.linked-sessions` and `pr.references`.
+
 ## Header and Details
 
 The lifecycle icon shows open, draft, merged, or closed and never shrinks beside
@@ -124,6 +132,12 @@ uses a title, short supporting line, and standard-size secondary Link session ac
 the saved-views pattern. Populated sections put the add icon in the header.
 Private/deleted sessions remain non-openable, agent-created associations remain
 protected, and loading/errors retain retry behavior.
+Desktop Details (docked and floating) and the phone Details drawer end with
+**References**: the channel messages that shared this pull request, with their
+count, using the same References rows as documents, emails, calls and agent
+sessions. Like theirs, the section stays hidden while loading, on error and when
+nothing references the PR. Opening a reference from the phone drawer closes it.
+`@`-mentions of a PR are not recorded as references, so they do not appear.
 Every desktop Details section uses the same header component, insets, weight,
 size, and 20px section gaps. Checks has no summary in Details; the state-count
 tooltip stays on the title checks icon and a small ring remains in the checks-only
