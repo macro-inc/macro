@@ -96,7 +96,9 @@ function CompanyListbox(props: { rowId: (key: string) => string }) {
                 <Combobox.ItemLabel class="min-w-0 truncate text-ink">
                   {item.rawValue.name}
                 </Combobox.ItemLabel>
-                <span class="ml-auto min-w-0 shrink-[2] truncate text-xs text-ink-extra-muted">
+                {/* The domain takes only the room the name leaves, so a name is
+                    cut only once its domain is gone. */}
+                <span class="min-w-0 flex-1 basis-0 truncate text-end text-xs text-ink-extra-muted">
                   {item.rawValue.domain}
                 </span>
               </Combobox.Item>
@@ -132,6 +134,9 @@ export function CompanySelect(props: {
   let combobox: ComboboxState | undefined;
   let trigger: HTMLButtonElement | undefined;
   let input: HTMLInputElement | undefined;
+  // A press outside the menu (on touch, focus moving out first) leaves focus
+  // where it landed.
+  let leftOutside = false;
   const changeSearch = (text: string) => {
     setSearch(text);
     props.search?.onSearch(text);
@@ -181,7 +186,10 @@ export function CompanySelect(props: {
       onChange={(option) => option && props.onChange(option)}
       onInputChange={changeSearch}
       onOpenChange={(open) => {
-        if (open) return;
+        if (open) {
+          leftOutside = false;
+          return;
+        }
         // Kobalte clears its search only when the choice changes, and picking
         // the chosen company again changes nothing.
         combobox?.setInputValue('');
@@ -258,7 +266,7 @@ export function CompanySelect(props: {
             {(company) => (
               <span class="flex min-w-0 items-baseline gap-1.5">
                 <span class="min-w-0 truncate">{company().name}</span>
-                <span class="min-w-0 shrink-[2] truncate text-xs text-ink-extra-muted">
+                <span class="min-w-0 flex-1 basis-0 truncate text-xs text-ink-extra-muted">
                   {company().domain}
                 </span>
               </span>
@@ -271,10 +279,15 @@ export function CompanySelect(props: {
         <Layer depth={2}>
           <Combobox.Content
             class="menu-surface z-action-menu w-72 overflow-hidden"
+            onInteractOutside={() => {
+              leftOutside = true;
+            }}
             onCloseAutoFocus={(event) => {
               // The input lives inside this menu and is being removed. Return
               // focus to the trigger so the containing drawer stays open.
               event.preventDefault();
+              const landed = document.activeElement;
+              if (leftOutside && landed && landed !== document.body) return;
               trigger?.focus({ preventScroll: true });
             }}
           >
