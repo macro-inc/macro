@@ -40,7 +40,7 @@ import {
   type CompanyOption,
   CompanySelect,
 } from '../components/company-select';
-import { RecordSearch } from '../components/record-search';
+import { PickedRecord, RecordSearch } from '../components/record-search';
 import {
   fieldFiltered,
   inputFiltered,
@@ -53,7 +53,7 @@ import {
   companyDomainTyped,
   MAX_COMPANY_DOMAIN_LENGTH,
 } from '../core/company';
-import type { PipelineRecordType, TrackedPipeline } from '../core/pipeline';
+import type { TrackedPipeline } from '../core/pipeline';
 import {
   COMPANY_DOMAIN_HINT,
   contactCompany,
@@ -62,7 +62,6 @@ import {
   type RecordChoice,
   type RecordOption,
   recordChoiceProblem,
-  recordDetail,
 } from '../core/pipeline-record';
 import {
   missingStageFields,
@@ -786,43 +785,6 @@ function StackedField(props: {
         )}
       </Show>
       {props.children}
-    </div>
-  );
-}
-
-function PickedRecord(props: {
-  recordType: PipelineRecordType;
-  record: RecordOption;
-  disabled: boolean;
-  /** Absent when the row is added from the record's own page. */
-  onChange?: () => void;
-}) {
-  return (
-    <div class="flex min-w-0 items-center gap-2">
-      <span class="min-w-0 truncate text-[13px] font-medium">
-        {props.record.name}
-      </span>
-      <Show when={recordDetail(props.record)}>
-        {(detail) => (
-          <span class="min-w-0 shrink-[2] truncate text-xs text-ink-extra-muted">
-            {detail()}
-          </span>
-        )}
-      </Show>
-      <Show when={props.onChange}>
-        {(change) => (
-          <Button
-            variant="ghost"
-            size="xs"
-            class="ml-auto shrink-0"
-            data-picker-focus
-            disabled={props.disabled}
-            onClick={change()}
-          >
-            Change {props.recordType}
-          </Button>
-        )}
-      </Show>
     </div>
   );
 }

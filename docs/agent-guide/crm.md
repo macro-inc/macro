@@ -1168,10 +1168,13 @@ fields other than Outcome and currency can create a new option. Typing in the
 search highlights its first row, as the timezone picker does, so Enter picks it,
 including **Add company “…”** when nothing matches; a row reached with the arrow
 keys stays highlighted while the records reload, and the Enter that confirms an
-input method's text picks nothing. Choosing a record, or **Use suggested
-company**, moves keyboard focus on to the first field (Shift-Tab reaches
-**Change company**); **Change company** and **Choose an existing company** return
-it to the search, and a refused submit leaves it on **Add deal**. Phones leave
+input method's text picks nothing. The list is as wide as the search, or as
+its widest row, up to the screen's edge. In its rows and in the chosen record,
+the detail beside the name takes only the room the name leaves, so a short name
+stays whole and a long one is cut only once its detail is gone. Choosing a
+record, or **Use suggested company**, moves keyboard focus on to the first
+field (Shift-Tab reaches **Change company**); **Change company** and **Choose
+an existing company** return it to the search, and a refused submit leaves it on **Add deal**. Phones leave
 focus alone. Choosing **Add company “…”** creates the
 company with the row: a searched domain fills the domain and the name. **Add contact “…”**
 works the same way. A new company may omit its domain. A new contact accepts a
