@@ -12,8 +12,8 @@
 -- other active member's, in every kind of channel: one probe of the channel's
 -- active members by key, made only for such a term.
 --
--- Every term also matches a named channel's outside members, as channels_core's
--- `outside_members` lists them for the device's search: at most 20 active
+-- With $17, every term also matches a named channel's outside members, as
+-- channels_core's `outside_members` lists them for the device's search: at most 20 active
 -- members other than the viewer who are neither agents, nor on the viewer's
 -- team, nor on the viewer's work domain ($14). Their address's local part,
 -- their name, and their domain unless it is a generic one ($15) match, though
@@ -21,6 +21,129 @@
 -- member that does, and reads a name by key only after the cheap address
 -- tests. Ids compare as stored (lowercase in practice): lowercasing every
 -- member's address cost a quarter of the statement.
+--
+-- For a viewer in $16 or more channels that probe would read members in every
+-- one of them, so a term first finds the people it can name (outsider_hit):
+-- by their address's local part or domain through the trigram index on
+-- "User", or by their profile name through the one on macro_user_info, each
+-- spelled as its index is, then lists their memberships by key. Only the
+-- channels among those memberships probe their outside members for that term,
+-- with the same rule. A term without three letters or digits in a row, which
+-- a trigram cannot narrow, and one naming more than 5,000 memberships still
+-- probe every channel, after the other terms have rejected what they can. The
+-- cap is a literal so a generic plan estimates the candidates small enough to
+-- hash. A member without a "User" row, an account since deleted, names no
+-- candidate: for such a viewer it no longer finds a channel by its address.
+-- The candidates cover what the probe matches for unanchored terms, the
+-- `%word%` and `(^|\W)word($|\W)` that name_search builds; an anchored term
+-- can match a probe's domain head or name and not its candidate's.
+WITH team AS MATERIALIZED (
+    -- The viewer's team, read once.
+    SELECT ARRAY(
+        SELECT teammate.user_id
+        FROM team_user viewer
+        JOIN team_user teammate ON teammate.team_id = viewer.team_id
+        WHERE viewer.user_id = $1
+    ) AS ids
+),
+outsider_scope AS MATERIALIZED (
+    SELECT (
+        SELECT count(*)
+        FROM (
+            SELECT 1
+            FROM comms_channel_participants mine
+            WHERE mine.user_id = $1
+                AND mine.left_at IS NULL
+            LIMIT $16::bigint
+        ) mine
+    ) >= $16::bigint AS indexed
+),
+outsider_hit AS MATERIALIZED (
+    SELECT term.pattern, candidate.channel_id
+    FROM (
+        SELECT DISTINCT term.pattern
+        FROM unnest($6::text[] || $11::text[]) AS term(pattern)
+        WHERE $17::bool
+            AND term.pattern ~ '[[:alnum:]]{3}'
+    ) term
+    CROSS JOIN LATERAL (
+        SELECT membership.channel_id
+        FROM (
+            SELECT u.id
+            FROM "User" u
+            WHERE NOT $7::bool
+                AND split_part(split_part(u.id, '|', 2), '@', 1) ILIKE term.pattern
+            UNION ALL
+            -- A word without a dot stays inside the domain's head; one with
+            -- a dot may run into its last label.
+            SELECT u.id
+            FROM "User" u
+            WHERE NOT $7::bool
+                AND strpos(term.pattern, '.') = 0
+                AND left(
+                    split_part(u.id, '@', 2),
+                    length(split_part(u.id, '@', 2)) - strpos(reverse(split_part(u.id, '@', 2)), '.')
+                ) ILIKE term.pattern
+                AND lower(split_part(u.id, '@', 2)) <> ALL($15::text[])
+            UNION ALL
+            SELECT u.id
+            FROM "User" u
+            WHERE NOT $7::bool
+                AND strpos(term.pattern, '.') > 0
+                AND split_part(u.id, '@', 2) ILIKE term.pattern
+                AND lower(split_part(u.id, '@', 2)) <> ALL($15::text[])
+            UNION ALL
+            SELECT u.id
+            FROM macro_user_info mui
+            JOIN "User" u ON u.macro_user_id = mui.macro_user_id
+            WHERE NOT $7::bool
+                AND (COALESCE(mui.first_name, '') || ' ' || COALESCE(mui.last_name, '')) ILIKE term.pattern
+                AND concat_ws(' ', NULLIF(mui.first_name, 'N/A'), NULLIF(mui.last_name, 'N/A')) ILIKE term.pattern
+            UNION ALL
+            SELECT u.id
+            FROM "User" u
+            WHERE $7::bool
+                AND split_part(split_part(u.id, '|', 2), '@', 1) ~* term.pattern
+            UNION ALL
+            SELECT u.id
+            FROM "User" u
+            WHERE $7::bool
+                AND strpos(term.pattern, '.') = 0
+                AND left(
+                    split_part(u.id, '@', 2),
+                    length(split_part(u.id, '@', 2)) - strpos(reverse(split_part(u.id, '@', 2)), '.')
+                ) ~* term.pattern
+                AND lower(split_part(u.id, '@', 2)) <> ALL($15::text[])
+            UNION ALL
+            SELECT u.id
+            FROM "User" u
+            WHERE $7::bool
+                AND strpos(term.pattern, '.') > 0
+                AND split_part(u.id, '@', 2) ~* term.pattern
+                AND lower(split_part(u.id, '@', 2)) <> ALL($15::text[])
+            UNION ALL
+            SELECT u.id
+            FROM macro_user_info mui
+            JOIN "User" u ON u.macro_user_id = mui.macro_user_id
+            WHERE $7::bool
+                AND (COALESCE(mui.first_name, '') || ' ' || COALESCE(mui.last_name, '')) ~* term.pattern
+                AND concat_ws(' ', NULLIF(mui.first_name, 'N/A'), NULLIF(mui.last_name, 'N/A')) ~* term.pattern
+        ) person
+        CROSS JOIN LATERAL (
+            SELECT membership.channel_id
+            FROM comms_channel_participants membership
+            WHERE membership.user_id = person.id
+                AND membership.left_at IS NULL
+            OFFSET 0
+        ) membership
+        WHERE person.id <> $1
+            AND person.id LIKE 'macro|%'
+            AND person.id NOT LIKE '%.invalid'
+            AND ($14::text IS NULL OR split_part(person.id, '@', 2) <> $14)
+            AND person.id <> ALL((SELECT team.ids FROM team)::text[])
+        LIMIT 5001
+    ) candidate
+)
 SELECT c.id AS "id!", c.updated_at AS "updated_at!"
 FROM (
     SELECT c.id, c.name, c.channel_type, c.updated_at
@@ -46,15 +169,7 @@ FROM (
     ORDER BY c.updated_at DESC, c.id DESC
     OFFSET 0
 ) c
-CROSS JOIN (
-    -- The viewer's team, read once.
-    SELECT ARRAY(
-        SELECT teammate.user_id
-        FROM team_user viewer
-        JOIN team_user teammate ON teammate.team_id = viewer.team_id
-        WHERE viewer.user_id = $1
-    ) AS ids
-) team
+CROSS JOIN team
 CROSS JOIN LATERAL (
     -- The other active participants' names, only for the channels named after
     -- them: each person by id, each bot from the registry or by primary key.
@@ -110,7 +225,23 @@ CROSS JOIN LATERAL (
 WHERE cardinality($6::text[]) > 0
     AND NOT EXISTS (
         SELECT 1
-        FROM unnest($6::text[], $12::text[]) AS p(pattern, member_address)
+        FROM (
+            -- Terms the candidates cover come first, so one of them rejects
+            -- a channel before a term that probes every channel runs.
+            SELECT term.pattern, term.member_address
+            FROM unnest($6::text[], $12::text[]) WITH ORDINALITY AS term(pattern, member_address, position)
+            ORDER BY
+                (SELECT NOT scope.indexed FROM outsider_scope scope)
+                    OR term.pattern !~ '[[:alnum:]]{3}'
+                    OR term.pattern = ANY(ARRAY(
+                        SELECT hit.pattern
+                        FROM outsider_hit hit
+                        GROUP BY hit.pattern
+                        HAVING count(*) > 5000
+                    )),
+                term.position
+            OFFSET 0
+        ) p
         WHERE NOT COALESCE(
             (
                 NULLIF(BTRIM(c.name), '') IS NOT NULL
@@ -141,8 +272,20 @@ WHERE cardinality($6::text[]) > 0
                     END
             )
             OR (
-                c.channel_type <> 'direct_message'
+                $17::bool
+                AND c.channel_type <> 'direct_message'
                 AND NULLIF(BTRIM(c.name), '') IS NOT NULL
+                AND (
+                    (SELECT NOT scope.indexed FROM outsider_scope scope)
+                    OR p.pattern !~ '[[:alnum:]]{3}'
+                    OR p.pattern = ANY(ARRAY(
+                        SELECT hit.pattern
+                        FROM outsider_hit hit
+                        GROUP BY hit.pattern
+                        HAVING count(*) > 5000
+                    ))
+                    OR (p.pattern, c.id) IN (SELECT hit.pattern, hit.channel_id FROM outsider_hit hit)
+                )
                 AND EXISTS (
                     SELECT 1
                     FROM (
@@ -243,8 +386,20 @@ WHERE cardinality($6::text[]) > 0
                     END
             )
             OR (
-                c.channel_type <> 'direct_message'
+                $17::bool
+                AND c.channel_type <> 'direct_message'
                 AND NULLIF(BTRIM(c.name), '') IS NOT NULL
+                AND (
+                    (SELECT NOT scope.indexed FROM outsider_scope scope)
+                    OR e.pattern !~ '[[:alnum:]]{3}'
+                    OR e.pattern = ANY(ARRAY(
+                        SELECT hit.pattern
+                        FROM outsider_hit hit
+                        GROUP BY hit.pattern
+                        HAVING count(*) > 5000
+                    ))
+                    OR (e.pattern, c.id) IN (SELECT hit.pattern, hit.channel_id FROM outsider_hit hit)
+                )
                 AND EXISTS (
                     SELECT 1
                     FROM (

@@ -89,6 +89,7 @@ fn search<'a>(patterns: &'a [ChannelNamePattern], limit: i64) -> ChannelNameSear
         patterns,
         excluded_patterns: &[],
         regex_patterns: false,
+        outside_members: true,
         channel_ids: &[],
         channel_types: &[],
         after: None,
@@ -98,6 +99,19 @@ fn search<'a>(patterns: &'a [ChannelNamePattern], limit: i64) -> ChannelNameSear
 
 fn ids(matches: &[ChannelNameMatch]) -> BTreeSet<Uuid> {
     matches.iter().map(|hit| hit.channel_id).collect()
+}
+
+/// Searches both ways a search can reach outside members, which must agree:
+/// probing every named channel, as for a viewer in few channels, and finding
+/// the people a term names first, as for a viewer in many.
+async fn match_both_ways<'a>(
+    pool: &PgPool,
+    search: impl Fn() -> ChannelNameSearch<'a>,
+) -> anyhow::Result<Vec<ChannelNameMatch>> {
+    let probed = find_channel_name_matches(pool, search(), i64::MAX).await?;
+    let found_first = find_channel_name_matches(pool, search(), 0).await?;
+    assert_eq!(probed, found_first, "both ways agree for {:?}", search());
+    Ok(probed)
 }
 
 /// The SQL match and the Rust naming rule agree for every way a channel gets
@@ -161,7 +175,7 @@ async fn matches_are_the_channels_whose_resolved_name_has_every_term(
             .map(|(channel_id, _)| *channel_id)
             .collect();
         let patterns = substring_patterns(term);
-        let matches = match_channel_names(&pool, search(&patterns, 100)).await?;
+        let matches = match_both_ways(&pool, || search(&patterns, 100)).await?;
 
         assert_eq!(ids(&matches), expected, "channels matching {term:?}");
         assert!(
@@ -184,7 +198,7 @@ async fn matches_are_the_channels_whose_resolved_name_has_every_term(
     ];
     for (term, expected) in cases {
         let patterns = substring_patterns(term);
-        let matches = match_channel_names(&pool, search(&patterns, 100)).await?;
+        let matches = match_both_ways(&pool, || search(&patterns, 100)).await?;
         let expected: BTreeSet<Uuid> = expected.iter().copied().map(channel).collect();
         assert_eq!(ids(&matches), expected, "channels matching {term:?}");
     }
@@ -197,13 +211,10 @@ async fn matches_are_the_channels_whose_resolved_name_has_every_term(
 )]
 async fn exact_patterns_match_whole_words_of_people_and_names(pool: PgPool) -> anyhow::Result<()> {
     let patterns = vec![name_pattern(r"(^|\W)ada($|\W)")];
-    let matches = match_channel_names(
-        &pool,
-        ChannelNameSearch {
-            regex_patterns: true,
-            ..search(&patterns, 100)
-        },
-    )
+    let matches = match_both_ways(&pool, || ChannelNameSearch {
+        regex_patterns: true,
+        ..search(&patterns, 100)
+    })
     .await?;
 
     assert_eq!(
@@ -232,13 +243,10 @@ async fn a_quoted_address_finds_the_channels_shared_with_that_member(
         name: r"(^|\W)ana@example\.com($|\W)".to_string(),
         member_address: Some(r"^ana@example\.com$".to_string()),
     }];
-    let matches = match_channel_names(
-        &pool,
-        ChannelNameSearch {
-            regex_patterns: true,
-            ..search(&patterns, 20)
-        },
-    )
+    let matches = match_both_ways(&pool, || ChannelNameSearch {
+        regex_patterns: true,
+        ..search(&patterns, 20)
+    })
     .await?;
     let mut found: Vec<String> = matches
         .iter()
@@ -266,19 +274,16 @@ async fn a_quoted_address_finds_the_channels_shared_with_that_member(
 )]
 async fn pages_return_every_match_once_in_order(pool: PgPool) -> anyhow::Result<()> {
     let patterns = substring_patterns("o");
-    let all = match_channel_names(&pool, search(&patterns, 100)).await?;
+    let all = match_both_ways(&pool, || search(&patterns, 100)).await?;
     assert!(all.len() > 4);
 
     let mut paged = Vec::new();
     let mut after = None;
     loop {
-        let page = match_channel_names(
-            &pool,
-            ChannelNameSearch {
-                after,
-                ..search(&patterns, 2)
-            },
-        )
+        let page = match_both_ways(&pool, || ChannelNameSearch {
+            after,
+            ..search(&patterns, 2)
+        })
         .await?;
         let Some(last) = page.last() else {
             break;
@@ -297,15 +302,12 @@ async fn pages_return_every_match_once_in_order(pool: PgPool) -> anyhow::Result<
 )]
 async fn channel_ids_and_types_narrow_the_matches(pool: PgPool) -> anyhow::Result<()> {
     let patterns = substring_patterns("a");
-    let direct_messages = match_channel_names(
-        &pool,
-        ChannelNameSearch {
-            channel_types: &[ChannelType::DirectMessage],
-            ..search(&patterns, 100)
-        },
-    )
+    let direct_messages = match_both_ways(&pool, || ChannelNameSearch {
+        channel_types: &[ChannelType::DirectMessage],
+        ..search(&patterns, 100)
+    })
     .await?;
-    let all = match_channel_names(&pool, search(&patterns, 100)).await?;
+    let all = match_both_ways(&pool, || search(&patterns, 100)).await?;
     assert!(!direct_messages.is_empty() && direct_messages.len() < all.len());
     let direct_message_ids: Vec<Uuid> = direct_messages.iter().map(|hit| hit.channel_id).collect();
     let types: Vec<String> = sqlx::query_scalar!(
@@ -322,13 +324,10 @@ async fn channel_ids_and_types_narrow_the_matches(pool: PgPool) -> anyhow::Resul
 
     let patterns = substring_patterns("ada");
     let listed = [channel(0x03), channel(0x05), channel(0x0f), channel(0x10)];
-    let matches = match_channel_names(
-        &pool,
-        ChannelNameSearch {
-            channel_ids: &listed,
-            ..search(&patterns, 100)
-        },
-    )
+    let matches = match_both_ways(&pool, || ChannelNameSearch {
+        channel_ids: &listed,
+        ..search(&patterns, 100)
+    })
     .await?;
     assert_eq!(
         ids(&matches),
@@ -364,13 +363,13 @@ async fn a_members_address_finds_every_channel_the_viewer_shares_with_them(
     ];
     for (pattern, expected) in cases {
         let patterns = [address_pattern(pattern)];
-        let matches = match_channel_names(&pool, search(&patterns, 100)).await?;
+        let matches = match_both_ways(&pool, || search(&patterns, 100)).await?;
         let expected: BTreeSet<Uuid> = expected.iter().copied().map(channel).collect();
         assert_eq!(ids(&matches), expected, "channels matching {pattern:?}");
     }
 
     let by_domain = [address_pattern("%@example.com%")];
-    let matches = match_channel_names(&pool, search(&by_domain, 100)).await?;
+    let matches = match_both_ways(&pool, || search(&by_domain, 100)).await?;
     assert_eq!(
         ids(&matches),
         [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0c]
@@ -383,7 +382,7 @@ async fn a_members_address_finds_every_channel_the_viewer_shares_with_them(
     // A term that names no address never reads members.
     let name_only = [name_pattern("%grace@example.com%")];
     assert!(
-        match_channel_names(&pool, search(&name_only, 100))
+        match_both_ways(&pool, || search(&name_only, 100))
             .await?
             .is_empty()
     );
@@ -403,13 +402,10 @@ async fn an_exact_address_is_the_whole_address(pool: PgPool) -> anyhow::Result<(
         r"(^|\W)ada@example\.com($|\W)",
         r"^ada@example\.com$",
     )];
-    let matches = match_channel_names(
-        &pool,
-        ChannelNameSearch {
-            regex_patterns: true,
-            ..search(&whole, 100)
-        },
-    )
+    let matches = match_both_ways(&pool, || ChannelNameSearch {
+        regex_patterns: true,
+        ..search(&whole, 100)
+    })
     .await?;
     assert_eq!(
         ids(&matches),
@@ -417,13 +413,10 @@ async fn an_exact_address_is_the_whole_address(pool: PgPool) -> anyhow::Result<(
     );
 
     let part = [exact(r"(^|\W)ada@example($|\W)", r"^ada@example$")];
-    let matches = match_channel_names(
-        &pool,
-        ChannelNameSearch {
-            regex_patterns: true,
-            ..search(&part, 100)
-        },
-    )
+    let matches = match_both_ways(&pool, || ChannelNameSearch {
+        regex_patterns: true,
+        ..search(&part, 100)
+    })
     .await?;
     assert!(matches.is_empty());
     Ok(())
@@ -438,13 +431,10 @@ async fn an_exact_address_is_the_whole_address(pool: PgPool) -> anyhow::Result<(
 async fn addresses_combine_with_names_and_left_out_words(pool: PgPool) -> anyhow::Result<()> {
     let patterns = substring_patterns("a");
     let left_out = [address_pattern("%grace@example.com%")];
-    let matches = match_channel_names(
-        &pool,
-        ChannelNameSearch {
-            excluded_patterns: &left_out,
-            ..search(&patterns, 100)
-        },
-    )
+    let matches = match_both_ways(&pool, || ChannelNameSearch {
+        excluded_patterns: &left_out,
+        ..search(&patterns, 100)
+    })
     .await?;
     let grace_channels = [0x01, 0x02, 0x05, 0x06, 0x0c].map(channel);
     assert!(!matches.is_empty());
@@ -455,11 +445,11 @@ async fn addresses_combine_with_names_and_left_out_words(pool: PgPool) -> anyhow
     );
 
     let roadmap_with_grace = [name_pattern("%roadmap%"), address_pattern("%grace@%")];
-    let matches = match_channel_names(&pool, search(&roadmap_with_grace, 100)).await?;
+    let matches = match_both_ways(&pool, || search(&roadmap_with_grace, 100)).await?;
     assert_eq!(ids(&matches), BTreeSet::from([channel(0x01)]));
 
     let roadmap_with_ada = [name_pattern("%roadmap%"), address_pattern("%ada@%")];
-    let matches = match_channel_names(&pool, search(&roadmap_with_ada, 100)).await?;
+    let matches = match_both_ways(&pool, || search(&roadmap_with_ada, 100)).await?;
     assert!(matches.is_empty());
     Ok(())
 }
@@ -523,11 +513,19 @@ async fn seed_plan_data(pool: &PgPool) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// `zzz` as the search service's `in:#` lookup spells a whole channel name,
+/// with phrase quotes allowed around each character, escaped for an array
+/// literal: no three letters or digits in a row.
+const IN_CHANNEL_NAME_PATTERN: &str = r#"^[\"“”„]*z[\"“”„]*z[\"“”„]*z[\"“”„]*$"#;
+
 /// The previous statement joined its matched terms back to the viewer's
 /// channels in a nested loop under a generic plan, comparing every channel with
 /// every match: seconds for a viewer in a few thousand channels. Under custom
 /// and generic plans alike, every table must be read by key and no join may
-/// compare more rows than the viewer's channels times the patterns.
+/// compare more rows than the viewer's channels times the patterns. The viewer
+/// is in enough channels to find the people a term names first: a word naming
+/// nobody reads no channel's outside members, and the people found are hashed
+/// once rather than read again for every channel.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn every_table_is_read_by_key_and_work_stays_within_the_viewers_channels(
     pool: PgPool,
@@ -537,7 +535,7 @@ async fn every_table_is_read_by_key_and_work_stays_within_the_viewers_channels(
     seed_plan_data(&pool).await?;
     let mut connection = pool.acquire().await?;
     sqlx::raw_sql(&format!(
-        "PREPARE match_channel_names(text, uuid[], text[], timestamptz, uuid, text[], bool, uuid[], text[], bigint, text[], text[], text[], text, text[]) AS {MATCH_CHANNEL_NAMES_SQL}"
+        "PREPARE match_channel_names(text, uuid[], text[], timestamptz, uuid, text[], bool, uuid[], text[], bigint, text[], text[], text[], text, text[], bigint, bool) AS {MATCH_CHANNEL_NAMES_SQL}"
     ))
     .execute(&mut *connection)
     .await?;
@@ -585,11 +583,12 @@ async fn every_table_is_read_by_key_and_work_stays_within_the_viewers_channels(
                 vec![],
             ),
             // The search service's `in:#` lookup: every type named, DMs
-            // included, and one anchored name that matches nothing.
+            // included, and one whole name as it spells them, matching
+            // nothing, with outside members left off.
             (
                 "public,private,team,direct_message",
                 true,
-                vec!["^zzz$"],
+                vec![IN_CHANNEL_NAME_PATTERN],
                 vec![],
                 vec![],
                 vec![],
@@ -615,8 +614,9 @@ async fn every_table_is_read_by_key_and_work_stays_within_the_viewers_channels(
             ),
             ("", true, vec!["^zzz@x$"], vec![], vec!["^zzz@x$"], vec![]),
         ] {
+            let outside_members = patterns != [IN_CHANNEL_NAME_PATTERN];
             let row = sqlx::raw_sql(&format!(
-                "EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, SUMMARY OFF, FORMAT JSON) EXECUTE match_channel_names('{VIEWER}', '{{}}', '{{{channel_types}}}', NULL, NULL, '{{{}}}', {regex}, '{{{system_bot_ids}}}', '{{{system_bot_names}}}', 51, '{{{}}}', '{{{}}}', '{{{}}}', 'example.com', '{{{generic_domains}}}')",
+                "EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, SUMMARY OFF, FORMAT JSON) EXECUTE match_channel_names('{VIEWER}', '{{}}', '{{{channel_types}}}', NULL, NULL, '{{{}}}', {regex}, '{{{system_bot_ids}}}', '{{{system_bot_names}}}', 51, '{{{}}}', '{{{}}}', '{{{}}}', 'example.com', '{{{generic_domains}}}', {OUTSIDER_CANDIDATES_MIN_CHANNELS}, {outside_members})",
                 patterns.join(","),
                 excluded.join(","),
                 addresses.join(","),
@@ -687,6 +687,31 @@ async fn every_table_is_read_by_key_and_work_stays_within_the_viewers_channels(
                 outsider_probes <= viewer_channels * terms,
                 "outside members were read {outsider_probes} times for {terms} terms, {context}"
             );
+            if !outside_members {
+                assert_eq!(
+                    outsider_probes, 0.0,
+                    "a lookup by whole name reads no outside members, {context}"
+                );
+            }
+            if patterns
+                .iter()
+                .chain(&excluded)
+                .all(|pattern| pattern.contains("zzz"))
+            {
+                assert_eq!(
+                    outsider_probes, 0.0,
+                    "a word naming nobody reads no channel's outside members, {context}"
+                );
+            }
+            for node in nodes
+                .iter()
+                .filter(|node| node["CTE Name"] == "outsider_hit")
+            {
+                assert!(
+                    node["Actual Loops"].as_f64().unwrap_or_default() <= 1.0,
+                    "the people a term names are read once, {context}"
+                );
+            }
         }
     }
     Ok(())
@@ -775,6 +800,8 @@ async fn a_named_channel_is_found_by_its_outside_members(pool: PgPool) -> anyhow
         ("north", vec![support]),
         ("customer", vec![support, group, direct]),
         ("ana", vec![support, group, direct]),
+        // Too short for a trigram: every named channel is probed.
+        ("an", vec![support, group, direct]),
         ("copper", vec![support]),
         ("ana copper", vec![support]),
         // A word never starts in the domain's last label; one holding a dot
@@ -792,7 +819,7 @@ async fn a_named_channel_is_found_by_its_outside_members(pool: PgPool) -> anyhow
         ("vera", vec![]),
     ] {
         let patterns = substring_patterns(term);
-        let matches = match_channel_names(&pool, search(&patterns, 100)).await?;
+        let matches = match_both_ways(&pool, || search(&patterns, 100)).await?;
         assert_eq!(
             ids(&matches),
             expected.into_iter().collect::<BTreeSet<_>>(),
@@ -802,19 +829,181 @@ async fn a_named_channel_is_found_by_its_outside_members(pool: PgPool) -> anyhow
 
     let support_word = substring_patterns("support");
     let excluded = substring_patterns("copper");
-    let matches = match_channel_names(
-        &pool,
-        ChannelNameSearch {
-            excluded_patterns: &excluded,
-            ..search(&support_word, 100)
-        },
-    )
+    let matches = match_both_ways(&pool, || ChannelNameSearch {
+        excluded_patterns: &excluded,
+        ..search(&support_word, 100)
+    })
     .await?;
     assert_eq!(
         ids(&matches),
         BTreeSet::from([free_mail, outside_channel(0x05)]),
         "an excluded word leaves out the channel its customer's domain holds"
     );
+    Ok(())
+}
+
+/// Exact terms find a named channel through its outside members as substring
+/// terms do: by a whole word of the name, the local part, the domain's head or
+/// the whole domain.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("channel_outside_members"))
+)]
+async fn exact_terms_find_a_named_channel_by_its_outside_members(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let support = outside_channel(0x01);
+    let named_after_ana = [outside_channel(0x03), outside_channel(0x04)];
+    for (term, expected) in [
+        (
+            r"(^|\W)customer($|\W)",
+            vec![support, named_after_ana[0], named_after_ana[1]],
+        ),
+        (
+            r"(^|\W)ana($|\W)",
+            vec![support, named_after_ana[0], named_after_ana[1]],
+        ),
+        (r"(^|\W)copper($|\W)", vec![support]),
+        (r"(^|\W)copper\.example($|\W)", vec![support]),
+        // A word never starts in the domain's last label.
+        (r"(^|\W)com($|\W)", vec![]),
+    ] {
+        let patterns = vec![name_pattern(term)];
+        let matches = match_both_ways(&pool, || ChannelNameSearch {
+            regex_patterns: true,
+            ..search(&patterns, 100)
+        })
+        .await?;
+        assert_eq!(
+            ids(&matches),
+            expected.into_iter().collect::<BTreeSet<_>>(),
+            "{term}"
+        );
+    }
+    Ok(())
+}
+
+/// A lookup by a channel's whole name leaves outside members off: a named
+/// channel then matches only by its own name.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("channel_outside_members"))
+)]
+async fn outside_members_left_off_match_no_named_channel(pool: PgPool) -> anyhow::Result<()> {
+    for (term, expected) in [
+        ("copper", vec![]),
+        (
+            "customer",
+            vec![outside_channel(0x03), outside_channel(0x04)],
+        ),
+        (
+            "support",
+            vec![
+                outside_channel(0x01),
+                outside_channel(0x02),
+                outside_channel(0x05),
+            ],
+        ),
+    ] {
+        let patterns = substring_patterns(term);
+        let matches = match_both_ways(&pool, || ChannelNameSearch {
+            outside_members: false,
+            ..search(&patterns, 100)
+        })
+        .await?;
+        assert_eq!(
+            ids(&matches),
+            expected.into_iter().collect::<BTreeSet<_>>(),
+            "{term}"
+        );
+    }
+    Ok(())
+}
+
+/// A term naming more memberships than the statement hashes (5,000) probes
+/// every named channel instead, and finds the same channels: here the crowd's
+/// address fills the candidates before the customer's name is read.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("channel_outside_members"))
+)]
+async fn a_term_naming_too_many_memberships_still_finds_its_channels(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    sqlx::raw_sql(
+        r#"
+        BEGIN;
+        SET LOCAL session_replication_role = 'replica';
+        INSERT INTO macro_user (id, username, email, stripe_customer_id)
+        VALUES ('d0000000-0000-0000-0000-0000000000a1', 'customerbusy', 'customer.busy@crowd.example', 'cus_om_customerbusy');
+        INSERT INTO "User" (id, email, macro_user_id)
+        VALUES ('macro|customer.busy@crowd.example', 'customer.busy@crowd.example', 'd0000000-0000-0000-0000-0000000000a1');
+        INSERT INTO comms_channel_participants (channel_id, role, user_id)
+        SELECT md5('crowded' || n)::uuid, 'member', 'macro|customer.busy@crowd.example'
+        FROM generate_series(1, 5001) n;
+        COMMIT;
+        "#,
+    )
+    .execute(&pool)
+    .await?;
+    let support = outside_channel(0x01);
+    for (term, expected) in [
+        (
+            "customer",
+            vec![support, outside_channel(0x03), outside_channel(0x04)],
+        ),
+        ("customer copper", vec![support]),
+        ("copper customer", vec![support]),
+    ] {
+        let patterns = substring_patterns(term);
+        let matches = match_both_ways(&pool, || search(&patterns, 100)).await?;
+        assert_eq!(
+            ids(&matches),
+            expected.into_iter().collect::<BTreeSet<_>>(),
+            "{term}"
+        );
+    }
+    Ok(())
+}
+
+/// A member without a `"User"` row, an account since deleted, still finds a
+/// channel by their address where every named channel is probed. Where the
+/// people a term names are found first, from `"User"`, they are not among
+/// them, so a viewer in that many channels no longer finds it that way.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("channel_outside_members"))
+)]
+async fn a_member_without_an_account_is_found_only_by_probing_every_channel(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let departed = outside_channel(0x07);
+    sqlx::query!(
+        r#"
+        INSERT INTO comms_channels (id, name, channel_type, owner_id)
+        VALUES ($1, 'Departed', 'private', $2)
+        "#,
+        departed,
+        VIEWER,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"
+        INSERT INTO comms_channel_participants (channel_id, role, user_id)
+        VALUES ($1, 'owner', $2), ($1, 'member', 'macro|gone@vanished.example')
+        "#,
+        departed,
+        VIEWER,
+    )
+    .execute(&pool)
+    .await?;
+
+    let patterns = substring_patterns("vanished");
+    let probed = find_channel_name_matches(&pool, search(&patterns, 100), i64::MAX).await?;
+    let found_first = find_channel_name_matches(&pool, search(&patterns, 100), 0).await?;
+    assert_eq!(ids(&probed), BTreeSet::from([departed]));
+    assert!(found_first.is_empty(), "{found_first:?}");
     Ok(())
 }
 
@@ -830,24 +1019,30 @@ async fn a_generic_domain_never_finds_a_channel(pool: PgPool) -> anyhow::Result<
 
     let mut connection = pool.acquire().await?;
     sqlx::raw_sql(&format!(
-        "PREPARE match_channel_names(text, uuid[], text[], timestamptz, uuid, text[], bool, uuid[], text[], bigint, text[], text[], text[], text, text[]) AS {MATCH_CHANNEL_NAMES_SQL}"
+        "PREPARE match_channel_names(text, uuid[], text[], timestamptz, uuid, text[], bool, uuid[], text[], bigint, text[], text[], text[], text, text[], bigint, bool) AS {MATCH_CHANNEL_NAMES_SQL}"
     ))
     .execute(&mut *connection)
     .await?;
-    let mut matches = Vec::new();
-    for generic in ["{}", "{free.example}"] {
-        let rows = sqlx::raw_sql(&format!(
-            "EXECUTE match_channel_names('{VIEWER}', '{{}}', '{{}}', NULL, NULL, '{{%free.example%}}', false, '{{}}', '{{}}', 51, '{{}}', '{{NULL}}', '{{}}', 'example.com', '{generic}')"
-        ))
-        .fetch_all(&mut *connection)
-        .await?;
-        matches.push(
-            rows.iter()
-                .map(|row| row.try_get::<Uuid, _>(0))
-                .collect::<Result<Vec<_>, _>>()?,
+    for candidates_from in [i64::MAX, 0] {
+        let mut matches = Vec::new();
+        for generic in ["{}", "{free.example}"] {
+            let rows = sqlx::raw_sql(&format!(
+                "EXECUTE match_channel_names('{VIEWER}', '{{}}', '{{}}', NULL, NULL, '{{%free.example%}}', false, '{{}}', '{{}}', 51, '{{}}', '{{NULL}}', '{{}}', 'example.com', '{generic}', {candidates_from}, true)"
+            ))
+            .fetch_all(&mut *connection)
+            .await?;
+            matches.push(
+                rows.iter()
+                    .map(|row| row.try_get::<Uuid, _>(0))
+                    .collect::<Result<Vec<_>, _>>()?,
+            );
+        }
+        assert_eq!(
+            matches,
+            [vec![outside_channel(0x02)], vec![]],
+            "people found first from {candidates_from} channels"
         );
     }
-    assert_eq!(matches, [vec![outside_channel(0x02)], vec![]]);
     Ok(())
 }
 
@@ -956,7 +1151,7 @@ async fn a_mixed_case_id_on_the_viewers_domain_counts_as_outside(
 ) -> anyhow::Result<()> {
     for term in ["cara", "casing"] {
         let patterns = substring_patterns(term);
-        let matches = match_channel_names(&pool, search(&patterns, 100)).await?;
+        let matches = match_both_ways(&pool, || search(&patterns, 100)).await?;
         assert_eq!(
             ids(&matches),
             BTreeSet::from([outside_channel(0x06)]),

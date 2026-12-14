@@ -54,6 +54,11 @@ pub struct ChannelNameSearch<'a> {
     /// Patterns are case-insensitive POSIX regexes when set, `ILIKE` patterns
     /// otherwise.
     pub regex_patterns: bool,
+    /// Whether a named channel also matches through its outside members, as
+    /// [`crate::outside_members::outside_members`] lists them. A lookup by a
+    /// channel's whole shown name leaves it off: no outside member makes that
+    /// name.
+    pub outside_members: bool,
     /// Only these channels; empty means every channel.
     pub channel_ids: &'a [Uuid],
     /// Only these channel types; empty means every type.

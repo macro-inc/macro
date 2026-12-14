@@ -474,7 +474,7 @@ word, under a 5 s statement timeout only then), which Search, the SDK's
 quotes left out (`simple_channel::search_names`), so a quoted phrase matches
 as its words; Search and the agent's NameSearch (`SearchChannelNames` over internal gRPC) drop
 an `OR` between words, as no channel name needs it; `in:#` names match whole
-channel names only (`member_address: None`). The client
+channel names only (`member_address: None`, `outside_members: false`). The client
 applies the same rule to its local rows with `memberAddressMatch`
 (`core/util/member-address-match.ts`), through `createFreshSearch`'s
 `getMemberAddresses`: Quick Access, Cmd+K and phone name search, the Search
@@ -510,6 +510,13 @@ the list per viewer as `GraphqlSoupChannel.outsideMembers`, synced by the
 channel lane's `SoupBackfillSyncChannelsWithMembers` (an older client's
 `SoupBackfillSyncChannels` still runs instead: exactly one runs per pass), and
 `match_channel_names.sql` applies the same rule, under a 5 s `statement_timeout`.
+For a viewer in 500 or more channels a word first finds the people it names
+through trigram indexes on `"User"` (an address's local part, its domain without
+the last label, its whole domain) and on `macro_user_info` (the name), and only
+their channels read outside members; a word without three letters or digits in
+a row, or naming over 5,000 memberships, still reads them in every named
+channel. A member without a `"User"` row (a deleted account, whose signup
+support channel and memberships stay) then matches only by the channel's name.
 When it fires, unified search leaves channel names out of that page (done)
 rather than failing, and records `search.channel_names_outcome = timed_out` on
 `perform_unified_search`; the channel-only gRPC search answers search busy, and

@@ -97,9 +97,10 @@ pub async fn resolve_channel_name_for_viewers<'a>(
 /// pattern must match the stored name, the display name of some participant
 /// other than the viewer, or the address of some other member, so a two-term
 /// search finds an unnamed group by two of its members, and one excluded
-/// pattern matching any of them leaves the channel out. A named channel also
-/// matches through its outside members, as `channels_core::outside_members`
-/// lists them: their name, their address's local part, or their work domain.
+/// pattern matching any of them leaves the channel out. With
+/// `outside_members`, a named channel also matches through its outside
+/// members, as `channels_core::outside_members` lists them: their name, their
+/// address's local part, or their work domain.
 /// Only the viewer's active participations are considered, which also scopes
 /// the search to channels the viewer may see: a member's address never
 /// reaches a channel the viewer is not in.
@@ -127,10 +128,16 @@ pub async fn match_channel_names(
     pool: &PgPool,
     search: ChannelNameSearch<'_>,
 ) -> Result<Vec<ChannelNameMatch>, sqlx::Error> {
-    let matches = find_channel_name_matches(pool, search).await;
+    let matches = find_channel_name_matches(pool, search, OUTSIDER_CANDIDATES_MIN_CHANNELS).await;
     record_search_outcome(&matches);
     matches
 }
+
+/// A viewer in at least this many channels has a search first find the people
+/// each term names, and probe only the named channels they are in
+/// (`match_channel_names.sql`). Probing each of fewer channels reads fewer
+/// rows than that lookup.
+const OUTSIDER_CANDIDATES_MIN_CHANNELS: i64 = 500;
 
 /// Postgres cancelled the statement: it ran past its `statement_timeout`.
 const QUERY_CANCELED: &str = "57014";
@@ -161,6 +168,7 @@ fn record_search_outcome<T>(result: &Result<T, sqlx::Error>) {
 async fn find_channel_name_matches(
     pool: &PgPool,
     search: ChannelNameSearch<'_>,
+    outsider_candidates_min_channels: i64,
 ) -> Result<Vec<ChannelNameMatch>, sqlx::Error> {
     if search.patterns.is_empty() || search.limit <= 0 {
         return Ok(Vec::new());
@@ -216,10 +224,12 @@ async fn find_channel_name_matches(
         &excluded_member_address_patterns as &[Option<&str>],
         viewer_work_domain.as_deref(),
         generic_email_domains::GENERIC_EMAIL_DOMAINS as &[&str],
+        outsider_candidates_min_channels,
+        search.outside_members,
     );
-    // Every search reads the members of each of the viewer's named channels,
-    // whose number has no bound: a viewer in a great many channels must not
-    // hold a replica connection long.
+    // A short or very common term still reads the members of each of the
+    // viewer's named channels, whose number has no bound: a viewer in a great
+    // many channels must not hold a replica connection long.
     let mut transaction = pool.begin().await?;
     sqlx::query!("SET LOCAL statement_timeout = '5s'")
         .execute(&mut *transaction)
@@ -248,9 +258,11 @@ async fn find_channel_name_matches(
 struct ProbeCounts {
     /// The viewer's channels looked up.
     channels: i64,
-    /// Member listings read, one per probed channel and kind of probe.
+    /// Member listings read: one per probed channel and kind of probe, and
+    /// one per person a term names before outside members are probed.
     members: i64,
-    /// Profile names read, for unnamed channels and outside members.
+    /// Profile names read, for unnamed channels and outside members, and the
+    /// name lookup of each term that names people first.
     names: i64,
 }
 

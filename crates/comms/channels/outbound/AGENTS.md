@@ -35,6 +35,13 @@ Part of Chat: the adapters behind the `channels` ports. The Postgres repository,
   `notification_hex`, `static_file_service_client`.
   `search_service`, and `agent_harness`'s tests.
 
+## Gotchas
+
+- `match_channel_names.sql` spells each expression of
+  `idx_user_address_parts_trgm` and `idx_macro_user_info_name_trgm` as the
+  index does; change both together, or the planner stops using the index. Its
+  candidate cap stays a literal, so a generic plan can hash the candidates.
+
 ## Checks
 
 - `just rust-test -p channels_outbound --all-features` (`SQLX_OFFLINE` unset;

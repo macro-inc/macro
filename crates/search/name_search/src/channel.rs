@@ -129,6 +129,7 @@ async fn find_channel_names<'a>(
             patterns: &patterns,
             excluded_patterns: &excluded_patterns,
             regex_patterns: exact_match,
+            outside_members: true,
             channel_ids: scope.channel_ids,
             channel_types: scope.channel_types,
             after,

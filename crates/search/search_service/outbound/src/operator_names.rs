@@ -138,6 +138,7 @@ impl OperatorNameSource for OperatorNamesPgSource {
                     patterns: &patterns,
                     excluded_patterns: &[],
                     regex_patterns: true,
+                    outside_members: false,
                     channel_ids: &[],
                     channel_types: &IN_CHANNEL_TYPES,
                     after,
