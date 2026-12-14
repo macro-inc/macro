@@ -362,3 +362,91 @@ fn matrix_width_counts_the_vitest_shards() {
     let width = matrix_width(&root["jobs"]["test"]);
     assert!(width > PULL_REQUEST_FAN_OUT, "{width}");
 }
+
+fn permission_rank(value: Option<&str>) -> u8 {
+    match value {
+        Some("write") => 2,
+        Some("read") => 1,
+        _ => 0,
+    }
+}
+
+/// Every workflow that specifies explicit `permissions` on a reusable-workflow
+/// call job (or at workflow level) must grant at least every permission scope
+/// declared by the called workflow and its jobs; otherwise GitHub Actions
+/// rejects the run at startup with `startup_failure`.
+#[test]
+fn reusable_workflow_callers_cover_callee_permissions() {
+    let rendered: BTreeMap<&str, Value> = WORKFLOWS
+        .iter()
+        .map(|workflow| {
+            let yaml = (workflow.render_yaml)().expect("workflow renders");
+            (
+                workflow.file_name,
+                serde_yaml::from_str(&yaml).expect("workflow parses"),
+            )
+        })
+        .collect();
+
+    let mut violations = Vec::new();
+    for (caller_file, caller) in &rendered {
+        let workflow_perms = caller.get("permissions").and_then(Value::as_mapping);
+        for (job_id, job) in caller["jobs"].as_mapping().into_iter().flatten() {
+            let Some(callee_file) = job["uses"]
+                .as_str()
+                .and_then(|u| u.strip_prefix("./.github/workflows/"))
+            else {
+                continue;
+            };
+            let Some(callee) = rendered.get(callee_file) else {
+                continue;
+            };
+            // When neither the call job nor the caller workflow sets explicit
+            // `permissions`, GitHub grants the repository default token scopes.
+            let Some(caller_perms) = job
+                .get("permissions")
+                .and_then(Value::as_mapping)
+                .or(workflow_perms)
+            else {
+                continue;
+            };
+
+            let mut required: BTreeMap<String, u8> = BTreeMap::new();
+            let mut collect = |perms: Option<&serde_yaml::Mapping>| {
+                for (scope, level) in perms.into_iter().flatten() {
+                    if let Some(scope) = scope.as_str() {
+                        let rank = permission_rank(level.as_str());
+                        required
+                            .entry(scope.to_owned())
+                            .and_modify(|existing| *existing = (*existing).max(rank))
+                            .or_insert(rank);
+                    }
+                }
+            };
+            collect(callee.get("permissions").and_then(Value::as_mapping));
+            for (_, callee_job) in callee["jobs"].as_mapping().into_iter().flatten() {
+                collect(callee_job.get("permissions").and_then(Value::as_mapping));
+            }
+
+            for (scope, needed) in required {
+                let granted = permission_rank(
+                    caller_perms
+                        .get(Value::String(scope.clone()))
+                        .and_then(Value::as_str),
+                );
+                if granted < needed {
+                    violations.push(format!(
+                        "{caller_file} / {} calls {callee_file} requiring `{scope}` (rank {needed}), but caller grants rank {granted}",
+                        job_id.as_str().unwrap_or("?"),
+                    ));
+                }
+            }
+        }
+    }
+
+    assert!(
+        violations.is_empty(),
+        "reusable workflow callers must cover all callee permissions:\n{}",
+        violations.join("\n")
+    );
+}

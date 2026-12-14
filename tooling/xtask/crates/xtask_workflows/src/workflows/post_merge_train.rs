@@ -396,7 +396,17 @@ const STATIC_CALLS: &[StaticCall] = &[
     StaticCall {
         id: "tauri-lockfiles",
         name: "Tauri lockfiles",
-        workflow: || CallCheckTauriLockfiles::new().job(),
+        workflow: || {
+            CallCheckTauriLockfiles::new()
+                .job()
+                // `check_tauri_lockfiles.yml` declares `pull-requests: read`
+                // for its path filter, so this caller job must grant it too.
+                .permissions(Permissions {
+                    contents: Some(Level::Read),
+                    pull_requests: Some(Level::Read),
+                    ..Default::default()
+                })
+        },
         paths: Some(check_tauri_lockfiles::PATHS),
     },
     StaticCall {

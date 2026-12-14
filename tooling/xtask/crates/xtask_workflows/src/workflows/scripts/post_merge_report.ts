@@ -683,9 +683,6 @@ export async function reportBisectResult(): Promise<void> {
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
   }
-  if (failedJobs.length === 0 && failedTests.length > 0) {
-    process.exitCode = 1;
-  }
 }
 
 export async function main(): Promise<void> {

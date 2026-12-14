@@ -29,6 +29,7 @@ export type LaneStatusSnapshot = {
     status: string;
     conclusion: string | null;
     sha: string;
+    branch?: string;
     url: string;
   } | null;
 };
@@ -236,7 +237,14 @@ export function renderTrainStatus(payload: TrainStatusPayload, useColor = false)
   for (const lane of payload.lanes) {
     const startNode = payload.lastGreen ? c.green('●') : c.dim('○');
     const cpRunning = isLaneRunningAt(lane, cpSha);
-    const mainRunning = hasSeparateMain && isLaneRunningAt(lane, payload.main);
+    const mainRunning =
+      hasSeparateMain &&
+      Boolean(
+        lane.latestRun &&
+          lane.latestRun.sha !== cpSha &&
+          (!lane.latestRun.branch || lane.latestRun.branch === MAIN_BRANCH) &&
+          ACTIVE_RUN_STATUSES.has(lane.latestRun.status),
+      );
     const carry = lane.checkpointStatus === 'success' && isCarryForward(lane.description);
 
     let leftSegment: string;
@@ -287,7 +295,7 @@ export function renderTrainStatus(payload: TrainStatusPayload, useColor = false)
       detail = `@ ${mainShort} ${lane.mainDescription || 'feedback failed'}`;
     } else if (mainRunning) {
       badge = c.yellow('FAST ');
-      detail = `@ ${mainShort} (#${lane.latestRun?.id})`;
+      detail = `@ ${shortSha(lane.latestRun?.sha ?? null)} (#${lane.latestRun?.id})`;
     } else if (lane.checkpointStatus === 'success') {
       badge = carry ? c.cyan('CARRY') : c.green('PASS ');
       detail = carry ? `@ ${cpShort} (0 runners)` : `@ ${cpShort}`;
@@ -350,11 +358,12 @@ async function fetchStatusPayload(token: string): Promise<TrainStatusPayload> {
       const runs = await githubRest<{ workflow_runs: WorkflowRunEntry[] }>(
         token,
         'GET',
-        `/repos/${REPOSITORY}/actions/workflows/${lane.workflow}/runs?per_page=3`,
+        `/repos/${REPOSITORY}/actions/workflows/${lane.workflow}/runs?per_page=10`,
         undefined,
         { allow404: true },
       );
-      const latest = runs?.workflow_runs?.[0] ?? null;
+      const latest =
+        (runs?.workflow_runs ?? []).find((r) => r.head_branch === MAIN_BRANCH || r.head_branch === CHECKPOINT_BRANCH) ?? null;
       return {
         lane: lane.name,
         context: lane.context,
@@ -368,6 +377,7 @@ async function fetchStatusPayload(token: string): Promise<TrainStatusPayload> {
               status: latest.status,
               conclusion: latest.conclusion,
               sha: latest.head_sha,
+              branch: latest.head_branch,
               url: latest.html_url,
             }
           : null,

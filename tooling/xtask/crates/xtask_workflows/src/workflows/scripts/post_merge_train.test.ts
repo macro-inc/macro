@@ -25,6 +25,7 @@ import {
   formatCulpritMarkdown,
   parseJunitXml,
   rankSuspects,
+  reportBisectResult,
 } from './post_merge_report.ts';
 
 const sha = (n: number) => n.toString(16).padStart(40, '0');
@@ -575,5 +576,121 @@ describe('ASCII train-track status renderer', () => {
     assert.match(out, /last-green = train\/checkpoint = main/);
     assert.match(out, /CARRY/);
     assert.match(out, /PASS/);
+  });
+
+  it('keeps showing FAST feedback when main advances past the in-flight feedback SHA', () => {
+    const out = renderTrainStatus({
+      repository: 'macro-inc/macro-internal',
+      mode: 'shadow',
+      hold: false,
+      main: sha(32),
+      checkpoint: sha(20),
+      lastGreen: null,
+      commitsBehindMain: null,
+      checkpointAheadOfLastGreen: null,
+      mainAheadOfCheckpoint: 4,
+      lanes: [
+        {
+          lane: 'web',
+          context: 'train/web',
+          checkpointStatus: 'success',
+          description: 'Passed (checkpoint)',
+          mainStatus: null,
+          mainDescription: '',
+          latestRun: { id: 777, status: 'in_progress', conclusion: null, sha: sha(30), url: 'https://example.test/777' },
+        },
+      ],
+    });
+    assert.match(out, new RegExp(`web .*●═+>[ ]*│.*FAST  @ ${sha(30).slice(0, 7)} \\(#777\\)`));
+  });
+
+  it('does not show a manual feature-branch run as FAST main feedback', () => {
+    const out = renderTrainStatus({
+      repository: 'macro-inc/macro-internal',
+      mode: 'shadow',
+      hold: false,
+      main: sha(32),
+      checkpoint: sha(20),
+      lastGreen: null,
+      commitsBehindMain: null,
+      checkpointAheadOfLastGreen: null,
+      mainAheadOfCheckpoint: 4,
+      lanes: [
+        {
+          lane: 'static',
+          context: 'train/static',
+          checkpointStatus: 'failure',
+          description: 'Lane run #1 ended startup_failure',
+          mainStatus: null,
+          mainDescription: '',
+          latestRun: {
+            id: 888,
+            status: 'in_progress',
+            conclusion: null,
+            sha: sha(99),
+            branch: 'dev/fix-static',
+            url: 'https://example.test/888',
+          },
+        },
+      ],
+    });
+    assert.doesNotMatch(out, /FAST/);
+    assert.match(out, /static .*FAIL/);
+  });
+});
+
+describe('bisect reporter', () => {
+  it('broadcasts macro.ci.culprit_identified.v1 cleanly without ReferenceError', async () => {
+    const posted: { url: string; body: unknown }[] = [];
+    const origFetch = globalThis.fetch;
+    const origEnv = { ...process.env };
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === 'POST') {
+        posted.push({ url, body: JSON.parse(String(init.body)) });
+        return new Response(null, { status: 204 });
+      }
+      return new Response(
+        JSON.stringify({
+          commit: { message: 'feat(web): break button (#42)\n\nbody', author: { name: 'Dev' } },
+          author: { login: 'dev-user' },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    Object.assign(process.env, {
+      GITHUB_REPOSITORY: 'macro-inc/macro-internal',
+      GH_TOKEN: 'test-token',
+      TRAIN_LANE: 'web',
+      BISECT_GOOD_SHA: sha(1),
+      BISECT_BAD_SHA: sha(5),
+      BISECT_CULPRIT_SHA: sha(3),
+      BISECT_PARENT_SHA: sha(2),
+      BISECT_TEST_FILTER: 'src/Button.test.tsx',
+      GITHUB_RUN_ID: '999',
+      GITHUB_STEP_SUMMARY: '',
+      POST_MERGE_EVENT_WEBHOOK_URL: '',
+      MACRO_BUILD_ALERT_WEBHOOK_URL: '',
+    });
+
+    try {
+      await reportBisectResult();
+    } finally {
+      globalThis.fetch = origFetch;
+      for (const key of Object.keys(process.env)) {
+        if (!(key in origEnv)) {
+          delete process.env[key];
+        }
+      }
+      Object.assign(process.env, origEnv);
+    }
+
+    assert.equal(posted.length, 1);
+    assert.match(posted[0].url, /\/repos\/macro-inc\/macro-internal\/dispatches$/);
+    const payload = posted[0].body as { event_type: string; client_payload: { schema: string; culprit_pr: number } };
+    assert.equal(payload.event_type, 'ci-culprit-identified');
+    assert.equal(payload.client_payload.schema, 'macro.ci.culprit_identified.v1');
+    assert.equal(payload.client_payload.culprit_pr, 42);
   });
 });
