@@ -252,7 +252,6 @@ export function CreateCompanyModal(props: {
                   <EntityComposer.Properties class="px-2">
                     <CreateVisibilityMenu
                       value={visibility()}
-                      inherited={false}
                       disabled={createCompanyMutation.isPending}
                       onChange={(next) => {
                         setVisibility(next);

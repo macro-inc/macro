@@ -10,6 +10,10 @@ import { Skeleton } from '@ui/components/Skeleton';
 import { type Accessor, createMemo, createSignal, Show } from 'solid-js';
 import { Virtualizer, type VirtualizerHandle } from 'virtua/solid';
 import { matchesEveryWord } from '../core/record-search';
+import {
+  HighlightFirstMatch,
+  leaveComposingEnter,
+} from './combobox-first-match';
 import { CrmListSkeleton } from './list-state';
 
 export type CompanyOption = { id: string; name: string; domain?: string };
@@ -137,6 +141,10 @@ export function CompanySelect(props: {
   return (
     <Combobox<CompanyOption>
       multiple={false}
+      // Picking the chosen company again closes the menu, as another pick
+      // does, instead of clearing the choice.
+      disallowEmptySelection
+      allowDuplicateSelectionEvents
       disabled={props.disabled}
       options={options()}
       value={props.value ?? null}
@@ -237,8 +245,10 @@ export function CompanySelect(props: {
                 ref={input}
                 class="min-w-0 flex-1 bg-transparent text-sm caret-accent outline-none placeholder:text-ink-placeholder"
                 placeholder={t('crm.searchCompanies')}
+                on:keydown={leaveComposingEnter}
               />
             </div>
+            <HighlightFirstMatch rows={options} />
             {/* Pressing an option must not move focus to the dialog, which
                 closes the menu before the click selects it. */}
             <div class="p-1" onMouseDown={(event) => event.preventDefault()}>

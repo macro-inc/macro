@@ -1,5 +1,6 @@
 import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
 import userEvent from '@testing-library/user-event';
+import { type Accessor, createSignal } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { layOutVirtualLists } from '../components/virtual-list-layout';
 import { type CrmContext, CrmProvider } from '../context/crm-context';
@@ -24,8 +25,11 @@ function mount(
     phones?: boolean;
     /** Who sees each company, as its privacy read answers. */
     companies?: Record<string, RecordPrivacy>;
+    /** Every company's privacy read: unanswered while undefined. */
+    read?: Accessor<RecordPrivacy | 'failed' | undefined>;
   } = {}
 ) {
+  const retry = vi.fn();
   const createContact = vi.fn(async (_input: NewContact) => ({
     id: 'jane',
   }));
@@ -66,16 +70,20 @@ function mount(
     isTeamAdmin: () => () => false,
     privateRecordsEnabled: () => () => options.privateRecords ?? false,
     phoneNumbers: () => ({ enabled: options.phones ?? false, loading: false }),
-    createRecordPrivacy: (record, enabled) => ({
-      failed: () => false,
-      answer: () => {
-        const visibility = options.companies?.[record().id];
-        return enabled() && visibility
-          ? { visibility, authoring: true }
-          : undefined;
-      },
-      retry: () => {},
-    }),
+    createRecordPrivacy: (record, enabled) => {
+      const read = () =>
+        options.read ? options.read() : options.companies?.[record().id];
+      return {
+        failed: () => enabled() && read() === 'failed',
+        answer: () => {
+          const visibility = read();
+          return enabled() && visibility && visibility !== 'failed'
+            ? { visibility, authoring: true }
+            : undefined;
+        },
+        retry,
+      };
+    },
   });
   const onCreated = vi.fn();
   render(() => (
@@ -83,7 +91,7 @@ function mount(
       <CreateContactModal target={{}} onClose={vi.fn()} onCreated={onCreated} />
     </CrmProvider>
   ));
-  return { createContact, onCreated, searches };
+  return { createContact, onCreated, searches, retry };
 }
 
 beforeEach(() => {
@@ -241,4 +249,58 @@ it('keeps a person at a private company to it, whatever was chosen', async () =>
     email: undefined,
     visibility: 'team',
   });
+});
+
+async function pickAcme() {
+  await userEvent.type(
+    screen.getByRole('textbox', { name: 'Contact name' }),
+    'Jane Roe'
+  );
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Choose a company' })
+  );
+  await userEvent.click(await screen.findByRole('option', { name: /Acme/ }));
+}
+
+it('claims neither Team nor Just me until the company’s visibility is read', async () => {
+  const [read, setRead] = createSignal<RecordPrivacy>();
+  mount({ privateRecords: true, read });
+  await pickAcme();
+
+  const control = await screen.findByRole('button', {
+    name: 'Loading who can see this',
+  });
+  expect(control.getAttribute('aria-disabled')).toBe('true');
+  expect(
+    screen.queryByRole('button', { name: /Who can see this:/ })
+  ).toBeNull();
+  await userEvent.click(control);
+  expect(screen.queryByRole('menuitemradio')).toBeNull();
+
+  setRead('private');
+  await waitFor(() =>
+    expect(control.getAttribute('aria-label')).toBe('Who can see this: Just me')
+  );
+  expect(control.hasAttribute('aria-disabled')).toBe(false);
+});
+
+it('says the company’s visibility couldn’t be read, and reads it again when pressed', async () => {
+  const [read, setRead] = createSignal<RecordPrivacy | 'failed'>('failed');
+  const { retry } = mount({ privateRecords: true, read });
+  await pickAcme();
+
+  const control = await screen.findByRole('button', {
+    name: 'Who can see this: Couldn’t load. Try again',
+  });
+  expect(control.textContent).toBe('Couldn’t load. Try again');
+  control.focus();
+  await userEvent.keyboard('{Enter}');
+  expect(retry).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('menuitemradio')).toBeNull();
+
+  setRead('team');
+  await waitFor(() =>
+    expect(control.getAttribute('aria-label')).toBe('Who can see this: Team')
+  );
+  expect(document.activeElement).toBe(control);
 });

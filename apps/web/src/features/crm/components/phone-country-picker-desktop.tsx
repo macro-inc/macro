@@ -19,6 +19,10 @@ import {
   type PhoneCountryCode,
   type PhoneCountryOption,
 } from '../core/phone';
+import {
+  HighlightFirstMatch,
+  leaveComposingEnter,
+} from './combobox-first-match';
 
 const ITEM_HEIGHT = 32;
 
@@ -75,7 +79,7 @@ function CountryListbox() {
 function CountryPickerPopover(props: {
   mount: HTMLElement | undefined;
   search: string;
-  hasMatches: boolean;
+  matches: readonly PhoneCountryOption[];
   onSearchChange(value: string): void;
   onContentRef?(element: HTMLElement | undefined): void;
   onInteractOutside(): void;
@@ -113,6 +117,7 @@ function CountryPickerPopover(props: {
               autocomplete="off"
               placeholder={t('crm.searchCountries')}
               aria-label={t('crm.searchCountries')}
+              on:keydown={leaveComposingEnter}
               onKeyDown={(event: KeyboardEvent) => {
                 if (event.key === 'Escape') {
                   event.preventDefault();
@@ -130,9 +135,10 @@ function CountryPickerPopover(props: {
               class="min-w-0 flex-1 bg-transparent text-sm caret-accent outline-none placeholder:text-ink-placeholder"
             />
           </div>
+          <HighlightFirstMatch rows={() => props.matches} />
           <Dropdown.GroupFrame>
             <Show
-              when={props.hasMatches}
+              when={props.matches.length > 0}
               fallback={
                 <div class="px-2 py-3 text-center text-xs text-ink-muted">
                   {t('crm.noMatchingCountries', { query: props.search })}
@@ -188,6 +194,8 @@ export function PhoneCountryPickerDesktop(props: {
       disabled={props.disabled}
       multiple={false}
       disallowEmptySelection
+      // Picking the chosen country again closes the list, as another pick does.
+      allowDuplicateSelectionEvents
       options={filtered()}
       value={selected()}
       defaultFilter={() => true}
@@ -242,7 +250,7 @@ export function PhoneCountryPickerDesktop(props: {
         <CountryPickerPopover
           mount={triggerRef?.closest<HTMLElement>('.portal-scope') ?? undefined}
           search={search()}
-          hasMatches={filtered().length > 0}
+          matches={filtered()}
           onSearchChange={setSearch}
           onContentRef={props.onContentRef}
           onInteractOutside={() => {

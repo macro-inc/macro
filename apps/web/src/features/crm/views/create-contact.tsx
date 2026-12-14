@@ -36,7 +36,10 @@ import {
 import type { RecordPrivacy } from '../core/record-privacy';
 import { useCompanySelectSearch } from './company-select-search';
 import { contactCreationError } from './contact-creation-error';
-import { CreateVisibilityMenu } from './create-visibility-menu';
+import {
+  CreateVisibilityMenu,
+  type NewRecordCompanyVisibility,
+} from './create-visibility-menu';
 import {
   useCreateContactMutation,
   useIsTeamAdmin,
@@ -178,13 +181,26 @@ export function CreateContactModal(props: {
     const picked = pickedCompany();
     return props.target?.company ?? (picked && { companyId: picked.id });
   };
-  const companyId = () => company()?.companyId;
+  // An id, so writing the same company again starts no new read.
+  const companyId = createMemo(() => company()?.companyId);
   const companyPrivacy = context.createRecordPrivacy(
     () => ({ kind: 'company', id: companyId() ?? '' }),
     () => privateRecords() && !!companyId()
   );
-  const companyPrivate = () =>
-    !!companyId() && companyPrivacy.answer()?.visibility === 'private';
+  const companyVisibility = createMemo(
+    (): NewRecordCompanyVisibility | undefined => {
+      if (!companyId()) return undefined;
+      const answer = companyPrivacy.answer();
+      if (answer)
+        return answer.visibility === 'private'
+          ? { kind: 'private' }
+          : undefined;
+      if (companyPrivacy.failed())
+        return { kind: 'failed', retry: companyPrivacy.retry };
+      return { kind: 'checking' };
+    }
+  );
+  const companyPrivate = () => companyVisibility()?.kind === 'private';
   const phonesShown = () => context.phoneNumbers().enabled;
   const draft = () => ({
     role: role(),
@@ -392,7 +408,7 @@ export function CreateContactModal(props: {
                     <Show when={privateRecords()}>
                       <CreateVisibilityMenu
                         value={visibility()}
-                        inherited={companyPrivate()}
+                        company={companyVisibility()}
                         disabled={createContactMutation.isPending}
                         onChange={(next) => {
                           setVisibility(next);

@@ -1,4 +1,10 @@
-import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@solidjs/testing-library';
 import userEvent from '@testing-library/user-event';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -204,6 +210,50 @@ describe('CompanySelect keyboard', () => {
 
     await userEvent.keyboard('glob{ArrowDown}{Enter}');
     expect(onChange).toHaveBeenCalledExactlyOnceWith(LISTED[2]);
+  });
+
+  it('highlights the first match as you type, so Enter picks a lone match', async () => {
+    const onChange = mount();
+    await typeSearch('glob');
+    await waitFor(() => expect(highlighted()).toBe('Globexglobex.example'));
+    await userEvent.keyboard('{Enter}');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(LISTED[2]);
+  });
+
+  it('closes when Enter picks the company already chosen', async () => {
+    const onChange = mount();
+    await typeSearch('glob');
+    await userEvent.keyboard('{Enter}');
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Company: Globex' })
+    );
+    const field = await screen.findByPlaceholderText('Search companies…');
+    await userEvent.type(field, 'glob');
+    await waitFor(() => expect(highlighted()).toBe('Globexglobex.example'));
+    await userEvent.keyboard('{Enter}');
+    expect(onChange).toHaveBeenNthCalledWith(2, LISTED[2]);
+    const trigger = screen.getByRole('button', { name: 'Company: Globex' });
+    await waitFor(() =>
+      expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    );
+  });
+
+  it('moves the arrows on from the first match', async () => {
+    const onChange = mount();
+    await typeSearch('delta');
+    await waitFor(() =>
+      expect(highlighted()).toBe('Delta Corp d4delta.example')
+    );
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(LISTED[1]);
+  });
+
+  it('leaves the Enter that confirms an input method’s text to the input', async () => {
+    const onChange = mount();
+    const field = await typeSearch('glob');
+    await waitFor(() => expect(highlighted()).toBe('Globexglobex.example'));
+    fireEvent.keyDown(field, { key: 'Enter', isComposing: true });
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it.each([

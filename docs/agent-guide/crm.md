@@ -296,7 +296,11 @@ route's locks and checks: only the person's own session (a program gets
 refused. A Team create sends no `visibility`, so an older server still takes it.
 **New contact** reads the chosen company's visibility: a person at a private
 company follows it, shows as Just me with Team disabled (`inherited`), and is
-sent without a visibility. A private person filed by email domain joins an
+sent without a visibility. Until that read answers, the control claims neither
+(a skeleton, `aria-disabled`, it doesn't open); a failed read shows **Couldn’t
+load. Try again**, and pressing it reads again. It stays one button, so focus
+stays on it. A create meanwhile sends the chosen visibility, and the server
+keeps a person at a private company private through it. A private person filed by email domain joins an
 existing company at that domain (their own private one, or a Team one) but
 never creates one: a new Team company would show teammates the domain, so
 they stay unfiled. The create takes the team's email-privacy lock before the
@@ -308,6 +312,12 @@ records private.
 `phones` and `linkedinUrl` on the same create and checked as the record's
 editors check them (the same field components); a number or profile link the
 record would refuse is marked inline and keeps **Create Contact** disabled.
+Its company picker (also a new person's company in a contact pipeline's **Add
+contact**) and the desktop
+phone country list (also **Add phone**) highlight the first match as you type,
+like Add deal's search (`HighlightFirstMatch`), so Enter picks it and the arrows
+move on from there; the Enter that confirms an input method's text picks
+nothing. The phone sheet on touch is a tap list.
 While a deploy rolls out, a server older than the web refuses the new input
 fields as unknown; the dialog says Just me or the details can't be added yet
 instead of a generic failure, and never retries a Just me create as Team.
