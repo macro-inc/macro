@@ -1,7 +1,7 @@
 /**
  * Live state of a parent session's subagent runs, shared between the
- * Active Subagents Dock above the composer and inline `Delegate` cards so
- * running cards upgrade in-place as soon as subagents progress or finish.
+ * Active Subagents Dock above the composer and inline `Delegate` tool rows so
+ * running rows upgrade in place as soon as subagents progress or finish.
  */
 
 import { modelLabel } from '@core/component/AI/constant/model-label';

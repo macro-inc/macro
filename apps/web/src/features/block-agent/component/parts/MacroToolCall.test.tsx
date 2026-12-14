@@ -2,12 +2,19 @@
  * @vitest-environment jsdom
  */
 
-import { cleanup, render } from '@solidjs/testing-library';
+import {
+  publishSessionTurn,
+  resetSessionTurns,
+} from '@core/agent-session/session-turn';
+import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MacroToolCall } from './MacroToolCall';
 import type { ToolCallCommon, ToolCallContext } from './shared';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetSessionTurns();
+});
 
 const RUN_ID = '0195d721-1730-7cda-a72e-855bec53411e';
 
@@ -31,102 +38,114 @@ function delegateCommon(overrides?: Partial<ToolCallCommon>): ToolCallCommon {
   };
 }
 
-describe('MacroToolCall Delegate rendering with harness-injected acting_as', () => {
-  it('renders the real Delegate active card instead of staying stuck on delegate-preparing-row', () => {
-    const view = render(() => (
-      <MacroToolCall
-        detail={{
-          kind: 'macro',
-          input: {
-            acting_as: 'owner',
-            title: 'Scan inbox and channels',
-            task: 'Review unread inbox threads and channel updates.',
-            mode: 'active',
-            tier: 'hydrogen',
-          },
-          output: {
-            runId: RUN_ID,
-            title: 'Scan inbox and channels',
-            mode: 'active',
-            status: 'running',
-            model: 'google/gemini-4-hydrogen',
-            tier: 'hydrogen',
-            reasoningEffort: 'low',
-            result: '',
-          },
-          error: null,
-        }}
-        common={delegateCommon({ status: 'completed' })}
-        context={baseContext}
-      />
-    ));
+const DELEGATE_INPUT = {
+  acting_as: 'owner',
+  title: 'Scan inbox and channels',
+  task: 'Review unread inbox threads and channel updates.',
+  mode: 'active',
+  tier: 'hydrogen',
+};
 
-    expect(view.queryByTestId('delegate-preparing-row')).toBeNull();
-    const card = view.getByTestId('delegate-active-card');
-    expect(card.dataset.runId).toBe(RUN_ID);
-    expect(card.dataset.status).toBe('running');
-    expect(card.textContent).toContain('Scan inbox and channels');
-    expect(card.textContent).toContain('Hydrogen Low');
-    expect(
-      view.getByRole('button', { name: 'Open Scan inbox and channels' })
-    ).toBeTruthy();
-    expect(
-      view.getByRole('button', { name: 'Stop Scan inbox and channels' })
-    ).toBeTruthy();
+function delegateOutput(status: 'running' | 'completed', result = '') {
+  return {
+    runId: RUN_ID,
+    title: 'Scan inbox and channels',
+    mode: 'active',
+    status,
+    model: 'google/gemini-4-hydrogen',
+    tier: 'hydrogen',
+    reasoningEffort: 'low',
+    result,
+  };
+}
+
+function renderDelegate(
+  status: 'running' | 'completed',
+  result?: string,
+  context: ToolCallContext = baseContext
+) {
+  return render(() => (
+    <MacroToolCall
+      detail={{
+        kind: 'macro',
+        input: DELEGATE_INPUT,
+        output: delegateOutput(status, result),
+        error: null,
+      }}
+      common={delegateCommon({ status: 'completed' })}
+      context={context}
+    />
+  ));
+}
+
+function expand(view: ReturnType<typeof render>) {
+  const row = view.getByTestId('delegate-row');
+  const toggle = row.querySelector('[aria-expanded]');
+  if (!(toggle instanceof HTMLElement)) throw new Error('no toggle');
+  fireEvent.click(toggle);
+}
+
+describe('MacroToolCall Delegate rendering', () => {
+  it('renders a running delegation as a plain tool row, without a model badge', () => {
+    const view = renderDelegate('running');
+
+    const row = view.getByTestId('delegate-row');
+    expect(row.dataset.runId).toBe(RUN_ID);
+    expect(row.dataset.status).toBe('running');
+    expect(row.textContent).toContain('Scan inbox and channels');
+    expect(row.textContent).toContain('Running');
+    expect(view.container.textContent).not.toContain('Hydrogen');
+    expect(view.queryByTestId('delegate-details')).toBeNull();
   });
 
-  it('renders the settled Delegate card with Done and Open when completed with acting_as', () => {
-    const view = render(() => (
-      <MacroToolCall
-        detail={{
-          kind: 'macro',
-          input: {
-            acting_as: 'requester',
-            title: 'Scan inbox and channels',
-            task: 'Review unread inbox threads and channel updates.',
-            mode: 'active',
-            tier: 'hydrogen',
-          },
-          output: {
-            runId: RUN_ID,
-            title: 'Scan inbox and channels',
-            mode: 'active',
-            status: 'completed',
-            model: 'google/gemini-4-hydrogen',
-            tier: 'hydrogen',
-            reasoningEffort: 'low',
-            result: 'Summarized 3 active threads.',
-          },
-          error: null,
-        }}
-        common={delegateCommon({ status: 'completed' })}
-        context={{ ...baseContext, inFlight: false }}
-      />
-    ));
+  it('opens the subagent session and stop from the expanded row while running', () => {
+    const view = renderDelegate('running');
+    expand(view);
 
-    expect(view.queryByTestId('delegate-preparing-row')).toBeNull();
-    const card = view.getByTestId('delegate-active-card');
-    expect(card.dataset.status).toBe('completed');
-    expect(card.textContent).toContain('Done');
-    expect(card.textContent).toContain('Hydrogen Low');
-    expect(card.textContent).toContain('Summarized 3 active threads.');
-    expect(
-      view.getByRole('button', { name: 'Open Scan inbox and channels' })
-    ).toBeTruthy();
-    expect(
-      view.queryByRole('button', { name: 'Stop Scan inbox and channels' })
-    ).toBeNull();
+    expect(view.getByTestId('delegate-details')).toBeTruthy();
+    expect(view.getByRole('button', { name: /Open session/ })).toBeTruthy();
+    expect(view.getByRole('button', { name: 'Stop' })).toBeTruthy();
   });
 
-  it('shows delegate-preparing-row with the extracted partial title while active args stream', () => {
+  it('says Done with the result and no Stop once the run completed', () => {
+    const view = renderDelegate('completed', 'Summarized 3 active threads.', {
+      ...baseContext,
+      inFlight: false,
+    });
+
+    const row = view.getByTestId('delegate-row');
+    expect(row.dataset.status).toBe('completed');
+    expect(row.textContent).toContain('Done');
+    expand(view);
+    expect(view.getByTestId('delegate-details').textContent).toContain(
+      'Summarized 3 active threads.'
+    );
+    expect(view.getByRole('button', { name: /Open session/ })).toBeTruthy();
+    expect(view.queryByRole('button', { name: 'Stop' })).toBeNull();
+  });
+
+  it('stays running while the subagent session still works after the run reported done', () => {
+    publishSessionTurn(RUN_ID, 'running');
+    const view = renderDelegate('completed', 'Partial answer.', {
+      ...baseContext,
+      inFlight: false,
+    });
+
+    const row = view.getByTestId('delegate-row');
+    expect(row.dataset.status).toBe('running');
+    expect(row.textContent).not.toContain('Done');
+
+    publishSessionTurn(RUN_ID, 'idle');
+    expect(row.dataset.status).toBe('completed');
+    expect(row.textContent).toContain('Done');
+  });
+
+  it('shows the partial title on a plain tool row while arguments stream', () => {
     const view = render(() => (
       <MacroToolCall
         detail={{
           kind: 'macro',
-          input: {
-            acting_as: 'owner',
-            title: 'Scan inbox and channels',
-          },
+          input: { acting_as: 'owner', title: 'Scan inbox and channels' },
           output: null,
           error: null,
         }}
@@ -135,12 +154,11 @@ describe('MacroToolCall Delegate rendering with harness-injected acting_as', () 
       />
     ));
 
-    expect(view.queryByTestId('delegate-active-card')).toBeNull();
-    const preparing = view.getByTestId('delegate-preparing-row');
-    expect(preparing.textContent).toContain('Scan inbox and channels');
+    expect(view.queryByTestId('delegate-row')).toBeNull();
+    expect(view.container.textContent).toContain('Scan inbox and channels');
   });
 
-  it('does not leave a settled unparseable Delegate call stuck on delegate-preparing-row', () => {
+  it('settles an unparseable failed Delegate call as an ordinary row', () => {
     const view = render(() => (
       <MacroToolCall
         detail={{
@@ -154,7 +172,7 @@ describe('MacroToolCall Delegate rendering with harness-injected acting_as', () 
       />
     ));
 
-    expect(view.queryByTestId('delegate-preparing-row')).toBeNull();
-    expect(view.queryByTestId('delegate-active-card')).toBeNull();
+    expect(view.queryByTestId('delegate-row')).toBeNull();
+    expect(view.container.textContent).toContain('Delegate');
   });
 });

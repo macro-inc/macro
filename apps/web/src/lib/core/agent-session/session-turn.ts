@@ -9,6 +9,7 @@
  */
 
 import type { TurnState } from '@service-agent-fold/generated/types';
+import { type Accessor, createSignal, onCleanup } from 'solid-js';
 
 /** How long a stray log frame keeps a list row interested in following. */
 export const SESSION_ACTIVITY_WINDOW_MS = 120_000;
@@ -68,6 +69,27 @@ export function subscribeSessionTurns(listener: Listener): () => void {
 
 function notify(sessionId: string): void {
   for (const listener of listeners) listener(sessionId);
+}
+
+/**
+ * Whether `sessionId`'s last published turn is still in motion, followed
+ * reactively. Lets a surface that summarizes another session (a delegated
+ * run's row) agree with the session itself once that session is open.
+ */
+export function useSessionWorking(
+  sessionId: Accessor<string | undefined>
+): Accessor<boolean> {
+  const [version, setVersion] = createSignal(0);
+  onCleanup(
+    subscribeSessionTurns((changed) => {
+      if (changed === sessionId()) setVersion((count) => count + 1);
+    })
+  );
+  return () => {
+    version();
+    const id = sessionId();
+    return id !== undefined && isWorkingTurn(sessionTurn(id));
+  };
 }
 
 /** Drop published state between tests. */
