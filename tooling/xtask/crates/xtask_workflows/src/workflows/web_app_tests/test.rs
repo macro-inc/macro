@@ -57,6 +57,15 @@ fn test_jobs_read_no_cache_a_pull_request_writes_and_no_secret() {
             "{id} runs when the suites' inputs changed: {job}"
         );
     }
+    let functional = job(&yaml, "functional", "browser");
+    assert!(
+        functional.contains("fail-fast: false") && functional.contains("SHARDS: '2'"),
+        "functional suite should be sharded 2 ways with fail-fast: false: {functional}"
+    );
+    assert!(
+        functional.contains("name: main-tests-report-functional-${{ matrix.shard }}"),
+        "functional suite should upload per-shard JUnit reports: {functional}"
+    );
     assert!(
         !yaml.contains("${{ secrets."),
         "the suites read no secret: {yaml}"
@@ -157,7 +166,7 @@ fn browser_step(yaml: &str, name: &str) -> serde_yaml::Value {
 
 fn functional_job(yaml: &str) -> &str {
     let start = yaml
-        .find("name: Functional Tests\n")
+        .find("name: Functional Tests (${{ matrix.shard }}/2)\n")
         .expect("Functional Tests job");
     let end = yaml[start..]
         .find("name: Browser Tests\n")
@@ -194,7 +203,7 @@ fn browser_suites_build_the_wasm_they_load_first() {
     let functional = functional_job(&yaml);
     let wasm = functional.find("just build-wasm").expect("wasm packages");
     let suite = functional
-        .find("bun run test:functional")
+        .find(r#"just test-functional --shard="${SHARD}/${SHARDS}""#)
         .expect("functional suite");
     assert!(
         wasm < suite,
@@ -324,8 +333,8 @@ fn pptx_browser_tests_build_their_packages_and_run_when_their_inputs_change() {
         "{job}"
     );
     assert!(
-        job.contains("fail-fast: false") && job.contains("SHARDS: '2'"),
-        "pptx suite should be sharded 2 ways with fail-fast: false: {job}"
+        job.contains("fail-fast: false") && job.contains("SHARDS: '4'"),
+        "pptx suite should be sharded 4 ways with fail-fast: false: {job}"
     );
     assert!(
         job.contains("name: main-tests-report-pptx-${{ matrix.shard }}"),

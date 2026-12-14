@@ -935,10 +935,21 @@ jobs:
                 return remoteTreesHaveMatchingChanges(repo, readToken, baseSha, headSha, globs);
               },
               async dispatchLane(workflow, ref, inputs) {
-                await githubRest(readToken, 'POST', `/repos/${repo}/actions/workflows/${workflow}/dispatches`, {
-                  ref,
-                  inputs,
-                });
+                const path = `/repos/${repo}/actions/workflows/${workflow}/dispatches`;
+                const body = { ref, inputs };
+                // Prefer refToken (LAST_GREEN_TOKEN) when distinct from GH_TOKEN so lane
+                // completions trigger workflow_run immediately instead of waiting for the
+                // 5m schedule fallback. Fall back to GH_TOKEN if LAST_GREEN_TOKEN lacks
+                // actions:write (for example a contents:write-only token).
+                if (refToken !== readToken) {
+                  try {
+                    await githubRest(refToken, 'POST', path, body);
+                    return;
+                  } catch (err) {
+                    console.warn(`dispatchLane(${workflow}) with LAST_GREEN_TOKEN failed (${String(err)}); falling back to GH_TOKEN`);
+                  }
+                }
+                await githubRest(readToken, 'POST', path, body);
               },
               async advanceCheckpointRef(beforeSha, afterSha) {
                 const repoId = await getRepoNodeId();

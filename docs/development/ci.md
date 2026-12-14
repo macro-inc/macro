@@ -136,7 +136,7 @@ coordinator (`train_coordinator.yml`) and four independent CI lanes running on
 | `static` | `train_static.yml` | `train/static` | Rust check/clippy/fmt/shear, GraphQL compat, Web typecheck/Biome/codegen, Python repo checks, ast-grep, generated workflows, proto, cargo-deny, Nix/SDK/infra checks | Yes (1+ commit / 2m) |
 | `web` | `train_web.yml` | `train/web` | Sharded Vitest unit suite (`web-app-tests.yml` with `units_only=true`) | Yes (5+ commits / 5m) |
 | `rust` | `train_rust.yml` | `train/rust` | 3-way sharded workspace `cargo-nextest` + Deno + OpenSearch (`cloud_storage_tests.yml`) | Checkpoint only |
-| `e2e` | `train_e2e.yml` | `train/e2e` | Functional Playwright, UI browser suites, and 2-way sharded PPTX browser suite (`web-app-tests.yml` with `e2e_only=true`) | Checkpoint only |
+| `e2e` | `train_e2e.yml` | `train/e2e` | 2-way sharded functional Playwright, UI browser suites, and 4-way sharded PPTX browser suite (`web-app-tests.yml` with `e2e_only=true`) | Checkpoint only |
 
 ### How checkpoints, carry-forward, and `last-green` work
 
@@ -206,7 +206,9 @@ direct pushes:
 ### Rollout and instant rollback
 
 1. **Prerequisites**: configure repository secret `LAST_GREEN_TOKEN` (fine-grained
-   PAT or GitHub App token with `contents: write` on `last-green`), optionally
+   PAT or GitHub App token with `contents: write` on `last-green`, plus
+   `actions: write` so dispatched lanes fire `workflow_run` immediately instead
+   of waiting for the 5-minute schedule fallback), optionally
    `POST_MERGE_EVENT_WEBHOOK_URL` + `POST_MERGE_EVENT_WEBHOOK_TOKEN`, and
    protect `last-green` against force-push and deletion.
 2. **Shadow mode**: set repo variable `POST_MERGE_TRAIN=shadow`. The four lanes

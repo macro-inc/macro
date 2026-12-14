@@ -191,9 +191,14 @@ pub fn web_app_check_main() -> Workflow {
 /// time limit with half the runner start-ups.
 pub(crate) const TEST_SHARDS: u8 = 3;
 
-/// Presentation browser test shards. Running all wild corpus decks serially on
-/// one runner hit the 30-minute timeout; two shards cut wall time in half.
-pub(crate) const PPTX_TEST_SHARDS: u8 = 2;
+/// Functional browser test shards. Sharding two ways keeps each runner well
+/// inside its timeout even when a fresh cache volume compiles wasm packages.
+pub(crate) const FUNCTIONAL_TEST_SHARDS: u8 = 2;
+
+/// Presentation browser test shards. Running 230+ PPTX browser tests with one
+/// Playwright worker exceeded 25m at 2 shards; four shards keep each shard
+/// under ~10m.
+pub(crate) const PPTX_TEST_SHARDS: u8 = 4;
 
 /// Where each Vitest shard writes its JUnit report.
 const VITEST_JUNIT: xtask_paths::RuntimePath<'static> =
@@ -769,26 +774,40 @@ fn run_changed_tests() -> Step<Run> {
 /// The functional suite bundles fixtures that import every wasm package, so this
 /// job restores or builds them; unchanged packages come from its volume.
 pub(crate) fn functional() -> Job {
-    browser_job("Functional Tests", PATH_CHECK.outputs.should_run)
-        .timeout_minutes(15u32)
-        .runs_on(main_e2e_runner())
-        .add_env(("PLAYWRIGHT_JUNIT_DIR", PLAYWRIGHT_JUNIT_DIR.as_str()))
-        .add_step(checkout("Checkout Repo", false))
-        .add_step(steps::mount_web_build_check_cache_volume(true))
-        .add_step(steps::setup_nix())
-        .add_step(steps::setup_reqs_web("Setup", true))
-        .add_step(main_web_sccache())
-        .add_step(steps::start_sccache_server())
-        .add_step(build_wasm_for_functional_tests())
-        .add_step(run_functional_tests())
-        .add_step(
-            steps::upload_artifact("main-tests-report-functional", PLAYWRIGHT_JUNIT_DIR)
-                .add_with(("if-no-files-found", "ignore"))
-                .add_with(("retention-days", 7))
-                .if_condition(always()),
+    browser_job(
+        &format!(
+            "Functional Tests ({}/{FUNCTIONAL_TEST_SHARDS})",
+            matrix::<Num>("shard")
+        ),
+        PATH_CHECK.outputs.should_run,
+    )
+    .timeout_minutes(20u32)
+    .runs_on(main_e2e_runner())
+    .strategy(
+        Strategy::default().fail_fast(false).matrix(
+            serde_json::json!({ "shard": (1..=FUNCTIONAL_TEST_SHARDS).collect::<Vec<_>>() }),
+        ),
+    )
+    .add_env(("PLAYWRIGHT_JUNIT_DIR", PLAYWRIGHT_JUNIT_DIR.as_str()))
+    .add_step(checkout("Checkout Repo", false))
+    .add_step(steps::mount_web_build_check_cache_volume(true))
+    .add_step(steps::setup_nix())
+    .add_step(steps::setup_reqs_web("Setup", true))
+    .add_step(main_web_sccache())
+    .add_step(steps::start_sccache_server())
+    .add_step(build_wasm_for_functional_tests())
+    .add_step(run_functional_tests())
+    .add_step(
+        steps::upload_artifact(
+            &format!("main-tests-report-functional-{}", matrix::<Num>("shard")),
+            PLAYWRIGHT_JUNIT_DIR,
         )
-        .add_step(steps::show_sccache_stats())
-        .add_step(steps::teardown_nix())
+        .add_with(("if-no-files-found", "ignore"))
+        .add_with(("retention-days", 7))
+        .if_condition(always()),
+    )
+    .add_step(steps::show_sccache_stats())
+    .add_step(steps::teardown_nix())
 }
 
 /// Browser suites that only need the agent-fold package, including the ones that
@@ -1229,8 +1248,10 @@ fn build_wasm_for_functional_tests() -> Step<Run> {
 
 fn run_functional_tests() -> Step<Run> {
     Step::new("Functional Browser Tests")
-        .run("bun run test:functional")
+        .run("just test-functional --shard=\"${SHARD}/${SHARDS}\"")
         .add_env(("FUNCTIONAL_TEST_WORKERS", "8"))
+        .add_env(("SHARD", matrix::<Num>("shard")))
+        .add_env(("SHARDS", FUNCTIONAL_TEST_SHARDS.to_string()))
         .working_directory(xtask_paths::repo_dir!("apps/web"))
 }
 

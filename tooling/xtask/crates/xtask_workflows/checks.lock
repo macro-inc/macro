@@ -180,9 +180,9 @@ check	ios_preview.yml	cleanup	Delete the PR's Appetize app
 check	main_tests.yml	base	Find the last pass
 check	main_tests.yml	web-app/path-check	Web App / path-check
 check	main_tests.yml	web-app/test	Web App / Test (${{ matrix.shard }}/3)
-check	main_tests.yml	web-app/functional	Web App / Functional Tests
+check	main_tests.yml	web-app/functional	Web App / Functional Tests (${{ matrix.shard }}/2)
 check	main_tests.yml	web-app/browser	Web App / Browser Tests
-check	main_tests.yml	web-app/pptx-browser	Web App / Presentation Browser Tests (${{ matrix.shard }}/2)
+check	main_tests.yml	web-app/pptx-browser	Web App / Presentation Browser Tests (${{ matrix.shard }}/4)
 check	main_tests.yml	cloud-storage/path-check	Cloud Storage / path-check
 check	main_tests.yml	cloud-storage/test	Cloud Storage / test (${{ matrix.shard }}/3)
 check	main_tests.yml	email-e2e-alert	Tell Macro Alerts
@@ -282,9 +282,9 @@ check	train_bisect.yml	broadcast	Broadcast culprit event
 check	train_coordinator.yml	reconcile	Reconcile post-merge train
 check	train_e2e.yml	e2e-tests/path-check	Browser & Functional E2E / path-check
 check	train_e2e.yml	e2e-tests/test	Browser & Functional E2E / Test (${{ matrix.shard }}/3)
-check	train_e2e.yml	e2e-tests/functional	Browser & Functional E2E / Functional Tests
+check	train_e2e.yml	e2e-tests/functional	Browser & Functional E2E / Functional Tests (${{ matrix.shard }}/2)
 check	train_e2e.yml	e2e-tests/browser	Browser & Functional E2E / Browser Tests
-check	train_e2e.yml	e2e-tests/pptx-browser	Browser & Functional E2E / Presentation Browser Tests (${{ matrix.shard }}/2)
+check	train_e2e.yml	e2e-tests/pptx-browser	Browser & Functional E2E / Presentation Browser Tests (${{ matrix.shard }}/4)
 check	train_e2e.yml	report	Report lane verdict
 check	train_rust.yml	rust-tests/path-check	Rust Tests / path-check
 check	train_rust.yml	rust-tests/test	Rust Tests / test (${{ matrix.shard }}/3)
@@ -321,9 +321,9 @@ check	train_static.yml	observability-cluster/check-manifests	Observability clust
 check	train_static.yml	report	Report lane verdict
 check	train_web.yml	web-units/path-check	Web Unit Tests / path-check
 check	train_web.yml	web-units/test	Web Unit Tests / Test (${{ matrix.shard }}/3)
-check	train_web.yml	web-units/functional	Web Unit Tests / Functional Tests
+check	train_web.yml	web-units/functional	Web Unit Tests / Functional Tests (${{ matrix.shard }}/2)
 check	train_web.yml	web-units/browser	Web Unit Tests / Browser Tests
-check	train_web.yml	web-units/pptx-browser	Web Unit Tests / Presentation Browser Tests (${{ matrix.shard }}/2)
+check	train_web.yml	web-units/pptx-browser	Web Unit Tests / Presentation Browser Tests (${{ matrix.shard }}/4)
 check	train_web.yml	report	Report lane verdict
 check	web-app-check-main.yml	path-check	path-check
 check	web-app-check-main.yml	android-native-check	Android Native Check
@@ -334,7 +334,7 @@ check	web-app-check-main.yml	test-changed	Test (changed files)
 check	web-app-check-main.yml	ios-native-check	iOS Native Check
 check	web-app-tests.yml	path-check	path-check
 check	web-app-tests.yml	test	Test (${{ matrix.shard }}/3)
-check	web-app-tests.yml	functional	Functional Tests
+check	web-app-tests.yml	functional	Functional Tests (${{ matrix.shard }}/2)
 check	web-app-tests.yml	browser	Browser Tests
-check	web-app-tests.yml	pptx-browser	Presentation Browser Tests (${{ matrix.shard }}/2)
+check	web-app-tests.yml	pptx-browser	Presentation Browser Tests (${{ matrix.shard }}/4)
 check	web_preview.yml	build	Web Preview
