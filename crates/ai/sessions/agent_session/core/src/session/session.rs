@@ -1065,16 +1065,20 @@ impl<Token> SessionMachine<Token> {
         };
 
         match self.permission_policy {
+            // Allow once, not always: every later request is answered here
+            // too, so nothing needs remembering, and an agent that cannot save
+            // an always-rule (Claude Code when git tracks its settings file)
+            // warns on every call it is given one.
             PermissionPolicy::AutoAccept => {
                 let outcome = parsed
                     .options
                     .iter()
-                    .find(|option| matches!(option.kind, PermissionOptionKind::AllowAlways))
+                    .find(|option| matches!(option.kind, PermissionOptionKind::AllowOnce))
                     .or_else(|| {
                         parsed
                             .options
                             .iter()
-                            .find(|option| matches!(option.kind, PermissionOptionKind::AllowOnce))
+                            .find(|option| matches!(option.kind, PermissionOptionKind::AllowAlways))
                     })
                     .map(|option| {
                         RequestPermissionOutcome::Selected(SelectedPermissionOutcome::new(

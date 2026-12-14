@@ -175,7 +175,7 @@ Elicitation is in the stable schema; it does not require a version bump.
 ### Incoming agent requests
 
 Once `Live`, `on_frame` only special-cases `session/request_permission`. It
-picks `AllowAlways`, else `AllowOnce`, else `Cancelled`, and replies
+picks `AllowOnce`, else `AllowAlways`, else `Cancelled`, and replies
 immediately. Comment on the machine: "this autonomous agent has no approval
 UI." Everything else is ignored.
 

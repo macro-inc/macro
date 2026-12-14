@@ -673,13 +673,13 @@ fn a_live_frame_only_logs() {
 }
 
 #[test]
-fn auto_accept_prefers_allow_always_so_the_agent_does_not_block() {
+fn auto_accept_prefers_allow_once_so_nothing_is_persisted() {
     let mut machine = live_machine_under(PermissionPolicy::AutoAccept);
     let effects = machine.handle(permission_request(
         permission_id(0),
         vec![
-            PermissionOption::new("once", "Allow once", PermissionOptionKind::AllowOnce),
             PermissionOption::new("always", "Always allow", PermissionOptionKind::AllowAlways),
+            PermissionOption::new("once", "Allow once", PermissionOptionKind::AllowOnce),
             PermissionOption::new("reject", "Reject", PermissionOptionKind::RejectOnce),
         ],
     ));
@@ -687,24 +687,24 @@ fn auto_accept_prefers_allow_always_so_the_agent_does_not_block() {
     assert!(matches!(effects.first(), Some(Effect::Log { .. })));
     assert_eq!(
         permission_outcome(&effects[1], &permission_id(0)),
-        RequestPermissionOutcome::Selected(SelectedPermissionOutcome::new("always"))
+        RequestPermissionOutcome::Selected(SelectedPermissionOutcome::new("once"))
     );
 }
 
 #[test]
-fn auto_accept_falls_back_to_allow_once() {
+fn auto_accept_falls_back_to_allow_always() {
     let mut machine = live_machine_under(PermissionPolicy::AutoAccept);
     let effects = machine.handle(permission_request(
         permission_id(0),
         vec![
-            PermissionOption::new("once", "Allow once", PermissionOptionKind::AllowOnce),
+            PermissionOption::new("always", "Always allow", PermissionOptionKind::AllowAlways),
             PermissionOption::new("reject", "Reject", PermissionOptionKind::RejectOnce),
         ],
     ));
 
     assert_eq!(
         permission_outcome(&effects[1], &permission_id(0)),
-        RequestPermissionOutcome::Selected(SelectedPermissionOutcome::new("once"))
+        RequestPermissionOutcome::Selected(SelectedPermissionOutcome::new("always"))
     );
 }
 
