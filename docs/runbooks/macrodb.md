@@ -165,9 +165,9 @@ slow-acquire warnings on the same dashboard.
 
 ## Storage
 
-Free storage space now, or used storage forecast to reach 90% of the
-10,000 GiB autoscaling cap within two weeks. Below the cap RDS adds storage by
-itself when free space runs low; at the cap it stops, and the disk fills.
+The alerts track low free space and whether used storage is forecast to reach
+90% of the autoscaling cap within two weeks. Check the live `MaxAllocatedStorage`
+on both the primary and replica. At the cap RDS stops adding storage.
 
 - Compare `aws.rds.free_storage_space` with
   `aws.rds.transaction_logs_disk_usage` and
@@ -177,8 +177,11 @@ itself when free space runs low; at the cap it stops, and the disk fills.
   relations) and what started writing to them.
 - Levers: drop an abandoned replication slot; stop the writer; increase
   allocated storage (online, but only once every six hours); raise
-  `MaxAllocatedStorage` in `infra/stacks/macrodb` (and `MAX_ALLOCATED_BYTES`
-  in `infra/stacks/monitoring/monitors/macrodb.ts`).
+  `macrodb:max_allocated_storage` in `infra/stacks/macrodb/Pulumi.prod.yaml`.
+- After both live limits have changed, update `MAX_ALLOCATED_BYTES` and the
+  forecast message in `infra/stacks/monitoring/monitors/macrodb.ts`. Monitoring
+  deploys on merge. Raising the forecast threshold first can hide a database
+  approaching the old cap.
 
 ## Locks
 
