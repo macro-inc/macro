@@ -1,8 +1,9 @@
 //! Email-code signup: `POST /login/passwordless` creates the account as soon as
-//! a code is requested, before anyone has shown they receive mail at the
-//! address. What the address alone earns, the team whose auto-join domain is
-//! its domain and the referral the request carried, waits for the first code
-//! used for it (`GET /oauth/passwordless/{code}`).
+//! a code is requested (unless the request is `existing_account_only`), before
+//! anyone has shown they receive mail at the address. What the address alone
+//! earns, the team whose auto-join domain is its domain and the referral the
+//! request carried, waits for the first code used for it
+//! (`GET /oauth/passwordless/{code}`).
 
 #[cfg(test)]
 mod test;

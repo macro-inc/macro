@@ -1,12 +1,13 @@
 //! A service-wide ceiling on new accounts made by email code.
 //!
-//! `POST /login/passwordless` makes the account as soon as a code is asked
-//! for, so a client that rotates addresses and client IPs makes accounts as
-//! fast as it can send requests: every per-address and per-IP limit sees each
-//! request once. This counts every request that would make an account, across
-//! the service, and refuses new addresses while the count runs far above
-//! normal sign-up traffic. Addresses FusionAuth already knows, which is every
-//! account that can sign in, never reach the count and always get their code.
+//! `POST /login/passwordless` makes the account as soon as a code is asked for
+//! (unless the request is `existing_account_only`), so a client that rotates
+//! addresses and client IPs makes accounts as fast as it can send requests:
+//! every per-address and per-IP limit sees each request once. This counts every
+//! request that would make an account, across the service, and refuses new
+//! addresses while the count runs far above normal sign-up traffic. Addresses
+//! FusionAuth already knows, which is every account that can sign in, never
+//! reach the count and always get their code.
 //!
 //! Refused requests are counted too, so a burst keeps the ceiling shut until
 //! it stops, and the ceiling opens on its own once the windows slide past it.

@@ -948,6 +948,11 @@ async fn email_sign_in_delivers_a_code_the_client_can_redeem() {
     let sent = flow.submit(EMAIL_ADDRESS, None).await;
     assert_eq!(sent.status, StatusCode::OK);
     assert_eq!(flow.harness.email_codes.requested(), [EMAIL_ADDRESS]);
+    assert!(
+        sent.body.contains("has a Macro account, we sent it a"),
+        "the page must not say a code went to an address that may have no account: {}",
+        sent.body
+    );
 
     let wrong = flow.submit(EMAIL_ADDRESS, Some("000000")).await;
     assert_eq!(wrong.status, StatusCode::OK);

@@ -5,7 +5,9 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use chrono::Utc;
+use macro_cache_client::MacroCache;
 use macro_middleware::tracking::ClientIp;
+use tracing::Instrument;
 
 use std::borrow::Cow;
 
@@ -20,7 +22,7 @@ use crate::{
     service::user::email_code_signup_ceiling::admit_new_address,
     service::user::signup_meta::SignupClickIds,
 };
-use fusionauth::error::FusionAuthClientError;
+use fusionauth::{FusionAuthClient, error::FusionAuthClientError};
 use shared_types::authentication::login::{
     request::PasswordlessRequest,
     response::{PasswordlessStartedResponse, SsoRequiredResponse},
@@ -106,6 +108,14 @@ pub async fn handler(
         return Err((StatusCode::FORBIDDEN, "unable to login").into_response());
     }
 
+    // Before the account lookup: a sign-in-only request is answered alike,
+    // at once, whether or not the address has an account.
+    if req.existing_account_only {
+        spawn_code_for_existing_account(ctx, lowercase_email, req);
+        let body = PasswordlessStartedResponse { code: None };
+        return Ok((StatusCode::OK, Json(body)).into_response());
+    }
+
     // Check if a user with this email exists through FusionAuth.
     // We may have a user that has linked an email but they don't have a FusionAuth user to handle
     // sending the passwordless login.
@@ -182,51 +192,27 @@ pub async fn handler(
         },
     }
 
-    // Generate code. The referral code rides in the code's state: an account
-    // this request created is referred only once the code proves the address
+    // The referral code rides in the code's state: an account this request
+    // created is referred only once the code proves the address
     // (`GET /oauth/passwordless/{code}`).
-    let code = ctx
-        .auth_client
-        .start_passwordless_login(
-            &lowercase_email,
-            &req.redirect_uri,
-            req.referral_code.as_deref(),
-        )
-        .await
-        .map_err(|e| {
-            tracing::error!(error=?e, "unable to start passwordless login");
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "unable to perform passwordless login",
-            )
-                .into_response()
-        })?;
-
-    // Save the passwordless login code to the users email to tie the code to an account
-    ctx.macro_cache_client
-        .set_passwordless_login_code(&lowercase_email, &code)
-        .await
-        .map_err(|e| {
-            tracing::error!(error=?e, "unable to set passwordless login code");
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "unable to set passwordless login code",
-            )
-                .into_response()
-        })?;
-
-    // Send passwordless login
-    ctx.auth_client
-        .send_passwordless_login(&code)
-        .await
-        .map_err(|e| {
-            tracing::error!(error=?e, "unable to send passwordless login");
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "unable to perform passwordless login",
-            )
-                .into_response()
-        })?;
+    let code = send_code(
+        &ctx.auth_client,
+        &ctx.macro_cache_client,
+        &lowercase_email,
+        &req.redirect_uri,
+        req.referral_code.as_deref(),
+    )
+    .await
+    .map_err(|e| {
+        tracing::error!(error=?e, "unable to send passwordless login code");
+        let message = match e {
+            SendCodeError::Store(_) => "unable to set passwordless login code",
+            SendCodeError::Start(_) | SendCodeError::Send(_) => {
+                "unable to perform passwordless login"
+            }
+        };
+        (StatusCode::INTERNAL_SERVER_ERROR, message).into_response()
+    })?;
 
     // Hand the code back only when explicitly compiled for local/dev tooling
     // that needs to complete passwordless login without reading the email.
@@ -245,6 +231,124 @@ fn email_code_signup_paused_response() -> Response {
     (StatusCode::TOO_MANY_REQUESTS, EMAIL_CODE_SIGNUP_PAUSED).into_response()
 }
 
+/// Why a sign-in code could not be started, stored or sent.
+#[derive(Debug, thiserror::Error)]
+enum SendCodeError {
+    #[error("unable to start passwordless login")]
+    Start(#[source] FusionAuthClientError),
+    #[error("unable to set passwordless login code")]
+    Store(#[source] anyhow::Error),
+    #[error("unable to send passwordless login")]
+    Send(#[source] FusionAuthClientError),
+}
+
+/// Starts a code for an address that has an account, ties it to the address,
+/// and emails it.
+async fn send_code(
+    auth_client: &FusionAuthClient,
+    codes: &MacroCache,
+    email: &str,
+    redirect_uri: &str,
+    referral_code: Option<&str>,
+) -> Result<String, SendCodeError> {
+    let code = auth_client
+        .start_passwordless_login(email, redirect_uri, referral_code)
+        .await
+        .map_err(SendCodeError::Start)?;
+    codes
+        .set_passwordless_login_code(email, &code)
+        .await
+        .map_err(SendCodeError::Store)?;
+    auth_client
+        .send_passwordless_login(&code)
+        .await
+        .map_err(SendCodeError::Send)?;
+    Ok(code)
+}
+
+/// What a sign-in-only code request did.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+enum ExistingAccountCode {
+    /// The address has an account, and its code was emailed.
+    Sent,
+    /// The address has no account: nothing was created or emailed.
+    NoAccount,
+}
+
+/// Why a sign-in-only code request failed.
+#[derive(Debug, thiserror::Error)]
+enum ExistingAccountCodeError {
+    #[error("unable to look up the account")]
+    Lookup(#[source] FusionAuthClientError),
+    #[error(transparent)]
+    Send(#[from] SendCodeError),
+}
+
+impl ExistingAccountCodeError {
+    /// The span outcome: which step failed.
+    fn outcome(&self) -> &'static str {
+        match self {
+            Self::Lookup(_) => "lookup_failed",
+            Self::Send(SendCodeError::Start(_)) => "start_failed",
+            Self::Send(SendCodeError::Store(_)) => "store_failed",
+            Self::Send(SendCodeError::Send(_)) => "send_failed",
+        }
+    }
+}
+
+/// Emails a code to `email` only if it already has an account.
+async fn send_code_if_account_exists(
+    auth_client: &FusionAuthClient,
+    codes: &MacroCache,
+    email: &str,
+    redirect_uri: &str,
+    referral_code: Option<&str>,
+) -> Result<ExistingAccountCode, ExistingAccountCodeError> {
+    match auth_client.get_user_id_by_email(email).await {
+        Ok(_) => {}
+        Err(FusionAuthClientError::UserDoesNotExist) => return Ok(ExistingAccountCode::NoAccount),
+        Err(e) => return Err(ExistingAccountCodeError::Lookup(e)),
+    }
+    send_code(auth_client, codes, email, redirect_uri, referral_code).await?;
+    Ok(ExistingAccountCode::Sent)
+}
+
+/// Runs a sign-in-only request after it is answered, so neither the answer
+/// nor how long it takes tells whether the address has an account. Shutdown
+/// waits for it (`ApiContext::sign_in_code_tasks`).
+fn spawn_code_for_existing_account(ctx: ApiContext, email: String, req: PasswordlessRequest) {
+    let span = tracing::info_span!(
+        "auth.passwordless.existing_account_code",
+        outcome = tracing::field::Empty,
+    );
+    ctx.sign_in_code_tasks.clone().spawn(
+        async move {
+            match send_code_if_account_exists(
+                &ctx.auth_client,
+                &ctx.macro_cache_client,
+                &email,
+                &req.redirect_uri,
+                req.referral_code.as_deref(),
+            )
+            .await
+            {
+                Ok(outcome) => {
+                    tracing::Span::current().record("outcome", <&'static str>::from(outcome));
+                    if outcome == ExistingAccountCode::Sent && !req.is_agent {
+                        revert_unconfirmed_agent(&ctx, &format!("macro|{email}"), &email).await;
+                    }
+                }
+                Err(e) => {
+                    tracing::Span::current().record("outcome", e.outcome());
+                    tracing::error!(error=?e, "unable to send an existing account's sign-in code");
+                }
+            }
+        }
+        .instrument(span),
+    );
+}
+
 fn header_text(headers: &HeaderMap, name: &str) -> Option<String> {
     headers
         .get(name)
@@ -253,3 +357,6 @@ fn header_text(headers: &HeaderMap, name: &str) -> Option<String> {
         .filter(|value| !value.is_empty())
         .map(str::to_string)
 }
+
+#[cfg(test)]
+mod test;

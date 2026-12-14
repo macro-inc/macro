@@ -13,6 +13,10 @@ pub struct PasswordlessRequest {
     /// see `revert_unconfirmed_agent`.
     #[serde(default)]
     pub is_agent: bool,
+    /// Email a code only if this address already has an account, and never
+    /// create one. The answer is the same whether or not it has one.
+    #[serde(default)]
+    pub existing_account_only: bool,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, ToSchema)]

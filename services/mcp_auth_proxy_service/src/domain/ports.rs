@@ -193,7 +193,9 @@ pub enum EmailCodeError {
 /// Object-safe, like the other ports here, so the service holds it as a
 /// trait object.
 pub trait EmailCodeProvider: Send + Sync {
-    /// Emails a sign-in code, or reports the single sign-on the address needs.
+    /// Emails a sign-in code if the address already has an account, or
+    /// reports the single sign-on the address needs. Never creates an account,
+    /// and answers an address with no account as if its code were sent.
     ///
     /// The authentication service sees only the broker's address, so its
     /// per-address limits never see the caller: call this only after the

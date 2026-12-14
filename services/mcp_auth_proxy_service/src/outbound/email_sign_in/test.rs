@@ -30,6 +30,8 @@ async fn answer_code_request(status: u16, body: serde_json::Value) -> MockServer
         .and(body_partial_json(serde_json::json!({
             "email": EMAIL,
             "redirect_uri": "https://mcp.macro.com/oauth/callback",
+            "is_agent": false,
+            "existing_account_only": true,
         })))
         .respond_with(ResponseTemplate::new(status).set_body_json(body))
         .mount(&server)

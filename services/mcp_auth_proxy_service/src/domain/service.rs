@@ -95,9 +95,9 @@ pub trait McpAuthProxyService: Clone + Send + Sync + 'static {
         session_id: &str,
         browser: &BrowserBinding,
     ) -> impl Future<Output = Result<(), EmailSignInError>> + Send;
-    /// Emails a sign-in code for a session, or names the single sign-on the
-    /// address needs instead, provided `caller` and the session have code
-    /// requests left.
+    /// Emails a sign-in code for a session if the address has an account, or
+    /// names the single sign-on the address needs instead, provided `caller`
+    /// and the session have code requests left.
     fn request_email_code(
         &self,
         session_id: &str,

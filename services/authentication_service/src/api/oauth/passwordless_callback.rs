@@ -24,6 +24,21 @@ use macro_cache_client::auth::PasswordlessCodeCheck;
 
 use shared_types::response::{ErrorResponse, UserTokensResponse};
 
+#[cfg(test)]
+mod test;
+
+/// Refuses a guess unless it matches. A missing code and a wrong one get the
+/// same answer: a sign-in-only request emails a code only to an address with
+/// an account, so "no code" would say the address has none.
+fn refuse_unless_matched(check: PasswordlessCodeCheck) -> Result<(), (StatusCode, &'static str)> {
+    match check {
+        PasswordlessCodeCheck::Matches => Ok(()),
+        PasswordlessCodeCheck::NoCode | PasswordlessCodeCheck::Wrong => {
+            Err((StatusCode::UNAUTHORIZED, "invalid code"))
+        }
+    }
+}
+
 #[derive(serde::Deserialize)]
 pub struct Params {
     pub code: String,
@@ -70,23 +85,15 @@ pub async fn handler(
         (StatusCode::BAD_REQUEST, "invalid email").into_response()
     })?;
 
-    match ctx
+    let check = ctx
         .macro_cache_client
         .check_passwordless_login_code(email.address(), &code)
         .await
-    {
-        Ok(PasswordlessCodeCheck::Matches) => {}
-        Ok(PasswordlessCodeCheck::NoCode) => {
-            return Err((StatusCode::UNAUTHORIZED, "no passwordless login found").into_response());
-        }
-        Ok(PasswordlessCodeCheck::Wrong) => {
-            return Err((StatusCode::UNAUTHORIZED, "invalid code").into_response());
-        }
-        Err(e) => {
+        .map_err(|e| {
             tracing::error!(error=?e, "unable to check passwordless login code");
-            return Err(StatusCode::INTERNAL_SERVER_ERROR.into_response());
-        }
-    }
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        })?;
+    refuse_unless_matched(check).map_err(IntoResponse::into_response)?;
 
     let passwordless_response = ctx
         .auth_client

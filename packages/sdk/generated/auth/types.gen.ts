@@ -1725,6 +1725,11 @@ export type PasswordlessRequest = {
      */
     email: string;
     /**
+     * Email a code only if this address already has an account, and never
+     * create one. The answer is the same whether or not it has one.
+     */
+    existing_account_only?: boolean;
+    /**
      * Create an agent account if this address has no account yet. Otherwise
      * `true` has no effect, and `false` reverts an agent flag nobody has proven:
      * see `revert_unconfirmed_agent`.

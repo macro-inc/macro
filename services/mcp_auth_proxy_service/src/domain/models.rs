@@ -330,7 +330,7 @@ pub enum UpstreamLogin<'a> {
 /// The upstream's answer to a request to email a sign-in code.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum EmailCodeRequest {
-    /// The code was emailed.
+    /// The code was emailed, if the address has an account.
     Sent,
     /// The address's domain signs in through this identity provider instead.
     SsoRequired {

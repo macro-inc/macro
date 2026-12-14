@@ -56,11 +56,19 @@ the same `/authorize` request with `sign_in` added.
 - **Email** is the one-time code the Macro app uses. `/authorize` records the
   pending flow and redirects to `email-sign-in`, the broker's own form. The form
   calls the authentication service's public endpoints
-  (`outbound/email_sign_in.rs`), so its address checks, per-address rate limits,
-  and signup policy apply as they do in the app. An address on a single sign-on
-  domain is sent to its provider instead, on the same pending flow. The form is
-  tied to the browser like the consent form, and a mistyped code leaves the flow
+  (`outbound/email_sign_in.rs`), so its address checks and per-address rate
+  limits apply as they do in the app. An address on a single sign-on domain is
+  sent to its provider instead, on the same pending flow. The form is tied to
+  the browser like the consent form, and a mistyped code leaves the flow
   pending: only a redeemed code consumes it.
+
+  The form signs in existing accounts only. It asks for the code with
+  `existing_account_only`, so the authentication service emails a code only to
+  an address that already has an account and never creates one. It answers
+  every other address the same way, at the same speed, and emails nothing, so
+  the form neither reveals which addresses have accounts nor mails strangers.
+  New users create their account with Google (or Microsoft, where the chooser
+  offers it) or in the Macro app.
 
   The form asks for codes server to server, so the authentication service and
   the edge in front of it see the broker's address, never the caller's, and

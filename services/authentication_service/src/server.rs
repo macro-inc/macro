@@ -1068,7 +1068,9 @@ async fn run_server() -> anyhow::Result<()> {
     let github_link_service = Arc::new(github_link_service_impl);
     let ai_payment_gateway = Arc::new(ai_payment_gateway);
     let inbox_grant_relocations = crate::rpc::account_links::InboxGrantRelocations::default();
+    let sign_in_code_tasks = TaskTracker::new();
     let api_context = ApiContext {
+        sign_in_code_tasks: sign_in_code_tasks.clone(),
         inbox_connections: Arc::new(email_core::inbox_entitlement::InboxConnectionService(
             email_outbound::EmailPgRepo::new(
                 db.clone(),
@@ -1212,6 +1214,15 @@ async fn run_server() -> anyhow::Result<()> {
             rpc_drain,
         );
 
+        // The listener has stopped, so no request starts another code send.
+        sign_in_code_tasks.close();
+        drain_auth_tasks(
+            "sign-in codes",
+            &sign_in_code_tasks,
+            SIGN_IN_CODE_DRAIN_TIMEOUT,
+        )
+        .await;
+
         server_result
     };
 
@@ -1287,14 +1298,18 @@ async fn drain_auth_tasks(name: &'static str, tasks: &TaskTracker, timeout: Dura
     }
 }
 
-// The first 25 seconds cover concurrent listener, worker and relocation
-// drains. The broker drains last, leaving the 40s stopTimeout 5s of headroom.
+// The first 25 seconds cover concurrent listener (then sign-in code), worker
+// and relocation drains. The broker drains last, leaving the 40s stopTimeout
+// 5s of headroom.
 const AUTH_LISTENER_DRAIN_TIMEOUT: Duration = Duration::from_secs(20);
+/// Sign-in codes still being emailed once the listener stops.
+const SIGN_IN_CODE_DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
 const AUTH_WORKER_DRAIN_TIMEOUT: Duration = Duration::from_secs(25);
 const INVITE_REMINDER_DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
 const EVENT_BROKER_DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
 const _: () = assert!(
-    AUTH_WORKER_DRAIN_TIMEOUT.as_secs() >= AUTH_LISTENER_DRAIN_TIMEOUT.as_secs()
+    AUTH_WORKER_DRAIN_TIMEOUT.as_secs()
+        >= AUTH_LISTENER_DRAIN_TIMEOUT.as_secs() + SIGN_IN_CODE_DRAIN_TIMEOUT.as_secs()
         && AUTH_WORKER_DRAIN_TIMEOUT.as_secs() >= INVITE_REMINDER_DRAIN_TIMEOUT.as_secs()
         && AUTH_WORKER_DRAIN_TIMEOUT.as_secs() + EVENT_BROKER_DRAIN_TIMEOUT.as_secs() <= 35
 );

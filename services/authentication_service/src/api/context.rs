@@ -42,6 +42,7 @@ use notification_outbound::rate_limit::RedisRateLimitAdapter;
 use rate_limit_core::service::RateLimitServiceImpl;
 use remote_env_var::LocalOrRemoteSecret;
 use sqlx::PgPool;
+use tokio_util::task::TaskTracker;
 use {
     github_pull_requests_core::service::GithubPullRequestServiceImpl,
     github_pull_requests_outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo,
@@ -333,6 +334,9 @@ pub(crate) struct ApiContext {
     /// Owner-bound Codex OAuth lifecycle and cloud target settings.
     pub codex_connection: Option<Arc<dyn codex_connection_core::ConnectionService>>,
     pub macro_cache_client: Arc<MacroCache>,
+    /// Sign-in codes emailed after their request is answered; shutdown waits
+    /// for them once the listener stops.
+    pub sign_in_code_tasks: TaskTracker,
     pub stripe_client: Arc<stripe::Client>,
     pub subscription_status: Arc<SubscriptionStatusServiceType>,
     pub subscription_plan:

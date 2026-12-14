@@ -127,6 +127,14 @@ strong {
   text-align: center;
   overflow-wrap: anywhere;
 }
+.hint {
+  margin: 24px 0 0;
+  color: var(--ink-extra-muted);
+  font-size: 13px;
+  line-height: 20px;
+  text-align: center;
+  text-wrap: balance;
+}
 .warning {
   padding: 14px 16px;
   background: var(--warning-surface);
