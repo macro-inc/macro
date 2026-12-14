@@ -17,8 +17,8 @@ export const lapisTheme: ThemeV3 = {
     'content-0': 'oklch(0.23 0.018 250deg)',
     'content-1': 'oklch(0.4 0.016 250deg)',
     'content-2':
-      'color-mix(in srgb, var(--color-content-0) 51%, var(--color-content-4))',
-    'content-3': 'oklch(0.62 0.012 250deg)',
+      'color-mix(in srgb, var(--color-content-0) 41%, var(--color-content-4))',
+    'content-3': 'oklch(0.643 0.012 250deg)',
     'content-4': 'oklch(70.26% 0.0412 250)',
     edge: 'oklch(0.9 0.01 250deg)',
     'edge-muted': 'oklch(0.91 0.008 250deg)',

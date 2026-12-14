@@ -15,7 +15,7 @@ export const macroLightTheme = {
     'content-0': 'oklch(0.16 0 59deg)',
     'content-1': '#2e2e2e',
     'content-2': 'oklch(0.45 0 59deg)',
-    'content-3': 'oklch(0.55 0 59deg)',
+    'content-3': 'oklch(0.57 0 59deg)',
     'content-4': 'oklch(0.7 0 59deg)',
     edge: '#e4e4e4',
     'edge-muted': '#ededed',

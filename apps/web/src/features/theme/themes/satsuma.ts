@@ -16,12 +16,12 @@ export const satsumaTheme = {
     'surface-4': 'oklch(98.12% 0.0054 70)',
     'content-0': 'oklch(43.79% 0.0333 55)',
     'content-1':
-      'color-mix(in srgb, var(--color-content-0) 75%, var(--color-content-4))',
+      'color-mix(in srgb, var(--color-content-0) 70%, var(--color-content-4))',
     'content-2':
-      'color-mix(in srgb, var(--color-content-0) 50%, var(--color-content-4))',
+      'color-mix(in srgb, var(--color-content-0) 48%, var(--color-content-4))',
     'content-3':
-      'color-mix(in srgb, var(--color-content-0) 25%, var(--color-content-4))',
-    'content-4': 'oklch(59.5% 0.0397 59)',
+      'color-mix(in srgb, var(--color-content-0) 11%, var(--color-content-4))',
+    'content-4': 'oklch(71.74% 0.0397 59)',
     edge: 'oklch(66.5% 0.0703 57.89 / 0.21)',
     'edge-muted': 'color-mix(in oklch, var(--color-edge) 70%, transparent)',
     accent: 'oklch(0.62 0.16 55deg)',

@@ -14,7 +14,7 @@ export const paperTheme: ThemeV3 = {
     'content-0': 'oklch(0.22 0.008 70deg)',
     'content-1': 'oklch(0.4 0.007 70deg)',
     'content-2': 'oklch(0.52 0.006 70deg)',
-    'content-3': 'oklch(0.62 0.005 70deg)',
+    'content-3': 'oklch(0.64 0.005 70deg)',
     'content-4': 'oklch(0.72 0.004 70deg)',
     edge: 'oklch(85.92% 0.0135 75)',
     'edge-muted': 'oklch(90.67% 0.0089 75)',

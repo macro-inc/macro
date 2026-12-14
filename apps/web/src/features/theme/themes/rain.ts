@@ -19,7 +19,7 @@ export const rainTheme: ThemeV3 = {
       'color-mix(in srgb, var(--color-content-0) 76%, var(--color-content-4))',
     'content-2':
       'color-mix(in srgb, var(--color-content-0) 51%, var(--color-content-4))',
-    'content-3': 'oklch(0.64 0.008 210deg)',
+    'content-3': 'oklch(0.567 0.008 210deg)',
     'content-4': 'oklch(38.98% 0.0114 210)',
     edge: 'oklch(30.89% 0.1632 210)',
     'edge-muted': 'oklch(33.42% 0.0201 210)',

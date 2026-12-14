@@ -16,11 +16,11 @@ export const floraTheme: ThemeV3 = {
     'surface-4': 'oklch(1 0 150deg)',
     'content-0': 'oklch(32.49% 0.0365 150)',
     'content-1':
-      'color-mix(in srgb, var(--color-content-0) 76%, var(--color-content-4))',
+      'color-mix(in srgb, var(--color-content-0) 72%, var(--color-content-4))',
     'content-2':
-      'color-mix(in srgb, var(--color-content-0) 54%, var(--color-content-4))',
+      'color-mix(in srgb, var(--color-content-0) 42%, var(--color-content-4))',
     'content-3':
-      'color-mix(in srgb, var(--color-content-0) 15%, var(--color-content-4))',
+      'color-mix(in srgb, var(--color-content-0) 11%, var(--color-content-4))',
     'content-4': 'oklch(73.59% 0.0319 150.2)',
     edge: 'oklch(79.13% 0.045 78 / 0.7)',
     'edge-muted': 'oklch(81.55% 0.0382 98 / 0.76)',

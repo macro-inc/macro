@@ -17,7 +17,7 @@ export const decepticonTheme = defineLegacyDefaultTheme({
     c0: { l: 0.23, c: 0.014, h: 295 },
     c1: { l: 0.4, c: 0.012, h: 295 },
     c2: { l: 0.52, c: 0.01, h: 295 },
-    c3: { l: 0.62, c: 0.008, h: 295 },
+    c3: { l: 0.64, c: 0.008, h: 295 },
     c4: { l: 0.72, c: 0.006, h: 295 },
   },
 });
