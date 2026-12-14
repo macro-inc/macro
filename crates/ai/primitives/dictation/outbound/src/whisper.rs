@@ -52,7 +52,7 @@ struct VerboseTranscription {
 }
 
 impl WhisperTranscriber {
-    /// Construct once at startup. Unset overrides keep the OpenAI API base and
+    /// Construct once at startup. Unset or empty overrides keep the OpenAI API base and
     /// `whisper-1`; a set base must be an OpenAI-compatible root, with any
     /// trailing `/` dropped.
     pub fn new(
@@ -65,8 +65,14 @@ impl WhisperTranscriber {
         }
         let api_base = api_base
             .value()
-            .map_or(DEFAULT_API_BASE, |base| base.trim_end_matches('/'));
-        let model = model.value().unwrap_or(DEFAULT_MODEL);
+            .map(|base| base.trim().trim_end_matches('/'))
+            .filter(|base| !base.is_empty())
+            .unwrap_or(DEFAULT_API_BASE);
+        let model = model
+            .value()
+            .map(str::trim)
+            .filter(|model| !model.is_empty())
+            .unwrap_or(DEFAULT_MODEL);
         let config = OpenAIConfig::new()
             .with_api_key(api_key.as_ref())
             .with_api_base(api_base);

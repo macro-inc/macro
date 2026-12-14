@@ -127,6 +127,19 @@ fn defaults_to_the_public_api_and_whisper_1_without_overrides() {
     assert_eq!(transcriber.model_id(), "whisper-1");
 }
 
+#[test]
+fn treats_empty_overrides_as_unset() {
+    let transcriber = WhisperTranscriber::new(
+        &OpenaiApiKey::new_testing("test-server-key"),
+        &WhisperApiBase::Runtime(" ".into()),
+        &WhisperModel::Runtime("".into()),
+    )
+    .unwrap();
+
+    assert_eq!(transcriber.client.config().api_base(), DEFAULT_API_BASE);
+    assert_eq!(transcriber.model_id(), "whisper-1");
+}
+
 #[tokio::test]
 async fn sends_the_configured_model_to_the_configured_base() {
     let server = MockServer::start().await;
