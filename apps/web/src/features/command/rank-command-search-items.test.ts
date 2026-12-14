@@ -1517,3 +1517,38 @@ describe('command verb keywords', () => {
     expect(ids([...items].reverse(), 'new project')[0]).toBe('project');
   });
 });
+
+describe('frecency', () => {
+  beforeEach(() => vi.useFakeTimers({ now: NOW }));
+  afterEach(() => vi.useRealTimers());
+
+  const rank = (
+    items: CommandMenuItem[],
+    query: string,
+    scores: Record<string, number>
+  ) =>
+    rankCommandSearchItems(items, query, {
+      preserveAdditionalEntityMatches: true,
+      visitScore: (id) => scores[id] ?? 0,
+    }).map((item) => item.id);
+
+  it('ranks a note opened often above one opened once a minute ago', () => {
+    const items = [
+      note('once', 'Roadmap draft', NOW - 60_000),
+      note('often', 'Roadmap notes', NOW - 2 * DAY),
+    ];
+    expect(rank(items, 'roadmap', { once: 1, often: 5 })).toEqual([
+      'often',
+      'once',
+    ]);
+    expect(rank(items, 'roadmap', {})).toEqual(['once', 'often']);
+  });
+
+  it('never lifts an often opened row past an exact name', () => {
+    const items = [
+      channel('often', 'design-reviews', NOW - DAY),
+      channel('exact', 'design', NOW - 20 * DAY),
+    ];
+    expect(rank(items, 'design', { often: 30 })).toEqual(['exact', 'often']);
+  });
+});

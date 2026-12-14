@@ -14,10 +14,12 @@ import {
   isFeatureEnabled,
   USE_MACRO_PR_SUMMARY_BLOCK,
 } from '@core/constant/featureFlags';
+import { recordItemVisit } from '@core/internal/visit-frecency';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useOpenDirectMessage } from '@core/util/open-direct-message';
 import { openExternalUrl } from '@core/util/url';
 import { isGithubPrEntity } from '@entity';
+import { cachedUserId } from '@queries/auth/user-info';
 import { projectRouteId } from '../projects/core/route';
 import { routineContent } from '../routines/routine-navigation';
 import {
@@ -130,6 +132,12 @@ export function createCommandResultOpener(
   };
 
   return (item: CommandMenuItem, openInNewSplit = false): boolean => {
+    // Picking a row counts as opening it for frecency, also for rows whose
+    // views record no open (databases, people). The view's own record of the
+    // same open coalesces with this one.
+    const viewerId = cachedUserId();
+    if (viewerId && (isEntityItem(item) || isUserItem(item)))
+      recordItemVisit(viewerId, item.id);
     const isProject = isEntityItem(item) && item.bucket === 'initiative';
     if (isProject) {
       openWithSplit(

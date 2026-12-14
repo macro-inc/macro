@@ -8,7 +8,9 @@ import {
 import { filterQuickAccessItems } from '@core/context/quickAccess/entity-search';
 import { type EntityItem, exclude } from '@core/context/quickAccess/types';
 import { useUserId } from '@core/context/user';
+import { visitFrecencyScorer } from '@core/internal/visit-frecency';
 import { debouncedDependent } from '@core/util/debounce';
+import { sortByFrecency } from '@core/util/frecency';
 import { isTransientRequestError } from '@core/util/request-error';
 import { Telemetry } from '@macro-inc/observability';
 import { useTeamMembers } from '@queries/team/members';
@@ -405,13 +407,23 @@ export function useEntitySearch(
     items: T[],
     queryText: string
   ): T[] => {
+    // Read in the ranking memo: a recorded open re-ranks the list.
+    const visitScore = visitFrecencyScorer(people.viewerId());
     if (!queryText.trim())
-      return listOutsidePeopleLast(items.filter(showInRecencyList), {
-        teammateIds: teammateIds(),
-        viewerId: people.viewerId(),
-      });
+      // Most opened first; a row with no recorded opens counts as opened once
+      // at its last view, so recent rows keep their place among the rest.
+      return listOutsidePeopleLast(
+        sortByFrecency(items.filter(showInRecencyList), (item) =>
+          visitScore(item.id, item.sortTimestamp)
+        ),
+        {
+          teammateIds: teammateIds(),
+          viewerId: people.viewerId(),
+        }
+      );
     return withMatchedMembers(
       rankCommandSearchItems(items, queryText, {
+        visitScore: (id) => visitScore(id),
         preserveAdditionalEntityMatches:
           quickAccess.usesRecordSelection() ||
           quickAccess.usesSearchProjection(),

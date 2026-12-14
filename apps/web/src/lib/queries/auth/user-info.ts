@@ -186,3 +186,13 @@ export async function fetchUserInfo(options?: { fresh?: boolean }) {
  * @deprecated Use invalidateUserInfo() instead
  */
 const _updateUserInfo = invalidateUserInfo;
+
+/** The signed-in user's id from the cached user info, for code with no
+ * Solid owner (open tracking after an await); undefined when signed out or
+ * not loaded yet. */
+export function cachedUserId(): string | undefined {
+  const data = queryClient.getQueryData<UserInfoData>(
+    authKeys.userInfo.queryKey
+  );
+  return data && hasCachedUserIdentity(data) ? data.id : undefined;
+}

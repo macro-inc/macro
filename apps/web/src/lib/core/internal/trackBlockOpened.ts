@@ -1,4 +1,5 @@
 import { fireAndForget } from '@core/util/fireAndForget';
+import { cachedUserId } from '@queries/auth/user-info';
 import { recordHistoryView } from '@queries/history/history';
 import { optimisticUpdateSoupItemViewedAt } from '@queries/soup/cache';
 import {
@@ -8,6 +9,7 @@ import {
   isCloudStorageItem,
 } from '@service-storage/client';
 import type { BlockName } from '../block';
+import { recordItemVisit } from './visit-frecency';
 
 // Item types we want recorded in UserHistory on open. CRM types aren't
 // CloudStorageItemType (they're not stored in document_storage), but the
@@ -33,7 +35,8 @@ function shouldTrackInUserHistory(
 }
 
 /**
- * Tracks opening of a block and updates history accordingly.
+ * Tracks opening of a block and updates history and the open count Cmd+K
+ * ranks by accordingly.
  * We have this in a separate file to prevent cyclic dependencies.
  */
 export function track({
@@ -46,6 +49,9 @@ export function track({
   const itemType = blockNameToItemType(blockName);
 
   optimisticUpdateSoupItemViewedAt(itemId);
+  // Counted on this device for Cmd+K's frecency ranking.
+  const userId = cachedUserId();
+  if (userId) recordItemVisit(userId, itemId);
 
   if (!shouldTrackInUserHistory(itemType)) return;
 

@@ -1,6 +1,7 @@
 import { quickAccessMemberAddresses } from '@core/context/quickAccess/entity-search';
 import { emailToMacroId } from '@core/user/macroId';
 import { deepEqual } from '@core/util/compareUtils';
+import { frecencyBoost } from '@core/util/frecency';
 import {
   createFreshSearch,
   NAME_MATCH_RANKING,
@@ -295,11 +296,16 @@ export function rankCommandSearchItems<T extends CommandMenuItem>(
      * outside the team follow every row from it that matches by name. */
     teammateIds?: ReadonlySet<string>;
     viewerId?: string;
+    /** A row's frecency from the viewer's recorded opens (0 for none). It
+     * lifts rows opened often among equally good name matches; it never
+     * moves a row past a better name match. */
+    visitScore?: (id: string) => number;
   }
 ): T[] {
   // Prepared once: each row would otherwise normalize the query again.
   const prepared = nameQuery(query);
   const term = prepared.term;
+  const visitScore = options.visitScore;
   const search = createFreshSearch<T>({
     config: {
       ...NAME_MATCH_RANKING,
@@ -311,6 +317,7 @@ export function rankCommandSearchItems<T extends CommandMenuItem>(
       minFuzzyThreshold: 0.1,
       commaSeparatedChannelMatch: true,
       unbrokenTermsOnly: true,
+      boostFn: visitScore && ((item) => frecencyBoost(visitScore(item.id))),
     },
     getName: (item) => item.searchText,
     getDisplayName: displayName,
