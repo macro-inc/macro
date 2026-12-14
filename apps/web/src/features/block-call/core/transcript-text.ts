@@ -5,7 +5,8 @@ import type { CallRecordTranscriptSegment } from '@service-storage/generated/sch
  * A call's transcript as plain text: the title, then one paragraph per
  * segment in spoken order, `[m:ss] Speaker: words`, timed from the
  * recording's start as the transcript view shows it (no time when the start
- * is unknown).
+ * is unknown). Spoken order is start time, as the view orders them: sequence
+ * numbers don't always follow it.
  */
 export function formatCallTranscript(options: {
   title: string;
@@ -14,7 +15,9 @@ export function formatCallTranscript(options: {
   speakerName: (speakerId: string) => string;
 }): string {
   const rows = [...options.segments]
-    .sort((a, b) => a.sequenceNum - b.sequenceNum)
+    .sort(
+      (a, b) => spokenAtMs(a) - spokenAtMs(b) || a.sequenceNum - b.sequenceNum
+    )
     .filter((segment) => segment.content.trim() !== '')
     .map((segment) => {
       const time = segmentTime(segment, options.timelineStartMs);
@@ -22,6 +25,12 @@ export function formatCallTranscript(options: {
       return `${prefix}${options.speakerName(segment.speakerId)}: ${segment.content.trim()}`;
     });
   return `${[options.title, ...rows].join('\n\n')}\n`;
+}
+
+/** When a segment was spoken; segments without a time sort last. */
+function spokenAtMs(segment: CallRecordTranscriptSegment): number {
+  const ms = Date.parse(segment.startedAt);
+  return Number.isFinite(ms) ? ms : Number.POSITIVE_INFINITY;
 }
 
 function segmentTime(

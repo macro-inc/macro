@@ -34,6 +34,23 @@ describe('formatCallTranscript', () => {
     );
   });
 
+  it('orders by start time when sequence numbers are out of time order', () => {
+    const text = formatCallTranscript({
+      title: 'Call',
+      segments: [
+        segment(1, '10:00:02', 'a', 'one'),
+        segment(2, '10:00:07', 'b', 'three'),
+        segment(3, '10:00:04', 'a', 'two'),
+        segment(4, '10:00:11', 'a', 'four'),
+      ],
+      timelineStartMs: Date.parse('2026-07-27T10:00:00Z'),
+      speakerName: (id) => names[id],
+    });
+    expect(text).toBe(
+      'Call\n\n[0:02] Ada: one\n\n[0:04] Ada: two\n\n[0:07] Ben: three\n\n[0:11] Ada: four\n'
+    );
+  });
+
   it('leaves out times when the recording start is unknown', () => {
     const text = formatCallTranscript({
       title: 'Call',
