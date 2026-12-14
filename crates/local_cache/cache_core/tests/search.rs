@@ -1,5 +1,5 @@
 use cache_core::engine::{BeginOptimisticWrite, Engine};
-use cache_core::search::{SearchCursor, SearchProfile, SearchRequest};
+use cache_core::search::{SearchCursor, SearchProfile, SearchRequest, TokenMatch};
 use cache_core::store::{InMemoryStorage, Storage};
 use cache_core::value::{CacheNumber, CacheValue, EntityKey, Record};
 use pollster::block_on;
@@ -64,6 +64,17 @@ mutation Rename($inputs: [RenameEntityInput!]!) {
   }
 }
 "#;
+
+/// The paged backfill's channel lane document, as the web app sends it. The
+/// two fragments it spreads from other files stand in with the channel fields
+/// device search reads besides outside members.
+const CHANNEL_DIRECTORY_BACKFILL: &str = concat!(
+    include_str!(
+        "../../../../apps/web/src/lib/service-clients/service-storage/graphql/channel-directory.graphql"
+    ),
+    "fragment SoupItemFields on GraphqlSoupEntity { __typename id ... on GraphqlSoupChannel { name channelType } }",
+    "fragment SoupChannelMessageFields on GraphqlSoupChannelMessagePreview { __typename }",
+);
 
 fn request(query: &str, limit: usize) -> SearchRequest {
     SearchRequest {
@@ -251,6 +262,60 @@ fn unnamed_notes_are_browsable_without_matching_ui_fallback_text() {
                 .unwrap()
                 .documents
                 .is_empty()
+        );
+    });
+}
+
+// Most devices fill channels through the paged backfill rather than the
+// streamed sync, so its page alone must let search find a channel by the
+// company of a member from outside the viewer's team.
+#[test]
+fn a_channel_from_the_paged_channel_lane_is_found_by_its_outside_members() {
+    block_on(async {
+        let mut engine = Engine::new(InMemoryStorage::new());
+        let page = json!({
+            "user": {
+                "id": "user-1",
+                "soup": {
+                    "items": [{
+                        "__typename": "GraphqlSoupChannel",
+                        "id": "support",
+                        "name": "Support x ana",
+                        "channelType": "private",
+                        "outsideMembers": [{
+                            "name": "Ana Customer",
+                            "email": "ana@copper.example",
+                            "domain": "copper.example"
+                        }]
+                    }],
+                    "scopeIds": [{ "__typename": "GraphqlSoupChannel", "id": "support" }],
+                    "nextCursor": null
+                }
+            }
+        });
+        engine
+            .write_query(
+                None,
+                CHANNEL_DIRECTORY_BACKFILL,
+                Some("SoupChannelDirectoryBackfill"),
+                &variables(),
+                &page,
+                None,
+            )
+            .await
+            .unwrap();
+
+        let mut search = request("copper", 20);
+        search.buckets = vec!["channel".into()];
+        search.token_match = TokenMatch::UnbrokenRun;
+        let found = engine.search(&search).await.unwrap();
+        assert_eq!(
+            found
+                .documents
+                .iter()
+                .map(|document| document.record_key.as_ref())
+                .collect::<Vec<_>>(),
+            ["GraphqlSoupChannel:support"]
         );
     });
 }

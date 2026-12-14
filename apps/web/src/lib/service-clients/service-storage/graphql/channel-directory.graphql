@@ -44,12 +44,23 @@ fragment ChannelDirectoryFields on GraphqlSoupChannel {
 }
 
 # The channel backfill lane's page. scopeIds lists the page's channels so a
-# finished pass can tell which cached channels it no longer returned.
+# finished pass can tell which cached channels it no longer returned. Outside
+# members are what device search matches a channel's people by, as on the
+# streamed sync's channel lane (sync-lanes.graphql).
 query SoupChannelDirectoryBackfill($input: SoupInput!) {
 	user {
 		id @cacheOnly
 		soup(input: $input) {
-			items @cacheOnly { ...SoupItemFields }
+			items @cacheOnly {
+				...SoupItemFields
+				... on GraphqlSoupChannel {
+					outsideMembers {
+						name
+						email
+						domain
+					}
+				}
+			}
 			scopeIds: items { __typename id }
 			nextCursor
 		}
