@@ -545,7 +545,12 @@ fn apply_platform_stacks() -> Job {
             Step::new("Apply doppler-projects and internal-pki")
                 .run(include_str!("scripts/apply_platform_stacks.sh"))
                 .add_env(("ENVIRONMENT", input::<Str>("environment")))
-                .add_env(("PULUMI_ACCESS_TOKEN", vars::PULUMI_ACCESS_TOKEN)),
+                .add_env(("PULUMI_ACCESS_TOKEN", vars::PULUMI_ACCESS_TOKEN))
+                // Pulumi downloads plugins not in the plugin cache (doppler's
+                // comes from pulumiverse's GitHub releases) through the GitHub
+                // API; without a token that is the runner IP's shared
+                // anonymous rate limit, which fails the deploy when spent.
+                .add_env(("GITHUB_TOKEN", github().token())),
         )
 }
 

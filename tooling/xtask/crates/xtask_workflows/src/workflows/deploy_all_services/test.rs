@@ -307,3 +307,27 @@ fn the_repository_deploys_the_code_execution_service_before_the_harness() {
     assert_eq!(outputs["early"], ["code-execution-service"]);
     assert!(outputs["later"].contains(&"agent-harness-service".to_owned()));
 }
+
+#[test]
+fn pulumi_scripts_download_provider_plugins_with_the_workflow_token() {
+    let yaml = deploy_all_services().to_string().expect("workflow YAML");
+    let root: serde_yaml::Value = serde_yaml::from_str(&yaml).expect("parse");
+    let mut checked = 0;
+    for (job, body) in root["jobs"].as_mapping().expect("jobs") {
+        for step in body["steps"].as_sequence().into_iter().flatten() {
+            let runs_pulumi = step["run"]
+                .as_str()
+                .is_some_and(|run| run.contains("pulumi \"$@\"") || run.contains("pulumi up"));
+            if !runs_pulumi {
+                continue;
+            }
+            checked += 1;
+            assert_eq!(
+                step["env"]["GITHUB_TOKEN"].as_str(),
+                Some("${{ github.token }}"),
+                "{job:?}'s pulumi step downloads plugins from GitHub releases unauthenticated"
+            );
+        }
+    }
+    assert!(checked > 0, "the workflow runs pulumi");
+}

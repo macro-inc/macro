@@ -445,6 +445,7 @@ jobs:
         env:
           ENVIRONMENT: ${{ inputs.environment }}
           PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
   migrate-db:
     needs:
       - setup
