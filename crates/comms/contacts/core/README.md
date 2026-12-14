@@ -48,7 +48,7 @@
 
 ## Checks
 
-- `cargo test -p contacts_core`
+- `just rust-test -p contacts_core`
 
 ## Related
 

@@ -7,7 +7,7 @@ storage are `crates/passwords`.
 
 ## Checks
 
-- `cargo test -p complete_graph --lib passwords`: the exact metadata field
+- `just rust-test -p complete_graph --lib passwords`: the exact metadata field
   allowlist, `passwordVaultUpdates`' arguments and the secret-name check over
   every `Password*` type.
 

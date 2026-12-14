@@ -37,4 +37,4 @@ Notification models, ports and use-case policy: preferences, mute/snooze, fan-ou
 
 ## Checks
 
-- `cargo test -p notification_core --all-features --lib` (`SQLX_OFFLINE` unset).
+- `just rust-test -p notification_core --all-features --lib`.

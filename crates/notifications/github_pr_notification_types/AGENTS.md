@@ -15,7 +15,7 @@
 
 ## Checks
 
-- `cargo test -p model_notifications --lib github_` exercises the legacy wire
+- `just rust-test -p model_notifications --lib github_` exercises the legacy wire
   tags, stored events, and rendering through the re-exports.
-- `cargo test -p github_core --no-default-features --features sync --lib`
+- `just rust-test -p github_core --no-default-features --features sync --lib`
   exercises recipient selection and notification delivery requests.

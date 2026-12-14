@@ -15,7 +15,7 @@ state → `agent_session`. Layers: [`core`](core/AGENTS.md), [`outbound`](outbou
 
 ## Checks
 
-- `cargo test -p agent_trigger_core -p agent_trigger_outbound`
+- `just rust-test -p agent_trigger_core -p agent_trigger_outbound`
 
 ## Gotchas
 

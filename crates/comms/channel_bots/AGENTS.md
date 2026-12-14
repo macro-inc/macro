@@ -15,7 +15,7 @@ the message store → `crates/comms/channels`, `crates/comms/messages`. Layers: 
 
 ## Checks
 
-- `cargo test -p channel_bots_core -p channel_bots_inbound -p channel_bots_outbound` (`SQLX_OFFLINE` unset).
+- `just rust-test -p channel_bots_core -p channel_bots_inbound -p channel_bots_outbound`.
 
 ## Gotchas
 

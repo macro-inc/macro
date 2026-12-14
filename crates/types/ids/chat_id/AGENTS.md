@@ -13,7 +13,7 @@ String newtype (CS-10).
 
 ## Checks
 
-- `cargo test -p chat_id --all-features`
+- `just rust-test -p chat_id --all-features`
 
 ## Gotchas
 

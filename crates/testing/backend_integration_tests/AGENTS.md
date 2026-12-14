@@ -15,7 +15,7 @@ families in-process.
 
 ## Checks
 
-- `cargo test -p backend_integration_tests --test <target>` runs one suite.
+- `just rust-test -p backend_integration_tests --test <target>` runs one suite.
   For database suites, unset `SQLX_OFFLINE` and use an isolated local MacroDB.
 - `crm_http` covers authorization, previews, merged aliases, contact pagination,
   email policy, and privacy through the CRM HTTP adapter. It shares test-only

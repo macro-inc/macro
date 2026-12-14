@@ -10,4 +10,4 @@ Converts GraphQL filter variables into the item filter AST. Keep this package us
 
 ## Checks
 
-- `cargo test -p graphql_soup_filter_input`
+- `just rust-test -p graphql_soup_filter_input`

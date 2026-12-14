@@ -17,7 +17,7 @@ policy → `crates/local_cache/soup_filter_cache_adapter`.
 
 ## Checks
 
-- `cargo test -p cache-core`; changed cache queries get the `cache-query-review` skill.
+- `just rust-test -p cache-core`; changed cache queries: `cache-query-review` skill.
 
 ## Gotchas
 

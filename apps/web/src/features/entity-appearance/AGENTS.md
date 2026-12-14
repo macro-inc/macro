@@ -44,7 +44,7 @@ task statuses, uploads, and catalog generation (`tooling/icons/AGENTS.md`).
 
 From `apps/web`:
 
-- `bun run test src/features/entity-appearance`
+- `just test src/features/entity-appearance`
 - `bunx playwright test --config src/lib/graphql-cache/worker/browser-test/appearance-write.playwright.config.ts --project chromium`
 
 Docs: `docs/design/entity-appearance.md`.

@@ -4,4 +4,4 @@ The fan-out service and the `MailHintConsumer` port. No I/O. Family guide: [`age
 
 ## Checks
 
-- `cargo test -p agent_mail_realtime_core`
+- `just rust-test -p agent_mail_realtime_core`

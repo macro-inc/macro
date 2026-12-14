@@ -24,7 +24,7 @@ Shared infrastructure for the hexagonal crate split: one macro,
 
 ## Checks
 
-- `cargo check -p test_visibility`
+- `just rust-check -p test_visibility`
 
 ## Gotchas
 

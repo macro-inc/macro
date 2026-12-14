@@ -21,4 +21,4 @@ into it and the cache crates evaluate it.
 
 ## Checks
 
-- `cargo test -p predicate-index`
+- `just rust-test -p predicate-index`

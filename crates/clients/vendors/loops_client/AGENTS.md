@@ -10,4 +10,4 @@ Normalizes signup email addresses and sends contact updates to Loops.
 
 ## Checks
 
-- `cargo test -p loops_client`
+- `just rust-test -p loops_client`

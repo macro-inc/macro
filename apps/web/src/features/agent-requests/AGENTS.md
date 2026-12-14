@@ -42,4 +42,4 @@ the shared caller).
 
 From `apps/web`:
 
-- `bun run test src/features/agent-requests`
+- `just test src/features/agent-requests`

@@ -7,7 +7,7 @@ their own entity filters. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/
 
 ## Checks
 
-- `cargo test -p frecency_core -p frecency_inbound -p frecency_outbound --all-features`
+- `just rust-test -p frecency_core -p frecency_inbound -p frecency_outbound --all-features`
 - `just integration_test` from this directory (the DynamoDB-backed cases).
 
 ## Gotchas

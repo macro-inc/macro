@@ -21,4 +21,4 @@ Wrap a standalone group in `SheetGroup` for the 4px inset and 24px outer radius.
 Inside an existing `SheetGroup`, render the wheel directly to avoid a second fill.
 `trailingLabel` reserves 64px for a live length/status label beside the selected row.
 
-Check from `apps/web`: `bun run check`.
+Check from `apps/web`: `just check`.

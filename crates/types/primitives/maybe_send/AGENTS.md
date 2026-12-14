@@ -10,4 +10,4 @@ Defines marker traits for async code shared by native and WebAssembly builds. Na
 
 ## Checks
 
-- `cargo test -p maybe_send`
+- `just rust-test -p maybe_send`

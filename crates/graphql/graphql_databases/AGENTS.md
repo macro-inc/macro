@@ -10,4 +10,4 @@ Exposes paginated database views and project-related database rows as canonical 
 
 ## Checks
 
-- `cargo test -p graphql_databases`
+- `just rust-test -p graphql_databases`

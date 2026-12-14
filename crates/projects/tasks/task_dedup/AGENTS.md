@@ -6,7 +6,7 @@ the production `TaskDedup` alias is in `src/lib.rs`). Layers: [`core`](core/AGEN
 
 ## Checks
 
-- `cargo test -p task_dedup_core -p task_dedup_outbound -p task_dedup_cli` (`SQLX_OFFLINE` unset).
+- `just rust-test -p task_dedup_core -p task_dedup_outbound -p task_dedup_cli`.
 - `just crates/projects/tasks/task_dedup/eval [name]` runs the labeled corpus
   (`tests/eval/cases/`, auto-discovered) with real provider calls: it needs
   local MacroDB plus `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` and

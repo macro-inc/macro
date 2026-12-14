@@ -16,4 +16,4 @@ email service's backfill worker drives it. Layers: [`core`](core/AGENTS.md), [`o
 
 ## Checks
 
-- `cargo test -p email_backfill_core -p email_backfill_outbound`
+- `just rust-test -p email_backfill_core -p email_backfill_outbound`

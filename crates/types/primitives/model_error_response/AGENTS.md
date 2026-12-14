@@ -10,4 +10,4 @@ Provides shared structured error responses without depending on the full shared 
 
 ## Checks
 
-- `cargo test -p model_error_response`
+- `just rust-test -p model_error_response`

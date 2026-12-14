@@ -15,4 +15,4 @@ says.
 
 ## Checks
 
-- `cargo test -p phone_number --all-features`
+- `just rust-test -p phone_number --all-features`

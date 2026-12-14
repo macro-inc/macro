@@ -7,7 +7,7 @@ a terminal panel. See `docs/architecture/macro-computers.md`.
 
 ## Checks
 
-- `cargo nextest run -p macrod_core -p macrod_cli` (~20 s; kills tests past 2m).
+- `just rust-nextest -p macrod_core -p macrod_cli` (~20 s; kills tests past 2m).
 - `just run` here serves `<repo root>/macrod.toml`, not `~/.macrod/macrod.toml`.
 - Release: `just build-static` (Nix devshell); after panel, relay or allocator
   changes run `e2e/memory_soak.py --binary` on it.

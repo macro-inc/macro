@@ -22,4 +22,4 @@ Gemini is the only `Translator`: one masked part in, translated text or already-
 
 ## Checks
 
-Run `cargo test` on the three layers (service flow and rollout with fakes), the lexical service's tests (masking round trips through good and bad fake translators) and clippy on the three layers. Bump `PREPARATION_VERSION` when masking changes and a translator's `IDENTITY.version` when its prompt or parsing does.
+Run `just rust-test -p` on the three layers (service flow and rollout with fakes), the lexical service's tests (masking round trips through good and bad fake translators) and clippy on the three layers. Bump `PREPARATION_VERSION` when masking changes and a translator's `IDENTITY.version` when its prompt or parsing does.

@@ -77,9 +77,9 @@ Reaching `maxRuns` or a step cap fails the test.
 From `apps/web`:
 
 ```sh
-bunx vitest run src/lib/graphql-cache/checker
-HANDOVER_CHECKER_DEEP=1 bunx vitest run src/lib/graphql-cache/checker   # hours
-HANDOVER_CHECKER_REPORT=/tmp/handover bunx vitest run src/lib/graphql-cache/checker  # an existing directory
+just test src/lib/graphql-cache/checker
+HANDOVER_CHECKER_DEEP=1 just test src/lib/graphql-cache/checker   # hours
+HANDOVER_CHECKER_REPORT=/tmp/handover just test src/lib/graphql-cache/checker  # an existing directory
 ```
 
 A new scenario goes in a part of `EXPLORED_PARTS` that stays near a minute;
@@ -103,7 +103,7 @@ The exploration parts run in separate files and can't see each other's
 findings, so the scripts are what prove a known violation is still there: give
 every entry that isn't `deep` a script that shows it. A `deep` entry is checked
 by hand, from the report of
-`HANDOVER_CHECKER_DEEP=1 HANDOVER_CHECKER_REPORT=/tmp/handover bunx vitest run src/lib/graphql-cache/checker`
+`HANDOVER_CHECKER_DEEP=1 HANDOVER_CHECKER_REPORT=/tmp/handover just test src/lib/graphql-cache/checker`
 (the directory must exist).
 
 A violation is known when an entry has the same symptom and no more faults. A

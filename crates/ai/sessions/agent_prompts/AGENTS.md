@@ -3,7 +3,7 @@
 Static prompt fragments composed into AI system prompts: one module per
 section, each a `StaticPrompt` (or `ComposedPrompt`) chained with
 `StaticPrompt::compose`. Which sections a given agent gets, and per-turn
-context, live in `agent` and `agent_harness`. Check: `cargo test -p agent_prompts`.
+context, live in `agent` and `agent_harness`. Check: `just rust-test -p agent_prompts`.
 
 ## Recipes
 

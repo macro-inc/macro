@@ -44,7 +44,7 @@ suggestions to `crates/ai/routines/scheduled_action`. Layers: [`core`](core/AGEN
 
 ## Checks
 
-- `cargo test -p suggestions_core -p suggestions_inbound -p suggestions_outbound` (live DB, `SQLX_OFFLINE` unset). After an API
+- `just rust-test -p suggestions_core -p suggestions_inbound -p suggestions_outbound` (live DB). After an API
   change, regenerate the scheduler spec and clients (`add-sdk-endpoint`).
 
 Runbook: `docs/runbooks/routine-suggestions.md`.

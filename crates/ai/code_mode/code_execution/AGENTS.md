@@ -7,7 +7,7 @@ SDK bundles and declarations → `crates/ai/code_mode/code_mode_assets`. Layers:
 
 ## Checks
 
-- `cargo test -p code_execution_core -p code_execution_outbound --lib -- --include-ignored` from the repo
+- `just rust-test -p code_execution_core -p code_execution_outbound --lib -- --include-ignored` from the repo
   root with Deno available (real-process tests cover permissions and
   cleanup).
 

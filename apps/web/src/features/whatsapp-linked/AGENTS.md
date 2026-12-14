@@ -39,5 +39,5 @@ external chats. One linked account at a time.
 
 From `apps/web`:
 
-- `bunx vitest run --project app src/features/whatsapp-linked`
-- `bun run test:functional -- 'whatsapp-linked.spec.ts$'`
+- `just test --project app src/features/whatsapp-linked`
+- `just test-functional 'whatsapp-linked.spec.ts$'`

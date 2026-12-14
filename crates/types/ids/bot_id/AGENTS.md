@@ -10,4 +10,4 @@ Defines bot identity and mention handles, including the distinction between syst
 
 ## Checks
 
-- `cargo test -p bot_id`
+- `just rust-test -p bot_id`

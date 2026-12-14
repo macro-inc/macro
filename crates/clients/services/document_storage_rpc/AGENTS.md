@@ -10,7 +10,7 @@ place proto and domain types meet. Callers and the service see only the
 
 ## Checks
 
-- `cargo test -p document_storage_rpc`
+- `just rust-test -p document_storage_rpc`
 
 ## Gotchas
 

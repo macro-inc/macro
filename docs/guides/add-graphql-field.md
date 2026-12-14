@@ -102,7 +102,7 @@ domain operation doesn't exist, add it to the domain crate first.
   `crates/graphql/graphql_entity_mutation/src/mutations/test.rs`, and
   `crates/graphql/graphql_time_tracking/src/test.rs`.
 - **New crate?** Add it to `members` in the root `Cargo.toml` and as a dependency
-  of `complete_graph` and `document_storage_service`. Then run `cargo x deps` and
+  of `complete_graph` and `document_storage_service`. Then run `just hakari` and
   commit `crates/workspace_hack` and `.github/workspace-dep-closures.json`. Add an
   `AGENTS.md` from `.agents/templates/`.
 
@@ -232,7 +232,7 @@ new fields needs the regenerated SDL in the same change.
   If the backing feature is already gone, keep an inert stub: a nullable field
   returning `None`, an ignored input field, or an uninhabited type (see
   `crates/graphql/graphql_soup/src/objects/reminder.rs`).
-- `cargo x graphql-schema-compat` enforces this. It compares
+- `just x graphql-schema-compat` enforces this. It compares
   `static_assets/schema.graphql` with the schema at the merge base with
   `origin/main` and fails on removals before their date, output types that
   became nullable or changed, inputs that became required or changed, new
@@ -269,10 +269,10 @@ new fields needs the regenerated SDL in the same change.
 ## Verify locally
 
 ```sh
-cargo test -p graphql_<domain>
-cargo test -p complete_graph            # SDL contract + schema tests; SQLX_OFFLINE unset
-cargo x graphql-schema-compat           # no breaking change vs origin/main
-SQLX_OFFLINE=true cargo check -p document_storage_service
+just rust-test -p graphql_<domain>
+just rust-test -p complete_graph            # SDL contract + schema tests; SQLX_OFFLINE unset
+just x graphql-schema-compat           # no breaking change vs origin/main
+just rust-check -p document_storage_service
 cd apps/web && bun run gen-graphql && bun run check
 cd apps/web && bunx vitest run src/lib/queries/mutation-coverage.test.ts
 ```

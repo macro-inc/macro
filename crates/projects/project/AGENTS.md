@@ -7,7 +7,7 @@ descriptions are `crates/projects/initiative_description`. Layers: [`core`](core
 
 ## Checks
 
-- `cargo test -p project_core -p project_inbound -p project_outbound --all-features` (`SQLX_OFFLINE` unset).
+- `just rust-test -p project_core -p project_inbound -p project_outbound --all-features`.
 
 ## Gotchas
 

@@ -7,10 +7,10 @@ OpenBao values/TOTP keys. Agent API in `core/src/agent/` and
 
 ## Checks
 
-- `cargo test -p 'passwords_*'`; `cargo check -p document_storage_service`
-- `cargo test -p passwords_outbound -- --ignored` against a disposable OpenBao
+- `just rust-test -p 'passwords_*'`; `just rust-check -p document_storage_service`
+- `just rust-test -p passwords_outbound -- --ignored` on a disposable OpenBao
   (`infra/local/openbao`) with `PASSWORDS_TEST_OPENBAO_{ADDRESS,SIGNING_KEY,`
-  `PUBLIC_KEY}`, `BAO_TOKEN` and `DATABASE_URL` set.
+  `PUBLIC_KEY}`, `BAO_TOKEN`, `DATABASE_URL`.
 
 ## Gotchas
 

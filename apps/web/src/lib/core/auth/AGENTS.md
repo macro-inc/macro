@@ -20,5 +20,5 @@ holds (`src/lib/core/auth/`, `src/lib/core/util/reloadForNewerBuild.ts`).
 
 ## Checks
 
-- `bun run test src/lib/core/auth src/lib/core/util/reloadForNewerBuild.test.ts`
+- `just test src/lib/core/auth src/lib/core/util/reloadForNewerBuild.test.ts`
   (from `apps/web`)

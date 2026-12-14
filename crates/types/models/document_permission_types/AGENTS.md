@@ -23,7 +23,7 @@ collab surfaces, with their unchanged serialization and OpenAPI schema.
 
 ## Checks
 
-- `cargo check -p document_permission_types --all-features`; there are no unit tests.
+- `just rust-check -p document_permission_types --all-features`; there are no unit tests.
 - Run the owning Collab token tests and shared-types schema checks when
   changing the declaration.
 

@@ -34,7 +34,7 @@ CACHE_BENCH_DATA=<data> CACHE_BENCH_REUSE=1 CACHE_BENCH_RUNS=5 \
 
 ## Checks
 
-- `cargo test -p cache-bench` and the `check` command above.
+- `just rust-test -p cache-bench` and the `check` command above.
 - Mail tab inputs, from `apps/web`: `bun run test --
   src/features/email-view/queries/cache-bench-mail-tabs.test.ts`
   (`UPDATE_CACHE_BENCH_TABS=1` regenerates `bench-mail-tabs.json`).

@@ -10,4 +10,4 @@ Folds Codex rollout events into ACP session history. Look here when replay diffe
 
 ## Checks
 
-- `cargo test -p codex_fold`
+- `just rust-test -p codex_fold`

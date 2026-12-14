@@ -45,5 +45,5 @@ Soup: `crates/graphql/graphql_soup`. Content: `crates/documents/collab_surface`,
   too), then `bun run gen-api cloud-storage` in `apps/web`.
 
 ## Checks
-- `cargo test -p document_storage_service` (`SQLX_OFFLINE` unset; MacroDB and
+- `just rust-test -p document_storage_service` (MacroDB and
   Redis via `just run_dbs`, DynamoDB via `just ensure::ensure_dynamodb` here).

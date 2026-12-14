@@ -41,5 +41,5 @@ composer. Workspace lists, model selection and that composer
 
 From `apps/web`:
 
-- `bun run test src/features/block-agent`
+- `just test src/features/block-agent`
 - `bunx playwright test --config tests/ui/agent-composer/playwright.config.ts`

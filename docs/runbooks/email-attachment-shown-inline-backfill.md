@@ -50,7 +50,7 @@ aws ssm start-session --region us-east-1 --target "$instance" \
   --parameters "{\"host\":[\"$host\"],\"portNumber\":[\"5432\"],\"localPortNumber\":[\"$port\"]}"
 
 # in another shell, with the same env, host and port:
-cargo build -p email_service --bin backfill_shown_inline
+just build -p email_service --bin backfill_shown_inline
 hosts=$(mktemp)
 { cat /etc/hosts; printf '127.0.0.1 %s\n' "$host"; } > "$hosts"
 run() {

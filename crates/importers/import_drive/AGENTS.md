@@ -10,7 +10,7 @@ belong to `import`; credentials to `connectors`. Layers: [`core`](core/AGENTS.md
 
 ## Checks
 
-- `cargo test -p import_drive_core -p import_drive_outbound` (`client/fixtures/` hold real-shaped answers).
+- `just rust-test -p import_drive_core -p import_drive_outbound` (`client/fixtures/` hold real-shaped answers).
 
 ## Gotchas
 

@@ -15,9 +15,9 @@ computer. The image, unit and `claude` wrapper are `nix/macro-box`.
 
 ## Checks
 
-- `cargo test -p harnessd`
+- `just rust-test -p harnessd`
 - After a Claude Code upgrade (pin in `nix/macro-box/_claude-code.nix`):
-  `cargo test -p harnessd -- --ignored` runs the real CLI
+  `just rust-test -p harnessd -- --ignored` runs the real CLI
   (`HARNESSD_REAL_CLAUDE`, needs network): a URL, then `x#y` is `invalid_code`.
 
 ## Gotchas

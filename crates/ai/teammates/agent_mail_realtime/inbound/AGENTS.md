@@ -4,4 +4,4 @@ The Kafka consumer of `macro.agent_mail` behind the core's `MailHintConsumer` po
 
 ## Checks
 
-- `cargo test -p agent_mail_realtime_inbound`
+- `just rust-test -p agent_mail_realtime_inbound`

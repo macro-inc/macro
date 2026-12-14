@@ -10,4 +10,4 @@ Implements the messages domain's mention extraction port by calling the Lexical 
 
 ## Checks
 
-- `cargo test -p lexical_mention_extractor`
+- `just rust-test -p lexical_mention_extractor`

@@ -10,7 +10,7 @@ WAL checkpoints and slow-SQL telemetry: [graphql-cache README](../../clients/AGE
 - A storage operation is covered by `tests/storage_conformance.rs` and the
   `tests/web.rs` wasm suite (OPFS: `--features browser-test-hooks`, through the
   [browser runner](../turso_opfs/README.md#repeatable-verification)).
-- After upgrade-step changes: `cargo test --release -p cache-turso --lib
+- After upgrade-step changes: `just rust-test --release -p cache-turso --lib
   generated_chains_long_run -- --ignored`. Scale runs: [Tests](../../clients/AGENTS.md#tests).
 
 ## Gotchas

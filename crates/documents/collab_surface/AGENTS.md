@@ -10,7 +10,7 @@ module doc. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`
 
 ## Checks
 
-- `cargo test -p collab_surface_core -p collab_surface_inbound -p collab_surface_outbound` (`SQLX_OFFLINE` unset; MacroDB).
+- `just rust-test -p collab_surface_core -p collab_surface_inbound -p collab_surface_outbound` (MacroDB).
 
 ## Gotchas
 

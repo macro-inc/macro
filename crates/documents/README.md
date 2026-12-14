@@ -5,7 +5,7 @@
 Documents: the document domain (blocks, uploads, conversions, sharing), collaborative surfaces, the native sync service domain (`document_sync`) and its router, static files, and Lexical mention extraction. The Cloudflare sync worker itself stays in `services/sync_service`.
 
 Layer: `domain` in [`.config/layers.toml`](../../.config/layers.toml), which
-lists what this group may depend on. `cargo x deps` reports edges that break it.
+lists what this group may depend on. `just hakari` reports edges that break it.
 
 ## Crates
 
@@ -40,5 +40,5 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 
 - Add a crate here: create `crates/documents/<name>` with its own `AGENTS.md`
   (from `.agents/templates/AGENTS.md`), add it to the root `members` and run
-  `cargo x deps`, which adds its `[workspace.dependencies]` entry once
+  `just hakari`, which adds its `[workspace.dependencies]` entry once
   something depends on it. Add it to the table above.

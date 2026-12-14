@@ -5,7 +5,7 @@ tags (title, description, image, favicon) with SSRF protections. Layers: [`core`
 
 ## Checks
 
-- `cargo test -p unfurl_core -p unfurl_inbound -p unfurl_outbound`
+- `just rust-test -p unfurl_core -p unfurl_inbound -p unfurl_outbound`
 
 ## Gotchas
 

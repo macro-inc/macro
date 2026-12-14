@@ -19,5 +19,5 @@ Keep domain behavior in `stream_core`, stream storage in `stream_outbound`, and 
 
 ## Checks
 
-- `cargo check -p stream_cli --all-targets`
-- `cargo test -p stream_cli` (unit and subprocess tests use local fakes and fail-closed refusals).
+- `just rust-check -p stream_cli --all-targets`
+- `just rust-test -p stream_cli` (unit and subprocess tests use local fakes and fail-closed refusals).

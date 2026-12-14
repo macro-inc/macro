@@ -13,7 +13,7 @@ Macro stores, a `uuid_id!` newtype (CS-10).
 
 ## Checks
 
-- `cargo test -p calendar_event_id --all-features`
+- `just rust-test -p calendar_event_id --all-features`
 
 ## Gotchas
 

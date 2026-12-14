@@ -11,7 +11,7 @@ transaction. Timeline, sharing and `/external-chats` live in
 
 ## Checks
 
-- `cargo test -p whatsapp_linked_core -p whatsapp_linked_inbound -p whatsapp_linked_outbound --all-features` (also covers `external_chat`
+- `just rust-test -p whatsapp_linked_core -p whatsapp_linked_inbound -p whatsapp_linked_outbound --all-features` (also covers `external_chat`
   end to end).
 - Build `--no-default-features --features ports` and `inbound` separately:
   domain dependencies must come from `ports`.

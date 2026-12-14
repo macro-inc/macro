@@ -9,7 +9,7 @@ the key already sees is gated by `enable-granola-backfill`. Layers: [`core`](cor
 
 ## Checks
 
-- `cargo test -p granola_sync_core -p granola_sync_inbound -p granola_sync_outbound` (DB tests; `SQLX_OFFLINE` unset).
+- `just rust-test -p granola_sync_core -p granola_sync_inbound -p granola_sync_outbound` (DB tests; `SQLX_OFFLINE` unset).
 
 ## Gotchas
 

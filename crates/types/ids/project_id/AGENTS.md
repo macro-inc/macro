@@ -13,7 +13,7 @@ a project, as a `nutype` String newtype (CS-10).
 
 ## Checks
 
-- `cargo test -p project_id --all-features`
+- `just rust-test -p project_id --all-features`
 
 ## Gotchas
 

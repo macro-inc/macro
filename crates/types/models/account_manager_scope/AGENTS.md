@@ -23,8 +23,8 @@ scope each SDK request needs. No I/O, so `macro_authorization`,
 
 ## Checks
 
-- `cargo test -p account_manager_scope`
-- `cargo test -p agent_harness_service -- account_manager` holds the catalog
+- `just rust-test -p account_manager_scope`
+- `just rust-test -p agent_harness_service -- account_manager` holds the catalog
   to the SDK's operation catalog both ways.
 
 ## Gotchas

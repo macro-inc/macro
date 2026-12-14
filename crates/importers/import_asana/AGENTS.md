@@ -3,7 +3,7 @@
 Read-only Asana workspace inventory through the user's Pipedream Asana
 connection, for the reviewed importer in `crates/importers/import` (`ImportFromAsana`).
 Planning, approval and writes belong to `import`; credentials to `connectors`.
-Check: `cargo test -p import_asana`.
+Check: `just rust-test -p import_asana`.
 
 ## Gotchas
 

@@ -11,7 +11,7 @@ banner and dashboard: `apps/web/src/features/system-status/`. Layers: [`core`](c
 
 ## Checks
 
-- `cargo test -p system_status_core -p system_status_inbound -p system_status_outbound --all-features`
+- `just rust-test -p system_status_core -p system_status_inbound -p system_status_outbound --all-features`
 
 ## Gotchas
 

@@ -10,4 +10,4 @@ Validates address syntax and normalizes addresses with optional aliases.
 
 ## Checks
 
-- `cargo test -p email_validator`
+- `just rust-test -p email_validator`

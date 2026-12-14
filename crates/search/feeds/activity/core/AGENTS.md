@@ -28,4 +28,4 @@ before applying the per-entity limit and property-definition visibility.
 
 ## Checks
 
-- `cargo test -p activity_core --all-features`.
+- `just rust-test -p activity_core --all-features`.

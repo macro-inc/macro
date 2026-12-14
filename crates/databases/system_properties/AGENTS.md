@@ -7,7 +7,7 @@ initiatives and other entity crates. User-defined properties are
 
 ## Checks
 
-- `cargo test -p system_properties_core -p system_properties_outbound` (`SQLX_OFFLINE` unset).
+- `just rust-test -p system_properties_core -p system_properties_outbound`.
 
 ## Gotchas
 

@@ -115,7 +115,7 @@ each failed job's first failed step and the first eight failed tests.
 1. Open the run and the failed job's log.
 2. Run the failing test locally: `bun run test <file>` in `apps/web`,
    `bun run test:functional`, the browser suite's `just test-*-browser`
-   recipe, or `cargo nextest run -p <package> <test>`.
+   recipe, or `just rust-nextest -p <package> <test>`.
 3. Find the change among the commits the alert lists; its author fixes it
    forward, or reverts it, with a pull request as usual. Never revert a
    migration: fix forward.

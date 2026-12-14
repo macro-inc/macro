@@ -22,4 +22,4 @@ The domain: models, ports and services. No I/O. Family guide: [`hosted_runtimes`
 
 ## Checks
 
-- `cargo check -p hosted_runtimes_core --no-default-features` verifies the daemon's schema-free build.
+- `just rust-check -p hosted_runtimes_core --no-default-features` verifies the daemon's schema-free build.

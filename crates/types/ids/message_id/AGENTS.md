@@ -15,7 +15,7 @@ that serializes as the UUID string.
 
 ## Checks
 
-- `cargo test -p message_id --all-features`
+- `just rust-test -p message_id --all-features`
 
 ## Gotchas
 

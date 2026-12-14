@@ -6,7 +6,7 @@ authentication_service. Design: [agent mailboxes](../../../../docs/design/agent-
 
 ## Checks
 
-- `cargo test -p 'agent_mailbox_*' --all-features` (migrated DB).
+- `just rust-test -p 'agent_mailbox_*' --all-features` (migrated DB).
 
 ## Gotchas
 

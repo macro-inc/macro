@@ -26,9 +26,9 @@ implement it exactly; a change to the language starts there.
 
 ## Checks
 
-- `cargo test -p agent_language` (`INSTA_UPDATE=always`, then review the
+- `just rust-test -p agent_language` (`INSTA_UPDATE=always`, then review the
   `.snap` diff; coverage tests fail on an untested production or code).
-- `cargo clippy -p agent_language --all-targets --all-features -- -D warnings`;
+- `just clippy -p agent_language --all-targets --all-features -- -D warnings`;
   `--example check -- FILE` renders diagnostics (`--batch`: JSON lines).
 - Generated programs, fuzzing (stable, `RUSTC_BOOTSTRAP=1`), mutants, coverage
   and `just agent-language-all`: [TESTING.md](TESTING.md).

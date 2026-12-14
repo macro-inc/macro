@@ -20,7 +20,7 @@ is `packages/code-mode-sdk`.
 
 ## Checks
 
-- `cargo build -p code_mode_assets` after `bun install --frozen-lockfile` at the
+- `just build -p code_mode_assets` after `bun install --frozen-lockfile` at the
   repository root.
 - `nix build --no-link .#code-mode-assets` after changing the generator's inputs
   or `nix/cloud-storage.nix`.

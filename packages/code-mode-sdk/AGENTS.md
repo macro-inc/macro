@@ -11,7 +11,7 @@ From this directory, after `bun install --frozen-lockfile` at the root:
 
 - `bun run type-check`, `bun run test`; root `just check` formats with
   `apps/web/biome.jsonc`.
-- `cargo test -p code_execution_core -p code_execution_outbound -- --include-ignored` runs the bundle in Deno.
+- `just rust-test -p code_execution_core -p code_execution_outbound -- --include-ignored` runs the bundle in Deno.
 
 ## Gotchas
 

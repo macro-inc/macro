@@ -18,7 +18,7 @@ the token minter port); see also [MCP surfaces](../../docs/architecture/mcp-surf
 
 ## Checks
 
-- `cargo test -p mcp_auth_proxy --all-features` (needs a migrated local MacroDB).
+- `just rust-test -p mcp_auth_proxy --all-features` (needs a migrated local MacroDB).
 
 ## Gotchas
 

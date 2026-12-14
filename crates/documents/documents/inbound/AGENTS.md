@@ -22,6 +22,6 @@ Document HTTP handlers, AI tools and attachment entry points over the core. Fami
 
 ## Checks
 
-- `cargo test -p documents_inbound --all-features`
+- `just rust-test -p documents_inbound --all-features`
 - Verify generated storage schemas after changing DTO documentation or
   OpenAPI definitions.

@@ -28,4 +28,4 @@ and out of hakari's workspace-hack. How it works:
 
 - Add a crate here: create `crates/local_cache/<name>` with its own `AGENTS.md`
   (from `.agents/templates/AGENTS.md`), add it to the root `members`, keep it
-  out of hakari, and run `cargo x deps`. Add it to the table above.
+  out of hakari, and run `just hakari`. Add it to the table above.

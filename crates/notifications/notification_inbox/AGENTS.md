@@ -7,8 +7,8 @@ the shared feed layer `crates/search/feeds/attention_feed`. A new notification k
 
 ## Checks
 
-- `cargo test -p notification_inbox_core -p notification_inbox_outbound --all-features`; clear storage
-  transactions: `cargo test -p notification_core -p notification_inbound -p notification_outbound bulk_action`.
+- `just rust-test -p notification_inbox_core -p notification_inbox_outbound --all-features`; clear storage
+  transactions: `just rust-test -p notification_core -p notification_inbound -p notification_outbound bulk_action`.
 
 ## Gotchas
 

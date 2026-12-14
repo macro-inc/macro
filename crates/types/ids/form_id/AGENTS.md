@@ -15,7 +15,7 @@ UUID string on the wire and in every generated schema.
 
 ## Checks
 
-- `cargo test -p form_id --all-features`
+- `just rust-test -p form_id --all-features`
 
 ## Gotchas
 

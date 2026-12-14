@@ -45,6 +45,6 @@ the on-device cache (`lib/graphql-cache`), Projects (`features/projects`).
 
 From `apps/web`:
 
-- `bun run test --maxWorkers=2 src/features/drive-view/`
+- `just test --maxWorkers=2 src/features/drive-view/`
 
 Docs: `docs/agent-guide/files.md`.

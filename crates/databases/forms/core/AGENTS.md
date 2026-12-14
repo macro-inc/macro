@@ -21,5 +21,5 @@ The domain: models, ports and services. No I/O. Family guide: [`forms`](../AGENT
 
 ## Checks
 
-- `cargo test -p forms_core`
-- `cargo test -p forms_core` (includes the namespace regression).
+- `just rust-test -p forms_core`
+- `just rust-test -p forms_core` (includes the namespace regression).

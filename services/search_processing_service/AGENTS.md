@@ -7,8 +7,8 @@ indexing fence, rollout, backfills): read it before changing this.
 
 ## Checks
 
-- `cargo test -p search_processing_service --no-default-features --features processing,service`
-- `cargo test -p agent_fold_core`, `cargo test -p opensearch_client`; with local
+- `just rust-test -p search_processing_service --no-default-features --features processing,service`
+- `just rust-test -p agent_fold_core`, `just rust-test -p opensearch_client`; with local
   OpenSearch on port 9200, `empty_index_accepts_both_authors -- --ignored`.
 
 ## Gotchas

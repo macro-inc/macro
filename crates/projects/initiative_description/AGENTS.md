@@ -10,4 +10,4 @@ Adapts project descriptions to collaborative surfaces parented by the project ID
 
 ## Checks
 
-- `cargo test -p initiative_description`
+- `just rust-test -p initiative_description`

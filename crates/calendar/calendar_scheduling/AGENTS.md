@@ -10,7 +10,7 @@ The `CalendarEvent` entity and sync are `crates/calendar/calendar_events`.
 
 ## Checks
 
-- `cargo test -p calendar_scheduling_core -p calendar_scheduling_inbound -p calendar_scheduling_outbound` (`SQLX_OFFLINE` unset).
+- `just rust-test -p calendar_scheduling_core -p calendar_scheduling_inbound -p calendar_scheduling_outbound`.
 
 ## Gotchas
 

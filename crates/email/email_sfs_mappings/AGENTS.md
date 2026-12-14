@@ -12,4 +12,4 @@ uploaded once. Layers: [`core`](core/AGENTS.md), [`outbound`](outbound/AGENTS.md
 
 ## Checks
 
-- `cargo test -p email_sfs_mappings_outbound`
+- `just rust-test -p email_sfs_mappings_outbound`

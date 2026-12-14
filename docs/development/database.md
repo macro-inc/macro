@@ -158,7 +158,7 @@ compatible with the service code currently deployed, not just the code in its PR
    entering the dev shell:
 
    ```bash
-   nix develop --command env DATABASE_URL="$TASK_DATABASE_URL" cargo test -p <package>
+   nix develop --command env DATABASE_URL="$TASK_DATABASE_URL" just rust-test -p <package>
    ```
 
    The dev shell may replace an inherited `DATABASE_URL`. Before migrations,
@@ -205,7 +205,7 @@ compatible with the service code currently deployed, not just the code in its PR
    metadata is present.
 
 6. **Rerun the affected tests** after preparation or fixes. Cache preparation is
-   not a substitute for `cargo test -p <package>` against the live local database.
+   not a substitute for `just rust-test -p <package>` against the live local database.
 
 7. **Review the change for production risk** before pushing, with the
    [review skill](../../.agents/skills/review/SKILL.md): the

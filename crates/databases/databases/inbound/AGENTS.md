@@ -16,4 +16,4 @@ The inbound adapters: HTTP routes, AI tools, workers and listeners that drive th
 
 ## Checks
 
-- `cargo test -p databases_inbound --all-features`
+- `just rust-test -p databases_inbound --all-features`

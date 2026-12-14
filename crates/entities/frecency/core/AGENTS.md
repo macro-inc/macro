@@ -33,7 +33,7 @@ Shared infrastructure for Search/Soup ranking and other item lists: frecency (fr
 
 ## Checks
 
-- `cargo test -p frecency_core --all-features`
+- `just rust-test -p frecency_core --all-features`
 
 ## Related
 

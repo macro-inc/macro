@@ -33,7 +33,7 @@ the topic's other events; add a topic only for a new entity stream.
 - Add `MacroXTopic => "macro.<snake_plural>"` with a doc comment to `topics!` in
   `crates/platform/events/macro_event_topics/src/lib.rs`, and an assertion to
   `all_topic_names_includes_declared_topics` in `src/test.rs`.
-- Run `cargo x kafka-topics` and commit `.github/kafka-cluster-topics.json`. Never
+- Run `just x kafka-topics` and commit `.github/kafka-cluster-topics.json`. Never
   hand-edit it. CI (`check_generated`) fails when it is stale, and the
   `kafka-cluster` stack creates MSK topics only from this file.
 - Ship the registration as its own PR, merged before the producer. A producer
@@ -226,8 +226,8 @@ list APIs.
 ## Verify locally
 
 ```sh
-cargo x kafka-topics --check
-cargo test -p macro_event_topics -p <producer> -p <each consumer you touched>   # SQLX_OFFLINE unset
+just x kafka-topics --check
+just rust-test -p macro_event_topics -p <producer> -p <each consumer you touched>   # SQLX_OFFLINE unset
 just rust-check && just clippy
 just run_local
 ```

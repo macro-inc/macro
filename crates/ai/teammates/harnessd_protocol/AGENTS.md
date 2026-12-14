@@ -9,7 +9,7 @@ answers with. Also the one `AgentProvider` enum, which `harnesses`,
 
 ## Checks
 
-- `cargo test -p harnessd_protocol`
+- `just rust-test -p harnessd_protocol`
 
 ## Gotchas
 

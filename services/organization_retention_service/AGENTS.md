@@ -8,7 +8,7 @@ organizations run, and when, is decided by
 
 ## Checks
 
-- `cargo test -p organization_retention_handler`
+- `just rust-test -p organization_retention_handler`
 
 ## Gotchas
 

@@ -12,7 +12,7 @@ Design: [code execution](../../../../docs/architecture/code-execution.md).
 
 ## Checks
 
-- `cargo test -p code_execution_sandbox` (pure parts, seccomp probes)
+- `just rust-test -p code_execution_sandbox` (pure parts, seccomp probes)
 - `just code-sandbox-test`: the real suite (pool, limits, escape probes) in a
   privileged container under the service's entrypoint
 

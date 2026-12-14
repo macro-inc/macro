@@ -19,4 +19,4 @@ Kafka consumers for typed Macro events, built on the core's event-consumer port.
 
 ## Checks
 
-- `cargo test -p macro_event_broker_inbound`
+- `just rust-test -p macro_event_broker_inbound`

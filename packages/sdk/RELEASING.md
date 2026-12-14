@@ -125,5 +125,5 @@ Both workflows are generated from Rust:
 [`release_sdk.rs`](../../tooling/xtask/crates/xtask_workflows/src/workflows/release_sdk.rs)
 and
 [`publish_sdk.rs`](../../tooling/xtask/crates/xtask_workflows/src/workflows/publish_sdk.rs).
-Change the source and regenerate with `cargo x workflows` from the repository
+Change the source and regenerate with `just x workflows` from the repository
 root; do not hand-edit the generated YAML.

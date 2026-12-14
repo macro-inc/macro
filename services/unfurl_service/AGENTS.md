@@ -8,7 +8,7 @@ the SSRF-safe client in `src/http_safety.rs`.
 
 ## Checks
 
-- `cargo test -p unfurl_service`
+- `just rust-test -p unfurl_service`
 
 ## Gotchas
 

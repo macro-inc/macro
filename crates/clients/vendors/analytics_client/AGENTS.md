@@ -10,4 +10,4 @@ Sends analytics events to Google Analytics, Meta and PostHog from the backend.
 
 ## Checks
 
-- `cargo test -p analytics_client`
+- `just rust-test -p analytics_client`

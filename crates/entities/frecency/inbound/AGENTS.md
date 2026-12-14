@@ -12,4 +12,4 @@ Part of frecency scoring: the polling worker that periodically drives `frecency_
 
 ## Checks
 
-- `cargo check -p frecency_inbound`
+- `just rust-check -p frecency_inbound`

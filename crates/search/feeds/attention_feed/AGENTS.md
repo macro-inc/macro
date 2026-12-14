@@ -28,7 +28,7 @@ dropping it, and the reader refills from later candidate pages. Done yields
 
 ## Checks
 
-- `cargo test -p attention_feed_core -p attention_feed_inbound -p attention_feed_outbound --all-features`; feeds' tests use
+- `just rust-test -p attention_feed_core -p attention_feed_inbound -p attention_feed_outbound --all-features`; feeds' tests use
   `test_support` (feature `test-utils`).
 
 New notification kind: `docs/guides/add-notification-kind.md`.

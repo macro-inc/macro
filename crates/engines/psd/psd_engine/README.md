@@ -235,7 +235,7 @@ The corpus tests are `#[ignore]` and read the files under
 Run them with:
 
 ```
-cargo test -p psd_native_engine --release -- --ignored
+just rust-test -p psd_native_engine --release -- --ignored
 ```
 
 ## Known gaps

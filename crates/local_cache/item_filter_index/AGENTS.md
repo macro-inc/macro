@@ -37,4 +37,4 @@ dependencies.
 
 ## Checks
 
-- `cargo test -p item-filter-index` (the package name uses hyphens).
+- `just rust-test -p item-filter-index` (the package name uses hyphens).

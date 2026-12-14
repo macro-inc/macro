@@ -14,6 +14,6 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 
 ## Checks
 
-- `cargo test -p access_requests_outbound`
-- `cargo test -p access_requests_core -p access_requests_inbound -p access_requests_outbound` with `SQLX_OFFLINE` unset against a verified,
+- `just rust-test -p access_requests_outbound`
+- `just rust-test -p access_requests_core -p access_requests_inbound -p access_requests_outbound` against a verified,
   dedicated MacroDB instance for the workflow integration suite.

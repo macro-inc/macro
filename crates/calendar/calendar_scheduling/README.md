@@ -79,10 +79,10 @@ can be counted as completed, but this alone is not evidence of attendance.
 
 ## Verification
 
-- `cargo test -p calendar_scheduling_inbound --features postgres` with `DATABASE_URL` pointing
+- `just rust-test -p calendar_scheduling_inbound --features postgres` with `DATABASE_URL` pointing
   to a disposable PostgreSQL server and `SQLX_OFFLINE` unset. The SQLx integration
   tests create isolated test databases and apply the actual scheduling migration.
-- `SQLX_OFFLINE=true cargo check -p calendar_service` checks production composition.
+- `just rust-check -p calendar_service` checks production composition.
 - In `apps/web`, `bun --bun x vitest run --config src/features/scheduling/vitest.config.ts`
   checks client validation and request races/retries.
 

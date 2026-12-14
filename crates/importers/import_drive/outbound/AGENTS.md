@@ -8,4 +8,4 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 
 ## Checks
 
-- `cargo test -p import_drive_outbound`
+- `just rust-test -p import_drive_outbound`

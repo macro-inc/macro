@@ -15,5 +15,5 @@ The Postgres, KMS and billing-plan adapters implementing `agent_api_keys_core` p
 
 ## Checks
 
-- `cargo check -p agent_api_keys_outbound --all-features`.
-- `cargo test -p agent_api_keys_outbound --lib` (`SQLX_OFFLINE` unset; verified owned test database required).
+- `just rust-check -p agent_api_keys_outbound --all-features`.
+- `just rust-test -p agent_api_keys_outbound --lib` (verified owned test database required).

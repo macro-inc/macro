@@ -8,15 +8,15 @@ subscription. Generation, storage and delivery are `crates/notifications/notific
 
 ## Checks
 
-- `cargo test -p graphql_notification`
-- `cargo test -p complete_graph sdl_test::schema_types_and_fields_have_descriptions`:
+- `just rust-test -p graphql_notification`
+- `just rust-test -p complete_graph sdl_test::schema_types_and_fields_have_descriptions`:
   document `#[Object]` impl blocks, which supply the type description.
 
 ## Gotchas
 
 - Read a notification's type from `targetEntityType` (canonical
   `GraphqlEntityType`). `entityType` keeps its `GraphqlSoupEntityType` output
-  for deployed clients (changing it fails `cargo x graphql-schema-compat`) and
+  for deployed clients (changing it fails `just x graphql-schema-compat`) and
   returns `OUTSIDE_SOUP` for targets outside Soup; delete that value no earlier
   than 2026-12-15, after the field is gone.
 - `src/notification_event/whatsapp_group_stub.rs` is an uninhabited,

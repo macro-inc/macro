@@ -34,7 +34,7 @@ metering; the email service reads the thread and saves the draft
 
 ## Checks
 
-- `cargo test -p email_reply_writer_core -p email_reply_writer_inbound -p email_reply_writer_outbound`
+- `just rust-test -p email_reply_writer_core -p email_reply_writer_inbound -p email_reply_writer_outbound`
 
 ## Gotchas
 

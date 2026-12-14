@@ -12,4 +12,4 @@ from clients built before the removal still validate. Not Home's work feed
 
 Delete this crate, the `registeredWork` field and the subscription root in
 `complete_graph`, regenerate `static_assets/schema.graphql`, and run
-`cargo x graphql-schema-compat` (`docs/guides/add-graphql-field.md` step 8).
+`just x graphql-schema-compat` (`docs/guides/add-graphql-field.md` step 8).

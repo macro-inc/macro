@@ -42,6 +42,6 @@ agent's DM, where setup shows (`features/settings/views/team-agent-dm-status.tsx
 
 From `apps/web`:
 
-- `bun run test src/features/agent-creator src/features/settings`
+- `just test src/features/agent-creator src/features/settings`
 
 Docs: `docs/agent-guide/settings.md` (Agent teammates).

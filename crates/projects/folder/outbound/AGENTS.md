@@ -19,6 +19,6 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 
 ## Checks
 
-- `cargo test -p folder_outbound`: PostgreSQL integration
+- `just rust-test -p folder_outbound`: PostgreSQL integration
   coverage, including duplication through the public core service and ports.
   Fixtures live in `fixtures/`; SQLX_OFFLINE must be unset and MacroDB available.

@@ -4,4 +4,4 @@ The fan-out service and the `VaultHintConsumer` port. No I/O. Family guide: [`pa
 
 ## Checks
 
-- `cargo test -p password_realtime_core`
+- `just rust-test -p password_realtime_core`

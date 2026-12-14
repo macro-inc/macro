@@ -10,4 +10,4 @@ Wraps invocation of AWS Lambda functions for backend callers.
 
 ## Checks
 
-- `cargo test -p lambda_client`
+- `just rust-test -p lambda_client`

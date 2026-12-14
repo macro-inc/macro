@@ -7,7 +7,7 @@ credentials belong to `connectors`. The typed inventory and read port are
 
 ## Checks
 
-- `cargo test -p import_jira`
+- `just rust-test -p import_jira`
 
 ## Gotchas
 

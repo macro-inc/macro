@@ -23,7 +23,7 @@ newtype (CS-10). Each id is a `nutype` over `Uuid`, transparent on the wire.
 
 ## Checks
 
-- `cargo test -p id_newtype`
+- `just rust-test -p id_newtype`
 
 ## Gotchas
 

@@ -13,4 +13,4 @@ The inbound adapters: HTTP routes, AI tools, workers and listeners that drive th
 
 ## Checks
 
-- `cargo test -p database_webhooks_inbound --all-features`
+- `just rust-test -p database_webhooks_inbound --all-features`

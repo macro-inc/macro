@@ -8,8 +8,8 @@ module map. SQL grammar is `crates/databases/database_sql/database_sql_engine`; 
 
 ## Checks
 
-- `cargo test -p databases_core -p databases_inbound -p databases_outbound -p databases_cli --all-features`
-  (`SQLX_OFFLINE` unset; migrated local MacroDB).
+- `just rust-test -p databases_core -p databases_inbound -p databases_outbound -p databases_cli --all-features`
+  (migrated local MacroDB).
 
 ## Gotchas
 

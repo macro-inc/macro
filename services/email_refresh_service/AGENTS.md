@@ -8,7 +8,7 @@ never delay a person's removal.
 
 ## Checks
 
-- `cargo nextest run -p email_refresh_handler --all-features -j 8`
+- `just rust-nextest -p email_refresh_handler --all-features -j 8`
 
 ## Gotchas
 

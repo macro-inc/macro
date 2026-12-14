@@ -10,4 +10,4 @@ Builds the shared CORS middleware layers used by HTTP services.
 
 ## Checks
 
-- `cargo test -p macro_cors`
+- `just rust-test -p macro_cors`

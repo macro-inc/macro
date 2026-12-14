@@ -10,4 +10,4 @@ Provides reusable expression-tree nodes and iteration machinery for filter imple
 
 ## Checks
 
-- `cargo test -p filter_ast`
+- `just rust-test -p filter_ast`

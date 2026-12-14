@@ -16,4 +16,4 @@ Provides shared Tower layers and helpers for trace propagation, request IDs and 
 
 ## Checks
 
-- `cargo test -p macro_tower_layers`
+- `just rust-test -p macro_tower_layers`

@@ -45,5 +45,5 @@ refuses ambient `DATABASE_URL`, `PG*`, `LOCAL_AWS_URL`, `AWS_ENDPOINT_URL*`, and
 
 ## Checks
 
-- `cargo test -p source_items --features cli --bin source_items --test entrypoint`
-- `cargo test -p source_items` (`SQLX_OFFLINE` unset; local MacroDB).
+- `just rust-test -p source_items --features cli --bin source_items --test entrypoint`
+- `just rust-test -p source_items` (local MacroDB).

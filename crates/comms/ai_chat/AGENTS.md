@@ -7,7 +7,7 @@ Broken" section before assuming it's finished. Layers: [`core`](core/AGENTS.md),
 
 ## Checks
 
-- `cargo test -p ai_chat_core -p ai_chat_inbound -p ai_chat_outbound` (`SQLX_OFFLINE` unset).
+- `just rust-test -p ai_chat_core -p ai_chat_inbound -p ai_chat_outbound`.
 
 ## Gotchas
 

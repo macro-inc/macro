@@ -34,7 +34,7 @@ Layers: core/inbound/outbound.
 
 ## Checks
 
-- `cargo test -p 'teammates_control_*'` (`SQLX_OFFLINE` unset)
+- `just rust-test -p 'teammates_control_*'`
 
 ## Gotchas
 

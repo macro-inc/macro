@@ -7,7 +7,7 @@ and the manual invoke payload.
 
 ## Checks
 
-- `cargo test -p docx_unzip_handler` needs local MacroDB (`just run_dbs`,
+- `just rust-test -p docx_unzip_handler` needs local MacroDB (`just run_dbs`,
   `just initialize_dbs`, and the README's `uuid-ossp` extension).
 - After schema or query changes, `nix develop --command just prepare_db` from
   the repository root before `make build`.

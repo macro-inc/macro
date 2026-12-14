@@ -22,7 +22,7 @@ Return to the [repository guide](../../AGENTS.md) for other task guides.
   crates that stay at the top level. Put a new crate in its feature's group,
   with directory, package and lib name all the same snake_case name.
 - Add a new crate to the root `Cargo.toml` `members` list (one per line, sorted),
-  then run `just hakari` (`cargo x deps`). It gives every crate another member
+  then run `just hakari`. It gives every crate another member
   depends on a root `[workspace.dependencies]` entry at its current path, drops
   entries nothing uses, and rewrites relative `path = "../x"` dependencies
   between members to `x = { workspace = true }`. A crate's first dependent can
@@ -53,21 +53,37 @@ Use the repository's normal Cargo target setup and shared kache/sccache caches; 
 
 On hosts with RAM-backed `/tmp`, keep large temporary files on disk without overriding the normal Cargo target setup; delete only files whose ownership you have verified.
 
-## Build and check
+## Build, check and test
 
-| Command | Purpose |
+Run these through `just`, never as raw `cargo` commands: the recipes carry the
+repository's flags and record each run with [`mj`](#build-telemetry). Arguments
+after the recipe name go to the Cargo command it wraps. If a common action has
+no recipe, add one to [rust.just](../../tooling/just/rust.just) (wrapped in
+`mj`) rather than running Cargo directly, or say in your report that none
+exists.
+
+| Action | Command |
 | --- | --- |
-| `cargo build -p <package>` | Build the affected Cargo package. |
-| `just build` | Build with the workspace's default Cargo selection, using the SQLx cache. |
-| `just rust-check` | Type-check the Rust workspace using the SQLx cache. |
-| `cargo fmt` | Format Rust code. |
-| `just check` | Fast, change-scoped format/lint/code-rule/PII gate; not a type check or test runner. |
-| `just check full` | Add TypeScript checking and Rust clippy to the gate. |
-| `just clippy` | Run workspace Rust lints using the SQLx cache. |
-| `cargo shear` | Find unused dependencies from source, without compiling (CI and `just check` run it). `cargo shear --fix` removes them; list a dependency needed only for a side effect (feature activation, linking) in its manifest's `[package.metadata.cargo-shear] ignored` with a comment. `cargo udeps` is the slower, compile-based cross-check. |
+| Build one package | `just build -p <package>` (no arguments: the workspace's default members) |
+| Type-check | `just rust-check -p <package>` (`--all-targets`, `--features ...` as needed); no arguments: the workspace, as CI does |
+| Lint | `just clippy -p <package> --all-targets`; no arguments: the workspace, as CI does |
+| Test one crate or service | `just rust-test -p <package>` (repeat `-p`; add a test name filter, `--features ...`, `-- --ignored`) |
+| Database-backed tests | the same `just rust-test -p <package>`, with the local database up (`just setup_macrodb`; [database guide](database.md)) |
+| Format | `just format` (`just format --check` to check only) |
+| Change-scoped gate | `just check`: format, lint, code rules, PII, `cargo shear`; not a type check or test runner |
+| Full gate | `just check full`: adds TypeScript checking and Rust clippy |
+| SQLx offline cache | `just prepare_db` |
+| Dependency metadata after a `Cargo.toml` change | `just hakari` |
+| Lambda artifacts | `just build_lambdas`, or one service's `just services/<service>/build` |
+| Web unit tests, type check | `just apps/web/test [<path>]`, `just apps/web/type-check` |
 
-`SQLX_OFFLINE=true` is allowed for `cargo check`, `cargo build`, and `cargo clippy`
-when the cache is current. Do not export it for a session that will run tests.
+`cargo shear --fix` removes unused dependencies `just check` reports; list a
+dependency needed only for a side effect (feature activation, linking) in its
+manifest's `[package.metadata.cargo-shear] ignored` with a comment.
+
+`just build`, `just rust-check` and `just clippy` use the SQLx cache
+(`SQLX_OFFLINE=true`); `just rust-test` unsets it, because tests compile
+against the live database. Do not export it for a session that will run tests.
 
 Local `nix develop` shells build workspace crates incrementally, keep only line
 tables as debug info, and link with mold on Linux, which makes rebuilds after an
@@ -107,11 +123,13 @@ have the same build requirements.
 Command definitions live in [rust.just](../../tooling/just/rust.just) and
 [check.just](../../tooling/just/check.just).
 
+### Build telemetry
+
 Each heavy recipe runs its build, check or test command through
 [`mj`](../../tooling/mj/AGENTS.md) (`mj --name <key> -- <command>`), which runs
 it unchanged and records its wall time, CPU, peak memory, IO, pressure and kache
-hits to the local collector's "Builds" Grafana dashboard. Prefer the recipe over
-the raw command so the run is counted. mj comes from the dev shell.
+hits to the local collector's "Builds" Grafana dashboard. A raw `cargo` run is
+not counted. mj comes from the dev shell.
 
 ## Time zone data
 
@@ -208,11 +226,11 @@ Use the package name from the affected `Cargo.toml`, not a guessed spelling of
 its directory name. Run each affected package's tests before committing:
 
 ```bash
-unset SQLX_OFFLINE
-cargo test -p <package>
+just rust-test -p <package>
 ```
 
-There is no root `just test` recipe. Tests use the live local schema, not offline
+`just rust-test` unsets `SQLX_OFFLINE` for the run. There is no
+workspace-wide test recipe. Tests use the live local schema, not offline
 query metadata. If a test reports missing SQLx cache data, follow the
 [database troubleshooting workflow](database.md#troubleshooting);
 do not enable offline mode to work around it.

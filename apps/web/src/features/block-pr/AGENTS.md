@@ -27,8 +27,8 @@ components unrouted and agent-session Changes behavior independent.
 
 ## Checks
 
-From `apps/web`, run `bun run test src/features/block-pr src/features/changes`
-and `bun run check`; from root, run `just check` and `just check full`.
+From `apps/web`, run `just test src/features/block-pr src/features/changes`
+and `just check`; from root, run `just check` and `just check full`.
 Extend existing tests only. Retained browser fixtures cover legacy Markdown and
 sliding Changes; `tests/functional/pr-page-large.spec.ts` covers the tabbed page's
 virtualization and its details column (`just test-functional`). If browser checks are delegated,

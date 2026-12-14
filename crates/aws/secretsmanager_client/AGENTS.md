@@ -10,4 +10,4 @@ Provides the AWS Secrets Manager client used to look up remote secret values.
 
 ## Checks
 
-- `cargo test -p secretsmanager_client`
+- `just rust-test -p secretsmanager_client`

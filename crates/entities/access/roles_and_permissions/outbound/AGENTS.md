@@ -14,5 +14,5 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 
 ## Checks
 
-- `cargo test -p roles_and_permissions_outbound` with `SQLX_OFFLINE` unset
+- `just rust-test -p roles_and_permissions_outbound`
   against a verified, dedicated MacroDB instance.

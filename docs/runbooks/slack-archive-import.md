@@ -209,7 +209,7 @@ native toolchain works too.
 
 ```sh
 export DATABASE_URL="$(just --evaluate DATABASE_URL)"
-env -u SQLX_OFFLINE cargo test -p slack_import_worker --test archive_import -- --ignored --nocapture
+just rust-test -p slack_import_worker --test archive_import -- --ignored --nocapture
 ```
 
 Preload `localstack/localstack:4`. The ignored harness refuses to pull an image,

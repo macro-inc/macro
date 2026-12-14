@@ -43,6 +43,6 @@ only templates; ordinary task creation and pinning stay on.
 
 From `apps/web`:
 
-- `bun run test src/features/task-templates src/features/task-composer`
+- `just test src/features/task-templates src/features/task-composer`
 
 Docs: `docs/guides/task-templates.md`.

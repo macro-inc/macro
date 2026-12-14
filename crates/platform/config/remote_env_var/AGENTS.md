@@ -10,4 +10,4 @@ Resolves typed secrets from local environment variables or a remote secret manag
 
 ## Checks
 
-- `cargo test -p remote_env_var`
+- `just rust-test -p remote_env_var`

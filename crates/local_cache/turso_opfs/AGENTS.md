@@ -15,8 +15,8 @@ tests. Read `README.md` (the ownership/recovery contract) before touching `OpfsO
 
 ## Checks
 
-- `cargo test -p turso-opfs` (native lifecycle tests).
-- `cargo check --target wasm32-unknown-unknown -p turso-opfs --all-targets` and the
+- `just rust-test -p turso-opfs` (native lifecycle tests).
+- `just rust-check --target wasm32-unknown-unknown -p turso-opfs --all-targets` and the
   `#[wasm_bindgen_test]` suite (README "Repeatable verification").
 
 ## Gotchas

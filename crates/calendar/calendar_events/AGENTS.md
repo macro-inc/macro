@@ -6,8 +6,8 @@ occurrences, mutations, reminders and team availability. Scheduling lives in
 
 ## Checks
 
-- `cargo test -p 'calendar_events_*'` (live DB, `SQLX_OFFLINE` unset);
-  `cargo test -p gmail_emulator calendar` when calling Google in a new way.
+- `just rust-test -p 'calendar_events_*'` (live DB);
+  `just rust-test -p gmail_emulator calendar` when calling Google in a new way.
 
 ## Gotchas
 

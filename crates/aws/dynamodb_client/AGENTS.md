@@ -10,4 +10,4 @@ Stores bulk upload records in DynamoDB and maps persisted fields to the bulk upl
 
 ## Checks
 
-- `cargo test -p dynamodb_client`
+- `just rust-test -p dynamodb_client`

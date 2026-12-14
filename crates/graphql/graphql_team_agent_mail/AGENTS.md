@@ -8,7 +8,7 @@ provider → `crates/ai/teammates/agent_mailbox`.
 
 ## Checks
 
-- `cargo test -p graphql_team_agent_mail`; `cargo test -p complete_graph --lib sdl`.
+- `just rust-test -p graphql_team_agent_mail`; `just rust-test -p complete_graph --lib sdl`.
 
 ## Gotchas
 

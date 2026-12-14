@@ -42,6 +42,6 @@ does not follow its text, or each trim narrows the row and trims again.
 
 ## Checks (from `apps/web`)
 
-- `bun run test src/features/entity src/lib/core/component/AI/primitives`
-- `bun run type-check`
+- `just test src/features/entity src/lib/core/component/AI/primitives`
+- `just type-check`
 - `just test-functional move-to-folder.spec.ts` for the Move to folder picker

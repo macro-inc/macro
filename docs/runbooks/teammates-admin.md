@@ -15,7 +15,7 @@ Build it once and run it under the harness's Doppler config for the
 environment you name. The config holds `TEAMMATES_OPERATOR_KEY`. Never print it.
 
 ```sh
-cargo build -p teammates_admin
+just build -p teammates_admin
 export PATH="$PWD/target/debug:$PATH"
 doppler run --project agent-harness-service --config dev -- teammates_admin --env dev status
 ```

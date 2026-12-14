@@ -30,4 +30,4 @@ Part of Chat: the inbound adapters for `channels`. The channel-message and acces
 
 ## Checks
 
-- `cargo test -p channels_inbound --all-features`
+- `just rust-test -p channels_inbound --all-features`

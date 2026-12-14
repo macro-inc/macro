@@ -11,8 +11,8 @@ changing an event's access. Resolving audiences is
 
 ## Checks
 
-- `cargo test -p event_access`; changing a delivered event's access:
-  `cargo nextest run --all-features -p 'event_stream_*' -p 'webhook_*'`.
+- `just rust-test -p event_access`; changing a delivered event's access:
+  `just rust-nextest --all-features -p 'event_stream_*' -p 'webhook_*'`.
 
 ## Gotchas
 

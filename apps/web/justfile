@@ -237,8 +237,21 @@ bundle-smoke-server *ARGS:
     # just bundle-smoke-server older --host 0.0.0.0 --port 3001
     bun scripts/smoke-bundle-updater-server.ts {{ARGS}}
 
+# Paths are relative to apps/web; other arguments go to vitest too.
+# Web unit tests (vitest): `just apps/web/test [<path or filter>]`.
+test *ARGS:
+    mj --name web-test -- bun run test "$@"
+
 test-watch:
     bunx --bun vitest
+
+# Type-check the web app with the native TypeScript compiler.
+type-check:
+    mj --name web-type-check -- bun run type-check
+
+# Catalogs, cache contracts, type check and Biome: the web app's own checks.
+check:
+    mj --name web-check -- bun run check
 
 # Sign-in, sign-up, and onboarding in Chromium against fake backends (no network).
 # Flags pass through to Playwright: `--ui` to watch and step through, `--headed`

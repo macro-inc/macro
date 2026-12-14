@@ -6,7 +6,7 @@ enriched pages under `GraphqlUser`. Membership, name enrichment and queries →
 
 ## Checks
 
-- `cargo test -p graphql_contacts`; `cargo test -p complete_graph --lib contacts`.
+- `just rust-test -p graphql_contacts`; `just rust-test -p complete_graph --lib contacts`.
 - After shape changes, regenerate `static_assets/schema.graphql` and the web GraphQL
   types (`docs/guides/add-graphql-field.md`).
 

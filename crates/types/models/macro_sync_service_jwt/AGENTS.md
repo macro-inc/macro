@@ -10,4 +10,4 @@ Defines permission token claims and helpers for sync clients. Isolated collab su
 
 ## Checks
 
-- `cargo test -p macro_sync_service_jwt`
+- `just rust-test -p macro_sync_service_jwt`

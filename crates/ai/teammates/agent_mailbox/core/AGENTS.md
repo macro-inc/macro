@@ -18,4 +18,4 @@ The domain: models, ports and services. No I/O. Family guide: [`agent_mailbox`](
 
 ## Checks
 
-- `cargo check -p agent_mailbox_core --no-default-features`
+- `just rust-check -p agent_mailbox_core --no-default-features`

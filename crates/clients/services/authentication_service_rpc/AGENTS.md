@@ -11,7 +11,7 @@ Browser-facing routes stay HTTP on the service. Adding an RPC:
 
 ## Checks
 
-- `cargo test -p authentication_service_rpc`
+- `just rust-test -p authentication_service_rpc`
 
 ## Gotchas
 

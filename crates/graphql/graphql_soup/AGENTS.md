@@ -7,7 +7,7 @@ is `crates/graphql/graphql_soup_filter_input`.
 
 ## Checks
 
-- `cargo test -p graphql_soup` (`SQLX_OFFLINE` unset).
+- `just rust-test -p graphql_soup`.
 
 ## Gotchas
 

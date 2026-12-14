@@ -8,8 +8,8 @@ on the caller's connection, composed by the email adapters. No inbound layer.
 
 ## Checks
 
-- `cargo test -p email_attachments_core -p email_attachments_outbound`
-  (`SQLX_OFFLINE` unset; outbound needs a migrated MacroDB at `DATABASE_URL`).
+- `just rust-test -p email_attachments_core -p email_attachments_outbound`
+  (outbound needs a migrated MacroDB at `DATABASE_URL`).
   Fixtures live in `fixtures/`; `email_service` tests load them too.
 
 ## Gotchas

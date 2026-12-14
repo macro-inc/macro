@@ -14,4 +14,4 @@ The inbound adapters: HTTP routes, AI tools, workers and listeners that drive th
 
 ## Checks
 
-- `cargo test -p foreign_entity_inbound --all-features`
+- `just rust-test -p foreign_entity_inbound --all-features`

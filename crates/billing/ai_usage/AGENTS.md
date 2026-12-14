@@ -14,7 +14,7 @@ crate's financial usage and never recomputes cost. Layers: [`core`](core/AGENTS.
 
 ## Checks
 
-- `cargo test -p ai_usage_core -p ai_usage_inbound -p ai_usage_outbound` (`SQLX_OFFLINE` unset).
+- `just rust-test -p ai_usage_core -p ai_usage_inbound -p ai_usage_outbound`.
 
 ## Gotchas
 

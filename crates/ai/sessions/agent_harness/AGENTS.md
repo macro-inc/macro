@@ -12,7 +12,7 @@ credentials → `crates/ai/sessions/agent_egress`; ACP wire protocol →
 
 ## Checks
 
-- `cargo nextest run -p agent_harness_core -p agent_harness_inbound -p agent_harness_outbound --lib --test-threads=2` (`SQLX_OFFLINE`
+- `just rust-nextest -p agent_harness_core -p agent_harness_inbound -p agent_harness_outbound --lib --test-threads=2` (`SQLX_OFFLINE`
   unset); run the database-backed suite with process isolation, as CI does.
 
 ## Gotchas

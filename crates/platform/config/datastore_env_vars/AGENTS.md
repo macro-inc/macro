@@ -10,4 +10,4 @@ Defines the typed configuration keys shared by database and Redis consumers.
 
 ## Checks
 
-- `cargo test -p datastore_env_vars`
+- `just rust-test -p datastore_env_vars`

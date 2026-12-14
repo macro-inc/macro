@@ -10,4 +10,4 @@ Provides a validated wrapper that guarantees its value is nonempty.
 
 ## Checks
 
-- `cargo test -p non_empty`
+- `just rust-test -p non_empty`

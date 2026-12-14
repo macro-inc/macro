@@ -13,7 +13,7 @@ import also keeps an `import_run`. Live links → `crates/entities/foreign_entit
 
 ## Checks
 
-- `cargo test -p import_core -p import_inbound -p import_outbound`
+- `just rust-test -p import_core -p import_inbound -p import_outbound`
 
 ## Gotchas
 

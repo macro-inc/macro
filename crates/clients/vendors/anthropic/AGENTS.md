@@ -8,7 +8,7 @@ web search and fetch are vendor-neutral tools in `crates/ai/primitives/web_searc
 
 ## Checks
 
-- `cargo test -p anthropic`
+- `just rust-test -p anthropic`
 
 ## Gotchas
 

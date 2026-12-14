@@ -7,7 +7,7 @@ before deleting a blob. This crate never deletes blobs.
 
 ## Checks
 
-- `cargo test -p macro_sha_count_client` (Redis at `REDIS_URI`, default
+- `just rust-test -p macro_sha_count_client` (Redis at `REDIS_URI`, default
   `redis://127.0.0.1:6379`).
 
 ## Gotchas

@@ -13,7 +13,7 @@ Scenarios are in `src/test.rs` and `src/test/`. See
 
 ## Checks
 
-- `cargo test -p whatsapp_e2e` with `SQLX_OFFLINE` unset and `DATABASE_URL` at
+- `just rust-test -p whatsapp_e2e` and `DATABASE_URL` at
   a migrated MacroDB. If the shared `macrodb` is stale, create and migrate your
   own `macrodb_<name>` (`sqlx migrate run --source
   crates/macro_db/macro_db_client/migrations`).

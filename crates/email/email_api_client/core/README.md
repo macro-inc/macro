@@ -32,7 +32,7 @@
 
 ## Checks
 
-- `cargo test -p email_api_client_core --all-features`
+- `just rust-test -p email_api_client_core --all-features`
 
 ## Gotchas
 

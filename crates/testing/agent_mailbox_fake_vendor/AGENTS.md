@@ -26,7 +26,7 @@ startup with that secret, so the receiving service verifies it with its own conf
 
 ## Checks
 
-- `cargo test -p agent_mailbox_fake_vendor`: the real adapter against the fake.
+- `just rust-test -p agent_mailbox_fake_vendor`: the real adapter against the fake.
 
 ## Gotchas
 

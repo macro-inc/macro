@@ -10,7 +10,7 @@ webhook lifecycle event types and the live SSE stream live in
 
 ## Checks
 
-- `cargo test -p webhook_core -p webhook_inbound -p webhook_outbound` (`SQLX_OFFLINE` unset).
+- `just rust-test -p webhook_core -p webhook_inbound -p webhook_outbound`.
 
 ## Gotchas
 

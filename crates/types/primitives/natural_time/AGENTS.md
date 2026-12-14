@@ -7,7 +7,7 @@ the spec; every rule has cases in `src/test.rs`. The browser calls it through
 
 ## Checks
 
-- `cargo clippy -p natural_time --target wasm32-unknown-unknown`
+- `just clippy -p natural_time --target wasm32-unknown-unknown`
 - In `apps/web`: `just build-natural-time-wasm`, then
   `bun run test -- src/features/reminders src/lib/core/natural-time`.
 

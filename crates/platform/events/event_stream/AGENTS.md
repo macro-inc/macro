@@ -23,7 +23,7 @@ ship `Preview`. Access-changing events return an `Invalidation`
 
 ## Checks
 
-- `cargo nextest run --all-features -p 'event_stream_*'`, and `-p 'webhook_*'` when
+- `just rust-nextest --all-features -p 'event_stream_*'`, and `-p 'webhook_*'` when
   filters, catalog or normalization change.
 
 ## Gotchas

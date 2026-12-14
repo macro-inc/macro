@@ -10,7 +10,7 @@ skill and SDK doc routing both send. Layers: [`core`](core/AGENTS.md), [`inbound
 
 ## Checks
 
-- `cargo test -p cognition_core -p cognition_inbound -p cognition_outbound`
+- `just rust-test -p cognition_core -p cognition_inbound -p cognition_outbound`
 
 ## Gotchas
 

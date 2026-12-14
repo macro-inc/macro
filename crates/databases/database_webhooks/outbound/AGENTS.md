@@ -15,5 +15,5 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 
 ## Checks
 
-- `cargo test -p database_webhooks_outbound --all-features`
-  with `SQLX_OFFLINE` unset against a verified, dedicated MacroDB instance.
+- `just rust-test -p database_webhooks_outbound --all-features`
+  against a verified, dedicated MacroDB instance.

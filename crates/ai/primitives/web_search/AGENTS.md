@@ -5,7 +5,7 @@ port with a Tavily adapter behind the `WebSearch`/`WebFetch` tools and
 cognition's `POST /web/search` and `/web/fetch`. The service meters vendor
 credits to the user (`UsageAmount::ProviderCredits`, pricing id `tavily`).
 A new vendor also needs its `ai_pricing` row (a migration).
-Check: `cargo test -p web_search_core -p web_search_inbound -p web_search_outbound --features axum` (Tavily mocked, no network). Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
+Check: `just rust-test -p web_search_core -p web_search_inbound -p web_search_outbound --features axum` (Tavily mocked, no network). Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 - `TAVILY_API_KEY` is optional at startup so a missing secret can't stop a
   host; calls then fail with `web_search_not_configured`, returned as 404 so an

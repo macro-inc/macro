@@ -5,7 +5,7 @@ connection, for the reviewed importer in `crates/importers/import`, behind
 `enable-attio-import`. Reads go through `connectors::ApiConnectionsService` and
 the paced transport in `import_tracker`, like `crates/importers/import_hubspot`.
 `src/standin.rs` (feature `standin`) is a synthetic workspace for tests: keep its
-data synthetic and its "not Attio" label. Check: `cargo test -p import_attio_core -p import_attio_outbound`. Layers: [`core`](core/AGENTS.md), [`outbound`](outbound/AGENTS.md).
+data synthetic and its "not Attio" label. Check: `just rust-test -p import_attio_core -p import_attio_outbound`. Layers: [`core`](core/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Gotchas
 

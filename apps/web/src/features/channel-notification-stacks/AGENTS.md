@@ -46,4 +46,4 @@ held until its check marks it done (flag `enable-channel-notification-gutter`).
 
 From `apps/web`:
 
-- `bunx vitest run src/features/channel-notification-stacks src/features/channel src/lib/queries/channel`
+- `just test src/features/channel-notification-stacks src/features/channel src/lib/queries/channel`

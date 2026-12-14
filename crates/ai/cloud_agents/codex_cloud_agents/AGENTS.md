@@ -13,5 +13,5 @@ hosted sessions. Owner-bound connection storage and KMS encryption live in
 
 ## Checks
 
-- `cargo test -p codex_cloud_agents_core -p codex_cloud_agents_inbound -p codex_cloud_agents_outbound -p codex_cloud_agents_cli --features postgres` (`SQLX_OFFLINE`
+- `just rust-test -p codex_cloud_agents_core -p codex_cloud_agents_inbound -p codex_cloud_agents_outbound -p codex_cloud_agents_cli --features postgres` (`SQLX_OFFLINE`
   unset) for the Postgres journal.

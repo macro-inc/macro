@@ -5,7 +5,7 @@ planned sessions and reports; REST at `/time` in `document_storage_service`,
 GraphQL through `crates/graphql/graphql_time_tracking`. This crate is the only writer
 of the Time logged system property (`crates/databases/properties` refuses other writes).
 Entry and timer rules are one constant or function each in
-`core/src/models.rs`. Check: `cargo test -p time_tracking_core -p time_tracking_inbound -p time_tracking_outbound --all-features`. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
+`core/src/models.rs`. Check: `just rust-test -p time_tracking_core -p time_tracking_inbound -p time_tracking_outbound --all-features`. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Gotchas
 

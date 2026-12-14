@@ -4,7 +4,7 @@ Renders remote images safely for authenticated callers: `/proxy` streams a
 remote image URL through an SSRF-guarded fetch (10 MB cap, redirect cap,
 timeouts, a browser-like User-Agent for strict WAFs), and `/logos?domain=` is a
 bounded raster favicon cache. Resizing Macro's own images is
-`image_optimizer`. Check: `cargo test -p image_proxy_service`.
+`image_optimizer`. Check: `just rust-test -p image_proxy_service`.
 
 - `refuse_signed_scopes` wraps the whole app: every route fetches what its
   caller names, so no scoped agent credential reaches one.

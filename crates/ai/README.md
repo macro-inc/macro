@@ -16,7 +16,7 @@ AI and agents, in one group with eight subgroups and the direct `macrod/` crate:
 Direct crate: `macrod/` (the `macrod` daemon and its installers, run on a person's machine or Macro computer).
 
 Layer: `domain` in [`.config/layers.toml`](../../.config/layers.toml), which
-lists what this group may depend on. `cargo x deps` reports edges that break it.
+lists what this group may depend on. `just hakari` reports edges that break it.
 
 ## Crates
 
@@ -215,7 +215,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 
 - Add a crate here: create `crates/ai/<subgroup>/<name>` with its own `AGENTS.md`
   (from `.agents/templates/AGENTS.md`), add it to the root `members` and run
-  `cargo x deps`, which adds its `[workspace.dependencies]` entry once
+  `just hakari`, which adds its `[workspace.dependencies]` entry once
   something depends on it. Add it to the table above and to its subgroup's
   `AGENTS.md`.
 

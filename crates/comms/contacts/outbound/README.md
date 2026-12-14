@@ -26,6 +26,6 @@
 
 ## Checks
 
-- `cargo test -p contacts_outbound --all-features -- --test-threads=2` (`SQLX_OFFLINE` unset; needs a local
+- `just rust-test -p contacts_outbound --all-features -- --test-threads=2` (needs a local
   MacroDB — see `.agents/rules/rust/guardrails.md`; `directory-names` covers name precedence/account isolation).
-- `cargo test -p contacts_outbound --all-features '::case_lookup::' -- --test-threads=2 --nocapture`: canonical point lookup matches legacy-case IDs exposed by paging, rejects invalid marker/Unicode aliases and other viewers, and seeks the new expression indexes at 100k under custom/generic plans. Directory-name tests also preserve viewer-private labels and normalized identities.
+- `just rust-test -p contacts_outbound --all-features '::case_lookup::' -- --test-threads=2 --nocapture`: canonical point lookup matches legacy-case IDs exposed by paging, rejects invalid marker/Unicode aliases and other viewers, and seeks the new expression indexes at 100k under custom/generic plans. Directory-name tests also preserve viewer-private labels and normalized identities.

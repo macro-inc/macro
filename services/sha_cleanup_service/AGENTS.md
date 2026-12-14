@@ -7,7 +7,7 @@ attachments are written.
 
 ## Checks
 
-- `cargo test -p sha_cleanup_worker` needs the local Postgres and
+- `just rust-test -p sha_cleanup_worker` needs the local Postgres and
   Redis/macrocache up (`README.md`).
 
 ## Gotchas

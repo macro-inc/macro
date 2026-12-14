@@ -12,4 +12,4 @@ The domain: models, ports and services. No I/O. Family guide: [`harnesses`](../A
 
 ## Checks
 
-- `cargo check -p harnesses_core --no-default-features` verifies the daemon's schema-free build.
+- `just rust-check -p harnesses_core --no-default-features` verifies the daemon's schema-free build.

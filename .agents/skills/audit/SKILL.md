@@ -31,10 +31,10 @@ For every changed file:
 | --- | --- |
 | Any | `just check` |
 | Any commit or PR | `just pr-privacy`, with `PR_TITLE` and the PR body file when a PR exists or is about to be opened; then reread them against the git skill's Privacy section (names are not machine-checked) |
-| Rust in a package | `cargo test -p <package>` (SQLX_OFFLINE unset), `cargo fmt --all -- --check`, `just clippy` |
+| Rust in a package | `just rust-test -p <package>`, `just format --check`, `just clippy -p <package> --all-targets` |
 | `sqlx::query!` or migrations | `.sqlx/` regenerated and committed; migration works with the code already deployed |
-| `Cargo.toml` | `cargo x deps --check` |
-| `apps/web` | `bun run check` and `bun run test` for the touched features, in `apps/web` |
+| `Cargo.toml` | `just hakari --check` |
+| `apps/web` | `just apps/web/check` and `just apps/web/test <paths>` for the touched features |
 | User-visible web behavior | Exercised in a browser; `docs/agent-guide` updated if routes, editors, AI surfaces, or composer changed |
 | `infra/` | `bun run --cwd infra check`; no deploy was run |
 | New or changed flow, cross-service call, queue, or background job | Instrumented per the observability rule; trace verified connected in Tempo, or listed as not verified |
@@ -54,7 +54,7 @@ One table, failures first:
 
 | Result | Check | Source | Evidence |
 | --- | --- | --- | --- |
-| fail | `cargo test -p calendar_service` | area default | 2 failed: `sync::tests::…` |
+| fail | `just rust-test -p calendar_service` | area default | 2 failed: `sync::tests::…` |
 | pass | Decorator reserves its height | `web/lexical-nodes.md` | `Foo.tsx:40` sets `aspect-ratio` |
 | skipped | Browser check | root guide | No browser in this environment |
 

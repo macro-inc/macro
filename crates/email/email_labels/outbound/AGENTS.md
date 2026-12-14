@@ -15,5 +15,5 @@ Postgres statements for `email_labels_core`'s ports. Family guide:
 
 ## Checks
 
-- `cargo test -p email_labels_outbound` (`SQLX_OFFLINE` unset; migrated MacroDB
+- `just rust-test -p email_labels_outbound` (migrated MacroDB
   at `DATABASE_URL`). Fixtures live in `../fixtures`.

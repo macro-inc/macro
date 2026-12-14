@@ -6,7 +6,7 @@ Photoshop). Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`
 
 ## Checks
 
-- `cargo test -p documents_core -p documents_inbound -p documents_outbound -p documents_cli --all-features` (a migrated local MacroDB, and Redis
+- `just rust-test -p documents_core -p documents_inbound -p documents_outbound -p documents_cli --all-features` (a migrated local MacroDB, and Redis
   at `REDIS_URL` for editing-session tests).
 - `just -f crates/documents/documents/justfile check` (all-features `cargo check`).
 

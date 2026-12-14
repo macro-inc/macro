@@ -46,4 +46,4 @@ The desktop-only For you page (`/app/for-you`) over the suggestion feed
 
 From `apps/web`:
 
-- `bun run test src/features/suggestions`
+- `just test src/features/suggestions`

@@ -192,7 +192,7 @@ origin is localhost.
 
 If LocalStack loses its temporary resources after a restart, restore missing
 buckets, queues, tables, and keys without resetting Postgres or volumes:
-`cargo x localstack-provision --instance <name>`. This restores resources, not
+`just x localstack-provision --instance <name>`. This restores resources, not
 lost objects.
 
 The stack does not create accounts in advance. Passwordless login creates a user
@@ -302,7 +302,7 @@ MACRO_LOCAL_CONNECTOR=~/connect just run_local --instance <name>
   copy and the `fake-vendor` feature (nothing in the checkout changes), and
   runs it as `connector` with its own Postgres and LocalStack KMS. The
   services get `CONNECTOR_CLIENT_ID`, the key, `CONNECTOR_GRANT_KMS_KEY_ID`
-  and the connector's URLs. After boot `cargo x local` sets the connector
+  and the connector's URLs. After boot `just x local` sets the connector
   catalog up through its internal routes, as an operator would
   ([catalog runbook](../runbooks/connector-catalog.md)): the connector
   serves its fake app (`fake-mcp`), and Nango and Composio are turned on
@@ -491,7 +491,7 @@ successfully and then exhaust the default worker stack on a Soup request.
 On SELinux hosts, FusionAuth can become healthy while silently skipping an
 unreadable kickstart. The generated per-instance kickstart directory uses
 `:ro,Z`: read-only with a private container label. Regenerate the override with
-`cargo x gen-compose --instance <name>`, then recreate only FusionAuth against
+`just x gen-compose --instance <name>`, then recreate only FusionAuth against
 its existing volumes. Verify the kickstart is readable in the container and the
 configured application API returns 200 with the local API key; a healthy process
 alone does not prove kickstart ran. Do not disable SELinux, change host permissions,
@@ -777,7 +777,7 @@ directly; they only hold its hosted-login session, not your Macro session.
 
 After changing the cookie rules (`cookie_rewrites` in `xtask_local`'s
 `proxy.rs`), also run them in a real Caddy, which CI doesn't have: from
-`tooling/xtask`, `nix shell nixpkgs#caddy -c cargo test -p xtask_local -- --ignored real_caddy`.
+`tooling/xtask`, `nix shell nixpkgs#caddy -c just rust-test -p xtask_local -- --ignored real_caddy`.
 
 ### Access a remote dev server through one URL
 
@@ -938,7 +938,7 @@ other paired runtimes keep the stack’s external egress URL.
 Check the generated wiring without starting anything:
 
 ```bash
-cargo x validate-local-compose --instance computers --computers docker
+just x validate-local-compose --instance computers --computers docker
 ```
 
 #### Teammate runtime
@@ -1007,7 +1007,7 @@ moves, run `just seed-scenario apply` again to get links that match.
 Local service builds inherit `RUSTC_WRAPPER`, including an empty value to disable
 compiler caching.
 
-The Rust services are built on the host with one `cargo build` in the Nix shell, into `target/debug`, the same directory `cargo build` and `cargo test` use. The binaries are mounted, together with `/nix/store` (which holds the loader and libraries they link), into a runtime image tagged by the Dockerfile and target-platform content hash. Generated compose files use that exact tag, so another worktree rebuilding a different runtime recipe cannot replace a running stack's image. The recipe includes git for agent workspace repositories. Docker does not compile these services during a normal `run_local`. `cargo x build-services` runs the same build on its own.
+The Rust services are built on the host with one `cargo build` in the Nix shell, into `target/debug`, the same directory `cargo build` and `cargo test` use. The binaries are mounted, together with `/nix/store` (which holds the loader and libraries they link), into a runtime image tagged by the Dockerfile and target-platform content hash. Generated compose files use that exact tag, so another worktree rebuilding a different runtime recipe cannot replace a running stack's image. The recipe includes git for agent workspace repositories. Docker does not compile these services during a normal `run_local`. `just x build-services` runs the same build on its own.
 
 A Nix garbage collection can delete libraries a running stack's binaries use; rebuild with `r` or `just stack update` if a service then fails to start.
 
@@ -1147,7 +1147,7 @@ For the default instance, omit `--instance`.
 
 ### Timings sent to Grafana (on by default)
 
-`run_local`, `run_dev`, `just stack up`/`update` and `cargo x build-services`
+`run_local`, `run_dev`, `just stack up`/`update` and `just x build-services`
 send their timings to Loki and Tempo, as CI does, for the `Macro run_local`
 dashboard. This is on by default. To turn it off, either:
 
@@ -1169,7 +1169,7 @@ hotkey, `stack up`, `stack update` and `build-services` sends one `run` line,
 plus a line per step (and when it started, in which lane and inside which
 step), per service build (cargo units compiled, sccache hits when the build
 goes through sccache, and the compile
-time of its slowest crates from `cargo build --timings`) and per container's wait
+time of its slowest crates from `just build --timings`) and per container's wait
 for its first passing health probe. Lines carry step, crate and service names,
 timings, outcome, the commit, OS/arch, CPU count and model, memory size, the
 trace id of a caller that traces the run (such as `mj`), and hashed

@@ -42,9 +42,9 @@ plus the owner-grant policy for what access that owner implies. Layers: `core`, 
 
 ## Checks
 
-- `cargo test -p entity_registry_core --all-features` for owner/principal policy.
-- `cargo test -p entity_registry_inbound --all-features` for extraction.
-- `cargo test -p entity_registry_outbound --all-features` with `SQLX_OFFLINE`
+- `just rust-test -p entity_registry_core --all-features` for owner/principal policy.
+- `just rust-test -p entity_registry_inbound --all-features` for extraction.
+- `just rust-test -p entity_registry_outbound --all-features` with `SQLX_OFFLINE`
   unset against a verified, dedicated MacroDB instance.
-- `cargo test -p entity_registry_core -p entity_registry_inbound -p entity_registry_outbound --doc` for the public layer APIs.
+- `just rust-test -p entity_registry_core -p entity_registry_inbound -p entity_registry_outbound --doc` for the public layer APIs.
 

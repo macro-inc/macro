@@ -14,7 +14,7 @@ search Postgres (`name_search`); every other type name-searches OpenSearch. Guid
 
 ## Checks
 
-- `cargo test -p search_service_core -p search_service_inbound -p search_service_outbound` (live DB, `SQLX_OFFLINE` unset). OpenSearch tests are
+- `just rust-test -p search_service_core -p search_service_inbound -p search_service_outbound` (live DB). OpenSearch tests are
   ignored: set `SEARCH_TEST_OPENSEARCH_URL` (set up per
   `crates/clients/vendors/opensearch_client/AGENTS.md`) and pass `--ignored`.
 

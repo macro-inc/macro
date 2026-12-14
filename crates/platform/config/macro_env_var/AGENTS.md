@@ -10,4 +10,4 @@ Reads optional and required environment variables with typed errors for service 
 
 ## Checks
 
-- `cargo test -p macro_env_var`
+- `just rust-test -p macro_env_var`

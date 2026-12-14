@@ -45,4 +45,4 @@ identity header, status, and lazy panes (Tasks, Computer, Costs, Mail, People, A
 
 From `apps/web`:
 
-- `bun run test src/features/teammate-sidebar`
+- `just test src/features/teammate-sidebar`

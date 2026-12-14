@@ -9,7 +9,7 @@ is no real key (`xtask_local/src/local/capsolver_emulator.rs`).
 
 ## Checks
 
-- `cargo test -p capsolver_emulator`
+- `just rust-test -p capsolver_emulator`
 
 ## Behavior
 

@@ -10,4 +10,4 @@ Provides borrow-or-own abstractions including ArcCowStr for shared string data.
 
 ## Checks
 
-- `cargo test -p cowlike`
+- `just rust-test -p cowlike`

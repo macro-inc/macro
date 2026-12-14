@@ -10,7 +10,7 @@ failing searches `search_failed`. Operations:
 
 ## Checks
 
-- `cargo test -p search_freshness_probe` (no database; `SQLX_OFFLINE=true`).
+- `just rust-test -p search_freshness_probe` (no database; `SQLX_OFFLINE=true`).
 - Against dev, with a user no running probe acts as: `ENVIRONMENT=dev
   PORT=<free port> PROBE_USER_API_KEY=... cargo run -p search_freshness_probe`;
   each round logs `probe round finished`.

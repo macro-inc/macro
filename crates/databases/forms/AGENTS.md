@@ -18,7 +18,7 @@ content; `core/src/drafts.rs` is the validated projection the repo stores. Layer
 
 ## Checks
 
-- `cargo test -p forms_core -p forms_inbound -p forms_outbound --all-features` (`SQLX_OFFLINE` unset).
+- `just rust-test -p forms_core -p forms_inbound -p forms_outbound --all-features`.
 
 ## Gotchas
 

@@ -50,7 +50,7 @@ nice -n 19 ionice -c3 nix develop --command bash -c '
   export DATABASE_URL="${PWCONC_DATABASE_URL:?set the verified disposable database URL}"
   export CARGO_BUILD_JOBS=2 TMPDIR=/home/wolf/tmp PWCONC_MODE=after
   unset SQLX_OFFLINE
-  cargo test -p passwords_outbound import_performance -- --ignored --nocapture --test-threads=1
+  just rust-test -p passwords_outbound import_performance -- --ignored --nocapture --test-threads=1
 ' > /private/fixture/bench.log 2>&1
 
 python3 crates/passwords/passwords/outbound/src/postgres/import/test/summarize.py \

@@ -8,4 +8,4 @@ HTTP calls to it → `crates/clients/services/sync_service_client`. Layers: [`co
 
 - The package is `sync_service_hex`, not `sync_service`: depend on it with
   `path = "../sync_service", package = "sync_service_hex"` and test it with
-  `cargo test -p document_sync_core -p document_sync_inbound`.
+  `just rust-test -p document_sync_core -p document_sync_inbound`.

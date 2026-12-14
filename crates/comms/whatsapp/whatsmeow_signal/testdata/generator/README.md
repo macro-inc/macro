@@ -24,9 +24,9 @@ Go is on `PATH`, or `nix shell nixpkgs#go`. From the repository root:
 
 ```sh
 # Talk to Go live.
-cargo test -p whatsmeow_signal talks_to_go_libsignal -- --ignored
+just rust-test -p whatsmeow_signal talks_to_go_libsignal -- --ignored
 # Regenerate the transcript (after changing the conversation or the seeds).
-cargo test -p whatsmeow_signal record_go_transcript -- --ignored
+just rust-test -p whatsmeow_signal record_go_transcript -- --ignored
 ```
 
 The replay also fails when Rust's output changes for the same seed, for

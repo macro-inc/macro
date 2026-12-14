@@ -32,7 +32,7 @@ Part of Notifications: the inbound adapters for `notification_core`. The HTTP ro
 
 ## Checks
 
-- `cargo test -p notification_inbound --all-features`
+- `just rust-test -p notification_inbound --all-features`
 
 ## Gotchas
 

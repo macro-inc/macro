@@ -18,4 +18,4 @@ and catalog upserts. Family guide: [`email_labels`](../AGENTS.md).
 
 ## Checks
 
-- `cargo test -p email_labels_core`.
+- `just rust-test -p email_labels_core`.

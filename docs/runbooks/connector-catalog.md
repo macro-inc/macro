@@ -246,7 +246,7 @@ Each is a write-path change (curl examples below), never a flag or SQL.
   `catalog_serve_connect_native_composio`; Composio is on). For an app another source serves, also
   `POST .../integrations/<id>/move` to `nango`. Turning it off again:
   `PUT .../sources/nango` `deprecating` (its connections keep working).
-- **A local stack.** `cargo x local` bootstraps the catalog after boot
+- **A local stack.** `just x local` bootstraps the catalog after boot
   through the same routes: it moves `fake-mcp` onto `macro_connect` when the
   local connector runs, and turns Nango and Composio on when their keys are
   present.

@@ -10,4 +10,4 @@ Provides keyed, process-local broadcast subscriptions. Inspect the bounded recei
 
 ## Checks
 
-- `cargo test -p broadcast`
+- `just rust-test -p broadcast`

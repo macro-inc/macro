@@ -45,4 +45,4 @@ page jump button for long pages that end in a discussion.
 
 From `apps/web`:
 
-- `bun run test src/components/discussion src/lib/core/messages src/components/app/mobile`
+- `just test src/components/discussion src/lib/core/messages src/components/app/mobile`

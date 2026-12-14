@@ -39,6 +39,6 @@ Live call UI lives in `features/channel/Call`.
 
 From `apps/web`:
 
-- `bun run test -- src/features/block-call src/components/ui/components/ProgressPill.test.ts --maxWorkers=1`
+- `just test src/features/block-call src/components/ui/components/ProgressPill.test.ts --maxWorkers=1`
 
 Docs: `docs/agent-guide/calls.md`.

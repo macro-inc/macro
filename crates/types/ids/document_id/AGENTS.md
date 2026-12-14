@@ -15,7 +15,7 @@ rejects empty, whitespace-padded and control-character strings.
 
 ## Checks
 
-- `cargo test -p document_id --all-features`
+- `just rust-test -p document_id --all-features`
 
 ## Gotchas
 

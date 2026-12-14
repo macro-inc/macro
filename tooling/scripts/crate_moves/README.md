@@ -69,7 +69,7 @@ tooling/scripts/crate_moves -p test_move_crates.py`.
 git merge origin/main                 # accept git's suggested location for files added in moved crates
 git add -A
 python3 tooling/scripts/crate_moves/move_crates.py --rewrite-only tooling/scripts/crate_moves/maps/<n>.txt
-cargo x deps
+just hakari
 ```
 
 Run every map that landed since your branch's merge base, in order.
@@ -103,7 +103,7 @@ crates/<group>/<name>/outbound/   <name>_outbound
 
 Callers keep their dependency, features and `<name>::domain::...` paths. The
 `core` layer in `.config/layers.toml` keeps I/O out of every `*/core` crate
-(`cargo x deps` fails on it).
+(`just hakari` fails on it).
 
 The split is two checked-in steps, so the refresh pipeline replays it on a
 new base: the script's deterministic output, then the crate's fixup patch.
@@ -113,17 +113,17 @@ python3 tooling/scripts/crate_moves/split_hex_crate.py --no-fixup crates/<group>
 git add -A                                      # stage the script's output
 # fix what the report lists and what cargo check finds, without staging
 python3 tooling/scripts/crate_moves/split_hex_crate.py --save-fixup crates/<group>/<name>
-cargo x deps && git add -A && git commit        # one commit per crate
+just hakari && git add -A && git commit        # one commit per crate
 ```
 
 The script writes the layer crates' final manifests and root entries, so the
 patch (the unstaged diff, minus Cargo.lock, the root manifest and the other
-`cargo x deps` outputs) applies to its output directly. Saving a fixup also
+`just hakari` outputs) applies to its output directly. Saving a fixup also
 captures new untracked files inside the family without changing the index;
 unrelated untracked files are excluded.
 
 To replay (the refresh pipeline): `split_hex_crate.py crates/<group>/<name>`
-(which applies `hex_splits/<name>.patch`), `cargo x deps`, commit. Settings
+(which applies `hex_splits/<name>.patch`), `just hakari`, commit. Settings
 the scan cannot infer (where a module or data directory goes, a dependency
 only a macro names) go in `hex_splits/<name>.toml`; see the script's
 docstring. Prefer them to patch hunks in generated manifests, which break
@@ -182,7 +182,7 @@ regenerates one split from the current source. Run it in the refreshed
 worktree after the move maps and final splitter tooling, inside the allocated build slot
 with the selected trusted Rust toolchain. It infers the family and normalization mode from the
 original commit, copies that commit's fixup/settings, runs the corrected
-splitter and `cargo x deps`, and stops for inspection. Commit the result
+splitter and `just hakari`, and stops for inspection. Commit the result
 with `git commit -C <original-split-commit>`. Replay split commits in their
 original order; patches can also update callers in other families. It
 requires a clean worktree and refuses an already split family.

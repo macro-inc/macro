@@ -99,10 +99,10 @@ Run what applies to the files you changed, and fix failures before pushing:
 ```sh
 just check                                # format, lint, code rules on changed files
 just pr-privacy                           # commit messages carry no personal details
-cargo fmt --all -- --check                # any Rust change
-cargo x deps --check                      # Cargo.toml or crate added/removed
-cargo x workflows --check                 # workflow generators changed
-cargo x kafka-topics --check              # macro_event_topics changed
+just format --check                # any Rust change
+just hakari --check                      # Cargo.toml or crate added/removed
+just x workflows --check                 # workflow generators changed
+just x kafka-topics --check              # macro_event_topics changed
 ```
 
 GitHub Actions workflows are generated from Rust: edit

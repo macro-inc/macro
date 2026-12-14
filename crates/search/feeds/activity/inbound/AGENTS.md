@@ -16,4 +16,4 @@ to core services. The independent activity-topic listener uses both the
 
 ## Checks
 
-- `cargo test -p activity_inbound --all-features`.
+- `just rust-test -p activity_inbound --all-features`.

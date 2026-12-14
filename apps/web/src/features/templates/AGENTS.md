@@ -42,4 +42,4 @@ template-kind labels.
 
 From `apps/web`:
 
-- `bun run test src/features/templates src/features/task-templates src/features/task-composer src/features/project-templates src/features/projects src/features/block-md/util/taskComposerStorage.test.ts`
+- `just test src/features/templates src/features/task-templates src/features/task-composer src/features/project-templates src/features/projects src/features/block-md/util/taskComposerStorage.test.ts`

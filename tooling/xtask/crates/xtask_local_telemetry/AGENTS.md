@@ -1,7 +1,7 @@
 # xtask_local_telemetry
 
 Local build timings, on by default, for `just run_local`, `just stack` and
-`cargo x build-services`: each run, step, build and health wait becomes one Loki
+`just x build-services`: each run, step, build and health wait becomes one Loki
 line (`service_name="local-telemetry"`) and a Tempo span, mirroring CI's
 `ci-telemetry` events. `xtask_local/src/local/telemetry.rs` decides what to
 record; this crate buffers and sends it, and with `services = true` decides

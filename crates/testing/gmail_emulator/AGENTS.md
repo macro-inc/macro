@@ -23,7 +23,7 @@ process, or in a local stack. Add an endpoint only once our code calls it. Micro
 
 ## Checks
 
-- `cargo test -p gmail_emulator`
+- `just rust-test -p gmail_emulator`
 
 ## Gotchas
 

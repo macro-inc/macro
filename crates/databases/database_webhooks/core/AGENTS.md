@@ -17,4 +17,4 @@ The domain: models, ports and services. No I/O. Family guide: [`database_webhook
 
 ## Checks
 
-- `cargo test -p database_webhooks_core --all-features`
+- `just rust-test -p database_webhooks_core --all-features`

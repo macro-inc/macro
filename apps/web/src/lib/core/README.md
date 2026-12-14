@@ -18,4 +18,4 @@ import { toast } from '@core/component/Toast/Toast';
 ```
 
 Run the core test project from `apps/web` with
-`bunx vitest run --project core`.
+`just test --project core`.

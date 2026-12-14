@@ -10,4 +10,4 @@ Implements the derive macro used by macro_config to generate configuration-loadi
 
 ## Checks
 
-- `cargo test -p macro_config_derive`
+- `just rust-test -p macro_config_derive`

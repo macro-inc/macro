@@ -8,7 +8,7 @@ General Redis operations → `macro_redis`.
 
 ## Checks
 
-- `cargo test -p macro_cache_client`: the `auth` tests need Redis, CI's on
+- `just rust-test -p macro_cache_client`: the `auth` tests need Redis, CI's on
   `127.0.0.1:6379` or `REDIS_URL`.
 
 ## Gotchas

@@ -10,4 +10,4 @@ Defines supported file and content types and their conversions.
 
 ## Checks
 
-- `cargo test -p model_file_type`
+- `just rust-test -p model_file_type`

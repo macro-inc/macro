@@ -25,7 +25,7 @@ harnesses (`mhns_…`). Minting and auth-time lookup both use it, so the stored
 
 ## Checks
 
-- `cargo test -p bearer_token`
+- `just rust-test -p bearer_token`
 
 ## Gotchas
 

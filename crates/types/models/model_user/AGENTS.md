@@ -10,4 +10,4 @@ Defines shared user profile and permission models consumed by backend services.
 
 ## Checks
 
-- `cargo test -p model_user`
+- `just rust-test -p model_user`

@@ -26,7 +26,7 @@ workspace-hack).
 
 ## Checks
 
-`cargo test -p teammates_admin` (and `--no-default-features` for the guest daemon, and
+`just rust-test -p teammates_admin` (and `--no-default-features` for the guest daemon, and
 `--features release`); use cases are tested in `agent_mailbox`, `team_agents` (both
 `--all-features`) and `hosted_runtimes`.
 

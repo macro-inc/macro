@@ -26,13 +26,13 @@ The fork's `deflate` feature requires a zlib-compatible flate2 backend.
 Transport regression tests (including wire-level compression and fallback):
 
 ```sh
-cargo test -p document_storage_service --lib api::graphql_soup::websocket::test
+just rust-test -p document_storage_service --lib api::graphql_soup::websocket::test
 ```
 
 ### Measure payload savings locally
 
 ```sh
-cargo test -p document_storage_service --lib measure_subscription_payload_sizes -- --nocapture
+just rust-test -p document_storage_service --lib measure_subscription_payload_sizes -- --nocapture
 ```
 
 This starts a loopback Axum server using the production upgrade adapter and
@@ -74,7 +74,7 @@ help ease the transition from using other cli tooling.
 `cargo install` - Installs dependencies
 `cargo test` - Test service -- Need postgresdb running
 `cargo build` - Build service in dev mode
-`cargo build --release` - Build service in release mode
+`just build --release` - Build service in release mode
 `cargo run --features local` - Runs the service in local mode
 `cargo run` - Runs the service normally with AWS access required
 

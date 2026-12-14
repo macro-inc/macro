@@ -18,7 +18,7 @@ others); each publishes purge events through `MacroEventBroker`, then queues del
 
 ## Checks
 
-- `cargo test -p deleted_item_poller`
+- `just rust-test -p deleted_item_poller`
 
 ## Gotchas
 

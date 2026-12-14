@@ -9,4 +9,4 @@ The inbound adapters: HTTP routes, AI tools, workers and listeners that drive th
 
 ## Checks
 
-- `cargo test -p entity_registry_inbound --all-features`
+- `just rust-test -p entity_registry_inbound --all-features`

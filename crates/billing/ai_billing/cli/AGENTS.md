@@ -29,5 +29,5 @@ both balances intact.
 
 ## Checks
 
-- `cargo test -p ai_billing_cli`
-- `cargo test -p ai_billing_core -p ai_billing_inbound -p ai_billing_outbound credit_grant` (`SQLX_OFFLINE` unset).
+- `just rust-test -p ai_billing_cli`
+- `just rust-test -p ai_billing_core -p ai_billing_inbound -p ai_billing_outbound credit_grant`.

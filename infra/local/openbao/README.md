@@ -44,7 +44,7 @@ running instance:
 instance=macro  # Substitute the name for a named instance.
 pem="infra/local/generated/$instance/passwords-jwt.public.pem"
 rm -f -- "$pem"
-cargo x localstack-provision --instance "$instance"
+just x localstack-provision --instance "$instance"
 openssl pkey -pubin -in "$pem" -text -noout  # Check for prime256v1 (P-256).
 just passwords_provision --instance "$instance"
 ```

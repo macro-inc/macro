@@ -16,4 +16,4 @@ The domain: models, ports and services. No I/O. Family guide: [`foreign_entity`]
 
 ## Checks
 
-- `cargo test -p foreign_entity_core --all-features`
+- `just rust-test -p foreign_entity_core --all-features`

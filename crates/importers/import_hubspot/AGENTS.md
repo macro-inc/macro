@@ -10,7 +10,7 @@ real-shaped answers. Layers: [`core`](core/AGENTS.md), [`outbound`](outbound/AGE
 
 ## Checks
 
-- `cargo test -p import_hubspot_core -p import_hubspot_outbound`
+- `just rust-test -p import_hubspot_core -p import_hubspot_outbound`
 
 ## Gotchas
 

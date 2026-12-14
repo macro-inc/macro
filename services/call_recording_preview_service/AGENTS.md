@@ -7,7 +7,7 @@ wraps the subprocesses with a timeout and a frame-extraction fallback.
 
 ## Checks
 
-- `cargo test -p call_recording_preview_handler`
+- `just rust-test -p call_recording_preview_handler`
 - `just build` bundles static ffmpeg/ffprobe into the Lambda zip
   (`scripts/package-ffmpeg.sh`). They aren't a Cargo dependency, so `cargo build` alone
   makes no deployable zip.

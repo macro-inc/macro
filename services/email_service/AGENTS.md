@@ -7,7 +7,7 @@ attachments, CRM). Policy lives in `crates/email`; see the
 
 ## Checks
 
-- `cargo test -p email_service` (`label_write_sim` needs Redis at `REDIS_URI`);
+- `just rust-test -p email_service` (`label_write_sim` needs Redis at `REDIS_URI`);
   races: the ignored `randomized_shard_*` tests and their `SIM_*` knobs.
 - `just check` here; boundary rules also run the
   [ast-grep tests](../../docs/development/style-guide.md#email-backend-boundary-checks).

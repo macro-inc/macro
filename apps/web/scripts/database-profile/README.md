@@ -15,7 +15,7 @@ and backend spans can be retrieved from the local collector.
 
 After a machine restart, follow the existing-instance recovery steps in the local
 running guide. Restore missing LocalStack resources with
-`cargo x localstack-provision --instance <name>`, then start services
+`just x localstack-provision --instance <name>`, then start services
 that exited while their dependencies were unavailable. Check the collaboration
 gateway as well as Postgres and DSS: a stopped gateway can add seconds of DNS or
 connection retries to otherwise fast database writes.

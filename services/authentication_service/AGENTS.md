@@ -9,8 +9,8 @@ FusionAuth `user.create` webhook, not the precheck routes. Docs:
 
 ## Checks
 
-- `cargo test -p authentication_service`; `--lib config::test` needs a live
-  `DATABASE_URL`. Validate Doppler with the `authentication_service_doppler_config` bin.
+- `just rust-test -p authentication_service`; `--lib config::test` needs a live
+  `DATABASE_URL`. Check Doppler with the `authentication_service_doppler_config` bin.
 
 ## Gotchas
 

@@ -10,4 +10,4 @@ Defines the file metadata shared across static file service callers.
 
 ## Checks
 
-- `cargo test -p sfs_types`
+- `just rust-test -p sfs_types`

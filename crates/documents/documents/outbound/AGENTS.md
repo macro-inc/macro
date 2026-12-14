@@ -33,7 +33,7 @@ Document PostgreSQL, storage, editing-worker, sync and lexical adapters. Family 
 
 ## Checks
 
-- `cargo test -p documents_outbound --all-features` with `SQLX_OFFLINE`
+- `just rust-test -p documents_outbound --all-features` with `SQLX_OFFLINE`
   unset and separately owned migrated MacroDB and Redis resources.
 - Fixtures remain in the family root; keep relative fixture and
   embedded snapshot paths valid when moving source.

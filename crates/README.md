@@ -5,7 +5,7 @@
 Reusable backend libraries, domain crates and adapters, grouped one level deep
 by feature. A group's `AGENTS.md` lists its crates. Layering rules between
 groups live in [`.config/layers.toml`](../.config/layers.toml) and are checked
-by `cargo x deps`; see [Rust development](../docs/development/rust.md#crate-layers).
+by `just hakari`; see [Rust development](../docs/development/rust.md#crate-layers).
 
 ## Groups
 
@@ -59,7 +59,7 @@ Run both with `just checks`.
 
 - New crate: put it in the group for its feature (dir = package = lib name,
   snake_case), with an `AGENTS.md` from `.agents/templates/AGENTS.md` and a
-  `CLAUDE.md` symlink. Add it to the root `members` and run `cargo x deps`.
+  `CLAUDE.md` symlink. Add it to the root `members` and run `just hakari`.
 - Move a crate between groups: `git mv`, fix the root `members` and
   `[workspace.dependencies]` path, then `git grep -n crates/<old>` and run
-  `cargo x deps`.
+  `just hakari`.

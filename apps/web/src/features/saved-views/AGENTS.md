@@ -40,7 +40,7 @@ defaults, and filter semantics. Don't migrate CRM's legacy views here.
 
 From `apps/web`:
 
-- `bun run test src/features/saved-views src/features/tasks-view`
+- `just test src/features/saved-views src/features/tasks-view`
 - `bun run gen-graphql` after schema or document changes
 
 Docs: `docs/design/saved-views.md`.

@@ -498,9 +498,9 @@ validation protects the predicate/collation; a pre-release local schema-12 shape
 without it is incompatible, since it already records version 12 and no step
 runs. No contacts store was introduced.
 
-`cargo test -p cache-turso --test search` checks matching/ranking parity, including
+`just rust-test -p cache-turso --test search` checks matching/ranking parity, including
 Unicode, escapes, NUL, and late high-ranking matches. Run the ignored 100k-row
-measurement with `cargo test -p cache-turso --test search -- --ignored --nocapture`.
+measurement with `just rust-test -p cache-turso --test search -- --ignored --nocapture`.
 The `web` test target exercises the same parity contract over real browser OPFS;
 its ignored `search_100k_rows_over_opfs` measurement runs with
 `-- --include-ignored --nocapture` under the browser runner.
@@ -706,8 +706,8 @@ shadow-suppression semantics.
 Run from the repository root:
 
 ```sh
-cargo test -p cache-core -p cache-turso -p turso-opfs
-cargo check --target wasm32-unknown-unknown -p cache-turso -p turso-opfs -p cache-wasm --all-targets
+just rust-test -p cache-core -p cache-turso -p turso-opfs
+just rust-check --target wasm32-unknown-unknown -p cache-turso -p turso-opfs -p cache-wasm --all-targets
 wasm-pack test --headless --chrome crates/local_cache/cache_turso
 wasm-pack test --headless --chrome crates/local_cache/turso_opfs
 ```
@@ -751,11 +751,11 @@ test -x "$chromedriver" || {
 
 CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER="$runner" \
 CHROMEDRIVER="$chromedriver" \
-WASM_BINDGEN_TEST_ONLY_WEB=1 cargo test --target wasm32-unknown-unknown -p cache-turso
+WASM_BINDGEN_TEST_ONLY_WEB=1 just rust-test --target wasm32-unknown-unknown -p cache-turso
 
 CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER="$runner" \
 CHROMEDRIVER="$chromedriver" \
-WASM_BINDGEN_TEST_ONLY_WEB=1 cargo test --target wasm32-unknown-unknown -p turso-opfs --lib
+WASM_BINDGEN_TEST_ONLY_WEB=1 just rust-test --target wasm32-unknown-unknown -p turso-opfs --lib
 ```
 
 ## Slow SQL telemetry

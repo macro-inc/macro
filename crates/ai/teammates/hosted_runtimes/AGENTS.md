@@ -9,7 +9,7 @@ channels, rollouts and runtime updates. Layers: core/inbound/outbound/cli.
 
 ## Checks
 
-- `cargo test -p 'hosted_runtimes_*'`; `--ignored` needs `macro-box:latest` or
+- `just rust-test -p 'hosted_runtimes_*'`; `--ignored` needs `macro-box:latest` or
   `busybox:latest` loaded; `--example firecracker_fleet_smoke` needs a host agent.
 
 ## Gotchas

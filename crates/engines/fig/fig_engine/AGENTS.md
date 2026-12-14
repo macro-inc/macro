@@ -11,7 +11,7 @@ collab, the `fig_render` CLI); read it before editing. The web wiring lives in
   kiwi encoder in `src/testing.rs`. Never commit a real `.fig` file.
 - Fields the model doesn't decode must survive a save byte-for-byte.
 - After a model change, regenerate the committed fixtures:
-  `cargo test -p fig_engine --lib write_showcase_fixture -- --ignored` and
+  `just rust-test -p fig_engine --lib write_showcase_fixture -- --ignored` and
   `write_prototype_fixture -- --ignored`; a test fails when they're stale.
 
 ## Checks

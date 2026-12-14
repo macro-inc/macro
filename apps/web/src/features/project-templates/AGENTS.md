@@ -45,6 +45,6 @@ starter-task blueprints. Projects are initiatives, never Drive folders.
 
 From `apps/web`:
 
-- `bun run test src/features/projects src/features/task-composer src/features/task-templates src/features/block-md/util/taskComposerStorage.test.ts`
-- `CACHE_QUERY_REVIEW=1 bun run test src/lib/graphql-cache/solid/create-live-query.test.ts src/features/projects/queries/create-project.test.ts`
+- `just test src/features/projects src/features/task-composer src/features/task-templates src/features/block-md/util/taskComposerStorage.test.ts`
+- `CACHE_QUERY_REVIEW=1 just test src/lib/graphql-cache/solid/create-live-query.test.ts src/features/projects/queries/create-project.test.ts`
   (cache call-site cost)

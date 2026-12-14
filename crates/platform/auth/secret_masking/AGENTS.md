@@ -37,5 +37,5 @@ structure must survive (JSON parsed again).
 
 ## Checks
 
-- `cargo test -p secret_masking` and `bun test behavior/redaction` in
+- `just rust-test -p secret_masking` and `bun test behavior/redaction` in
   `packages/teammate` (the same `fixtures.json` corpus).

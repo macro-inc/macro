@@ -40,9 +40,9 @@ third-party system, following the hexagonal architecture pattern. Layers: `core`
 
 ## Checks
 
-- `cargo test -p foreign_entity_core --all-features` for lookup policy.
-- `cargo test -p foreign_entity_inbound --all-features` for HTTP contracts.
-- `cargo test -p foreign_entity_outbound --all-features` with `SQLX_OFFLINE`
+- `just rust-test -p foreign_entity_core --all-features` for lookup policy.
+- `just rust-test -p foreign_entity_inbound --all-features` for HTTP contracts.
+- `just rust-test -p foreign_entity_outbound --all-features` with `SQLX_OFFLINE`
   unset against a verified, dedicated MacroDB instance.
 
 ## Related

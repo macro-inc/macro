@@ -19,8 +19,8 @@ Local-only interactive CLI sandbox for exercising notification ingress, mobile p
 
 ## Checks
 
-- `SQLX_OFFLINE=true cargo test --locked -p notification_sandbox` (100% offline unit + subprocess tests).
-- `SQLX_OFFLINE=true cargo clippy --locked -p notification_sandbox --all-targets -- -D warnings -Dclippy::disallowed_methods`.
+- `just rust-test --locked -p notification_sandbox` (100% offline unit + subprocess tests).
+- `just clippy --locked -p notification_sandbox --all-targets -- -D warnings -Dclippy::disallowed_methods`.
 
 ## Related
 

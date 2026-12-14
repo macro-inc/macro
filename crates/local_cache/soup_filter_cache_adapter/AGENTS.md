@@ -7,7 +7,7 @@ See [client crates](../../clients/AGENTS.md).
 
 ## Checks
 
-- Schema change cost: `CACHE_SCHEMA_DB=<bench database> cargo test --release -p
+- Schema change cost: `CACHE_SCHEMA_DB=<bench database> just rust-test --release -p
   soup-filter-cache-adapter --lib schema_change_cost_on_a_retained_cache --
   --ignored --nocapture`.
 

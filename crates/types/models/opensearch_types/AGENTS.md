@@ -10,4 +10,4 @@ Defines OpenSearch index names and query models shared by search adapters. Keep 
 
 ## Checks
 
-- `cargo test -p opensearch_types`
+- `just rust-test -p opensearch_types`

@@ -5,7 +5,7 @@
 File-format engines: PowerPoint, Word, Figma, Photoshop and Illustrator readers, renderers and writers. Each compiles to wasm for the web app's editors and viewers and links natively for conversions and tests, so they depend only on the `types` layer and each other.
 
 Layer: `engines` in [`.config/layers.toml`](../../.config/layers.toml), which
-lists what this group may depend on. `cargo x deps` reports edges that break it.
+lists what this group may depend on. `just hakari` reports edges that break it.
 
 ## Crates
 
@@ -27,5 +27,5 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 
 - Add a crate here: create `crates/engines/<name>` with its own `AGENTS.md`
   (from `.agents/templates/AGENTS.md`), add it to the root `members` and run
-  `cargo x deps`, which adds its `[workspace.dependencies]` entry once
+  `just hakari`, which adds its `[workspace.dependencies]` entry once
   something depends on it. Add it to the table above.

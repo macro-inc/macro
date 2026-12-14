@@ -8,7 +8,7 @@ routing and the memory privacy judge. Layers: [`core`](core/AGENTS.md), [`outbou
 
 ## Checks
 
-- `cargo test -p jev_classifier_core -p jev_classifier_outbound --all-features` (`SQLX_OFFLINE` unset).
+- `just rust-test -p jev_classifier_core -p jev_classifier_outbound --all-features`.
 
 ## Gotchas
 

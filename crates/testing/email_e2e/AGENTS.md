@@ -13,7 +13,7 @@ Each scenario owns its Postgres/Redis databases and SQS queues.
 - A new route, resolver, message type or provider method gets, in the same
   change, a scenario that reaches it or a reasoned `coverage/waivers.toml`
   entry; regenerate `coverage/entrypoints.tsv` with
-  `cargo x email-coverage list`. Add a `coverage/proofs.tsv` row only after
+  `just x email-coverage list`. Add a `coverage/proofs.tsv` row only after
   watching the scenario fail with the break in and pass with it out.
 - Not in PR CI, and the default nextest profile skips this package.
 - Search and Focus scenarios each share one consumer group: keep them in

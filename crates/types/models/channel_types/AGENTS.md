@@ -17,7 +17,7 @@ the channels and messages adapters decode them directly.
 
 ## Checks
 
-- `cargo test -p channel_types --all-features`
+- `just rust-test -p channel_types --all-features`
 
 ## Gotchas
 

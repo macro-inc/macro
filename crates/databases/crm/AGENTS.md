@@ -4,7 +4,7 @@ CRM records and pipelines. Use the narrowest `lookup`, `search` or `email_discov
 
 ## Checks
 
-- `cargo test -p 'crm_*' --all-features` (filter `member_access` for access edits).
+- `just rust-test -p 'crm_*' --all-features` (`member_access` for access edits).
 - Query changes: `just sqlx::prepare_db "$DATABASE_URL"` from repo root in Nix.
 
 ## Gotchas

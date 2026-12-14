@@ -18,7 +18,7 @@ Document storage mounts the HTTP adapter and runs the durable dispatcher. Layers
 
 ## Checks
 
-- `cargo test -p access_requests_core -p access_requests_inbound -p access_requests_outbound` with `SQLX_OFFLINE` unset and a live test
+- `just rust-test -p access_requests_core -p access_requests_inbound -p access_requests_outbound` and a live test
   database; regenerate root SQLx metadata after changing queries.
 
 ## Gotchas

@@ -577,11 +577,11 @@ Set production bounds only after measuring realistic queue depth and fact counts
 Run focused verification from the repository root with `SQLX_OFFLINE` unset for tests:
 
 ```bash
-cargo fmt --check
-cargo test -p predicate-index
-cargo test -p cache-core
-cargo test -p cache-turso
-cargo test -p cache-wasm
+just format --check
+just rust-test -p predicate-index
+just rust-test -p cache-core
+just rust-test -p cache-turso
+just rust-test -p cache-wasm
 just build-cache-wasm
 ```
 

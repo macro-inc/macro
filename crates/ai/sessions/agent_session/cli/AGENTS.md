@@ -22,4 +22,4 @@ Keep domain behavior in the core crate and I/O in the adapter crates.
 
 ## Checks
 
-- `cargo check -p agent_session_cli --all-targets`
+- `just rust-check -p agent_session_cli --all-targets`

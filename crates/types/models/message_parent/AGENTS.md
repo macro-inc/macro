@@ -19,7 +19,7 @@ depend on the `messages` domain.
 
 ## Checks
 
-- `cargo test -p message_parent`
+- `just rust-test -p message_parent`
 
 ## Gotchas
 

@@ -47,4 +47,4 @@ socket. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outb
 
 ## Checks
 
-- `cargo test -p agent_egress_core -p agent_egress_inbound -p agent_egress_outbound` (`SQLX_OFFLINE` unset).
+- `just rust-test -p agent_egress_core -p agent_egress_inbound -p agent_egress_outbound`.

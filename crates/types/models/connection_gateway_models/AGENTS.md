@@ -10,4 +10,4 @@ Defines the wire models shared by the connection gateway and its client, includi
 
 ## Checks
 
-- `cargo test -p connection_gateway_models`
+- `just rust-test -p connection_gateway_models`

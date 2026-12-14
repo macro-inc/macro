@@ -44,7 +44,7 @@ projections, and routed conversation detail.
 
 From `apps/web`:
 
-- `bun run test src/features/channels-view src/lib/queries/channel src/lib/queries/soup/graphql/items.test.ts`
+- `just test src/features/channels-view src/lib/queries/channel src/lib/queries/soup/graphql/items.test.ts`
 
 Docs: `docs/agent-guide/channels.md`,
 [channels e2e guide](../../../tests/channels-e2e/AGENTS.md).

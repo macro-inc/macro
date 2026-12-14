@@ -9,7 +9,7 @@ entity is `soup_filter_projection`. See [README.md](README.md). Layers: [`core`]
 
 ## Checks
 
-- `cargo test -p soup_realtime_core -p soup_realtime_inbound -p soup_realtime_outbound` (`SQLX_OFFLINE` unset); new source events get a
+- `just rust-test -p soup_realtime_core -p soup_realtime_inbound -p soup_realtime_outbound`; new source events get a
   test in `inbound/src/kafka_consumer/test/`.
 
 ## Gotchas

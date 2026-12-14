@@ -35,5 +35,5 @@ Keep domain behavior in the core crate and I/O in the adapter crates.
 
 ## Checks
 
-- `cargo check -p databases_cli --all-targets`
-- `cargo test -p databases_cli` (unit and subprocess tests use local fixtures).
+- `just rust-check -p databases_cli --all-targets`
+- `just rust-test -p databases_cli` (unit and subprocess tests use local fixtures).

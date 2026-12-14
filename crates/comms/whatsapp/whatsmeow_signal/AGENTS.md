@@ -20,7 +20,7 @@ whatsmeow port's `signal::{CurveSignatures, SignalProtocol}` traits
 
 ## Checks
 
-- `cargo test -p whatsmeow_signal` replays `testdata/interop_transcript.json`.
+- `just rust-test -p whatsmeow_signal` replays `testdata/interop_transcript.json`.
 - After touching `src/protocol/`, also run the live Go test
   (`testdata/generator/README.md`).
 

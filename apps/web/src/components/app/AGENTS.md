@@ -35,8 +35,8 @@ old height when the row narrows, and the row then clips its rewrapped content.
 
 ## Checks
 
-From `apps/web`, run `bun run test src/components/app src/components/drag-drop`
-and `bun run type-check`. In the running app, rotate a phone viewport with
+From `apps/web`, run `just test src/components/app src/components/drag-drop`
+and `just type-check`. In the running app, rotate a phone viewport with
 swipe rows open to verify text reflows without clipping.
 
 ## Guides

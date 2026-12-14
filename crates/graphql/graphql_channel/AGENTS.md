@@ -10,4 +10,4 @@ Maps channel activity and viewer channel reads into the GraphQL schema.
 
 ## Checks
 
-- `cargo test -p graphql_channel`
+- `just rust-test -p graphql_channel`

@@ -51,14 +51,14 @@ All suites are ordinary package tests and run through their existing test
 discovery. From the repository root, run the core suite with `SQLX_OFFLINE` unset:
 
 ```sh
-nix develop --command env -u SQLX_OFFLINE cargo test -p cache-core
-nix develop --command env -u SQLX_OFFLINE cargo test -p cache-turso
+nix develop --command just rust-test -p cache-core
+nix develop --command just rust-test -p cache-turso
 ```
 
 From `apps/web`:
 
 ```sh
-nix develop --command bunx vitest run src/lib/graphql-cache src/lib/urql-solid src/lib/queries/properties \
+nix develop --command just test src/lib/graphql-cache src/lib/urql-solid src/lib/queries/properties \
   src/lib/queries/soup/graphql/create-predicate-query.test.ts src/lib/queries/soup/create-keyed-projection.test.ts
 ```
 
@@ -69,9 +69,9 @@ up to 16 concurrent replies. Default seeds vary between runs. For a larger,
 reproducible run, use these commands in their respective directories:
 
 ```sh
-nix develop --command env -u SQLX_OFFLINE PROPTEST_CASES=2048 PROPTEST_RNG_SEED=20261004 cargo test -p cache-core --test model_fuzz
-nix develop --command env -u SQLX_OFFLINE PROPTEST_CASES=256 PROPTEST_RNG_SEED=20261004 cargo test -p cache-turso --test model_fuzz
-nix develop --command env CACHE_FUZZ_RUNS=2000 CACHE_FUZZ_SEED=20261004 bunx vitest run src/lib/graphql-cache/exchange/live-query.fuzz.test.ts src/lib/graphql-cache/exchange/live-query.test.ts src/lib/graphql-cache/exchange/document-query-reader.test.ts
+nix develop --command env -u SQLX_OFFLINE PROPTEST_CASES=2048 PROPTEST_RNG_SEED=20261004 just rust-test -p cache-core --test model_fuzz
+nix develop --command env -u SQLX_OFFLINE PROPTEST_CASES=256 PROPTEST_RNG_SEED=20261004 just rust-test -p cache-turso --test model_fuzz
+nix develop --command env CACHE_FUZZ_RUNS=2000 CACHE_FUZZ_SEED=20261004 just test src/lib/graphql-cache/exchange/live-query.fuzz.test.ts src/lib/graphql-cache/exchange/live-query.test.ts src/lib/graphql-cache/exchange/document-query-reader.test.ts
 ```
 
 Proptest shrinks failures and persists regression seeds next to the integration

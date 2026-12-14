@@ -8,7 +8,7 @@ method. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outb
 
 ## Checks
 
-- `cargo test -p channels_core -p channels_inbound -p channels_outbound --all-features` (`SQLX_OFFLINE` unset); repository
+- `just rust-test -p channels_core -p channels_inbound -p channels_outbound --all-features`; repository
   tests are feature-gated and skipped without it.
 
 ## Gotchas

@@ -264,6 +264,19 @@ other_adapter = { package = "other_inbound", version = "1" }
         self.assertFlags(problems, "feature unused is never enabled")
         self.assertFlags(problems, "feature empty switches no optional behaviour")
 
+    def test_just_recipe_feature_request_enables_a_real_feature(self) -> None:
+        package(self.root, "crates/things/widget/core", "widget_core",
+                '[features]\nschema = []\nunused = []\n',
+                '#[cfg(feature = "schema")]\npub const SCHEMA: bool = true;\n'
+                '#[cfg(feature = "unused")]\npub const UNUSED: bool = true;\n')
+        write(self.root, "crates/things/widget/AGENTS.md",
+              'Run `just rust-test -p widget_core --features schema`.\n')
+        subprocess.run(["git", "add", "crates/things/widget/AGENTS.md"],
+                       cwd=self.root, check=True)
+        problems = self.hex()
+        self.assertFalse(any("feature schema" in issue for issue in problems), problems)
+        self.assertFlags(problems, "feature unused is never enabled")
+
     def test_package_local_recipe_enables_a_forwarded_feature(self) -> None:
         package(self.root, "crates/things/widget/core", "widget_core",
                 '[features]\nschema = []\n',

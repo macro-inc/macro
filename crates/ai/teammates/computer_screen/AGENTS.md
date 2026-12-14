@@ -9,7 +9,7 @@ person drives. The WebSocket, guest tunnel, RFB gate and adapters live in
 
 ## Checks
 
-- `cargo test -p computer_screen_core -p computer_screen_outbound` against a migrated database, with
+- `just rust-test -p computer_screen_core -p computer_screen_outbound` against a migrated database, with
   `DATABASE_URL` set inside `nix develop -c env ...` (the devshell resets it to
   the shared local Postgres).
 

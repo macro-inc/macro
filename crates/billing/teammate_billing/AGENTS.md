@@ -36,7 +36,7 @@ the routes and gateway hook are in `services/agent_harness_service`. Layers: `co
 
 ## Checks
 
-- `cargo test -p teammate_billing_core -p teammate_billing_outbound --all-features` (`SQLX_OFFLINE` unset).
+- `just rust-test -p teammate_billing_core -p teammate_billing_outbound --all-features`.
 
 ## Gotchas
 

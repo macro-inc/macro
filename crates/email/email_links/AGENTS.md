@@ -9,7 +9,7 @@ take the caller's connection: `upsert_link`, `upsert_gmail_history` and
 
 ## Checks
 
-- `cargo test -p email_links_outbound` (`SQLX_OFFLINE` unset, migrated
+- `just rust-test -p email_links_outbound` (migrated
   MacroDB).
 
 ## Gotchas

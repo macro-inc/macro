@@ -32,5 +32,5 @@ cargo run -p teammate_dm_backfill --bin backfill_teammate_dms -- --env prod --ex
 
 ## Checks
 
-- `cargo test -p teammate_dm_backfill` exercises targeting, approval, and
+- `just rust-test -p teammate_dm_backfill` exercises targeting, approval, and
   output without AWS or database calls.

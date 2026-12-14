@@ -9,6 +9,6 @@ stacks and the `LOCAL_E2E_*` URLs the tests read.
 
 - `just local-e2e-rust`: the full suite against a fresh isolated stack.
 - Every test is `#[ignore]`d so workspace runs skip it. Against a running
-  stack: `nix develop --command cargo test -p local_e2e
+  stack: `nix develop --command just rust-test -p local_e2e
   --test <name> -- --ignored --nocapture`; add `--no-run` instead to only
   compile it.

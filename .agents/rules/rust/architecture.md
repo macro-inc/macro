@@ -45,7 +45,7 @@ alwaysApply: false
   use `integrations_outbound`, and nothing re-exports it; only
   `agent_harness_service` and `document_storage_service` (the composition
   roots) have a normal dependency on `integration_catalog`. Enforced by
-  `cargo x deps` (layers `integration_plumbing`, `integration_sources`,
+  `just hakari` (layers `integration_plumbing`, `integration_sources`,
   `integration_catalog`, `integration_composition_roots`) and ast-grep
   `rust-integration-sources-in-catalog-only`,
   `rust-connectors-composed-in-catalog-only`,

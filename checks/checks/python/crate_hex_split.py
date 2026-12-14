@@ -545,8 +545,11 @@ def required_features(manifest: dict) -> set[str]:
     }
 
 
+# Raw Cargo commands, and the root `just` recipes that pass their arguments
+# to one (tooling/just/rust.just).
 CARGO_COMMAND = re.compile(
-    r"\bcargo\s+(?:\+\S+\s+)?(?:build|check|clippy|doc|nextest\s+run|run|test)"
+    r"\b(?:cargo\s+(?:\+\S+\s+)?(?:build|check|clippy|doc|nextest\s+run|run|test)"
+    r"|just\s+(?:build|rust-check|clippy|rust-test|rust-nextest))"
     r"\s+([^\n`;&|<>]+)"
 )
 

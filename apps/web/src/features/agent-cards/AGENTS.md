@@ -35,4 +35,4 @@ from `<m-document-card>`; see `docs/agent-guide/channels.md`). Gallery:
 
 From `apps/web`:
 
-- `bun run test src/features/agent-cards`
+- `just test src/features/agent-cards`

@@ -1,6 +1,6 @@
 # xtask_email_coverage
 
-`cargo x email-coverage`: `list` reads every backend email entry point from
+`just x email-coverage`: `list` reads every backend email entry point from
 source into `crates/testing/email_e2e/coverage/entrypoints.tsv` (where each kind is
 looked for: `coverage/sources.toml`); `report` joins the scenarios'
 `evidence.json` and nextest's `junit.xml` with the ledger, whose files
@@ -8,7 +8,7 @@ looked for: `coverage/sources.toml`); `report` joins the scenarios'
 
 ## Checks
 
-- `cargo x email-coverage list --check` passes when the checked-in list is
+- `just x email-coverage list --check` passes when the checked-in list is
   current. After changing an email route, resolver, message type or tool: run
   `list`, commit the file, and map the entry point in `coverage/functions.toml`.
 - `just email-e2e-coverage` after a local `just email-e2e`; `--enforce` shows

@@ -21,7 +21,7 @@ and the Gmail label writes Macro has staged but Gmail has not confirmed
 
 ## Checks
 
-- `cargo test -p email_labels_core -p email_labels_outbound` (`SQLX_OFFLINE`
+- `just rust-test -p email_labels_core -p email_labels_outbound` (`SQLX_OFFLINE`
   unset; outbound needs a migrated MacroDB at `DATABASE_URL`).
 
 ## Gotchas

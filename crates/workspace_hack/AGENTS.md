@@ -10,4 +10,4 @@ Hakari generates this package to unify dependency features across workspace buil
 
 ## Checks
 
-- `cargo test -p workspace-hack`
+- `just rust-test -p workspace-hack`

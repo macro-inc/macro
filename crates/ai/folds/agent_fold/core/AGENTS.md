@@ -33,5 +33,5 @@ The pure protocol-log vocabulary and fold. Models, ports and folding policy have
 
 ## Checks
 
-- `cargo test -p agent_fold_core --lib`.
-- `cargo check -p agent_fold_core --target wasm32-unknown-unknown --no-default-features`.
+- `just rust-test -p agent_fold_core --lib`.
+- `just rust-check -p agent_fold_core --target wasm32-unknown-unknown --no-default-features`.

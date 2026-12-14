@@ -13,7 +13,7 @@ stores, a `uuid_id!` newtype (CS-10).
 
 ## Checks
 
-- `cargo test -p email_thread_id --all-features`
+- `just rust-test -p email_thread_id --all-features`
 
 ## Gotchas
 

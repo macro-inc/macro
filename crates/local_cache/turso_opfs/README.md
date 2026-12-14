@@ -60,11 +60,11 @@ termination proof.
 Run from the repository root:
 
 ```bash
-cargo fmt -p turso-opfs -- --check
-cargo test -p turso-opfs
-cargo clippy -p turso-opfs --all-targets -- -D warnings
-cargo check --target wasm32-unknown-unknown -p turso-opfs --all-targets
-cargo clippy --target wasm32-unknown-unknown -p turso-opfs --all-targets -- -D warnings
+just format -p turso-opfs -- --check
+just rust-test -p turso-opfs
+just clippy -p turso-opfs --all-targets -- -D warnings
+just rust-check --target wasm32-unknown-unknown -p turso-opfs --all-targets
+just clippy --target wasm32-unknown-unknown -p turso-opfs --all-targets -- -D warnings
 
 # Each command compiles and runs the same #[wasm_bindgen_test] in a real
 # DedicatedWorker with that browser's OPFS and Web Locks implementations.
@@ -79,11 +79,11 @@ interpreter. Use the wasm-bindgen test runner with Nix-provided drivers instead:
 CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER=wasm-bindgen-test-runner \
 CHROMEDRIVER=/path/to/nix/chromedriver \
 WASM_BINDGEN_TEST_ONLY_WEB=1 \
-cargo test --target wasm32-unknown-unknown -p turso-opfs --lib -- --nocapture
+just rust-test --target wasm32-unknown-unknown -p turso-opfs --lib -- --nocapture
 
 PATH=/path/to/nix/firefox:$PATH \
 CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER=wasm-bindgen-test-runner \
 GECKODRIVER=/path/to/nix/geckodriver \
 WASM_BINDGEN_TEST_ONLY_WEB=1 \
-cargo test --target wasm32-unknown-unknown -p turso-opfs --lib -- --nocapture
+just rust-test --target wasm32-unknown-unknown -p turso-opfs --lib -- --nocapture
 ```

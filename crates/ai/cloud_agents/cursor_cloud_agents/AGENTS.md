@@ -31,5 +31,5 @@ is the map. The per-user Cursor API key lives in `crates/ai/cloud_agents/cursor_
 
 ## Checks
 
-- `cargo test -p cursor_cloud_agents_core -p cursor_cloud_agents_inbound -p cursor_cloud_agents_outbound -p cursor_cloud_agents_cli` (`SQLX_OFFLINE` unset; default features
+- `just rust-test -p cursor_cloud_agents_core -p cursor_cloud_agents_inbound -p cursor_cloud_agents_outbound -p cursor_cloud_agents_cli` (default features
   include `postgres`); `--no-default-features` covers the in-memory path.

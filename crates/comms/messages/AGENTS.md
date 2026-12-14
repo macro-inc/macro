@@ -9,7 +9,7 @@ delivery adapters. Most modules are feature-gated (`ai_tools`, `annotations`,
 
 ## Checks
 
-- `cargo test -p messages_core -p messages_inbound -p messages_outbound --all-features` (`SQLX_OFFLINE` unset).
+- `just rust-test -p messages_core -p messages_inbound -p messages_outbound --all-features`.
   SQL fixtures live in `fixtures/`.
 
 ## Gotchas

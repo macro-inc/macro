@@ -10,4 +10,4 @@ Defines recognized document subtypes and how they are represented at service bou
 
 ## Checks
 
-- `cargo test -p document_sub_type`
+- `just rust-test -p document_sub_type`

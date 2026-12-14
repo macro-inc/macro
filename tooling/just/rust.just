@@ -2,38 +2,80 @@ import './database.just'
 
 mod sqlx './sqlx.just'
 
-rust-check:
+# With arguments, checks only what they select (`cargo check` arguments).
+# Type-check the workspace as CI does, or one package: `just rust-check -p <package>`.
+rust-check *ARGS:
+    #!/usr/bin/env bash
+    set -euo pipefail
     # Keep dependency fingerprints compatible with the sync and Clippy passes.
-    RUSTFLAGS="-Dwarnings -Dclippy::disallowed_methods" RUSTDOCFLAGS=-Dwarnings CARGO_TERM_COLOR=always SQLX_OFFLINE=true mj --name rust-check-workspace -- cargo check --workspace --all-features --exclude sync_service
-    RUSTFLAGS="-Dwarnings -Dclippy::disallowed_methods" RUSTDOCFLAGS=-Dwarnings CARGO_TERM_COLOR=always SQLX_OFFLINE=true mj --name rust-check-sync-service -- cargo check -p sync_service
+    export RUSTFLAGS="-Dwarnings -Dclippy::disallowed_methods" RUSTDOCFLAGS=-Dwarnings CARGO_TERM_COLOR=always
+    if [ $# -gt 0 ]; then
+        # RUSTFLAGS replaces .cargo/config.toml's wasm32 rustflags; keep them.
+        if [[ " $* " == *wasm32-unknown-unknown* ]]; then RUSTFLAGS+=' --cfg getrandom_backend="wasm_js"'; fi
+        SQLX_OFFLINE="${SQLX_OFFLINE:-true}" exec mj --name rust-check-package -- cargo check "$@"
+    fi
+    export SQLX_OFFLINE=true
+    mj --name rust-check-workspace -- cargo check --workspace --all-features --exclude sync_service
+    mj --name rust-check-sync-service -- cargo check -p sync_service
 
-clippy:
-    RUSTFLAGS="-Dwarnings -Dclippy::disallowed_methods" RUSTDOCFLAGS=-Dwarnings CARGO_TERM_COLOR=always SQLX_OFFLINE=true mj --name clippy-workspace -- cargo clippy --workspace --all-features --exclude sync_service
-    RUSTFLAGS="-Dwarnings -Dclippy::disallowed_methods" RUSTDOCFLAGS=-Dwarnings CARGO_TERM_COLOR=always SQLX_OFFLINE=true mj --name clippy-sync-service -- cargo clippy -p sync_service -- -A clippy::unnecessary_map_or -A clippy::collapsible_if
-    RUSTFLAGS="-Dwarnings -Dclippy::disallowed_methods" RUSTDOCFLAGS=-Dwarnings CARGO_TERM_COLOR=always SQLX_OFFLINE=true mj --name clippy-soup-no-default-features -- cargo clippy -p soup_core --no-default-features
+# With arguments, lints only what they select (`cargo clippy` arguments).
+# Clippy the workspace as CI does, or one package: `just clippy -p <package> --all-targets`.
+clippy *ARGS:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export RUSTFLAGS="-Dwarnings -Dclippy::disallowed_methods" RUSTDOCFLAGS=-Dwarnings CARGO_TERM_COLOR=always
+    if [ $# -gt 0 ]; then
+        # RUSTFLAGS replaces .cargo/config.toml's wasm32 rustflags; keep them.
+        if [[ " $* " == *wasm32-unknown-unknown* ]]; then RUSTFLAGS+=' --cfg getrandom_backend="wasm_js"'; fi
+        SQLX_OFFLINE="${SQLX_OFFLINE:-true}" exec mj --name clippy-package -- cargo clippy "$@"
+    fi
+    export SQLX_OFFLINE=true
+    mj --name clippy-workspace -- cargo clippy --workspace --all-features --exclude sync_service
+    mj --name clippy-sync-service -- cargo clippy -p sync_service -- -A clippy::unnecessary_map_or -A clippy::collapsible_if
+    mj --name clippy-soup-no-default-features -- cargo clippy -p soup_core --no-default-features
+
+# Arguments go to `cargo test` unchanged: `-p` (repeatable), `--features`, a
+# test name filter, `-- <test binary args>`. There is no workspace-wide default.
+# Tests run against the live local database, so SQLX_OFFLINE is unset.
+# Test Rust packages: `just rust-test -p <package> [<filter>] [-- --ignored]`.
+rust-test +ARGS:
+    env -u SQLX_OFFLINE CARGO_TERM_COLOR=always mj --name rust-test -- cargo test "$@"
+
+# The same with cargo-nextest, CI's runner (profiles and per-test timeouts in
+# .config/nextest.toml); arguments go to `cargo nextest run`.
+# Test Rust packages with nextest: `just rust-nextest -p <package> [<filter>]`.
+rust-nextest +ARGS:
+    env -u SQLX_OFFLINE CARGO_TERM_COLOR=always mj --name rust-nextest -- cargo nextest run "$@"
 
 # This can be used in any crate that uses macrodb under the hood
 [no-cd]
 prepare_db:
     just sqlx::prepare_db {{ DATABASE_URL }}
 
-format:
-    SQLX_OFFLINE=true cargo fmt
+# Format Rust code; arguments go to `cargo fmt` (e.g. `just format --check`).
+format *ARGS:
+    SQLX_OFFLINE=true cargo fmt "$@"
 
 # Regenerate dependency-unification metadata after changing any Cargo.toml:
 # the workspace-hack crate (feature unification, see .config/hakari.toml) and
 # the per-artifact dep closure map consumed by the flake's deploy builds.
 # Runs the lock-pinned generator in tooling/xtask/, so local runs always match CI.
-# CI fails if either artifact is stale.
-hakari:
-    cargo run -p xtask -- deps
+# CI fails if either artifact is stale; `just hakari --check` checks without writing.
+hakari *ARGS:
+    cargo run -p xtask -- deps "$@"
+
+# Run a repository xtask command (the `cargo x` alias), e.g. `just x workflows`.
+x *ARGS:
+    cargo run -p xtask -- "$@"
 
 clean:
     cargo clean
     git restore target/lambda
 
-build:
-    SQLX_OFFLINE=true mj --name cargo-build -- cargo build
+# With no arguments builds the workspace's default members; uses the SQLx cache.
+# Build Rust: `just build -p <package> [--bin <name>]`.
+build *ARGS:
+    SQLX_OFFLINE="${SQLX_OFFLINE:-true}" mj --name cargo-build -- cargo build "$@"
 
 # The end-to-end email suite (crates/testing/email_e2e/AGENTS.md): the real
 # email_service, its workers and calendar_service against the provider emulators. Needs

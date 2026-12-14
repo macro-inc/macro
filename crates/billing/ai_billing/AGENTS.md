@@ -8,7 +8,7 @@ is the only place Stripe is called. Layers: [`core`](core/AGENTS.md), [`inbound`
 
 ## Checks
 
-- `cargo test -p ai_billing_core -p ai_billing_inbound -p ai_billing_outbound` (`SQLX_OFFLINE` unset).
+- `just rust-test -p ai_billing_core -p ai_billing_inbound -p ai_billing_outbound`.
 
 ## Gotchas
 

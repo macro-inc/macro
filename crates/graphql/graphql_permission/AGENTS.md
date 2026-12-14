@@ -10,4 +10,4 @@ Exposes current-viewer permissions and the DataLoader-backed permission edge on 
 
 ## Checks
 
-- `cargo test -p graphql_permission`
+- `just rust-test -p graphql_permission`

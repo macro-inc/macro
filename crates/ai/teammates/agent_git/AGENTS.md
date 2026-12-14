@@ -7,7 +7,7 @@ migrations are only indexed here after each push, never run; operator CLI:
 
 ## Checks
 
-- `cargo test -p agent_git_core -p agent_git_inbound -p agent_git_outbound -p agent_git_integration_tests` (`SQLX_OFFLINE` unset; `git` on `PATH`; point
+- `just rust-test -p agent_git_core -p agent_git_inbound -p agent_git_outbound -p agent_git_integration_tests` (`git` on `PATH`; point
   `TMPDIR` at a roomy disk if `/tmp` is small).
 - `nix build .#checks.x86_64-linux.pruned-deploy-src-starter-agent`: keep the
   template in both Nix sources.

@@ -6,4 +6,4 @@ signature per send-as alias) and its contacts sync tokens (`email_sync_tokens`).
 
 ## Checks
 
-- `cargo test -p email_inbox_state_outbound`
+- `just rust-test -p email_inbox_state_outbound`

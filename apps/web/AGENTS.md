@@ -17,11 +17,11 @@ Run from `apps/web` unless noted (`bun` is the package manager and runner):
   only.
 - **Local backend:** `nix develop --command just run_local --instance <name>`
   from repo root ([running locally](../../docs/development/running-locally.md)).
-- **Checks & lint:** `bun run check` (catalogs, cache contracts, tsc, Biome),
+- **Checks & lint:** `just check` (catalogs, cache contracts, tsc, Biome),
   `bun run lint`, `bun run format`, `bun run knip`, `bun run check-entity-icons`.
   From repo root: `just check` (runs type-aware `oxlint` for FE-13
   `no-floating-promises` via `fireAndForget`, ast-grep, and `checks/`).
-- **Unit tests:** `bun run test [path]` (15 s project timeout; `vmForks` makes
+- **Unit tests:** `just test [path]` (15 s project timeout; `vmForks` makes
   `window`/`location` non-configurable — only incompatible tests go in
   `APP_DEFAULT_POOL` in `vitest.config.ts`). Delete `.cache/vitest-modules` on
   stale `Cannot find module` after renames; `await import(...)` heavy lazy

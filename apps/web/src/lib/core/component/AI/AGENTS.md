@@ -22,4 +22,4 @@ Keep the desktop calendar draft composer on menu-surface at Layer depth 3; retai
 
 ## Checks
 
-From `apps/web`: `bun run test src/lib/core/component/AI`.
+From `apps/web`: `just test src/lib/core/component/AI`.

@@ -9,7 +9,7 @@ decodes it independently, so change both together. Operations:
 
 ## Checks
 
-- `cargo test -p soup_sync_stream`; in `apps/web`,
+- `just rust-test -p soup_sync_stream`; in `apps/web`,
   `bunx vitest run src/lib/queries/soup/sync/lane-queries.test.ts`
   (`UPDATE_SYNC_LANE_QUERIES=1` refreshes its fixture after a lane document
   changes).

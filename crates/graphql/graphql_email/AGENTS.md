@@ -7,7 +7,7 @@ and draft and thread mutations. Sync, sending and storage are `crates/email`
 
 ## Checks
 
-- `cargo test -p graphql_email` (`SQLX_OFFLINE` unset).
+- `just rust-test -p graphql_email`.
 
 ## Gotchas
 

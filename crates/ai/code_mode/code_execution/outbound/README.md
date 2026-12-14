@@ -357,7 +357,7 @@ The pinned runtime is required for the opt-in real Deno suite. From the reposito
 root inside Nix, with `SQLX_OFFLINE` unset:
 
 ```sh
-cargo test -p code_execution_outbound -- --include-ignored
+just rust-test -p code_execution_outbound -- --include-ignored
 ```
 
 The suite runs through `DirectLauncher` and covers actual SDK HTTP
@@ -505,7 +505,7 @@ frame logs one `Deno child ended abnormally` warning with the same fields.
 
 ## Checks
 
-- `cargo test -p code_execution_outbound --lib -- --include-ignored` from the
+- `just rust-test -p code_execution_outbound --lib -- --include-ignored` from the
   repository root with Deno available; real-process tests exercise permissions
   and cleanup.
-- `cargo test -p code_execution_core` for admission and cancellation.
+- `just rust-test -p code_execution_core` for admission and cancellation.

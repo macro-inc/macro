@@ -22,7 +22,7 @@
 
 ## Checks
 
-- `cargo test -p soup_realtime_inbound`
+- `just rust-test -p soup_realtime_inbound`
 
 ## Gotchas
 

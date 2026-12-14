@@ -24,8 +24,8 @@ Routines from `src/compose_routines/*.md`. Docs: `docs/architecture/agent-skills
 
 ## Checks
 
-- After changing Compose Routines: `cargo test -p agent_code_mode_core -p agent_code_mode_inbound -p agent_code_mode_outbound`, and with the pinned
-  Deno on `PATH`: `cargo test -p agent_harness_service --lib -- --include-ignored
+- After changing Compose Routines: `just rust-test -p agent_code_mode_core -p agent_code_mode_inbound -p agent_code_mode_outbound`, and with the pinned
+  Deno on `PATH`: `just rust-test -p agent_harness_service --lib -- --include-ignored
   every_catalog_routine_and_example_step_type_checks`.
 
 ## Gotchas

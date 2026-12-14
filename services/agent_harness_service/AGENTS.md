@@ -42,7 +42,7 @@ tables here.
 
 ## Checks
 
-- `cargo test -p agent_harness_service` (`SQLX_OFFLINE` unset); add
+- `just rust-test -p agent_harness_service`; add
   `-- --include-ignored` with Deno 2.9.6 on `PATH` for real-runtime routines.
 - `just session-log <channel_id>` reads a session's protocol log.
 

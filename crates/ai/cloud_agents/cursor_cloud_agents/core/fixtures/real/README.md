@@ -47,7 +47,7 @@ have, and many it would not.
 ## Recording a new one
 
 ```bash
-cargo build -p cursor_cloud_agents_cli --bin cursor_cloud_agents
+just build -p cursor_cloud_agents_cli --bin cursor_cloud_agents
 CURSOR_API_KEY=... CURSOR_ACP_RECORD_DIR=recordings/<label> target/debug/cursor_cloud_agents
 ```
 
@@ -70,7 +70,7 @@ That script's two passes (LLM + the repository's secret shapes from
 Skim the result anyway — it reports counts, never values, so a clean report is
 not the same as a read file.
 
-Then `cargo test -p cursor_cloud_agents_inbound && cargo insta review` to accept the new
+Then `just rust-test -p cursor_cloud_agents_inbound && cargo insta review` to accept the new
 fixture's snapshots.
 
 ## The tool vocabulary, as observed

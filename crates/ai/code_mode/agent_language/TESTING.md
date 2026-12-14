@@ -2,7 +2,7 @@
 
 Fuzzing, mutation testing and coverage for the parser, the static rules and
 the analyzer. The unit, production, rule and property tests run with
-`cargo test -p agent_language`; the TypeScript-side judges are in
+`just rust-test -p agent_language`; the TypeScript-side judges are in
 [`harness/`](harness/README.md).
 
 ## Recipes
@@ -104,8 +104,8 @@ that is not a named, explained category; every run below has 0.
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Crate tests | `cargo test -p agent_language -p sdk_catalog` | all green (15 binaries); `sdk_catalog --no-default-features` green |
-| Lints | `cargo clippy -p agent_language -p sdk_catalog --all-targets --all-features -- -D warnings`, `just check` | clean |
+| Crate tests | `just rust-test -p agent_language -p sdk_catalog` | all green (15 binaries); `sdk_catalog --no-default-features` green |
+| Lints | `just clippy -p agent_language -p sdk_catalog --all-targets --all-features -- -D warnings`, `just check` | clean |
 | Curated + hand cases vs TypeScript judges | `just agent-language-differential` | 564 programs, 564 agree (0 soundness, 0 exactness, 0 tree); codes 236/236; Deno-transpiler trees 268/268 |
 | Upstream corpora (TypeScript v5.9.3 conformance + compiler, Test262; raw and wrapped in `main`) | `just agent-language-differential-full` | 141,678 inputs, 141,678 agree (0/0/0); 767 accepted, Deno-transpiler trees 761 exact + 6 explained (5 hygienic renames, 1 trailing binding elision by the older deno_ast in @deno/emit) |
 | Generated + mutated programs | `just agent-language-generated 5000` | 10,000 programs, 10,000 agree (0/0/0); 5,603 accepted; Deno-transpiler leg 3,018 exact + 2,585 explained SWC rewrites, 0 unexplained |

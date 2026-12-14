@@ -18,5 +18,5 @@ Pure tool metadata shared by domain tools and the toolset framework.
 
 ## Checks
 
-- `cargo test -p ai_tool_annotations`
-- `cargo test -p ai_toolset --test annotation_identity`
+- `just rust-test -p ai_tool_annotations`
+- `just rust-test -p ai_toolset --test annotation_identity`

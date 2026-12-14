@@ -34,7 +34,7 @@ Part of the Soup query feature (Home/Recent/Signal). Keeps cached Soup results l
 
 ## Checks
 
-- `cargo test -p soup_realtime_core`
+- `just rust-test -p soup_realtime_core`
 
 ## Gotchas
 

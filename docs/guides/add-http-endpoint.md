@@ -91,7 +91,7 @@ copy `channel_labels`:
 - `services/document_storage_service/src/api.rs`: `.nest("/<prefix>", ...)` inside
   `dss_router`.
 - If the service now depends on a crate it didn't before, add it to the service's
-  `Cargo.toml` and run `cargo x deps` (`just hakari`); commit
+  `Cargo.toml` and run `just hakari` (`just hakari`); commit
   `crates/workspace_hack` and `.github/workspace-dep-closures.json`.
 
 ## 4. OpenAPI registration (required)
@@ -202,7 +202,7 @@ uncovered endpoint.
 ## Verify locally
 
 ```sh
-cargo test -p <domain crate>                     # SQLX_OFFLINE unset
+just rust-test -p <domain crate>                     # SQLX_OFFLINE unset
 just rust-check && just clippy
 (cd apps/web && bun run gen-api <service> --check)
 (cd packages/sdk && just coverage)

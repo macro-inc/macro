@@ -12,7 +12,7 @@ checks. Used across email crates, `services/email_service` and `services/calenda
 
 ## Checks
 
-- `cargo test -p email_utils` (`tests/text_conversion_memory.rs` measures the memory peak
+- `just rust-test -p email_utils` (`tests/text_conversion_memory.rs` measures the memory peak
   of each parse and conversion limit).
 
 ## Gotchas

@@ -23,7 +23,7 @@ shares with them (`AgentApprovalDanger`, `AgentApprovalScreenshot`).
 
 ## Checks
 
-- `cargo test -p agent_approval_events --all-features`
+- `just rust-test -p agent_approval_events --all-features`
 
 ## Gotchas
 

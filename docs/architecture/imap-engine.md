@@ -934,7 +934,7 @@ session. `stack.imap_lab()` controls Dovecot through an independent Python IMAP
 client and reads Mailpit; it never uses the engine's index as its provider
 oracle. Each unique user has a separate real mailbox, and the existing
 `Provider` helpers stay specific to the Gmail and Outlook emulators. Run
-`cargo test -p email_e2e --test imap` with the lab running.
+`just rust-test -p email_e2e --test imap` with the lab running.
 
 ## Engine invariants
 
@@ -946,9 +946,9 @@ source.
 
 ### Checks and test fixtures
 - SMTP reconnect tests generate ephemeral TLS identities with OpenSSL from the dev shell/CI.
-- `cargo test -p 'imap_engine_*'` with SQLX_OFFLINE unset and a migrated local database.
-- `cargo check -p 'imap_engine_*'`.
-- Run `cargo test -p imap_engine_outbound real_tls_incremental_sync -- --ignored --nocapture`
+- `just rust-test -p 'imap_engine_*'` and a migrated local database.
+- `just rust-check -p 'imap_engine_*'`.
+- Run `just rust-test -p imap_engine_outbound real_tls_incremental_sync -- --ignored --nocapture`
   for scale evidence against the docker/imap-lab Dovecot server. Each test seeds a new
   unique 1,000/100,000/300,000-message mailbox with MULTIAPPEND, preserves it, and
   reports per-pass time, IMAP round trips and peak RSS for the initial, unchanged,

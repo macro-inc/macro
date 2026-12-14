@@ -9,7 +9,7 @@ Sessions and channel triggers live in `crates/ai/sessions/agent_session` and
 
 ## Checks
 
-- `cargo test -p bots_core -p bots_inbound -p bots_outbound --features realtime` (`SQLX_OFFLINE` unset).
+- `just rust-test -p bots_core -p bots_inbound -p bots_outbound --features realtime`.
 
 ## Gotchas
 

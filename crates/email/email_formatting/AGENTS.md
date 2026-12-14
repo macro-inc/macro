@@ -10,4 +10,4 @@ Renders email digest notifications using the templates in this package. See the 
 
 ## Checks
 
-- `cargo test -p email_formatting`
+- `just rust-test -p email_formatting`

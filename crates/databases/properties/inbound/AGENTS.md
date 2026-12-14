@@ -21,7 +21,7 @@ Part of the Databases and CRM features: the Properties HTTP API (feature `axum`:
 
 ## Checks
 
-- `cargo test -p properties_inbound` (uses `properties_core`'s dev-only `mock` feature).
+- `just rust-test -p properties_inbound` (uses `properties_core`'s dev-only `mock` feature).
 
 The PostgreSQL contact access and merged-id router tests live in
 `properties_service` (test target `properties_access`).

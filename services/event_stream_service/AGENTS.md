@@ -22,5 +22,5 @@ subscriptions. Logic lives in those crates; how streams work is
 
 ## Checks
 
-- `cargo build -p event_stream_service`; stream and ingestion tests live in
+- `just build -p event_stream_service`; stream and ingestion tests live in
   their crates (`crates/platform/events/event_stream/AGENTS.md`).

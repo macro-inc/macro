@@ -10,4 +10,4 @@ Represents message author identities for users, bots and call-scoped guests.
 
 ## Checks
 
-- `cargo test -p channel_sender`
+- `just rust-test -p channel_sender`

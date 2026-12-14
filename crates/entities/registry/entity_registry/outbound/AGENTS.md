@@ -13,5 +13,5 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 
 ## Checks
 
-- `cargo test -p entity_registry_outbound --all-features` with `SQLX_OFFLINE`
+- `just rust-test -p entity_registry_outbound --all-features` with `SQLX_OFFLINE`
   unset against a verified, dedicated MacroDB instance.

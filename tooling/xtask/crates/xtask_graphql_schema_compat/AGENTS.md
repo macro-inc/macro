@@ -1,6 +1,6 @@
 # xtask_graphql_schema_compat
 
-`cargo x graphql-schema-compat`: the CI guard (the `graphql-schema-compat` job in
+`just x graphql-schema-compat`: the CI guard (the `graphql-schema-compat` job in
 `xtask_workflows`' `code_check_cloud_storage.rs`) that stops a GraphQL schema change from
 breaking deployed clients (App Store bundles, cached tabs, desktop OTA bundles), which keep
 sending old documents for weeks. `src/main.rs` compares the working tree's
@@ -11,7 +11,7 @@ marker that allows a removal once its date passes. See step 8 of
 
 ## Checks
 
-- `cargo x graphql-schema-compat` (fetch `origin/main` first).
+- `just x graphql-schema-compat` (fetch `origin/main` first).
 
 ## Gotchas
 

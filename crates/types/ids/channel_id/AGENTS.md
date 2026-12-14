@@ -12,7 +12,7 @@ transparent `Uuid` newtype (CS-10).
 
 ## Checks
 
-- `cargo test -p channel_id --all-features`
+- `just rust-test -p channel_id --all-features`
 
 ## Gotchas
 

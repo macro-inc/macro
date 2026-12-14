@@ -433,7 +433,7 @@ with the installed list if the image lacks it. Inside `nix develop`,
 `DEVELOPER_DIR` points at Nix's macOS SDK, so the iOS toolchain split reads
 the `xcode-select` choice instead. To move to a newer Xcode,
 check Namespace's image feed for an image that ships it, then change the
-constant (and the runner, if needed) and run `cargo x workflows`.
+constant (and the runner, if needed) and run `just x workflows`.
 
 ## One-time repository setup
 

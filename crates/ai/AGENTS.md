@@ -12,7 +12,7 @@ harness registrations, bots). Direct crate: [`macrod`](macrod/AGENTS.md) (the
 harness daemon on a person's machine or computer).
 
 Layer: `domain` in [`.config/layers.toml`](../../.config/layers.toml), which
-lists what this group may depend on. `cargo x deps` reports edges that break it.
+lists what this group may depend on. `just hakari` reports edges that break it.
 
 Each subgroup's `AGENTS.md` lists its crates; the full table with one line per
 crate, and this group's notes (folds), are in [README.md](README.md).

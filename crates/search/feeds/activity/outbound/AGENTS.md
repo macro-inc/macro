@@ -19,4 +19,4 @@ out of activity SQL. Each source uses the bounded entity-history index scan.
 
 ## Checks
 
-- `cargo test -p activity_outbound --all-features` (SQLX_OFFLINE unset, isolated local database).
+- `just rust-test -p activity_outbound --all-features` (SQLX_OFFLINE unset, isolated local database).

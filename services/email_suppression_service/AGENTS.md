@@ -8,7 +8,7 @@ bulk insert: keep its input order and duplicates.
 
 ## Checks
 
-- `cargo nextest run -p email_suppression_handler --all-features -j 8`
+- `just rust-nextest -p email_suppression_handler --all-features -j 8`
 
 ## Gotchas
 

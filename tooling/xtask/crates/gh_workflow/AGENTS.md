@@ -9,9 +9,9 @@ We own it now: change it here instead of patching rendered YAML in
 
 ## Checks
 
-- `cargo test -p gh_workflow -p xtask_workflows`
-- `cargo x workflows --check`; a change meant to keep output identical must also
-  print `no semantic changes` from `cargo x workflows diff`.
+- `just rust-test -p gh_workflow -p xtask_workflows`
+- `just x workflows --check`; a change meant to keep output identical must also
+  print `no semantic changes` from `just x workflows diff`.
 
 ## Gotchas
 
@@ -24,4 +24,4 @@ We own it now: change it here instead of patching rendered YAML in
   builders render the same bytes. `src/references.rs` checks needs, outputs,
   step ids and cycles; composite actions (`src/action.rs`) get the same checks.
 - `src/yaml.rs` is our emitter: a change rewrites every workflow file, so it must
-  keep `strings_read_back_unchanged` passing and `cargo x workflows diff` empty.
+  keep `strings_read_back_unchanged` passing and `just x workflows diff` empty.

@@ -168,7 +168,7 @@ The WASM shell must:
 
 Keep `claimNextMutation` for background drains.
 
-Run the actual wasm32 build; native `cargo test -p cache-wasm` alone does not exercise the generated WASM interface.
+Run the actual wasm32 build; native `just rust-test -p cache-wasm` alone does not exercise the generated WASM interface.
 
 ## 7. Browser protocol and worker
 
@@ -379,8 +379,8 @@ Cover at least:
 Run from the repository root in the project development environment:
 
 ```bash
-cargo fmt --check
-cargo test -p cache-core -p cache-turso -p cache-wasm
+just format --check
+just rust-test -p cache-core -p cache-turso -p cache-wasm
 just build-cache-wasm
 bun type-check
 ```

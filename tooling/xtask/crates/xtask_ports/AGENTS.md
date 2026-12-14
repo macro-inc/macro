@@ -14,8 +14,8 @@ after the build is the recheck; teardown calls `Locked::release`.
 
 ## Checks
 
-- `cargo test -p xtask_ports`
-- `cargo test -p xtask_local --features local-stack`
+- `just rust-test -p xtask_ports`
+- `just rust-test -p xtask_local --features local-stack`
 
 ## Gotchas
 

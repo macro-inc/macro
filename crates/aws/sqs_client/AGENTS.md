@@ -16,7 +16,7 @@ compile chain.
 
 ## Checks
 
-- `cargo test -p sqs_client --no-default-features --features <area>` when changing one
+- `just rust-test -p sqs_client --no-default-features --features <area>` when changing one
   feature's gating.
 
 ## Gotchas

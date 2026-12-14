@@ -7,11 +7,11 @@ channel settings combine only in `channel_delivery`. Layers: [`core`](core/AGENT
 
 ## Checks
 
-- `cargo test -p notification_core -p notification_inbound -p notification_outbound --all-features` (local MacroDB and Redis).
-- Test edits: `RUSTFLAGS=-Dwarnings cargo check -p notification_core -p notification_inbound -p notification_outbound --all-features
+- `just rust-test -p notification_core -p notification_inbound -p notification_outbound --all-features` (local MacroDB and Redis).
+- Test edits: `just rust-check -p notification_core -p notification_inbound -p notification_outbound --all-features
   --tests` (clippy skips test-only code; CI rejects its warnings).
-- Feature paths: `cargo test -p notification_core --features clear_ios_push --lib`,
-  `cargo test -p notification_outbound --features redis-tests digest_batcher` (dev `REDIS_URL`),
+- Feature paths: `just rust-test -p notification_core --features clear_ios_push --lib`,
+  `just rust-test -p notification_outbound --features redis-tests digest_batcher` (dev `REDIS_URL`),
   `cargo doc -p notification_core --features docs --no-deps` (digest flow diagram).
 
 ## Gotchas

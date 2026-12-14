@@ -1074,10 +1074,10 @@ PR; 4 is the web PR against the regenerated types.
 
 | # | Step | Gate |
 | --- | --- | --- |
-| 0 | Cargo feature | `cargo check -p agent_session_core -p agent_session_inbound -p agent_session_outbound -p agent_session_cli -p agent_fold_core -p agent_fold_inbound -p agent_fold_cli -p agent_runtime_protocol_core -p agent_runtime_protocol_outbound`; `just ensure-agent-fold-wasm` |
-| 1 | `AgentAction::RespondElicitation` + tests | `cargo test -p agent_runtime_protocol_core -p agent_runtime_protocol_outbound` |
-| 2 | Machine: advertise, hold, answer, stop-cancel, error, HTTP 409 + tests | `cargo test -p agent_session_core -p agent_session_inbound -p agent_session_outbound -p agent_session_cli` (`bash .cursor/infra.sh` first — postgres tests) |
-| 3 | Fold: model, state, dispatch, tests; regenerate TS | `cargo test -p agent_fold_core -p agent_fold_inbound -p agent_fold_cli`; `just gen-agent-fold-types`; diff review |
+| 0 | Cargo feature | `just rust-check -p agent_session_core -p agent_session_inbound -p agent_session_outbound -p agent_session_cli -p agent_fold_core -p agent_fold_inbound -p agent_fold_cli -p agent_runtime_protocol_core -p agent_runtime_protocol_outbound`; `just ensure-agent-fold-wasm` |
+| 1 | `AgentAction::RespondElicitation` + tests | `just rust-test -p agent_runtime_protocol_core -p agent_runtime_protocol_outbound` |
+| 2 | Machine: advertise, hold, answer, stop-cancel, error, HTTP 409 + tests | `just rust-test -p agent_session_core -p agent_session_inbound -p agent_session_outbound -p agent_session_cli` (`bash .cursor/infra.sh` first — postgres tests) |
+| 3 | Fold: model, state, dispatch, tests; regenerate TS | `just rust-test -p agent_fold_core -p agent_fold_inbound -p agent_fold_cli`; `just gen-agent-fold-types`; diff review |
 | 4 | Web: context accessor, composer, part, chip, gallery, guide | `bun run check`, `bun run test`, `bun run lint` |
 | 5 | End-to-end: `agent_inmem` or a mock agent sends `elicitation/create` mid-turn; answer from the session page; agent continues | manual, recorded |
 

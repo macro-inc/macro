@@ -11,7 +11,7 @@ state the user can fix (not linked, grant revoked) stays each domain's own 4xx.
 
 ## Checks
 
-- `cargo test -p upstream_error`; `just check` runs
+- `just rust-test -p upstream_error`; `just check` runs
   `rules/ast-grep/rust-fusionauth-classify-transport.yml`, which fails a
   FusionAuth `send()`/`json()`/`text()` mapped to anything but
   `FusionAuthClientError::transport`.

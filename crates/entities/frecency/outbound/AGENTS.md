@@ -15,7 +15,7 @@ Part of frecency scoring: the adapters behind `frecency_core`'s ports. The Postg
 
 ## Checks
 
-- `cargo test -p frecency_outbound --all-features` (`SQLX_OFFLINE` unset).
+- `just rust-test -p frecency_outbound --all-features`.
 
 ## Gotchas
 

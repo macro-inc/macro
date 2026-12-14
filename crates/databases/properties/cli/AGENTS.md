@@ -22,4 +22,4 @@ or prod. Procedure: [runbook](../../../../docs/runbooks/status-catalog-switch.md
 
 ## Checks
 
-- `cargo test -p properties_cli` (local MacroDB).
+- `just rust-test -p properties_cli` (local MacroDB).

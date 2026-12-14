@@ -10,4 +10,4 @@ Provides reusable Serde wrappers for application payload encodings, including JS
 
 ## Checks
 
-- `cargo test -p serde_utils`
+- `just rust-test -p serde_utils`

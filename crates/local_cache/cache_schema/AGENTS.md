@@ -9,8 +9,8 @@ encodes the tables and hash at build time; the worker rebuilds the schema with
 
 ## Checks
 
-- `cargo test -p cache-schema`
-- A change to the artifact's shape: `cargo test -p cache-wasm` on wasm
+- `just rust-test -p cache-schema`
+- A change to the artifact's shape: `just rust-test -p cache-wasm` on wasm
   (`apps/web`'s cache wasm tests) compares the build-time tables with a parse.
 
 ## Gotchas

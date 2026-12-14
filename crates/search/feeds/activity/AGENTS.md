@@ -7,7 +7,7 @@ declares topics and dispatches. Layers: [`core`](core/AGENTS.md), [`inbound`](in
 
 ## Checks
 
-- `cargo test -p activity_core -p activity_inbound -p activity_outbound --features reads`; without `reads` the
+- `just rust-test -p activity_core -p activity_inbound -p activity_outbound --features reads`; without `reads` the
   `core/src/activity_range/test.rs` tests don't compile in.
 
 ## Gotchas

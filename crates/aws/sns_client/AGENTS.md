@@ -10,4 +10,4 @@ Publishes through AWS SNS and owns the payload types for APNs delivery through S
 
 ## Checks
 
-- `cargo test -p sns_client`
+- `just rust-test -p sns_client`

@@ -9,9 +9,9 @@ Design: [composed memory](../../../../docs/architecture/composed-memory.md). Lay
 
 ## Checks
 
-- `cargo test -p memory_core -p memory_inbound -p memory_outbound` (`SQLX_OFFLINE` unset, migrated local database).
+- `just rust-test -p memory_core -p memory_inbound -p memory_outbound` (migrated local database).
 - Judge questions or thresholds: with `TYPESAFE_API_KEY` set,
-  `cargo test -p memory_core -p memory_inbound -p memory_outbound --lib jev_judge::eval -- --ignored --nocapture`.
+  `just rust-test -p memory_core -p memory_inbound -p memory_outbound --lib jev_judge::eval -- --ignored --nocapture`.
 - Tool changes: `bun gen-tools` in `apps/web`.
 
 ## Gotchas

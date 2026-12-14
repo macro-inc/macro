@@ -63,8 +63,9 @@ root. `python3 checks/run.py` verifies placement and boundaries.
   customers, companies, products, places, or support channels/tickets (`git`
   skill Privacy section; enforced by `PR Privacy Check`).
 - Never `git stash`; use `\cd` not `cd`; verify memory against code. Treat
-  hosted dev data as real (`.cursor/*.sh` is Cursor Cloud only). Use `just` for
-  builds, checks, and tests (telemetry).
+  hosted dev data as real (`.cursor/*.sh` is Cursor Cloud only). Build/check/test
+  only via `just` recipes (`just rust-test -p <pkg>`, [all](docs/development/rust.md#build-check-and-test)),
+  never raw `cargo`/`bun`.
 
 ## Before handing off
 
@@ -72,10 +73,9 @@ root. `python3 checks/run.py` verifies placement and boundaries.
   test plan). Open PRs ready for review (not draft).
 - Run `review` before every push (DB/cache reviews when touching SQL, migrations,
   or cache queries) and `audit` (via `auditor`) before saying work is done.
-- Test affected packages/services locally (no root `just test`; PR CI skips web,
-  workspace Rust, functional, and browser suites — those run on `main`, see
-  [Main tests](docs/development/ci.md#main-tests)). Run `just check` (`just
-  check full` adds tsc/clippy; `just rust-check` checks workspace Rust).
+- Test affected packages/services locally (PR CI skips web, workspace Rust,
+  functional, and browser suites; [`main` runs them](docs/development/ci.md#main-tests)). Run `just check` (`full`
+  adds tsc/clippy).
 - Add the `run-ci` label deliberately (`run-ci` skill) at checkpoints or when
   done — never after every push. A PR is done only when `CI gate` passes on its
   latest commit.

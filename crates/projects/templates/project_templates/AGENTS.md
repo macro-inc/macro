@@ -27,5 +27,5 @@ Composition with the initiative, document and property services lives in
 
 ## Checks
 
-- `cargo test -p project_templates_core -p project_templates_outbound` against migrated local MacroDB;
+- `just rust-test -p project_templates_core -p project_templates_outbound` against migrated local MacroDB;
   `src/application/test.rs` covers date planning without a database.

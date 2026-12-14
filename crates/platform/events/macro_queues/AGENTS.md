@@ -10,4 +10,4 @@ Defines typed queue names with per-environment defaults and environment variable
 
 ## Checks
 
-- `cargo test -p macro_queues`
+- `just rust-test -p macro_queues`

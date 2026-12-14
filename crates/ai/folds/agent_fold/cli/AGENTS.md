@@ -14,5 +14,5 @@ Command-line entry points that compose the agent fold family layers. Family guid
 
 ## Checks
 
-- `cargo test -p agent_fold_cli`
-- `cargo clippy -p agent_fold_cli --all-targets -- -D warnings`
+- `just rust-test -p agent_fold_cli`
+- `just clippy -p agent_fold_cli --all-targets -- -D warnings`

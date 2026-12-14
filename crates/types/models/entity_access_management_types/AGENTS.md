@@ -10,4 +10,4 @@ Defines access grant sources shared by entity permission consumers.
 
 ## Checks
 
-- `cargo test -p entity_access_management_types`
+- `just rust-test -p entity_access_management_types`

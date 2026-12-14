@@ -10,4 +10,4 @@ Defines team, role, membership and invitation models shared across services.
 
 ## Checks
 
-- `cargo test -p team_types`
+- `just rust-test -p team_types`

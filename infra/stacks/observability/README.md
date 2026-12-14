@@ -3,7 +3,7 @@
 ## CI telemetry
 
 `tooling/xtask/crates/xtask_workflows/src/workflows/export_ci_telemetry.rs` defines
-this workflow. Run `cargo x workflows` to regenerate
+this workflow. Run `just x workflows` to regenerate
 `.github/workflows/export-ci-telemetry.yml`; CI checks it for drift. The JavaScript
 preflight, TypeScript event steps and shell credential reader are embedded from
 adjacent `scripts/` files at generation time, so runtime checkout is unnecessary.
@@ -126,7 +126,7 @@ of an upstream limitation; do not treat it as attempt execution time.
 
 ### run_local events in Loki
 
-`just run_local`, `just stack up`/`update` and `cargo x build-services` send the
+`just run_local`, `just stack up`/`update` and `just x build-services` send the
 same kind of events by default, unless a developer opts out
 (`docs/development/running-locally.md`, `tooling/xtask/crates/xtask_local_telemetry`):
 one line per run, step, build and container health wait, with
@@ -147,7 +147,7 @@ it had open, which carry only `step` and `outcome`.
 | `step` | `step`, `seconds`, `outcome`, `offset_in_run` (seconds from the run's start to the step's), `lane` (`main` for the bring-up's own thread, whose top-level steps add up to its time to ready, or a background lane: `frontend`, `fusionauth`, `localstack`), `parent_step` (the step it ran inside, if any), plus the run's `mode` and `start` |
 | `build` | `step`, `seconds`, `outcome`, `units_compiled`, `workspace_units_compiled`, `sccache_requests`, `sccache_hits`, `sccache_misses` (server-wide during the build) |
 | `service` | `service`, `phase` (`infra`, `app`), `health`, `seconds_to_healthy` (start to first passing probe), `restarts`, `lane` (`containers`), `offset_in_run` (when the container started during the run) |
-| `crate` | `crate`, `target` (`lib`, `bin`, `build-script`, `build-script-run`, ...), `workspace` (one of ours), `seconds`, `offset_in_build`, `step`, `lane` (`cargo`): a build's compilation units of at least 1 s, at most 150, from `cargo build --timings` |
+| `crate` | `crate`, `target` (`lib`, `bin`, `build-script`, `build-script-run`, ...), `workspace` (one of ours), `seconds`, `offset_in_build`, `step`, `lane` (`cargo`): a build's compilation units of at least 1 s, at most 150, from `just build --timings` |
 
 ```logql
 quantile_over_time(0.9, {service_name="local-telemetry"} | event="step" | kind="up"

@@ -9,9 +9,9 @@ depends on a provider. Docs: `docs/architecture/external-chats.md`. Layers: [`co
 
 ## Checks
 
-- `cargo test -p external_chat_core -p external_chat_inbound -p external_chat_outbound --all-features`. The end-to-end Postgres tests of these
+- `just rust-test -p external_chat_core -p external_chat_inbound -p external_chat_outbound --all-features`. The end-to-end Postgres tests of these
   reads need the WhatsApp ingest and live in `whatsapp_linked`
-  (`cargo test -p whatsapp_linked_core -p whatsapp_linked_inbound -p whatsapp_linked_outbound --all-features`, `SQLX_OFFLINE` unset).
+  (`just rust-test -p whatsapp_linked_core -p whatsapp_linked_inbound -p whatsapp_linked_outbound --all-features`).
 - Check `--no-default-features --features ports` and `inbound` independently.
 
 ## Gotchas

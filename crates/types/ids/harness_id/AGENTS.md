@@ -10,4 +10,4 @@ Defines the identity shared across harness registration, authorization and runti
 
 ## Checks
 
-- `cargo test -p harness_id`
+- `just rust-test -p harness_id`

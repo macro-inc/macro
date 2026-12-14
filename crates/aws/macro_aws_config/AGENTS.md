@@ -10,4 +10,4 @@ Builds shared AWS SDK configuration and normalizes AWS endpoint URLs for the loc
 
 ## Checks
 
-- `cargo test -p macro_aws_config`
+- `just rust-test -p macro_aws_config`

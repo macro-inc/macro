@@ -23,5 +23,5 @@ cache code. Filter compilation and optimistic patches belong to
 
 ## Checks
 
-- `cargo test -p soup-filter-projection --no-default-features` for the
+- `just rust-test -p soup-filter-projection --no-default-features` for the
   wasm-facing build.

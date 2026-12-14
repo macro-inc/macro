@@ -8,10 +8,10 @@ alwaysApply: false
 ---
 
 
-# Write workflows in Rust with `cargo x workflows`
+# Write workflows in Rust with `just x workflows`
 
 Workflow YAML is generated from Rust so jobs share typed runners, secrets, and
-steps; hand-edited YAML drifts and fails CI's `cargo x workflows --check`.
+steps; hand-edited YAML drifts and fails CI's `just x workflows --check`.
 
 - A new workflow is a module in `tooling/xtask/crates/xtask_workflows/src/workflows/`
   registered in `WORKFLOWS` (`workflows.rs`). Reuse `runners`, `vars`, and
@@ -34,17 +34,17 @@ steps; hand-edited YAML drifts and fails CI's `cargo x workflows --check`.
   `composite::ACTIONS`. Call one through its generated `Local<Name>` type, and a
   reusable workflow through its `Call<Name>` type (`src/workflows/actions.rs`).
 - Change a generated workflow (header `DO NOT EDIT`) in its source module, run
-  `cargo x workflows`, and commit the regenerated YAML with it.
-- `cargo x workflows` also writes `xtask_workflows/checks.lock`: every check
+  `just x workflows`, and commit the regenerated YAML with it.
+- `just x workflows` also writes `xtask_workflows/checks.lock`: every check
   name, the required statuses (`CI gate`, `cla`), and the job names scripts
   read. A diff there is a rename GitHub or a script will notice; keep the
   required ones byte-identical.
 - A formatting-only change (emitter, key order, expression spelling) must print
-  `no semantic changes` from `cargo x workflows diff --base <rev>`.
+  `no semantic changes` from `just x workflows diff --base <rev>`.
 - New CI scripts are Rust or TypeScript, never Python. A step with no checkout
   embeds its script with `include_str!` and runs it on the hosted image's Node.
 - Pin each third-party action to one SHA (CS-39) in `xtask_workflows/actions.lock`,
-  run `cargo x workflows actions fetch` and `cargo x workflows`, and use it
+  run `just x workflows actions fetch` and `just x workflows`, and use it
   through its generated type in `src/workflows/actions.rs`, never `Step::uses`.
 - `check generated workflows` runs actionlint (shellcheck on `run` scripts) and
   zizmor. Fix a finding when the fix leaves what the job runs unchanged;
@@ -54,7 +54,7 @@ steps; hand-edited YAML drifts and fails CI's `cargo x workflows --check`.
   `Step::zizmor_ignore`, any other in `.github/zizmor.yml`. New runner labels
   go in `runners.rs`.
 
-Check: `cargo x workflows --check` passes, every `.github/workflows/*.yml` has
+Check: `just x workflows --check` passes, every `.github/workflows/*.yml` has
 the generated header, `nix develop .#workflow-lint -c sh -c 'actionlint &&
 zizmor --offline .github'` passes, and the `rust-workflows-*` ast-grep rules
 report nothing.

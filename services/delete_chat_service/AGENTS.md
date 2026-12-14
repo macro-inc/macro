@@ -7,7 +7,7 @@ attribute, checks `is_chat_deleted`, then calls `delete_chat`
 
 ## Checks
 
-- `cargo test -p delete_chat_handler` (needs a local MacroDB); after query changes,
+- `just rust-test -p delete_chat_handler` (needs a local MacroDB); after query changes,
   `nix develop --command just prepare_db` from the repository root.
 
 ## Gotchas

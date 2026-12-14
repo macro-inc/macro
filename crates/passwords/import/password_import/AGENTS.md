@@ -8,9 +8,9 @@ crate's `vault` constants.
 
 ## Checks
 
-- `cargo test -p password_import` (`insta` goldens; explicit rules in
+- `just rust-test -p password_import` (`insta` goldens; explicit rules in
   `src/draft/test.rs` and `tests/import/security.rs`).
-- `cargo check -p password_import --target wasm32-unknown-unknown`.
+- `just rust-check -p password_import --target wasm32-unknown-unknown`.
 - Fuzz from `fuzz/`: `cargo +nightly fuzz run <target> corpus/<target> ../tests/fixtures`
   (targets in `fuzz/Cargo.toml`).
 

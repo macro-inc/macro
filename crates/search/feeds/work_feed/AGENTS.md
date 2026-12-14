@@ -8,7 +8,7 @@ batching belong to `crates/search/feeds/attention_feed`, candidate SQL to `crate
 
 ## Checks
 
-- `cargo test -p work_feed_core`
+- `just rust-test -p work_feed_core`
 
 ## Gotchas
 

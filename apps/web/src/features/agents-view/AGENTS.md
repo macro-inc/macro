@@ -45,6 +45,6 @@ model selector. Transcripts and runtime live in `features/block-agent`.
 
 From `apps/web`:
 
-- `bun run test --project app src/features/agents-view`
+- `just test --project app src/features/agents-view`
 
 Docs: [AI chat walkthrough](../../../../../docs/agent-guide/ai-chat.md).

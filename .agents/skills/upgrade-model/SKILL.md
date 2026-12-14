@@ -73,8 +73,8 @@ queued event runs. A rewrite is a batched job that leaves the revision alone.
 ## Validation
 
 Run the affected `agent`, `chat`, and `agent_harness_service` tests, then the
-`rust-validation` skill. Run `bun run check` and the affected model-selector tests
-in `apps/web`.
+`rust-validation` skill. Run `just apps/web/check` and the affected model-selector tests
+(`just apps/web/test <paths>`).
 
 If model schemas changed (including `FreeTierModel`), regenerate the frontend
 with `bun run gen-api` in `apps/web` and verify `bun run gen-api -- --check`.

@@ -14,4 +14,4 @@ needs only this type, not the whole Soup DTO crate.
 
 ## Checks
 
-- `cargo check -p soup_property --all-features`
+- `just rust-check -p soup_property --all-features`

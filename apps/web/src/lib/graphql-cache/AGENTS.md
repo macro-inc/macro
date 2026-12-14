@@ -29,7 +29,7 @@ session generation fencing, people index, and durable mutation queue.
 
 - Regenerate `CacheHost.people` contracts: `bun run gen-cache-people-schema --rust`
   (from `apps/web`).
-- Unit tests: `bun run test src/lib/graphql-cache` (from `apps/web`).
+- Unit tests: `just test src/lib/graphql-cache` (from `apps/web`).
 
 ## Related
 

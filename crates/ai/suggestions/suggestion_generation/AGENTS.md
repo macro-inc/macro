@@ -12,7 +12,7 @@ runbook](../../../../docs/runbooks/routine-suggestions.md). Layers: [`core`](cor
 
 ## Checks
 
-- `cargo test -p suggestion_generation_core -p suggestion_generation_inbound -p suggestion_generation_outbound` (live DB, `SQLX_OFFLINE` unset).
+- `just rust-test -p suggestion_generation_core -p suggestion_generation_inbound -p suggestion_generation_outbound` (live DB).
 - `bench/` scores real generations for synthetic personas on a local stack
   ([bench/README.md](bench/README.md)): run the section a change touches before
   and after changing a brief, prompt or session tool. `bun test

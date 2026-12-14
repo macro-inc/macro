@@ -14,5 +14,5 @@ The inbound adapters: HTTP routes, AI tools, workers and listeners that drive th
 
 ## Checks
 
-- `cargo test -p github_inbound --all-features` covers callback/webhook routes
+- `just rust-test -p github_inbound --all-features` covers callback/webhook routes
   and the indistinguishable installation-refusal response bytes.

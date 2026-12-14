@@ -10,7 +10,7 @@ separate hostname preflight never replaces a connect-time check.
 
 ## Checks
 
-- `cargo test -p egress_guard`
+- `just rust-test -p egress_guard`
 - When changing classification, test webhook and IMAP transport callers too.
 
 ## Gotchas

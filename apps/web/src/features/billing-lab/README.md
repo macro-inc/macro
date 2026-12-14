@@ -187,5 +187,5 @@ Rendering additionally requires `import.meta.hot`, the app's local-only gate.
 Run fixture and action tests from `apps/web`:
 
 ```sh
-bun run test src/features/billing-lab
+just test src/features/billing-lab
 ```

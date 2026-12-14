@@ -26,7 +26,7 @@ Part of Contacts: the HTTP handlers, router, DTOs and swagger (feature `axum`) a
 
 ## Checks
 
-- `cargo test -p contacts_inbound`
+- `just rust-test -p contacts_inbound`
 
 - Trace handling lives in `src/trace_context.rs`; only the producer traceparent
   is adopted and account identifiers stay out of spans and logs.

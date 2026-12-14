@@ -40,6 +40,6 @@ business, bots and the SQL store are not ported.
 ## Checks
 
 - After changing a generator: `go run -ldflags=-checklinkname=0 ./appstate` in
-  `testdata/generator`, then `cargo test -p whatsmeow -p whatsmeow_proto`.
+  `testdata/generator`, then `just rust-test -p whatsmeow -p whatsmeow_proto`.
 
 Design: [WhatsApp linked devices](../../../../docs/architecture/whatsapp-linked-devices.md).

@@ -15,4 +15,4 @@ Agent-owned model keys: provider/key models, repository/cipher/plan ports, and t
 
 ## Checks
 
-- `cargo test -p agent_api_keys_core --lib` (`SQLX_OFFLINE` unset).
+- `just rust-test -p agent_api_keys_core --lib`.

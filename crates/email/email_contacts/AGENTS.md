@@ -21,7 +21,7 @@ which reads drop automated addresses) behind the `MessageContactRows` and
 
 ## Checks
 
-- `cargo test -p email_contacts_core -p email_contacts_outbound` (`SQLX_OFFLINE`
+- `just rust-test -p email_contacts_core -p email_contacts_outbound` (`SQLX_OFFLINE`
   unset, migrated MacroDB).
 
 ## Gotchas

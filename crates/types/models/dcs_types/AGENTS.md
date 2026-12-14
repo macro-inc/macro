@@ -10,4 +10,4 @@ Defines the document cognition service's shared API models and constants.
 
 ## Checks
 
-- `cargo test -p dcs_types`
+- `just rust-test -p dcs_types`

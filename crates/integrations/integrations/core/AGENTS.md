@@ -34,4 +34,4 @@ The domain: models, the source contract, the connection rules, the services and 
 
 ## Checks
 
-- `cargo test -p integrations_core`
+- `just rust-test -p integrations_core`

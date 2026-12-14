@@ -45,6 +45,6 @@ Outlook calendar. Macro's email domain is `crates/email`; storage is the
 
 ## Checks
 
-- `cargo test -p email_api_client_core -p email_api_client_outbound --all-features`; the Outlook calendar
+- `just rust-test -p email_api_client_core -p email_api_client_outbound --all-features`; the Outlook calendar
   mutation tests need the local test database
   ([database development](../../../docs/development/database.md)).

@@ -7,7 +7,7 @@ tasks and idle release. Layers: `core`, `inbound`, `outbound`.
 
 ## Checks
 
-- `cargo test -p agent_inmem_core -p agent_inmem_inbound -p agent_inmem_outbound`
+- `just rust-test -p agent_inmem_core -p agent_inmem_inbound -p agent_inmem_outbound`
 - Prompt cache: `measure_prompt_cache_turns`, `measure_openai_prompt_cache_turns`
   (`inbound/src/rig_engine/measure_prompt_cache.rs`).
 

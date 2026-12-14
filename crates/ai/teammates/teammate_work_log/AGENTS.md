@@ -10,7 +10,7 @@ each linked to the task and entities it touched. A row's `detail` is its kind's
 
 ## Checks
 
-- `cargo test -p teammate_work_log_core -p teammate_work_log_outbound --all-features` (`SQLX_OFFLINE` unset).
+- `just rust-test -p teammate_work_log_core -p teammate_work_log_outbound --all-features`.
 
 ## Gotchas
 

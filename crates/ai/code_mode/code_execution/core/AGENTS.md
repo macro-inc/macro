@@ -24,6 +24,6 @@ Part of agent code mode: the domain half of bounded JavaScript execution. It dec
 
 ## Checks
 
-- `cargo test -p code_execution_core`
+- `just rust-test -p code_execution_core`
 - Tests use `code_execution_environment_core::testing::ScriptedEnvironment`.
 - Runtime behaviour is tested in `code_execution_outbound`; see its `AGENTS.md`.

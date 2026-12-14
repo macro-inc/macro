@@ -8,7 +8,7 @@ round's rules) and `crates/calendar/calendar_scheduling`. Without a Google accou
 
 ## Checks
 
-- `cargo test -p calendar_service`.
+- `just rust-test -p calendar_service`.
 - `just run_local`, then `GET /health` (port 8088 on the default instance).
 
 ## Gotchas

@@ -19,5 +19,5 @@ Wire envelopes and wasm-bindgen glue around `agent_fold_core`'s vocabulary. Fami
 
 ## Checks
 
-- `cargo test -p agent_fold_inbound --lib`.
-- `cargo check -p agent_fold_inbound --target wasm32-unknown-unknown --no-default-features`.
+- `just rust-test -p agent_fold_inbound --lib`.
+- `just rust-check -p agent_fold_inbound --target wasm32-unknown-unknown --no-default-features`.

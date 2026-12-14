@@ -15,4 +15,4 @@ The inbound adapters: HTTP routes, AI tools, workers and listeners that drive th
 
 ## Checks
 
-- `cargo test -p access_requests_inbound`
+- `just rust-test -p access_requests_inbound`

@@ -34,5 +34,5 @@ Keep domain logic in `entity_access_core` and Postgres queries in
 
 ## Checks
 
-- `SQLX_OFFLINE=true cargo test --locked -p entity_access_cli`
-- `SQLX_OFFLINE=true cargo clippy --locked -p entity_access_cli --all-targets -- -D warnings`
+- `just rust-test --locked -p entity_access_cli`
+- `just clippy --locked -p entity_access_cli --all-targets -- -D warnings`

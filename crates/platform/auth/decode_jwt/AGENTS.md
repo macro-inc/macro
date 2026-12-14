@@ -10,4 +10,4 @@ Provides the Axum extractor and middleware for decoding service request JWTs.
 
 ## Checks
 
-- `cargo test -p decode_jwt`
+- `just rust-test -p decode_jwt`

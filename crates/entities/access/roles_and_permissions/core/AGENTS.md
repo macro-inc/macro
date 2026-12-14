@@ -15,4 +15,4 @@ The domain: models, ports and services. No I/O. Family guide: [the group index](
 
 ## Checks
 
-- `cargo test -p roles_and_permissions_core`
+- `just rust-test -p roles_and_permissions_core`

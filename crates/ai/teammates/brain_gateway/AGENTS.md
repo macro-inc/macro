@@ -23,7 +23,7 @@ as the agent creator's AI usage (`BrainCaller::payer`): `/brain/openai/v1/respon
 
 ## Checks
 
-- `cargo test -p brain_gateway_core -p brain_gateway_inbound -p brain_gateway_outbound` (`SQLX_OFFLINE` unset).
+- `just rust-test -p brain_gateway_core -p brain_gateway_inbound -p brain_gateway_outbound`.
 
 ## Gotchas
 

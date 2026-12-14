@@ -12,7 +12,7 @@ implements `ExecutionEnvironment` over the wire. Adding an RPC:
 
 ## Checks
 
-- `cargo test -p code_execution_rpc` (unit, over-the-wire, and the
+- `just rust-test -p code_execution_rpc` (unit, over-the-wire, and the
   `tests/trace.rs` binary for the cross-wire span parent)
 
 ## Gotchas

@@ -22,5 +22,5 @@ caller.
 
 ## Checks
 
-- Cache ranking parity: `cargo test -p cache-core` (shared TSV fixtures check
+- Cache ranking parity: `just rust-test -p cache-core` (shared TSV fixtures check
   Rust and browser parity).

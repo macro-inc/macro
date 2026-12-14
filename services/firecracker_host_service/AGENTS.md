@@ -11,7 +11,7 @@ security](../../docs/architecture/firecracker-computers-security.md).
 
 ## Checks
 
-- `cargo test -p firecracker_host`
+- `just rust-test -p firecracker_host`
 - After changing an operation's steps or recovery: `crash-harness/run.sh` on a
   Firecracker host ([crash harness](crash-harness/README.md)). A new step
   between two saves gets a `CrashPoint` and a harness case.

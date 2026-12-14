@@ -10,4 +10,4 @@ Defines search pagination cursors and their matching attributes.
 
 ## Checks
 
-- `cargo test -p search_cursor_types`
+- `just rust-test -p search_cursor_types`

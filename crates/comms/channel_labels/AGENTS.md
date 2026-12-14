@@ -5,8 +5,8 @@ Shared or private named groups of chat channels in the Chat sidebar. Read the
 
 ## Checks
 
-- `cargo test -p channel_labels_core -p channel_labels_inbound -p channel_labels_outbound --features postgres` (`SQLX_OFFLINE` unset).
-- `SQLX_OFFLINE=true cargo check -p channel_labels_core -p channel_labels_inbound -p channel_labels_outbound --all-features`.
+- `just rust-test -p channel_labels_core -p channel_labels_inbound -p channel_labels_outbound --features postgres`.
+- `just rust-check -p channel_labels_core -p channel_labels_inbound -p channel_labels_outbound --all-features`.
 
 ## Gotchas
 

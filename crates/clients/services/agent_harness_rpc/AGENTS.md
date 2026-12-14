@@ -10,7 +10,7 @@ place proto and SDK types meet. Callers and the service use the
 
 ## Checks
 
-- `cargo test -p agent_harness_rpc`
+- `just rust-test -p agent_harness_rpc`
 
 ## Gotchas
 

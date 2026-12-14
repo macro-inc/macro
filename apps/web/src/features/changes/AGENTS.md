@@ -25,6 +25,6 @@
 
 ## Checks
 
-- From `apps/web`, run `bun run test -- src/features/changes src/features/block-pr`.
+- From `apps/web`, run `just test src/features/changes src/features/block-pr`.
 - Run `just check`; run `just check full` before a PR.
 - Keep browser checks delegated when the user requests no browser automation.

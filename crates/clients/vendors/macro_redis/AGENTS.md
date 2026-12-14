@@ -10,4 +10,4 @@ Shares basic Redis operations across backend clients. Start at the operation mod
 
 ## Checks
 
-- `cargo test -p macro_redis`
+- `just rust-test -p macro_redis`

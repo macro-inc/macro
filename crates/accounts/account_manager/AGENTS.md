@@ -11,7 +11,7 @@ Not here: authenticating with a manager credential → `macro_authorization`
 
 ## Checks
 
-- `cargo test -p account_manager_core -p account_manager_inbound -p account_manager_outbound --all-features` (`SQLX_OFFLINE` unset).
+- `just rust-test -p account_manager_core -p account_manager_inbound -p account_manager_outbound --all-features`.
 
 ## Gotchas
 

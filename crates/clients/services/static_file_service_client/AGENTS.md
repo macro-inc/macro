@@ -8,7 +8,7 @@ to the range's end). What gets uploaded belongs to `crates/documents/static_file
 
 ## Checks
 
-- `cargo test -p static_file_service_client --all-targets` (`SQLX_OFFLINE` unset).
+- `just rust-test -p static_file_service_client --all-targets`.
 
 ## Gotchas
 

@@ -41,6 +41,6 @@ to `crates/search/search_service` and `services/search_processing_service`.
 - Search builder changes merge only with `tests/content_search` passing
   (`test = false`; it needs empty indices): run `infra/local/opensearch`,
   create indices with `infra/stacks/opensearch/helpers/scripts/create_indices.ts`,
-  then `SEARCH_TEST_OPENSEARCH_URL=http://127.0.0.1:<port> cargo test -p
+  then `SEARCH_TEST_OPENSEARCH_URL=http://127.0.0.1:<port> just rust-test -p
   opensearch_client --test content_search`. A new matching rule updates
   `tests/content_search/oracle.rs`.

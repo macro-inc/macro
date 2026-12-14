@@ -15,4 +15,4 @@ The domain: models, ports and services. No I/O. Family guide: [`entity_access_ma
 
 ## Checks
 
-- `cargo test -p entity_access_management_core`
+- `just rust-test -p entity_access_management_core`

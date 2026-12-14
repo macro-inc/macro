@@ -15,8 +15,8 @@ resolve → split → engine → fold pipeline (diagram in `src/lib.rs`), native
 
 ## Checks
 
-- `cargo test -p database_sql`.
-- `cargo check -p database_sql --target wasm32-unknown-unknown` after touching
+- `just rust-test -p database_sql`.
+- `just rust-check -p database_sql --target wasm32-unknown-unknown` after touching
   anything outside `src/wasm.rs`.
 
 ## Gotchas

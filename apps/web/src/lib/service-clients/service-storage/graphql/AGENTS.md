@@ -14,4 +14,4 @@ Authored operations live in this directory; `generated/graphql.ts` contains gene
 
 - Regenerate SDL with `cargo run -p complete_graph --bin graphql_schema -- static_assets/schema.graphql` from the repository root.
 - Regenerate types with `bunx graphql-codegen --config codegen.ts` from `apps/web`.
-- Run `bun run type-check` from `apps/web`.
+- Run `just type-check` from `apps/web`.

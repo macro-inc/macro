@@ -32,7 +32,7 @@ context and re-exports these modules under their old paths.
 
 ## Checks
 
-- `cargo test -p agent_attribution`
+- `just rust-test -p agent_attribution`
 
 ## Gotchas
 

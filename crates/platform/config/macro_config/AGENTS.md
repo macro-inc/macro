@@ -10,4 +10,4 @@ Loads typed service configuration from environment variables. The derive macro l
 
 ## Checks
 
-- `cargo test -p macro_config`
+- `just rust-test -p macro_config`

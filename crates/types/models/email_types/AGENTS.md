@@ -8,7 +8,7 @@ Gmail API responses. Provider calls and behavior live in `crates/email`,
 
 ## Checks
 
-- `cargo test -p email_types` (`SQLX_OFFLINE` unset).
+- `just rust-test -p email_types`.
 
 ## Gotchas
 

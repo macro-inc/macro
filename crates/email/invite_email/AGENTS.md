@@ -2,7 +2,7 @@
 
 Metadata types and Askama templates for invitation emails (referral, team,
 channel and call invites, colleague-joined). Sending lives in
-`crates/notifications/notification`. Check: `cargo test -p invite_email`; preview markup with
+`crates/notifications/notification`. Check: `just rust-test -p invite_email`; preview markup with
 `preview_invite.py` (Jinja2, dummy data) instead of sending.
 
 ## Gotchas

@@ -16,8 +16,8 @@ resolution and tighten-only in `core/src/resolve.rs`. The HTTP API is
 
 ## Checks
 
-- `cargo test -p agent_permissions_core -p agent_permissions_inbound -p
-  agent_permissions_outbound` (`SQLX_OFFLINE` unset; the `pg` tests need a
+- `just rust-test -p agent_permissions_core -p agent_permissions_inbound -p
+  agent_permissions_outbound` (the `pg` tests need a
   migrated MacroDB).
 - After deploying a DSS layering change: the [smoke check](../../../../docs/runbooks/agent-permissions.md).
 

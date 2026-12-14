@@ -43,5 +43,5 @@ Progress and diagnostics go to stderr. Exit codes are 0 for success,
 
 ## Checks
 
-- `cargo test -p hosted_runtimes_cli --bin image-upgrade`
-- `cargo check -p hosted_runtimes_cli --all-targets`
+- `just rust-test -p hosted_runtimes_cli --bin image-upgrade`
+- `just rust-check -p hosted_runtimes_cli --all-targets`

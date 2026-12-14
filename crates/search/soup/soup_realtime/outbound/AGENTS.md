@@ -28,4 +28,4 @@ The adapters behind `soup_realtime_core`'s ports. Family guide: [`soup_realtime`
 
 ## Checks
 
-- `cargo test -p soup_realtime_outbound --all-features`
+- `just rust-test -p soup_realtime_outbound --all-features`

@@ -176,9 +176,9 @@ turn the bypass off. Accounts created while the bypass is on remain afterward.
 Useful checks after editing signup configuration behavior:
 
 ```bash
-nix develop --command cargo test -p authentication_service --lib config::test  # needs a live DATABASE_URL
-nix develop --command cargo check -p authentication_service --bin authentication_service_doppler_config
-cargo fmt --check
+nix develop --command just rust-test -p authentication_service --lib config::test  # needs a live DATABASE_URL
+nix develop --command just rust-check -p authentication_service --bin authentication_service_doppler_config
+just format --check
 ```
 
 Review this README and related logs before rollout to confirm they contain only

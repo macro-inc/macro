@@ -8,7 +8,7 @@ injection to the agent harness. Design: `docs/architecture/agent-skills.md`. Lay
 
 ## Checks
 
-- `cargo test -p skills_core -p skills_inbound -p skills_outbound` (`SQLX_OFFLINE` unset).
+- `just rust-test -p skills_core -p skills_inbound -p skills_outbound`.
 
 ## Gotchas
 

@@ -13,7 +13,7 @@ TLS, netns slots, nftables tables, uids), all named by `$PREFIX`
 `PORT`, `UID_BASE` and `VETH_BASE` don't overlap theirs.
 
 ```sh
-cargo build --release -p firecracker_host --features crash-points
+just build --release -p firecracker_host --features crash-points
 FIRECRACKER=... JAILER=... IMAGE_SOURCE=<image dir> \
   AGENT_BUILD=target/release/firecracker-host ./setup.sh   # builds the goldens of $IMAGE and $NEXT_IMAGE
 ./run.sh                    # every case; or ./run.sh hibernate-published ...

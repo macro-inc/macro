@@ -275,10 +275,10 @@ the notification appears (`channels.md`, `home.md`, `notifications.md`, ...).
 ## Verify locally
 
 ```sh
-cargo test -p model_notifications
-cargo test -p notification_service
-cargo test -p graphql_notification
-cargo test -p <producing crate>          # with SQLX_OFFLINE unset
+just rust-test -p model_notifications
+just rust-test -p notification_service
+just rust-test -p graphql_notification
+just rust-test -p <producing crate>          #
 cargo run -p complete_graph --bin graphql_schema -- static_assets/schema.graphql
 cd apps/web && bun run gen-api --check && bun run check
 cd packages/sdk && just check && just coverage

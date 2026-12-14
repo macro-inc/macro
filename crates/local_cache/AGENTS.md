@@ -8,7 +8,7 @@ filter compilers it evaluates (`item_filter_index`, `soup_filter_projection`,
 [GraphQL cache](../../docs/architecture/graphql-cache.md).
 
 Layer: `client` in [`.config/layers.toml`](../../.config/layers.toml). These
-crates stay wasm-safe and out of hakari's workspace-hack; `cargo x deps`
+crates stay wasm-safe and out of hakari's workspace-hack; `just hakari`
 reports edges that break it.
 
 Crates: [`cache-bench`](cache_bench/AGENTS.md), [`cache-core`](cache_core/AGENTS.md), [`cache-diff-fuzz`](cache_diff_fuzz/AGENTS.md), [`cache-schema`](cache_schema/AGENTS.md), [`cache-turso`](cache_turso/AGENTS.md), [`cache-wasm`](cache_wasm/AGENTS.md), [`item_filter_index`](item_filter_index/AGENTS.md), [`predicate_index`](predicate_index/AGENTS.md), [`soup_filter_cache_adapter`](soup_filter_cache_adapter/AGENTS.md), [`soup_filter_projection`](soup_filter_projection/AGENTS.md), [`turso-opfs`](turso_opfs/AGENTS.md).

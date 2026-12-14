@@ -8,7 +8,7 @@ owns rules and storage; exports stay on REST. Mounts on documents and `GraphqlUs
 
 ## Checks
 
-- `cargo test -p graphql_time_tracking`; `cargo test -p complete_graph --lib time`.
+- `just rust-test -p graphql_time_tracking`; `just rust-test -p complete_graph --lib time`.
 
 ## Gotchas
 

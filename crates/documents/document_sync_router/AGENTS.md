@@ -23,4 +23,4 @@ and owns CRDT state; browser envelopes come from
 
 ## Checks
 
-- After dependency changes, regenerate and check `cargo x deps`.
+- After dependency changes, regenerate and check `just hakari`.

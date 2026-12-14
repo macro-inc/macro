@@ -5,7 +5,7 @@
 Databases and their neighbours: the database domain, the SQL engine (`database_sql_engine`, also built to wasm for the browser) and its Postgres runner (`database_sql_runner`), webhooks, forms, custom properties and system properties, saved views, and CRM, which is built on databases.
 
 Layer: `domain` in [`.config/layers.toml`](../../.config/layers.toml), which
-lists what this group may depend on. `cargo x deps` reports edges that break it.
+lists what this group may depend on. `just hakari` reports edges that break it.
 
 - `databases/README.md`: the op/result contract (`POST /databases/{id}/ops`), the
   `databases`/`database_entities` storage-vs-app-entity split, and a review map
@@ -70,7 +70,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 
 - Add a crate here: create `crates/databases/<name>` with its own `AGENTS.md`
   (from `.agents/templates/AGENTS.md`), add it to the root `members` and run
-  `cargo x deps`, which adds its `[workspace.dependencies]` entry once
+  `just hakari`, which adds its `[workspace.dependencies]` entry once
   something depends on it. Add it to the table above.
 
 - Add a new op kind: `databases_types` (op/result shape) → `databases/src/domain/service/ops/`
@@ -83,8 +83,8 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 
 ## Checks
 
-- `cargo test -p databases_core -p databases_inbound -p databases_outbound -p databases_cli --all-features`
-  (`SQLX_OFFLINE` unset; needs a migrated local MacroDB).
+- `just rust-test -p databases_core -p databases_inbound -p databases_outbound -p databases_cli --all-features`
+  (needs a migrated local MacroDB).
 
 ## Gotchas
 

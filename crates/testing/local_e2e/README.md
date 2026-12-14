@@ -22,13 +22,13 @@ scope. It uses random UUIDs and removes its rows after verification.
 Compile the test without requiring the local stack:
 
 ```bash
-nix develop --command cargo test -p local_e2e --test bot_entity_access --no-run
+nix develop --command just rust-test -p local_e2e --test bot_entity_access --no-run
 ```
 
 To run it against an already-running local stack:
 
 ```bash
-nix develop --command cargo test -p local_e2e --test bot_entity_access -- --ignored --nocapture
+nix develop --command just rust-test -p local_e2e --test bot_entity_access -- --ignored --nocapture
 ```
 
 The test reads `LOCAL_E2E_DATABASE_URL` and
@@ -63,5 +63,5 @@ It reads `LOCAL_E2E_MCP_URL`, `LOCAL_E2E_CODE_EXECUTION_HEALTH_URL` and
 the default instance's addresses.
 
 ```bash
-nix develop --command cargo test -p local_e2e --test code_execution_sandbox -- --ignored --nocapture
+nix develop --command just rust-test -p local_e2e --test code_execution_sandbox -- --ignored --nocapture
 ```

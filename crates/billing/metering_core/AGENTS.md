@@ -26,5 +26,5 @@ The shell (the gateway) gathers facts, keeps time and runs the effects.
 
 ## Checks
 
-- `cargo test -p metering_core`. The proptest pins the invariants: one
+- `just rust-test -p metering_core`. The proptest pins the invariants: one
   forward, one settle per forwarded call, ordered checks, determinism.

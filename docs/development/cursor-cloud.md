@@ -20,7 +20,7 @@ The scripts re-enter the pinned Nix shell themselves; invoke them with plain
 `bash`. For other commands, use the pinned shell, e.g. from the root:
 
 ```bash
-nix develop --command env -u SQLX_OFFLINE cargo test -p <package>
+nix develop --command just rust-test -p <package>
 ```
 
 Run tests per affected crate, with `SQLX_OFFLINE` unset. Installation baked the
@@ -37,7 +37,7 @@ walkthrough, frontend restarts, and login troubleshooting.
   These URLs are inside the VM, not reachable from the user's laptop.
 - `stack.sh` leaves a healthy backend running. After Rust edits, use `rebuild.sh`:
   it builds Nix binaries and remounts them via `just stack update --binaries-dir`,
-  preserving volumes. `cargo build` alone does not update running containers.
+  preserving volumes. `just build` alone does not update running containers.
 - Do not replace the scripts with `just run_local` (it would compile every service
   instead of using the baked binaries), hand-rolled Compose, or `just stack up`. **`stack.sh --fresh` deliberately wipes and recreates the
   stack**; use it only with explicit approval, never to pick up code edits.

@@ -10,4 +10,4 @@ Owns the HMAC signing and verification format used by Macro webhook senders and 
 
 ## Checks
 
-- `cargo test -p webhook_signature`
+- `just rust-test -p webhook_signature`

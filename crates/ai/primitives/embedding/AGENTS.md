@@ -10,4 +10,4 @@ Defines the interfaces for embedding, vector retrieval and reranking. The provid
 
 ## Checks
 
-- `cargo test -p embedding`
+- `just rust-test -p embedding`

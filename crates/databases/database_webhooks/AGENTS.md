@@ -23,11 +23,11 @@ inserts as its creator. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AG
 
 ## Checks
 
-- `cargo test -p database_webhooks_core --all-features`
-- `cargo test -p database_webhooks_inbound --all-features`
-- `cargo test -p database_webhooks_outbound --all-features` with
+- `just rust-test -p database_webhooks_core --all-features`
+- `just rust-test -p database_webhooks_inbound --all-features`
+- `just rust-test -p database_webhooks_outbound --all-features` with
   `SQLX_OFFLINE` unset against a verified, dedicated MacroDB instance.
-- `cargo test -p database_webhooks_core -p database_webhooks_inbound -p database_webhooks_outbound --all-features`
+- `just rust-test -p database_webhooks_core -p database_webhooks_inbound -p database_webhooks_outbound --all-features`
 
 ## Related
 

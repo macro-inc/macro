@@ -31,7 +31,7 @@ Where code-mode programs run, as a port and its adapters:
 
 ## Checks
 
-- `cargo test -p code_execution_environment_core -p code_execution_environment_outbound`
+- `just rust-test -p code_execution_environment_core -p code_execution_environment_outbound`
 
 ## Gotchas
 

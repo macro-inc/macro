@@ -10,4 +10,4 @@ Classifies consumer email domains for account and team decisions. Keep the provi
 
 ## Checks
 
-- `cargo test -p generic_email_domains`
+- `just rust-test -p generic_email_domains`

@@ -21,4 +21,4 @@ The domain: models, ports and services. No I/O. Family guide: [`entity_registry`
 
 ## Checks
 
-- `cargo test -p entity_registry_core --all-features`
+- `just rust-test -p entity_registry_core --all-features`

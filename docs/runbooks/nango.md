@@ -37,7 +37,7 @@ source `deprecating` (it serves nothing new) and a `nango` row
 example), so Connect keeps serving there until an operator moves the
 integration.
 
-Local stacks: `cargo x local` makes the `nango` source healthy after boot
+Local stacks: `just x local` makes the `nango` source healthy after boot
 when your `local/lcl_personal` has a `NANGO_SECRET_KEY`
 ([running locally](../development/running-locally.md)).
 

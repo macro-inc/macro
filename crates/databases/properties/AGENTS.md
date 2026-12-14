@@ -8,9 +8,9 @@ Operator binaries: [`cli`](cli/AGENTS.md).
 
 ## Checks
 
-- `cargo test -p 'properties_*'` (local MacroDB).
-- `cargo test -p properties_outbound --no-default-features`: the outbound-only
-  build other services depend on.
+- `just rust-test -p 'properties_*'` (local MacroDB).
+- `just rust-test -p properties_outbound --no-default-features`: the outbound-only
+  build services use.
 
 ## Gotchas
 

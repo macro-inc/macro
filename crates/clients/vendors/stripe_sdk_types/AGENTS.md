@@ -20,7 +20,7 @@ it, so callers keep exactly the SDK types.
 
 ## Checks
 
-- `cargo test -p stripe_sdk_types`
+- `just rust-test -p stripe_sdk_types`
 
 ## Gotchas
 

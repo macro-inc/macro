@@ -46,4 +46,4 @@ LiveKit calls. Keep start/join/leave policy in `core/src/`.
 
 ## Checks
 
-- `cargo test -p 'call_[cio]*'` (`SQLX_OFFLINE` unset), `just -f crates/comms/call/justfile check`.
+- `just rust-test -p 'call_[cio]*'`, `just -f crates/comms/call/justfile check`.

@@ -37,5 +37,5 @@ Part of Chat: the adapters behind the `channels` ports. The Postgres repository,
 
 ## Checks
 
-- `cargo test -p channels_outbound --all-features` (`SQLX_OFFLINE` unset;
+- `just rust-test -p channels_outbound --all-features` (`SQLX_OFFLINE` unset;
   requires local MacroDB). The fixtures live in `crates/comms/channels/fixtures`.

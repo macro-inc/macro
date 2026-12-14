@@ -41,6 +41,6 @@ Tasks, Files, Time), and creation from task pickers in the Tasks workspace.
 
 From `apps/web`:
 
-- `bun run test src/features/projects src/features/tasks-view src/features/saved-views src/components/app/mobile`
+- `just test src/features/projects src/features/tasks-view src/features/saved-views src/components/app/mobile`
 
 Docs: `docs/agent-guide/tasks.md`, `docs/guides/project-templates.md`.

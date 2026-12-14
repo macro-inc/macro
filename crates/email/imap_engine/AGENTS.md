@@ -25,7 +25,7 @@ and test fixtures are in the
 
 ## Checks
 
-- `cargo test -p 'imap_engine_*'` with `SQLX_OFFLINE`
+- `just rust-test -p 'imap_engine_*'` with `SQLX_OFFLINE`
   unset and a migrated database (SMTP tests use OpenSSL from the dev shell).
 - Protocol and scale cases are `--ignored` and run against `docker/imap-lab`.
 

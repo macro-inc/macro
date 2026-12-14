@@ -63,9 +63,9 @@ Edit `infra/packages/shared/src/ai_tools.ts`:
 
 Run from the repository root:
 ```bash
-cargo fmt
-cargo clippy -p agent_tools
-cargo test -p <your_domain_crate>
+just format
+just clippy -p agent_tools
+just rust-test -p <your_domain_crate>
 ```
 
 Fix any warnings or errors before proceeding.

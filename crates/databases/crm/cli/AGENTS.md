@@ -25,4 +25,4 @@ stores exactly a reviewed plan. Operators run it; agents never run
 
 ## Checks
 
-- `cargo test -p crm_cli` (local MacroDB).
+- `just rust-test -p crm_cli` (local MacroDB).

@@ -6,7 +6,7 @@ number or street address. Used by routine suggestions and suggestions.
 
 ## Checks
 
-- `cargo test -p shown_text`
+- `just rust-test -p shown_text`
 
 ## Gotchas
 

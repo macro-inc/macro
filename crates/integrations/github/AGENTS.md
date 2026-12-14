@@ -8,7 +8,7 @@ live config); every verified delivery is published to `macro.github_webhooks`. L
 
 ## Checks
 
-- `cargo test -p github_core -p github_inbound -p github_outbound --all-features` with local PostgreSQL and Redis
+- `just rust-test -p github_core -p github_inbound -p github_outbound --all-features` with local PostgreSQL and Redis
   (`REDIS_URL` overrides the endpoint).
 
 ## Gotchas

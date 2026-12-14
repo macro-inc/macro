@@ -36,7 +36,7 @@ product owner's approval of the dry run's numbers and sample.
    fetched again.
 
 ```sh
-cargo build -p crm_cli --bin crm_reresolve_company_names
+just build -p crm_cli --bin crm_reresolve_company_names
 bin=target/debug/crm_reresolve_company_names
 plans=$(mktemp -d)        # outside the checkout; plans hold company names
 $bin --env dev --plan "$plans/dev-1.jsonl" --batch-size 200 --max-batches 5   # 1,000-row pilot

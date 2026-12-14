@@ -9,7 +9,7 @@ type goes through `src/model/message.rs`, `src/api/message.rs` and
 
 ## Checks
 
-- `cargo test -p connection_gateway`.
+- `just rust-test -p connection_gateway`.
 - `cargo run -p connection_gateway --features local_auth`, then connect on port
   8085 ([README](README.md)).
 

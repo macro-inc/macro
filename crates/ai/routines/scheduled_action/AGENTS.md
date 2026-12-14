@@ -8,7 +8,7 @@ before treating a gap as unintentional. Layers: [`core`](core/AGENTS.md), [`inbo
 
 ## Checks
 
-- `cargo test -p scheduled_action_core -p scheduled_action_inbound -p scheduled_action_outbound` (`SQLX_OFFLINE` unset).
+- `just rust-test -p scheduled_action_core -p scheduled_action_inbound -p scheduled_action_outbound`.
 - Drafting quality: the bench in [bench/README.md](bench/README.md).
 
 ## Gotchas

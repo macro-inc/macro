@@ -20,7 +20,7 @@ instead of Macro's allowance (crate doc in `src/lib.rs`). Layers: [`core`](core/
 
 ## Checks
 
-- `cargo test -p agent_api_keys_core -p agent_api_keys_outbound` (`SQLX_OFFLINE` unset).
+- `just rust-test -p agent_api_keys_core -p agent_api_keys_outbound`.
 
 ## Gotchas
 

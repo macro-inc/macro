@@ -32,6 +32,6 @@ Document models, receipts-based access policy, lifecycle services, content workf
 
 ## Checks
 
-- `cargo test -p documents_core --all-features`
+- `just rust-test -p documents_core --all-features`
 - Check with defaults disabled and with `service`, `schema`, and `ai_tools`
   enabled individually when changing feature wiring.

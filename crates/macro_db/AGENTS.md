@@ -7,7 +7,7 @@ MacroDB, the main PostgreSQL database: `macro_db_client` owns its migrations
 and `macro_db_migrator` embeds those migrations without pulling in the client.
 
 Layer: `domain` in [`.config/layers.toml`](../../.config/layers.toml), which
-lists what this group may depend on. `cargo x deps` reports edges that break it.
+lists what this group may depend on. `just hakari` reports edges that break it.
 
 ## Crates
 

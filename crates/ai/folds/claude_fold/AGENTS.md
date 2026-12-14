@@ -10,4 +10,4 @@ Folds Claude Code transcript events into ACP session history. Look here when rep
 
 ## Checks
 
-- `cargo test -p claude_fold`
+- `just rust-test -p claude_fold`

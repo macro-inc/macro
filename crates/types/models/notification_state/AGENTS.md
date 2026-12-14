@@ -7,7 +7,7 @@ to `notification`. Read the module doc comment in `src/lib.rs` first.
 
 ## Checks
 
-- `cargo test -p notification_state --features postgres,graphql`
+- `just rust-test -p notification_state --features postgres,graphql`
 
 ## Gotchas
 

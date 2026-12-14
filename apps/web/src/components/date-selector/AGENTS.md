@@ -37,4 +37,4 @@ timing.
 
 From `apps/web`:
 
-- `bun run test src/components/date-selector src/features/templates src/features/property src/lib/core/util/dateSearch`
+- `just test src/components/date-selector src/features/templates src/features/property src/lib/core/util/dateSearch`

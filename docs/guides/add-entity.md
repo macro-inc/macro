@@ -218,7 +218,7 @@ Postgres repo.
 Required for anything people act on; Recent is built from activity.
 
 - **Topic:** add it to `topics!` in `crates/platform/events/macro_event_topics/src/lib.rs` (and its
-  test), then `cargo x kafka-topics`. Never hand-edit
+  test), then `just x kafka-topics`. Never hand-edit
   `.github/kafka-cluster-topics.json`. The topic must exist before the producer
   deploys, or events are lost.
 - **Events:** `crates/<kind>/src/domain/events.rs`, serde-tagged, with
@@ -510,9 +510,9 @@ covering routes, creation, and editing, and update `ai-chat.md` for new tools.
 ## Verify locally
 
 ```sh
-cargo test -p <kind> -p entity_access_core -p entity_access_inbound -p entity_access_outbound -p soup_core -p soup_inbound -p soup_outbound -p complete_graph # SQLX_OFFLINE unset
+just rust-test -p <kind> -p entity_access_core -p entity_access_inbound -p entity_access_outbound -p soup_core -p soup_inbound -p soup_outbound -p complete_graph # SQLX_OFFLINE unset
 just rust-check && just clippy
-cargo x deps --check && cargo x kafka-topics --check
+just hakari --check && just x kafka-topics --check
 cd apps/web && bun run gen-api -- --check && bun run check
 cd packages/sdk && just check && just coverage
 just check full

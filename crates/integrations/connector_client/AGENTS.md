@@ -9,7 +9,7 @@ in `src/wire.rs`; the KMS `Signer` lives in `integrations_outbound`
 
 ## Checks
 
-- `cargo test -p connector_client`.
+- `just rust-test -p connector_client`.
 
 ## Gotchas
 

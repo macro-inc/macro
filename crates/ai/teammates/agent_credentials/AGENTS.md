@@ -20,8 +20,8 @@ failed closed.
 
 ## Checks
 
-- `cargo test -p agent_credentials --features postgres`.
-- `cargo clippy -p agent_credentials --all-features --all-targets -- -D warnings`.
+- `just rust-test -p agent_credentials --features postgres`.
+- `just clippy -p agent_credentials --all-features --all-targets -- -D warnings`.
 
 ## Gotchas
 

@@ -22,5 +22,5 @@ Local development and E2E seeding CLI, plus a separate `@macro-test.com` Gmail f
 
 ## Checks
 
-- `SQLX_OFFLINE=true cargo test -p seed_cli` for offline parser, guardrail, confirmation, and mock-service unit tests.
-- `cargo test -p seed_cli` with `SQLX_OFFLINE` unset and local MacroDB available for live SQL verification.
+- `just rust-test -p seed_cli` for offline parser, guardrail, confirmation, and mock-service unit tests.
+- `just rust-test -p seed_cli` and local MacroDB available for live SQL verification.

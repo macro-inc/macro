@@ -27,7 +27,7 @@ AES-256-GCM, bound to a `Purpose`, a scheme version and an owner. Model caller:
 
 ## Checks
 
-- `cargo test -p macro_kms --all-features`
+- `just rust-test -p macro_kms --all-features`
 
 ## Gotchas
 

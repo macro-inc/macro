@@ -18,9 +18,9 @@ entity ids; submission and permission checks belong to the destination services.
 
 ## Checks
 
-- `cargo test -p universal_input_core -p universal_input_inbound -p universal_input_outbound` (`SQLX_OFFLINE` unset).
+- `just rust-test -p universal_input_core -p universal_input_inbound -p universal_input_outbound`.
 - With model credentials: the ignored prompt regressions in `outbound/src/test.rs`
-  (`cargo test -p universal_input_outbound -- --ignored`), `cargo run -p universal_input_inbound --example
+  (`just rust-test -p universal_input_outbound -- --ignored`), `cargo run -p universal_input_inbound --example
   thread_due_date_eval`, and the live evals in `eval/README.md`.
 - `python3 -m unittest discover -s crates/ai/primitives/universal_input/eval -p 'test_*.py'` (baseline
   comparison logic, no providers).

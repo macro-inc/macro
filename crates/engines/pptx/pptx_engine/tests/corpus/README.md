@@ -210,7 +210,7 @@ noticeable) in `scores.json` and the report. It catches colour-only changes,
 such as a label turning red, and is informational: the baseline doesn't
 record it and nothing fails on it.
 
-- `cargo test -p pptx_native_engine --test corpus` (part of the normal test run, about
+- `just rust-test -p pptx_native_engine --test corpus` (part of the normal test run, about
   30 s in a debug build) opens every deck, renders every slide, compares the
   fingerprints with the baseline (cross-platform rounding is tolerated), and
   checks that saving without edits keeps every part's bytes. It needs no

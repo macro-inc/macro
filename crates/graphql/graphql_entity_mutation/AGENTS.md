@@ -10,4 +10,4 @@ Exposes GraphQL mutations shared across canonical entity types and forwards them
 
 ## Checks
 
-- `cargo test -p graphql_entity_mutation`
+- `just rust-test -p graphql_entity_mutation`

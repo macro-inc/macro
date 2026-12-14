@@ -38,7 +38,7 @@ a row insert, update or delete.
 
 ## Checks
 
-- `cargo test -p databases_core --all-features`
+- `just rust-test -p databases_core --all-features`
 
 Activity models use `activity_core` with defaults disabled.
 

@@ -41,6 +41,6 @@ depend on its service trait and models, never its adapters.
 
 ## Checks
 
-- `cargo test -p complete_graph` for the SDL contract after a schema change
-  (`DATABASE_URL` set, `SQLX_OFFLINE` unset), then regenerate
+- `just rust-test -p complete_graph` for the SDL contract after a schema change
+  (`DATABASE_URL` set), then regenerate
   `static_assets/schema.graphql`.

@@ -11,7 +11,7 @@ Adding an RPC: [Typed RPC services](../../../../docs/development/rpc.md).
 
 ## Checks
 
-- `cargo test -p email_service_rpc`
+- `just rust-test -p email_service_rpc`
 
 ## Gotchas
 

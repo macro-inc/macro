@@ -10,7 +10,7 @@ alwaysApply: false
 
 # Backend guardrails
 
-- Run Rust tests from the repository root with `cargo test -p <package>` and
+- Run Rust tests from the repository root with `just rust-test -p <package>` and
   **leave `SQLX_OFFLINE` unset**. Offline mode is for checks, builds, and lints,
   not tests.
 - Generate migrations with `sqlx migrate add`; never invent timestamped

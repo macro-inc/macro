@@ -18,7 +18,7 @@ dates still ahead and hands each, as it arrives, to the `FiringHandler` its host
 
 ## Checks
 
-- `cargo test -p task_date_firings_core -p task_date_firings_inbound -p task_date_firings_outbound` (repository tests need a migrated MacroDB).
+- `just rust-test -p task_date_firings_core -p task_date_firings_inbound -p task_date_firings_outbound` (repository tests need a migrated MacroDB).
 
 ## Gotchas
 

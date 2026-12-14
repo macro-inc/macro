@@ -22,7 +22,7 @@ fixture is unset skips the same way. CI reads secrets and repository variables
 
 ## Checks
 
-- `cargo nextest run -p connectors_e2e` (unit tests; the default profile leaves
+- `just rust-nextest -p connectors_e2e` (unit tests; the default profile leaves
   the scenarios out).
 - `just connectors-e2e` with the settings exported, against dev.
 - CI: `gh workflow run connectors_e2e.yml --ref <branch>`; nightly 05:00 UTC.

@@ -10,4 +10,4 @@ Defines quota and limit models shared by quota consumers.
 
 ## Checks
 
-- `cargo test -p user_quota`
+- `just rust-test -p user_quota`

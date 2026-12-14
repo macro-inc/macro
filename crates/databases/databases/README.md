@@ -185,7 +185,7 @@ Run from the repository root inside Nix, with a migrated local PostgreSQL databa
 and `SQLX_OFFLINE` unset:
 
 ```sh
-cargo test -p databases_core -p databases_inbound -p databases_outbound --all-features
+just rust-test -p databases_core -p databases_inbound -p databases_outbound --all-features
 ```
 
 The suite covers permission scoping, typed round trips, relations, safe casts,

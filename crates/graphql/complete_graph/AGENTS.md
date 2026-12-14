@@ -10,7 +10,7 @@ the conventions below are what schema review must check. Walkthrough:
 - After any schema change, from the repo root:
   `cargo run -p complete_graph --bin graphql_schema -- static_assets/schema.graphql`,
   then `bun gen-graphql` in `apps/web`.
-- `cargo test -p complete_graph`; `cargo x graphql-schema-compat` (CI runs it
+- `just rust-test -p complete_graph`; `just x graphql-schema-compat` (CI runs it
   against `origin/main`).
 
 ## Gotchas

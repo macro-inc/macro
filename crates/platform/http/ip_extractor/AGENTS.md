@@ -10,7 +10,7 @@ Extracts the client IP in Axum and centralizes precedence for forwarding headers
 
 ## Checks
 
-- `cargo test -p ip_extractor`
+- `just rust-test -p ip_extractor`
 
 ## Gotchas
 

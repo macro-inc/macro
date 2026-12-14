@@ -20,7 +20,7 @@ reopen must match, apart from what a mode masks. Each script's header and
 
 ## Checks
 
-- `cargo clippy -p cache-diff-fuzz --all-targets`
+- `just clippy -p cache-diff-fuzz --all-targets`
 - After a generator change: `fuzz.sh self-X 1 50 X X` reports 0 differences.
 
 ## Gotchas

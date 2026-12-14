@@ -8,8 +8,8 @@ sessions and excludes legacy chats. Layers: [`core`](core/AGENTS.md), [`inbound`
 
 ## Checks
 
-- `cargo test -p soup_core -p soup_inbound -p soup_outbound` (local MacroDB, `SQLX_OFFLINE` unset).
-- `cargo clippy -p soup_core -p soup_inbound -p soup_outbound`, and again with
+- `just rust-test -p soup_core -p soup_inbound -p soup_outbound` (local MacroDB).
+- `just clippy -p soup_core -p soup_inbound -p soup_outbound`, and again with
   `--features ai_tools`.
 - After query changes: `nix develop --command just prepare_db`.
 

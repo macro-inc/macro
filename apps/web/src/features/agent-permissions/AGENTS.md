@@ -45,6 +45,6 @@ and the new-agent form's Permissions section (`views/new-agent-permissions.tsx`)
 
 From `apps/web`:
 
-- `bun run test src/features/agent-permissions`
+- `just test src/features/agent-permissions`
 - `just test-agent-permissions-browser` (suite in `tests/ui/agent-permissions`)
   (`AGENT_PERMISSIONS_SCREENSHOT_DIR=<dir>` saves every card state)

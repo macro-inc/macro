@@ -2,7 +2,7 @@
 
 The Rust HTTP client for `lexical_service`, plus a parser for Lexical's
 markdown subset. Lexical node types are kept in step with the service and
-`apps/web` by hand, not shared code. Check: `cargo test -p lexical_client`.
+`apps/web` by hand, not shared code. Check: `just rust-test -p lexical_client`.
 
 ## Gotchas
 

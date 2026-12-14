@@ -7,7 +7,7 @@ live in `crates/importers/import`.
 
 ## Checks
 
-- `cargo test -p agent_tools` (`SQLX_OFFLINE` unset).
+- `just rust-test -p agent_tools`.
 - After adding or changing a tool: `cargo run -p agent_tools --bin gen_tool_schemas`
   and `--bin gen_ai_request_schemas` to refresh the frontend schemas.
 

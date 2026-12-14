@@ -9,7 +9,7 @@ Never used by production services.
 
 ## Checks
 
-- `cargo test -p local_e2e_test_support` runs unit and subprocess CLI tests
+- `just rust-test -p local_e2e_test_support` runs unit and subprocess CLI tests
   without a live stack.
 - `just local-e2e-rust` starts and seeds an isolated named stack first; don't
   run the `local_e2e` integration suite without it.

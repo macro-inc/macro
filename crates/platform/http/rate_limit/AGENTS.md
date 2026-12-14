@@ -16,7 +16,7 @@ Generic rate limiting over hashed keys in Redis. Callers build the key
 
 ## Checks
 
-- `cargo test -p rate_limit_core -p rate_limit_inbound -p rate_limit_outbound` with Redis at `REDIS_URL` (default
+- `just rust-test -p rate_limit_core -p rate_limit_inbound -p rate_limit_outbound` with Redis at `REDIS_URL` (default
   `redis://127.0.0.1:6379`); `--features testing` for test-only constructors.
 
 ## Gotchas

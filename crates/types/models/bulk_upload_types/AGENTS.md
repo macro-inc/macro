@@ -10,4 +10,4 @@ Defines bulk upload requests and progress states shared by upload handlers and s
 
 ## Checks
 
-- `cargo test -p bulk_upload_types`
+- `just rust-test -p bulk_upload_types`

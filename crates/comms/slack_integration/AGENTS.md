@@ -7,7 +7,7 @@ storage belong to `channels` and `chat`. Layers: [`core`](core/AGENTS.md), [`inb
 
 ## Checks
 
-- `cargo test -p slack_integration_core -p slack_integration_inbound -p slack_integration_outbound` (`SQLX_OFFLINE` unset).
+- `just rust-test -p slack_integration_core -p slack_integration_inbound -p slack_integration_outbound`.
 
 ## Gotchas
 

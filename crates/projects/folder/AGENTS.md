@@ -43,4 +43,4 @@ property values are `crates/databases/properties`. Layers: [`core`](core/AGENTS.
 
 ## Checks
 
-- `cargo test -p folder_core -p folder_inbound -p folder_outbound` (`SQLX_OFFLINE` unset; local MacroDB).
+- `just rust-test -p folder_core -p folder_inbound -p folder_outbound` (local MacroDB).

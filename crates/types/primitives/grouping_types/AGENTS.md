@@ -10,4 +10,4 @@ Defines grouping and per-group limit primitives shared by queries and their call
 
 ## Checks
 
-- `cargo test -p grouping_types`
+- `just rust-test -p grouping_types`

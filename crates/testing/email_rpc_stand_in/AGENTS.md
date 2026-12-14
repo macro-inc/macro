@@ -23,7 +23,7 @@ email service. Callers reach it through `OVERRIDE_EMAIL_SERVICE_RPC_URL`.
 
 ## Checks
 
-- `cargo test -p email_rpc_stand_in`
+- `just rust-test -p email_rpc_stand_in`
 
 ## Gotchas
 

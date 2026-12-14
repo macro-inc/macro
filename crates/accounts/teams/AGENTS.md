@@ -8,7 +8,7 @@ CRM sync to `crates/databases/crm`, computers to `crates/ai/teammates/hosted_run
 
 ## Checks
 
-- `cargo test -p teams_core -p teams_inbound -p teams_outbound`.
+- `just rust-test -p teams_core -p teams_inbound -p teams_outbound`.
 - Preview missed teammate DMs with
   `just crates/accounts/teams/backfill_teammate_dms_dev`. See the [README](README.md#delivery-semantics-and-compatibility) for repair commands.
 

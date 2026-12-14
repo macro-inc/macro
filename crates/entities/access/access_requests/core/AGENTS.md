@@ -15,4 +15,4 @@ The domain: models, ports and services. No I/O. Family guide: [`access_requests`
 
 ## Checks
 
-- `cargo test -p access_requests_core`
+- `just rust-test -p access_requests_core`

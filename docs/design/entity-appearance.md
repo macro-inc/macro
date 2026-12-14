@@ -104,7 +104,7 @@ bun tooling/icons/generate-entity-icons.ts --check
 bun test tooling/icons/generate-entity-icons.test.ts
 bun run --cwd apps/web check
 bun run --cwd apps/web test src/features/entity-appearance
-cargo test -p entity_kind
+just rust-test -p entity_kind
 just check
 ```
 

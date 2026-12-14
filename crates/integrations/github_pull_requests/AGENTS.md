@@ -14,7 +14,7 @@ changeset/diff path (`changes`). GitHub App auth, webhooks and account linking â
 
 ## Checks
 
-- `cargo test -p 'github_pull_requests_*' --all-features` (`SQLX_OFFLINE` unset).
+- `just rust-test -p 'github_pull_requests_*' --all-features`.
 
 ## Gotchas
 

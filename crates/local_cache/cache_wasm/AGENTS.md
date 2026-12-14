@@ -37,8 +37,8 @@ The browser-only wasm-bindgen shell that exposes `cache-core`, `cache-turso` and
 
 ## Checks
 
-- `cargo test -p cache-wasm` compiles only the empty shell. Real coverage is
-  `cargo test --target wasm32-unknown-unknown -p cache-wasm` (pattern in
+- `just rust-test -p cache-wasm` compiles only the empty shell. Real coverage is
+  `just rust-test --target wasm32-unknown-unknown -p cache-wasm` (pattern in
   `crates/local_cache/turso_opfs/README.md`).
 - Schema-change cost: the ignored `schema_cost` test in
   `src/shell/test/schema_cost.rs` (release, `--include-ignored schema_cost`).

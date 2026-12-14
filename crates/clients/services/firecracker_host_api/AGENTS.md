@@ -8,8 +8,8 @@ agent's; fleet policy → `crates/ai/teammates/hosted_runtimes`; the guest → `
 
 ## Checks
 
-- `cargo test -p firecracker_host_api`
-- `cargo test -p firecracker_host` runs the client against the real router
+- `just rust-test -p firecracker_host_api`
+- `just rust-test -p firecracker_host` runs the client against the real router
   (`the_client_and_the_router_agree_on_every_route`): a route or body change must keep it
   green.
 

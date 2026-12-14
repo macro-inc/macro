@@ -10,4 +10,4 @@ Defines the entity registration records and outcomes shared by the registry serv
 
 ## Checks
 
-- `cargo test -p shared_entity_registry`
+- `just rust-test -p shared_entity_registry`

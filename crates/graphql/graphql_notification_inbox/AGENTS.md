@@ -22,4 +22,4 @@ subscriptions. Row rules live in `crates/notifications/notification_inbox`. Shap
 
 - After a schema change: `cargo run -p complete_graph --bin graphql_schema --
   static_assets/schema.graphql`, regenerate the web's GraphQL types, then
-  `cargo x graphql-schema-compat`.
+  `just x graphql-schema-compat`.

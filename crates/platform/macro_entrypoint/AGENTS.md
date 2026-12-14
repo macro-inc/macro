@@ -7,7 +7,7 @@ service.
 
 ## Checks
 
-- `cargo test -p macro_entrypoint` (`SQLX_OFFLINE` unset).
+- `just rust-test -p macro_entrypoint`.
 
 ## Gotchas
 

@@ -45,4 +45,4 @@ optional `region`). Not here: thread and composer UI (`lib/core/messages`,
 
 From `apps/web`:
 
-- `bun run test -- src/features/block-video`
+- `just test src/features/block-video`

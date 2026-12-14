@@ -27,6 +27,6 @@ costs about $11.
   compaction) is named as a `Reset` in the invariant suite,
   `agent_loop/src/test/agent_loop/test_prompt_prefix.rs`.
 
-Check: `cargo test -p agent_loop test_prompt_` passes (ignored cases track
+Check: `just rust-test -p agent_loop test_prompt_` passes (ignored cases track
 known pre-fix breaks), and a change to how requests are built adds or updates
 a case there.

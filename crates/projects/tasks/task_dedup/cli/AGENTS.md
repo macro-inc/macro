@@ -8,7 +8,7 @@ Keep domain behavior in the core crate and I/O in the adapter crates.
 
 ## Checks
 
-- `cargo check -p task_dedup_cli --all-targets`
+- `just rust-check -p task_dedup_cli --all-targets`
 
 ## Operator commands
 

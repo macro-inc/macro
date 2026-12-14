@@ -9,7 +9,7 @@ connection, composed by the email adapters. No inbound layer.
 
 ## Checks
 
-- `cargo test -p email_threads_core -p email_threads_outbound` (`SQLX_OFFLINE`
+- `just rust-test -p email_threads_core -p email_threads_outbound` (`SQLX_OFFLINE`
   unset; outbound needs a migrated MacroDB at `DATABASE_URL`). Fixtures live in
   `fixtures/`; `email_messages`, `email_attachments` and `email_outbound` tests
   load them too.

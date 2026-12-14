@@ -27,7 +27,7 @@ which pushes the signed-in user their own AI usage position, as the
 
 ## Checks
 
-- `cargo test -p graphql_ai_usage`.
+- `just rust-test -p graphql_ai_usage`.
 - Changing the schema: regenerate `static_assets/schema.graphql`
   (`complete_graph` SDL test) and the web client's generated types.
 

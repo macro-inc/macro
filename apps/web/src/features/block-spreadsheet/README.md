@@ -733,7 +733,7 @@ round-trip difference, so a change in fidelity shows up in review. Set
 Run focused tests from `apps/web`:
 
 ```sh
-bun run test --config src/features/block-spreadsheet/vitest.config.ts
+just test --config src/features/block-spreadsheet/vitest.config.ts
 ```
 
 Calculation tests initialize the actual WASM engine and cover formulas, precision,

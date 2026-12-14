@@ -23,4 +23,4 @@ extensions. Split out of `model` so `entity_access` does not depend on it.
 
 ## Checks
 
-- `cargo check -p entity_basic_types --all-features`
+- `just rust-check -p entity_basic_types --all-features`

@@ -18,5 +18,5 @@ access-grant rows are `crates/entities/access/entity_access_db_utils`.
 
 ## Checks
 
-- `cargo test -p entity_registry_db_utils` (`SQLX_OFFLINE` unset; local
+- `just rust-test -p entity_registry_db_utils` (local
   MacroDB from `just setup_macrodb`).

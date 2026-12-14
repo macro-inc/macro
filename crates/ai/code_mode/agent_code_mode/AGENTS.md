@@ -8,7 +8,7 @@ harness wires this crate in `services/agent_harness_service/src/code_mode/`.
 
 ## Checks
 
-- `cargo test -p agent_code_mode_core -p agent_code_mode_inbound -p agent_code_mode_outbound --lib` (live local DB, `SQLX_OFFLINE` unset).
+- `just rust-test -p agent_code_mode_core -p agent_code_mode_inbound -p agent_code_mode_outbound --lib` (live local DB).
 - Every whole-program example in `SKILL.md`, `inbound/src/toolset/guides/`, the
   SDK `@agent` guides and the compose-routines skill is fenced `typescript` and
   must type-check (`every_documented_example_type_checks`, run with Deno tests).

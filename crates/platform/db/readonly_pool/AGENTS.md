@@ -10,4 +10,4 @@ Wraps a Postgres pool to distinguish reads in service wiring and function signat
 
 ## Checks
 
-- `cargo test -p readonly_pool`
+- `just rust-test -p readonly_pool`

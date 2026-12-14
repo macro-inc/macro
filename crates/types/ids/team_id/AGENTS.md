@@ -13,7 +13,7 @@ Shared type for teams and accounts: `TeamId`, the id of a Macro team, a
 
 ## Checks
 
-- `cargo test -p team_id --all-features`
+- `just rust-test -p team_id --all-features`
 
 ## Gotchas
 

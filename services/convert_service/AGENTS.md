@@ -44,4 +44,4 @@ documents with LibreOfficeKit, synchronously over HTTP or from SQS
 
 ## Checks
 
-- `cargo test -p convert_service` (`SQLX_OFFLINE` unset).
+- `just rust-test -p convert_service`.

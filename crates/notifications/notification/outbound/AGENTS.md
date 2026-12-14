@@ -37,9 +37,9 @@ Part of Notifications: adapters behind the `notification_core` ports, one file p
 
 ## Checks
 
-- `cargo test -p notification_outbound --all-features` (`SQLX_OFFLINE` unset;
+- `just rust-test -p notification_outbound --all-features` (`SQLX_OFFLINE` unset;
   needs local MacroDB and Redis).
-- For test edits, also run `RUSTFLAGS=-Dwarnings cargo check -p
+- For test edits, also run `just rust-check -p
   notification_outbound --all-features --tests` against the live schema.
   Ordinary clippy does not compile test-only code, while CI rejects its
   warnings.

@@ -8,7 +8,7 @@ accounts. Gmail is `crates/testing/gmail_emulator`. Design:
 
 ## Checks
 
-- `cargo test -p outlook_emulator`; standalone, `cargo run -p outlook_emulator
+- `just rust-test -p outlook_emulator`; standalone, `cargo run -p outlook_emulator
   -- --seed <file>` (local stacks run it as a sidecar).
 
 ## Gotchas

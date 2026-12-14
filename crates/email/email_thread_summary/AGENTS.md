@@ -7,5 +7,5 @@ Layers: [`core`](core/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Checks
 
-- `cargo test -p email_thread_summary_core -p email_thread_summary_outbound`: the
+- `just rust-test -p email_thread_summary_core -p email_thread_summary_outbound`: the
   error text and the query's Postgres tests.

@@ -11,8 +11,8 @@ catalog only, never re-exported (CS-75).
 
 ## Checks
 
-- `cargo test` the family, `source_*` and `integration_catalog --features test-fakes`.
-  Consumers use `integration_catalog::fake`.
+- `just rust-test -p` the family, `source_*`, `integration_catalog --features test-fakes`
+  Consumers: `integration_catalog::fake`.
 
 ## Gotchas
 

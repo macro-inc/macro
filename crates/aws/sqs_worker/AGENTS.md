@@ -10,4 +10,4 @@ Polls and processes SQS messages for queue-based worker hosts.
 
 ## Checks
 
-- `cargo test -p sqs_worker`
+- `just rust-test -p sqs_worker`

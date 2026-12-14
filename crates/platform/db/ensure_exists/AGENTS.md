@@ -10,4 +10,4 @@ Defines a generic existence-check interface and its DynamoDB implementation.
 
 ## Checks
 
-- `cargo test -p ensure_exists`
+- `just rust-test -p ensure_exists`

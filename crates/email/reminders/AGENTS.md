@@ -6,6 +6,6 @@ and task reminders are not here. Layers: [`core`](core/AGENTS.md), [`inbound`](i
 
 ## Checks
 
-- `cargo test -p reminders_core -p reminders_inbound -p reminders_outbound --all-features`: the Postgres tests sit behind the
+- `just rust-test -p reminders_core -p reminders_inbound -p reminders_outbound --all-features`: the Postgres tests sit behind the
   `postgres` feature, and the Outlook follow-up tests run the real `email`
   service over Postgres.

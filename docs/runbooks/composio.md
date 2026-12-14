@@ -52,7 +52,7 @@ GitHub is Macro's own row. Tests: `core/src/serving/test.rs`,
 `integration_catalog/src/fake/service_test.rs` and
 `sources/source_composio/src/apps/test.rs`.
 
-Local stacks: `cargo x local` makes the `composio` source healthy after
+Local stacks: `just x local` makes the `composio` source healthy after
 boot when your `local/lcl_personal` has a `COMPOSIO_API_KEY`
 ([running locally](../development/running-locally.md)).
 

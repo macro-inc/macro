@@ -14,7 +14,7 @@ projects. CRUD, capture and persistence live in `crates/projects/templates/task_
 
 ## Checks
 
-- No unit tests here: `cargo check -p task_templates_core -p task_templates_outbound -p project_templates_core -p project_templates_outbound`
+- No unit tests here: `just rust-check -p task_templates_core -p task_templates_outbound -p project_templates_core -p project_templates_outbound`
   against migrated local MacroDB or current SQLx metadata.
 
 ## Gotchas

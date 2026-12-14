@@ -60,7 +60,7 @@ credentials.
 
 ```sh
 bun infra/stacks/internal-pki/interop-fixture.ts |
-  cargo test -p macro_rpc --lib tls::test::kms_provider_leaf_round_trip -- --exact --ignored
+  just rust-test -p macro_rpc --lib tls::test::kms_provider_leaf_round_trip -- --exact --ignored
 ```
 
 ## Follow-ups

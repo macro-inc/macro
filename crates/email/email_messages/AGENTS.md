@@ -12,8 +12,8 @@ before treating a helper as a statement-only port. No inbound layer.
 
 ## Checks
 
-- `cargo test -p email_messages_core -p email_messages_outbound`
-  (`SQLX_OFFLINE` unset; outbound needs a migrated MacroDB at `DATABASE_URL`,
+- `just rust-test -p email_messages_core -p email_messages_outbound`
+  (outbound needs a migrated MacroDB at `DATABASE_URL`,
   `just setup_macrodb`). Fixtures live in `fixtures/`; `email_outbound` and
   `email_service` tests load them too.
 

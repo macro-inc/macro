@@ -10,4 +10,4 @@ Shares Google access-token lookup and caching between the email and calendar hos
 
 ## Checks
 
-- `cargo test -p google_token`
+- `just rust-test -p google_token`

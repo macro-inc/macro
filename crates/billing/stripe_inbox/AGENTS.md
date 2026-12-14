@@ -17,7 +17,7 @@ compares Stripe with what Macro holds. Hosted by `services/authentication_servic
 
 ## Checks
 
-- `cargo test -p stripe_inbox_core -p stripe_inbox_inbound -p stripe_inbox_outbound` (`SQLX_OFFLINE` unset; DB tests need a migrated MacroDB).
+- `just rust-test -p stripe_inbox_core -p stripe_inbox_inbound -p stripe_inbox_outbound` (DB tests need a migrated MacroDB).
 
 ## Gotchas
 

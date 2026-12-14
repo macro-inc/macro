@@ -10,7 +10,7 @@ infra: `infra/stacks/code-execution-service`.
 
 ## Checks
 
-- `cargo test -p code_execution_service`; `just code-sandbox-test` (Docker)
+- `just rust-test -p code_execution_service`; `just code-sandbox-test` (Docker)
   runs `tests/` in a privileged container: sandbox, the runtime's launcher
   suite, the audit probes, escalation and latency
 

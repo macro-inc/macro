@@ -41,8 +41,8 @@ standard feature layering.
 
 From `apps/web`:
 
-- `bun run test -- src/features/notifications-inbox`
-- `bun run check` (and `just check` from repo root)
+- `just test src/features/notifications-inbox`
+- `just check` (and `just check` from repo root)
 
 ## Related
 

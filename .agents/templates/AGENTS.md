@@ -27,7 +27,7 @@ Status: legacy — do not extend; use `<replacement>` | migrating to `<target>`
 Writing rules:
 - Create an AGENTS.md ONLY when this directory has non-obvious invariants,
   boundaries, check setup, or traps. Never create boilerplate files that only
-  restate file listings, Cargo.toml deps, or `cargo test -p <name>`.
+  restate file listings, Cargo.toml deps, or `just rust-test -p <name>`.
 - Hard CI ceiling: 50 lines and 3,000 bytes (target 20–45 lines), enforced by
   `checks/checks/python/agents_md_guardrails.py` (`just check` / CI). Wrap prose
   cleanly — never pack essays onto single lines.
