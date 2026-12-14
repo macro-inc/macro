@@ -177,6 +177,21 @@ impl User {
             .await
     }
 
+    /// A visible message open through this person's authenticated app session.
+    pub async fn record_message_open(
+        &self,
+        thread_id: &str,
+        message_id: &str,
+    ) -> Result<ApiResponse, Report> {
+        self.api
+            .post_as_session(
+                &self.email,
+                &format!("/email/threads/{thread_id}/read-receipts/{message_id}/open"),
+                &Value::Null,
+            )
+            .await
+    }
+
     /// Links the Gmail mailbox with the user's own address, consenting to
     /// calendar as well, and waits for the first mail backfill and the first
     /// calendar import. Needs a stack started with `StackOptions::calendar`.

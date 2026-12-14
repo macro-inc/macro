@@ -63,6 +63,7 @@ export const emailViewForTab = (tab: EmailTab): EmailView =>
       'shared',
       'all',
       'reminders',
+      'read-receipts',
       'archived',
       // Focus has a dedicated GraphQL list; the dormant Soup source stays valid.
       'focus',
@@ -214,6 +215,7 @@ function tabClause(context: EmailQueryContext): TargetExpr {
         'favorites',
         'all',
         'reminders',
+        'read-receipts',
         'focus',
         'spam',
         'trash',

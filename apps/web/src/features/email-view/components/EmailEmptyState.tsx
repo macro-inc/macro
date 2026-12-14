@@ -51,6 +51,10 @@ function tabCopy(tab: EmailTab): { title: string; description: string } {
       title: t('emailEmpty.scheduledTitle'),
       description: t('emailEmpty.scheduledDescription'),
     }))
+    .with('read-receipts', () => ({
+      title: t('emailEmpty.readReceiptsTitle'),
+      description: t('emailEmpty.readReceiptsDescription'),
+    }))
     .with('reminders', () => ({
       title: t('emailEmpty.remindersTitle'),
       description: t('emailEmpty.remindersDescription'),

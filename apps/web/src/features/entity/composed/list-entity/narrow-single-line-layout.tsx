@@ -153,7 +153,14 @@ export function NarrowSingleLineLayout(props: LayoutProps) {
           {props.referenceProperties}
           {props.scheduleStatus}
           <Show when={!props.hasNotifications}>
-            <Switch fallback={<Entity.Timestamp entity={props.entity} />}>
+            <Switch
+              fallback={
+                <Entity.Timestamp
+                  entity={props.entity}
+                  overrideTimeStamp={props.timestamp ?? undefined}
+                />
+              }
+            >
               <Match when={isTaskEntity(props.entity)}>
                 <Entity.Properties
                   entity={props.entity}

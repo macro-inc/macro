@@ -2338,6 +2338,10 @@ export type MessageReadReceipt = {
      */
     first_opened_at?: string | null;
     /**
+     * Approximate fetches recorded before detailed history was available.
+     */
+    historical_open_count: number;
+    /**
      * Latest counted fetch.
      */
     last_opened_at?: string | null;
@@ -2415,6 +2419,104 @@ export type QueuedSend = {
      * When it is due to go out.
      */
     sendAt: string;
+};
+
+/**
+ * Stable keyset position, ordered newest first.
+ */
+export type ReadReceiptCursor = {
+    /**
+     * Tiebreaker for events with the same timestamp.
+     */
+    id: string;
+    /**
+     * Time of the last event on the preceding page.
+     */
+    observed_at: string;
+};
+
+/**
+ * A coarse device hint; proxies and ambiguous clients reveal no device.
+ */
+export type ReadReceiptDevice = 'computer' | 'phone' | 'unknown';
+
+/**
+ * One observed image load. Its timestamp is not a verified human read time.
+ */
+export type ReadReceiptEvent = {
+    /**
+     * Coarse device hint, if the request exposes one.
+     */
+    device: ReadReceiptDevice;
+    /**
+     * Stable event identity and pagination tiebreaker.
+     */
+    id: string;
+    /**
+     * Sent message carrying the tracking image.
+     */
+    message_id: string;
+    /**
+     * Time the tracking request reached the service.
+     */
+    observed_at: string;
+    /**
+     * Current display name, falling back to the authenticated account address.
+     */
+    reader_name?: string | null;
+    /**
+     * Whether an intermediary is known to have fetched the image.
+     */
+    source: ReadReceiptSource;
+    /**
+     * Authenticated reader; anonymous image fetches never infer an identity.
+     */
+    user_id?: string | null;
+};
+
+/**
+ * A page of per-message image loads.
+ */
+export type ReadReceiptEventPage = {
+    /**
+     * Events ordered newest first.
+     */
+    events: Array<ReadReceiptEvent>;
+    next_cursor?: null | ReadReceiptCursor;
+};
+
+/**
+ * What the image request tells us, never proof that a person read the message.
+ */
+export type ReadReceiptSource = 'image' | 'proxy' | 'macro';
+
+/**
+ * Recent activity with the existing thread destination and display name.
+ */
+export type RecentReadReceipt = {
+    /**
+     * The image load.
+     */
+    event: ReadReceiptEvent;
+    /**
+     * Inbox that owns the sent message.
+     */
+    link_id: string;
+    /**
+     * Thread to open from Mail's activity list.
+     */
+    thread_id: string;
+};
+
+/**
+ * A page of activity across accessible sending inboxes.
+ */
+export type RecentReadReceiptPage = {
+    /**
+     * Events and their thread destinations.
+     */
+    events: Array<RecentReadReceipt>;
+    next_cursor?: null | ReadReceiptCursor;
 };
 
 /**
@@ -4735,6 +4837,31 @@ export type GetMessageEmlResponses = {
 
 export type GetMessageEmlResponse = GetMessageEmlResponses[keyof GetMessageEmlResponses];
 
+export type GetRecentReadReceiptsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        before_at?: string | null;
+        before_id?: string | null;
+        /**
+         * Comma-separated inbox ids. Omission means all accessible inboxes.
+         */
+        inbox_ids?: string | null;
+    };
+    url: '/email/read-receipts';
+};
+
+export type GetRecentReadReceiptsErrors = {
+    400: unknown;
+    401: unknown;
+};
+
+export type GetRecentReadReceiptsResponses = {
+    200: RecentReadReceiptPage;
+};
+
+export type GetRecentReadReceiptsResponse = GetRecentReadReceiptsResponses[keyof GetRecentReadReceiptsResponses];
+
 export type PatchSettingsData = {
     body: PatchSettingsRequest;
     path?: never;
@@ -5261,6 +5388,56 @@ export type GetThreadReadReceiptsResponses = {
 };
 
 export type GetThreadReadReceiptsResponse = GetThreadReadReceiptsResponses[keyof GetThreadReadReceiptsResponses];
+
+export type GetMessageReadReceiptEventsData = {
+    body?: never;
+    path: {
+        thread_id: string;
+        message_id: string;
+    };
+    query?: {
+        before_at?: string | null;
+        before_id?: string | null;
+        /**
+         * Comma-separated inbox ids. Omission means all accessible inboxes.
+         */
+        inbox_ids?: string | null;
+    };
+    url: '/email/threads/{thread_id}/read-receipts/{message_id}';
+};
+
+export type GetMessageReadReceiptEventsErrors = {
+    400: unknown;
+    401: unknown;
+    403: unknown;
+};
+
+export type GetMessageReadReceiptEventsResponses = {
+    200: ReadReceiptEventPage;
+};
+
+export type GetMessageReadReceiptEventsResponse = GetMessageReadReceiptEventsResponses[keyof GetMessageReadReceiptEventsResponses];
+
+export type RecordMessageReadReceiptData = {
+    body?: never;
+    path: {
+        thread_id: string;
+        message_id: string;
+    };
+    query?: never;
+    url: '/email/threads/{thread_id}/read-receipts/{message_id}/open';
+};
+
+export type RecordMessageReadReceiptErrors = {
+    401: unknown;
+    403: unknown;
+};
+
+export type RecordMessageReadReceiptResponses = {
+    204: void;
+};
+
+export type RecordMessageReadReceiptResponse = RecordMessageReadReceiptResponses[keyof RecordMessageReadReceiptResponses];
 
 export type HealthHandlerData = {
     body?: never;

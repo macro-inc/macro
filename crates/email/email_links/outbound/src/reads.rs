@@ -130,6 +130,7 @@ pub(crate) async fn fetch_inboxes_for_macro_id(
         return Err(EmailLinksError::Empty("macro_id"));
     }
 
+    // Resolve delegated links by primary key even when link-table statistics lag.
     let db_links = sqlx::query_as!(
         DbLink,
         r#"
@@ -153,8 +154,10 @@ pub(crate) async fn fetch_inboxes_for_macro_id(
             SELECT el.id, el.macro_id, el.fusionauth_user_id, el.email_address,
                    el.provider, el.is_sync_active, el.is_primary, el.needs_reauth,
                    el.last_sync_error_at, el.created_at, el.updated_at,el.sync_generation,el.grant_generation
-            FROM email_links el
-            JOIN macro_user_links mul ON el.id = mul.link_id
+            FROM macro_user_links mul
+            CROSS JOIN LATERAL (
+                SELECT * FROM email_links WHERE id = mul.link_id OFFSET 0
+            ) el
             WHERE mul.primary_macro_id = $1 AND el.provider IN ('GMAIL', 'OUTLOOK', 'IMAP')
         ) AS combined
         ORDER BY created_at DESC

@@ -166,6 +166,9 @@ export function ListEntity(props: ListEntityProps) {
   // Forward fields independently. A dynamic object spread would make a
   // selection change reevaluate every layout input and its downstream memos.
   const layoutProps: LayoutProps = {
+    get timestamp() {
+      return props.timestamp;
+    },
     get entity() {
       return props.entity;
     },

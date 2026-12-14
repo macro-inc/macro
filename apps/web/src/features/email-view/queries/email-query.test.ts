@@ -95,7 +95,11 @@ describe('buildEmailSoupInput', () => {
       expect(
         firstPageRecord(buildEmailSoupInput(context, admittedIds, { limit })),
         name
-      ).toEqual(recordedFirstPage(name));
+      ).toEqual(
+        recordedFirstPage(
+          name.replace(/^email\.tab\.read-receipts(?=\.|$)/, 'email.tab.all')
+        )
+      );
   });
 
   it('scopes alias mail by inbox and exact address in every direction before pagination', () => {
@@ -176,6 +180,7 @@ describe('buildEmailSoupInput', () => {
       ['focus', 'ALL'],
       ['spam', 'SPAM'],
       ['trash', 'TRASH'],
+      ['read-receipts', 'ALL'],
     ]);
 
     for (const tab of EMAIL_TAB_IDS) {

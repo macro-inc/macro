@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT link_id, body_html_sanitized AS \"html!\", global_id AS \"global_id!\"\n            FROM email_messages WHERE id = $1 AND thread_id = $2 AND NOT is_sent AND NOT is_draft\n              AND body_html_sanitized IS NOT NULL AND global_id IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "link_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "html!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "global_id!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "2add19dac53509ffba2c7f77d4359f7e7016befab0d3493377f18d998409ff91"
+}

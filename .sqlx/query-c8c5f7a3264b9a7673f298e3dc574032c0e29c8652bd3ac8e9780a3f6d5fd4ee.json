@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE email_message_read_receipts SET open_count = open_count + 1, recorded_open_count = recorded_open_count + 1, first_opened_at = COALESCE(first_opened_at, $2), last_opened_at = GREATEST(last_opened_at, $2) WHERE message_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c8c5f7a3264b9a7673f298e3dc574032c0e29c8652bd3ac8e9780a3f6d5fd4ee"
+}

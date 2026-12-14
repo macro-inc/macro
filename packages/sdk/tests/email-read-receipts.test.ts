@@ -11,12 +11,14 @@ const receipts: ThreadReadReceipts = {
     {
       message_id: '0198a4cc-e138-7670-a308-a6b766602711',
       open_count: 2,
+      historical_open_count: 1,
       first_opened_at: '2026-10-20T09:15:00Z',
       last_opened_at: '2026-10-21T16:40:00Z',
     },
     {
       message_id: '0198a4cc-e138-7670-a308-a6b766602712',
       open_count: 0,
+      historical_open_count: 0,
       first_opened_at: null,
       last_opened_at: null,
     },
@@ -52,6 +54,7 @@ test('thread read receipts return message handles with camelCase fields', async 
   ]);
   expect(result[0]).toMatchObject({
     openCount: 2,
+    historicalOpenCount: 1,
     firstOpenedAt: '2026-10-20T09:15:00Z',
     lastOpenedAt: '2026-10-21T16:40:00Z',
   });

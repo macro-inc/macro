@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import type { MacroClient } from '../../utils/client';
+import { MacroClient } from '../../utils/client';
 import { Document } from '../documents/document';
 import { EmailDraft } from './draft';
 import { Label } from './label';
 import { Link } from './link';
 import { EmailMessage } from './message';
 import { EmailNamespace } from './namespace';
+import { EmailThread } from './thread';
 
 describe('email.sendConfirmed', () => {
   test('sends what the SendEmail tool takes, with the quoted approval', async () => {
@@ -372,5 +373,146 @@ describe('EmailMessage.attachments', () => {
 
     expect(await draft.attachments()).toEqual([]);
     expect((await draft.attachments()).map((a) => a.id)).toEqual(['added']);
+  });
+});
+
+describe('read receipt history', () => {
+  const openedAt = '2026-12-13T17:35:00Z';
+  const event = {
+    id: 'open-1',
+    message_id: 'sent-message',
+    observed_at: openedAt,
+    device: 'phone',
+    source: 'macro',
+    reader_name: 'Reader Example',
+    user_id: 'reader-uuid',
+  };
+
+  test('paginates message history, maps handles and stops at maxItems before another request', async () => {
+    const queries: URLSearchParams[] = [];
+    const server = Bun.serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      fetch: (request) => {
+        const url = new URL(request.url);
+        if (
+          url.pathname !==
+          '/email/threads/sent-thread/read-receipts/sent-message'
+        )
+          return new Response(null, { status: 404 });
+        queries.push(url.searchParams);
+        const second = url.searchParams.has('before_id');
+        return Response.json({
+          events: [
+            second
+              ? {
+                  ...event,
+                  id: 'open-0',
+                  reader_name: null,
+                  user_id: null,
+                  device: 'unknown',
+                  source: 'proxy',
+                }
+              : event,
+          ],
+          next_cursor: second ? null : { observed_at: openedAt, id: 'open-1' },
+        });
+      },
+    });
+    try {
+      const client = new MacroClient({
+        auth: { type: 'user', apiKey: 'mak_test' },
+        hosts: { email: `http://127.0.0.1:${server.port}` },
+      });
+      const thread = EmailThread.byId(client, 'sent-thread');
+      const message = EmailMessage.byId(client, 'sent-message');
+      const limited = await Array.fromAsync(
+        thread.readReceiptEvents(message, { maxItems: 1 }),
+      );
+      expect(limited).toHaveLength(1);
+      expect(queries).toHaveLength(1);
+      const all = await Array.fromAsync(thread.readReceiptEvents(message));
+      expect(
+        all.map((open) => ({
+          message: open.message.id,
+          openedAt: open.openedAt,
+          readerName: open.readerName,
+          device: open.device,
+          source: open.source,
+        })),
+      ).toEqual([
+        {
+          message: 'sent-message',
+          openedAt,
+          readerName: 'Reader Example',
+          device: 'phone',
+          source: 'macro',
+        },
+        {
+          message: 'sent-message',
+          openedAt,
+          readerName: undefined,
+          device: 'unknown',
+          source: 'proxy',
+        },
+      ]);
+      expect(queries[2]?.get('before_at')).toBe(openedAt);
+      expect(queries[2]?.get('before_id')).toBe('open-1');
+    } finally {
+      server.stop(true);
+    }
+  });
+
+  test('preserves explicit inbox scope and exposes a refusal on a later recent-history page', async () => {
+    const queries: URLSearchParams[] = [];
+    const server = Bun.serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      fetch: (request) => {
+        const url = new URL(request.url);
+        if (url.pathname !== '/email/read-receipts')
+          return new Response(null, { status: 404 });
+        queries.push(url.searchParams);
+        if (url.searchParams.has('before_id'))
+          return Response.json({ message: 'access revoked' }, { status: 403 });
+        const empty = url.searchParams.get('inbox_ids') === '';
+        return Response.json({
+          events: empty
+            ? []
+            : [{ event, thread_id: 'sent-thread', link_id: 'sent-inbox' }],
+          next_cursor: empty ? null : { observed_at: openedAt, id: 'open-1' },
+        });
+      },
+    });
+    try {
+      const client = new MacroClient({
+        auth: { type: 'user', apiKey: 'mak_test' },
+        hosts: { email: `http://127.0.0.1:${server.port}` },
+      });
+      const email = new EmailNamespace(client);
+      expect(
+        await Array.fromAsync(email.recentReadReceipts({ inboxes: [] })),
+      ).toEqual([]);
+      expect(queries[0]?.get('inbox_ids')).toBe('');
+      const items = email.recentReadReceipts({
+        inboxes: [Link.byId(client, 'sent-inbox')],
+      });
+      const first = await items.next();
+      expect(first.done).toBe(false);
+      expect(first.value?.thread).toBeInstanceOf(EmailThread);
+      expect(first.value?.thread.id).toBe('sent-thread');
+      expect(first.value?.message).toBeInstanceOf(EmailMessage);
+      expect(first.value?.inbox).toBeInstanceOf(Link);
+      expect(first.value?.inbox.id).toBe('sent-inbox');
+      await expect(items.next()).rejects.toMatchObject({ status: 403 });
+      expect(queries.slice(1).map((q) => q.get('inbox_ids'))).toEqual([
+        'sent-inbox',
+        'sent-inbox',
+      ]);
+      expect(queries[2]?.get('before_at')).toBe(openedAt);
+      expect(queries[2]?.get('before_id')).toBe('open-1');
+    } finally {
+      server.stop(true);
+    }
   });
 });

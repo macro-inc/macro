@@ -1,0 +1,62 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH target AS MATERIALIZED (\n    SELECT id FROM email_messages\n    WHERE id = $1 AND thread_id = $2 AND is_sent\n)\nSELECT COALESCE(NULLIF(concat_ws(' ', info.first_name, info.last_name), ''), reader.email) AS \"reader_name?\",\n    e.id, e.message_id, e.observed_at, e.user_id,\n    e.device AS \"device: ReadReceiptDevice\", e.source AS \"source: ReadReceiptSource\"\nFROM target\nCROSS JOIN LATERAL (\n    SELECT id, message_id, observed_at, user_id, device, source\n    FROM email_message_read_receipt_events\n    WHERE message_id = target.id\n      AND (observed_at, id) < (COALESCE($3, 'infinity'::timestamptz), COALESCE($4, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid))\n    ORDER BY observed_at DESC, id DESC LIMIT $5\n) e\nLEFT JOIN macro_user reader ON reader.id = e.user_id\nLEFT JOIN macro_user_info info ON info.macro_user_id = e.user_id\nORDER BY e.observed_at DESC, e.id DESC\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "reader_name?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "message_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "observed_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "user_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 5,
+        "name": "device: ReadReceiptDevice",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "source: ReadReceiptSource",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "c08df32a5d23e9b82efc744d246efa720d176aed0a410548e876f8e3e38abba1"
+}

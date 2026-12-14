@@ -20,7 +20,10 @@ import type {
   EmailMessage,
 } from '../email-message/core/email-message';
 import { operationSettled } from '../email-message/core/message-operation';
-import { showsReadReceiptPixel } from '../email-message/core/read-receipt';
+import {
+  carriesReadReceiptPixel,
+  showsReadReceiptPixel,
+} from '../email-message/core/read-receipt';
 import { EmailMessageOperation } from '../email-message/email-message-operation';
 import { createEmailRenderingContext } from '../email-message/rendering-adapter';
 import { EmailSenderIcon } from '../email-message/sender-icon-adapter';
@@ -83,6 +86,7 @@ export function EmailThread(props: EmailThreadProps) {
     owned: () => source.thread()?.access_level === 'owner',
     refresh: source.refresh,
   });
+  const rendering = createEmailRenderingContext();
   const viewContext = {
     copySubject: async (subject: string) => {
       try {
@@ -162,10 +166,10 @@ export function EmailThread(props: EmailThreadProps) {
       ),
       readReceipt: createThreadReadReceipts(() => props.threadId()),
       showReadReceiptPixel: (message: EmailMessage) =>
-        showsReadReceiptPixel(message, compose.accounts.inboxes()),
+        showsReadReceiptPixel(message, compose.accounts.inboxes()) &&
+        carriesReadReceiptPixel(message, rendering.readReceiptPixels ?? []),
     },
   };
-  const rendering = createEmailRenderingContext();
   refreshOnNewMail(useGlobalNotificationSource(), source);
   return (
     <EmailThreadSurface

@@ -111,7 +111,7 @@ for (const provider of PROVIDERS) {
 
     // When this fails, a sent message does not say whether its recipient has
     // opened it: it carries no tracking picture, the service does not count
-    // the picture being fetched, or the message keeps saying "Not opened".
+    // the picture being fetched, or the message keeps saying "No opens".
     test('a sent message shows whether it was opened', async ({
       page,
       mailbox,
@@ -146,7 +146,7 @@ for (const provider of PROVIDERS) {
       await mailbox.open(`/app/mail/${thread.id}`);
       did('AL-910');
       const sent = messageCard(page, 'The figures are ready.');
-      await expect(sent.getByText('Not opened')).toBeVisible();
+      await expect(sent.getByText('No opens', { exact: true })).toBeVisible();
 
       // The recipient's mail client fetches the picture as it shows the mail.
       const picture = await fetch(
@@ -158,8 +158,27 @@ for (const provider of PROVIDERS) {
       confirmed('F-066');
 
       await page.reload();
-      await expect(sent.getByText('Opened', { exact: true })).toBeVisible();
-      await expect(sent.getByText('Not opened')).toHaveCount(0);
+      const history = sent.getByRole('button', {
+        name: 'Read receipts',
+        exact: true,
+      });
+      await expect(history).toHaveText('1 open');
+      await expect(sent.getByText('No opens', { exact: true })).toHaveCount(0);
+      await history.click();
+      await expect(
+        page.getByText('Unknown reader', { exact: true })
+      ).toBeVisible();
+      await expect(
+        page.getByText(
+          "Opens can be automatic image loads, so they don't prove the email was read.",
+          { exact: true }
+        )
+      ).toBeVisible();
+      await expect(
+        page.getByText('Visible to people this thread is shared with.', {
+          exact: true,
+        })
+      ).toBeVisible();
       saw('STL-088');
     });
 

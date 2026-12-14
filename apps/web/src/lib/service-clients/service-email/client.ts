@@ -68,6 +68,9 @@ import type {
   ParsedMessage,
   PatchSettingsRequest,
   PatchSettingsResponse,
+  ReadReceiptCursor,
+  ReadReceiptEventPage,
+  RecentReadReceiptPage,
   RenameLabelRequest,
   RenameLabelResponse,
   ResolveMessageOperationRequest,
@@ -428,6 +431,38 @@ export const emailClient = {
     return emailFetch<ThreadReadReceipts>(
       `/email/threads/${threadId}/read-receipts`
     );
+  },
+  async recordMessageReadReceipt(
+    threadId: string,
+    messageId: string,
+    parentSpan?: Span
+  ) {
+    return fetchWithToken(
+      `${emailHost}/email/threads/${threadId}/read-receipts/${messageId}/open`,
+      { method: 'POST', personalSession: true, trace: { parentSpan } }
+    );
+  },
+  async getMessageReadReceiptEvents(
+    threadId: string,
+    messageId: string,
+    before?: ReadReceiptCursor
+  ) {
+    const params = new URLSearchParams();
+    if (before) {
+      params.set('before_at', before.observed_at);
+      params.set('before_id', before.id);
+    }
+    return emailFetch<ReadReceiptEventPage>(
+      `/email/threads/${threadId}/read-receipts/${messageId}?${params}`
+    );
+  },
+  async getRecentReadReceipts(linkIds: string[], before?: ReadReceiptCursor) {
+    const params = new URLSearchParams({ inbox_ids: linkIds.join(',') });
+    if (before) {
+      params.set('before_at', before.observed_at);
+      params.set('before_id', before.id);
+    }
+    return emailFetch<RecentReadReceiptPage>(`/email/read-receipts?${params}`);
   },
   async init(args?: {
     linkId?: string;

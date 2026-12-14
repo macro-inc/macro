@@ -103,6 +103,8 @@ export type EmailRowStyle = 'minimalist' | 'classic';
 const WIDE_BREAKPOINT = 512; // @lg container query = 32rem
 
 export interface LayoutProps {
+  /** A view-specific activity time, without changing the cached entity. */
+  timestamp?: DateValue | null;
   entity: WithNotification<EntityWithProperties<EntityData>>;
   /** Persistent schedule metadata, including on touch and notification rows. */
   scheduleStatus?: JSX.Element;

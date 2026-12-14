@@ -358,6 +358,8 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         "email.resolveMessageOperation",
         "email.addRemoveLabel",
         "email.threadSeen",
+        // The route requires the person's own session and refuses scoped tokens.
+        "email.recordMessageReadReceipt",
         "notification.unsubscribeEmail",
         "notification.unsubscribeItem",
         "notification.unsubscribeItems",

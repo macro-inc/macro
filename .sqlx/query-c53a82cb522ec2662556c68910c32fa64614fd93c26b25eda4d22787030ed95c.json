@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE email_message_read_receipts SET open_count = open_count + 1 WHERE message_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c53a82cb522ec2662556c68910c32fa64614fd93c26b25eda4d22787030ed95c"
+}

@@ -1,4 +1,5 @@
 export default {
+  readReceipts: 'Read receipts',
   addTask: 'Add task',
   crmVisibility: 'Visibility',
   crmVisible: 'Visible',

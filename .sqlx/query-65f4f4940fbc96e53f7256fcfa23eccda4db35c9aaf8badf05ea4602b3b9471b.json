@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH recorded AS (\n    INSERT INTO email_message_read_receipt_events (id, message_id, link_id, observed_at, device, source, user_id)\n    VALUES ($1, $2, $3, $4, $5, 'macro', $6)\n    RETURNING id, message_id, link_id, observed_at\n)\nINSERT INTO email_thread_read_receipt_activity AS activity (thread_id, link_id, event_id, observed_at)\nSELECT m.thread_id, recorded.link_id, recorded.id, recorded.observed_at\nFROM recorded JOIN email_messages m ON m.id = recorded.message_id\nON CONFLICT (thread_id) DO UPDATE SET event_id = EXCLUDED.event_id, observed_at = EXCLUDED.observed_at\nWHERE (activity.observed_at, activity.event_id) < (EXCLUDED.observed_at, EXCLUDED.event_id)\n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Timestamptz",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "65f4f4940fbc96e53f7256fcfa23eccda4db35c9aaf8badf05ea4602b3b9471b"
+}

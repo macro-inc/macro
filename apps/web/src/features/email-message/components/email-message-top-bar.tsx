@@ -33,6 +33,7 @@ interface EmailMessageTopBarProps {
   viewerEmail?: string;
   isTouch: boolean;
   readReceipt?: ReadReceipt;
+  readReceiptControl?: JSX.Element;
   setExpandedBodyId: (id: string, expanded: boolean) => void;
   isBodyExpanded: Accessor<boolean>;
   expandedHeader: Accessor<boolean>;
@@ -185,6 +186,7 @@ function HeaderTopRow(props: {
   hiddenActions?: EmailMessageAction[];
   currentUserEmail?: string;
   readReceipt?: ReadReceipt;
+  readReceiptControl?: JSX.Element;
 }): JSX.Element {
   const allRecipients = createMemo(
     () => [...props.message.to, ...props.message.cc],
@@ -245,8 +247,15 @@ function HeaderTopRow(props: {
           hiddenActions={props.hiddenActions}
         />
       </div>
-      <Show when={props.readReceipt}>
-        {(receipt) => <ReadReceiptStatus receipt={receipt()} />}
+      <Show
+        when={props.readReceiptControl}
+        fallback={
+          <Show when={props.readReceipt}>
+            {(receipt) => <ReadReceiptStatus receipt={receipt()} />}
+          </Show>
+        }
+      >
+        {props.readReceiptControl}
       </Show>
       <Show when={props.message.internal_date_ts}>
         <Tooltip
@@ -309,6 +318,7 @@ export function EmailMessageTopBar(props: EmailMessageTopBarProps) {
             hiddenActions={props.hiddenActions}
             currentUserEmail={userEmail()}
             readReceipt={props.readReceipt}
+            readReceiptControl={props.readReceiptControl}
           />
         </div>
         <Show when={props.expandedHeader()}>

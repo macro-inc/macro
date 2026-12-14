@@ -15,6 +15,11 @@ export interface MessageReadReceipt {
    */
   first_opened_at?: string | null;
   /**
+   * Approximate fetches recorded before detailed history was available.
+   * @minimum 0
+   */
+  historical_open_count: number;
+  /**
    * Latest counted fetch.
    * @nullable
    */

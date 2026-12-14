@@ -1,6 +1,7 @@
 import type { EmailConnectionProviders } from '../../../generated/auth/types.gen';
 import type {
   ApiSortMethod,
+  ReadReceiptCursor,
   TransferRecoveryResponse,
 } from '../../../generated/email/types.gen';
 import type { ListEmailRemindersData } from '../../../generated/storage/types.gen';
@@ -18,6 +19,10 @@ import {
   type SendEmailOptions,
   type SentEmail,
 } from './message';
+import {
+  emailReadReceiptEvent,
+  type RecentEmailReadReceipt,
+} from './read-receipts';
 import { EmailThread } from './thread';
 
 /** Options for listing inbox threads. */
@@ -73,7 +78,8 @@ export class EmailNamespace {
   }
 
   /**
-   * Scheduled drafts, fetched lazily in bounded pages.
+   * Iterate scheduled drafts.
+   * Fetches lazily in bounded pages.
    *
    * @readonly
    */
@@ -111,6 +117,41 @@ export class EmailNamespace {
         yield EmailDraft.byId(this.client, message.db_id);
       if (page.messages.length < limit) return;
     }
+  }
+
+  /**
+   * Latest opens per inbox thread.
+   * Owned or delegated sending inboxes only, auto-paginated; `maxItems` caps the total.
+   * Omit `inboxes` for all accessible inboxes, or pass up to 100 inbox handles.
+   * An empty inbox list returns nothing. Older totals without detailed history are absent.
+   * Automatic image loads do not prove a person read the mail.
+   *
+   * @readonly
+   */
+  recentReadReceipts(
+    options?: IterationOptions & { inboxes?: Link[] },
+  ): AsyncGenerator<RecentEmailReadReceipt> {
+    return iterate('email.recentReadReceipts', options, { inboxes: true }, () =>
+      paginate<RecentEmailReadReceipt, ReadReceiptCursor>(async (cursor) => {
+        const page = unwrap(
+          await this.client.email.getRecentReadReceipts({
+            query: {
+              inbox_ids: options?.inboxes?.map((inbox) => inbox.id).join(','),
+              before_at: cursor?.observed_at,
+              before_id: cursor?.id,
+            },
+          }),
+        );
+        return {
+          items: page.events.map((item) => ({
+            ...emailReadReceiptEvent(this.client, item.event),
+            thread: EmailThread.byId(this.client, item.thread_id),
+            inbox: Link.byId(this.client, item.link_id),
+          })),
+          nextCursor: page.next_cursor,
+        };
+      }),
+    );
   }
 
   /**
@@ -162,7 +203,8 @@ export class EmailNamespace {
   }
 
   /**
-   * Follow-up reminders with thread handles, automatically paginated; `maxItems` caps the total.
+   * Iterate follow-up reminders; `maxItems` caps the total.
+   * Returns thread handles with each follow-up.
    *
    * @readonly
    */

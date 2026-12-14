@@ -36,8 +36,15 @@ import { useFavoritesQuery } from '@queries/favorites/favorites';
 import { useSoupItemsQuery } from '@queries/soup/items';
 import { useSearchSoupQuery } from '@queries/soup/search';
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
-import { type Accessor, createMemo, createSignal, indexArray } from 'solid-js';
+import {
+  type Accessor,
+  createMemo,
+  createSignal,
+  indexArray,
+  on,
+} from 'solid-js';
 import { match } from 'ts-pattern';
+import type { ReadReceiptActivity } from '../../email-message/core/read-receipt';
 import { canSearchEmailTab, isExcludedEmailFolder } from '../constants';
 import { EMAIL_FACETS, type EmailFacetContext } from '../filters/email-facets';
 import {
@@ -62,12 +69,14 @@ import {
 } from './email-search';
 import { emailAdmissionBatches, mergeEmailAdmission } from './read-admission';
 import { useFocusEmailSource } from './use-focus-email-source';
+import { useReadReceiptEmailSource } from './use-read-receipt-email-source';
 import { useReminderEmailSource } from './use-reminder-email-source';
 import { useScheduledEmailSource } from './use-scheduled-email-source';
 
 export type EmailDataSourceItem = SoupRow<WithNotification<EntityData>>;
 
 export type EmailDataSource = ListDataSource<EmailDataSourceItem> & {
+  receiptForThread?: (threadId: string) => ReadReceiptActivity | undefined;
   reminderForThread?: (threadId: string) => EmailRowReminder | undefined;
   /** Keeps rows in place while an action changes their sort. */
   positions?: { hold: (entityIds: readonly string[]) => void };
@@ -140,6 +149,7 @@ function emailMatchesTab(
         'sent',
         'scheduled',
         'reminders',
+        'read-receipts',
         'calendar',
         'all',
         'focus',
@@ -193,6 +203,8 @@ export function useEmailDataSource(
 ): EmailDataSource {
   const notificationSource = useGlobalNotificationSource();
   const userId = useUserId();
+  const showsReceipts = () =>
+    state.tab === 'read-receipts' && !search.isSearching();
   const scheduled = useScheduledEmailSource(state);
   const reminders = useReminderEmailSource(state, options);
   const focus = useFocusEmailSource(state, options);
@@ -270,6 +282,7 @@ export function useEmailDataSource(
   const enabled = () => (options.enabled?.() ?? true) && tagsReady();
   const listEnabled = () =>
     enabled() &&
+    state.tab !== 'read-receipts' &&
     state.tab !== 'scheduled' &&
     state.tab !== 'reminders' &&
     state.tab !== 'focus';
@@ -338,6 +351,13 @@ export function useEmailDataSource(
     buildRequest: (request) =>
       buildEmailSearchRequest(searchContext(), request),
   });
+  // Own the receipt queries only while their view is visible. The memo disposes
+  // polling and page hydration when navigation or search leaves this view.
+  const receipts = createMemo(
+    on(showsReceipts, (visible) =>
+      visible ? useReadReceiptEmailSource(state, options) : undefined
+    )
+  );
 
   // Search retains its existing relevance service. Intersect its candidate
   // IDs with the same GraphQL alias predicate used by normal mail discovery;
@@ -505,6 +525,10 @@ export function useEmailDataSource(
             (searchNeedsMembership() ? list.error : undefined))
           : list.error,
       refresh: async () => {
+        if (showsReceipts()) {
+          await receipts()!.refresh();
+          return;
+        }
         if (search.usesServiceSearch()) {
           await Promise.all([
             searchQuery.refetch(),
@@ -827,30 +851,38 @@ export function useEmailDataSource(
     positions: {
       hold: (entityIds) => positions.hold(listEntities(), entityIds),
     },
+    receiptForThread: (threadId) =>
+      showsReceipts() ? receipts()!.receiptForThread?.(threadId) : undefined,
     reminderForThread: (threadId) =>
       showsReminders() ? reminders.reminderForThread?.(threadId) : undefined,
     showsPreviousRows: () =>
+      !showsReceipts() &&
       !showsReminders() &&
       !showsScheduled() &&
       !showsFocus() &&
       shownRows().previous,
-    items: () =>
-      showsReminders()
+    items: () => {
+      if (showsReceipts()) return receipts()!.items();
+      return showsReminders()
         ? reminders.items()
         : showsScheduled()
           ? scheduled.items()
           : showsFocus()
             ? focus.items()
-            : items(),
-    isLoading: () =>
-      showsReminders()
+            : items();
+    },
+    isLoading: () => {
+      if (showsReceipts()) return receipts()!.isLoading();
+      return showsReminders()
         ? reminders.isLoading()
         : showsScheduled()
           ? scheduled.isLoading()
           : showsFocus()
             ? focus.isLoading()
-            : isLoading(),
+            : isLoading();
+    },
     isFetching: () => {
+      if (showsReceipts()) return receipts()!.isFetching();
       if (showsReminders()) return reminders.isFetching();
       if (showsScheduled()) return scheduled.isFetching();
       if (showsFocus()) return focus.isFetching();
@@ -863,6 +895,7 @@ export function useEmailDataSource(
       );
     },
     error: () => {
+      if (showsReceipts()) return receipts()!.error();
       if (showsReminders()) return reminders.error();
       if (showsScheduled()) return scheduled.error();
       if (showsFocus()) return focus.error();
@@ -881,15 +914,23 @@ export function useEmailDataSource(
         undefined
       );
     },
-    hasMore: () =>
-      showsReminders()
+    hasMore: () => {
+      if (showsReceipts()) return receipts()!.hasMore();
+      return showsReminders()
         ? reminders.hasMore()
-        : !showsScheduled() && !showsFocus() && hasMore(),
-    isLoadingMore: () =>
-      showsReminders()
+        : !showsScheduled() && !showsFocus() && hasMore();
+    },
+    isLoadingMore: () => {
+      if (showsReceipts()) return receipts()!.isLoadingMore();
+      return showsReminders()
         ? reminders.isLoadingMore()
-        : !showsScheduled() && !showsFocus() && isLoadingMore(),
+        : !showsScheduled() && !showsFocus() && isLoadingMore();
+    },
     loadMore: async () => {
+      if (showsReceipts()) {
+        await receipts()!.loadMore();
+        return;
+      }
       if (showsReminders()) {
         await reminders.loadMore();
         return;
@@ -903,6 +944,10 @@ export function useEmailDataSource(
       await emptyListPages.loadMore();
     },
     refresh: async () => {
+      if (showsReceipts()) {
+        await receipts()!.refresh();
+        return;
+      }
       if (showsReminders()) {
         await reminders.refresh();
         return;

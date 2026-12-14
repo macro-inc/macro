@@ -93,7 +93,10 @@ export function NarrowEmailLayout(
             {props.referenceProperties}
             {props.scheduleStatus}
             <Show when={!props.hasNotifications}>
-              <Entity.Timestamp entity={props.entity} />
+              <Entity.Timestamp
+                entity={props.entity}
+                overrideTimeStamp={props.timestamp ?? undefined}
+              />
             </Show>
           </span>
         </RowEnd>

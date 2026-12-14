@@ -305,6 +305,8 @@ export const emailExcluded = [
   'listBackfillGmail',
   'patchSettings',
   'putDraftReplySettings',
+  // Records a visible open only from a person's own session; programs cannot name readers.
+  'recordMessageReadReceipt',
   // Mail asks for this as labels are looked at; changed labels reach SDK
   // readers through the label list they already read.
   'refreshLabels',

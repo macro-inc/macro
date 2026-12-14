@@ -5,11 +5,12 @@ import type {
   CalendarInvitation,
   GetThreadResponses,
   MailboxOperation,
+  ReadReceiptCursor,
   UpdateThreadStateRequest,
 } from '../../../generated/email/types.gen';
 import type { EmailFollowupCommand } from '../../../generated/storage/types.gen';
 import { documentCard, type MentionPart, wrapXml } from '../../mentions';
-import { unwrap } from '../../utils';
+import { type IterationOptions, iterate, paginate, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import type { Calendar } from '../calendar/calendar';
 import { CalendarEvent } from '../calendar/event';
@@ -28,6 +29,10 @@ import { EmailDraft } from './draft';
 import type { Label } from './label';
 import { Link } from './link';
 import { EmailMessage } from './message';
+import {
+  type EmailReadReceiptEvent,
+  emailReadReceiptEvent,
+} from './read-receipts';
 
 type ThreadDetail = GetThreadResponses[200]['thread'];
 
@@ -47,18 +52,21 @@ export interface ReplyEmailOptions {
   replyingTo?: EmailMessage;
 }
 
-/** Open tracking for one of the caller's sent messages. */
+/** Open tracking for a sent message the caller can access through a relationship. */
 export interface EmailReadReceipt {
   /** The tracked message. */
   message: EmailMessage;
 
-  /** Counted pixel fetches; repeats within a few seconds count once. */
+  /** Recorded opens, including automatic image loads; rapid repeats count once. */
   openCount: number;
 
-  /** When the first counted fetch happened, if any. */
+  /** Earlier aggregate opens that have no detailed history. */
+  historicalOpenCount: number;
+
+  /** When the first counted open happened, if any. */
   firstOpenedAt?: string;
 
-  /** When the latest counted fetch happened, if any. */
+  /** When the latest counted open happened, if any. */
   lastOpenedAt?: string;
 }
 
@@ -99,7 +107,7 @@ export class EmailThread extends PropertiedEntity<ThreadDetail> {
   }
 
   /**
-   * Calendar invitations resolved from this thread's messages.
+   * Read this thread's calendar invitations.
    *
    * @readonly
    */
@@ -111,10 +119,9 @@ export class EmailThread extends PropertiedEntity<ThreadDetail> {
     );
   }
 
-  /** Add a shared event one of this thread's messages carries (a published
-   * `.ics`, such as one sent with Forward by email) to one of the
-   * requester's Google calendars, and return a handle to the synced
-   * snapshot. The event is read from the saved message, never from the
+  /** Copy a shared event from this thread to the requester's calendar.
+   * A published `.ics`, such as one sent with Forward by email, returns a
+   * handle to the synced snapshot. The event is read from the saved message, never from the
    * caller, and lands the way {@link CalendarEvent.addToCalendar} adds a
    * channel-shared one: the meeting's iCalendar UID and organizer, only the
    * requester as a guest, no join link, nobody notified. Refused with
@@ -146,9 +153,9 @@ export class EmailThread extends PropertiedEntity<ThreadDetail> {
   }
 
   /**
-   * Opens recorded for messages sent from the caller's own or delegated
-   * inboxes with read receipts on, newest message first. Counts are
-   * approximate: some mail apps prefetch images and others block them.
+   * Open totals; public links excluded.
+   * Requires ownership, direct sharing or team access. Newest message first.
+   * Automatic image loads do not prove a person read the mail.
    *
    * @readonly
    */
@@ -161,9 +168,43 @@ export class EmailThread extends PropertiedEntity<ThreadDetail> {
     return receipts.map((receipt) => ({
       message: EmailMessage.byId(this.client, receipt.message_id),
       openCount: receipt.open_count,
+      historicalOpenCount: receipt.historical_open_count,
       firstOpenedAt: receipt.first_opened_at ?? undefined,
       lastOpenedAt: receipt.last_opened_at ?? undefined,
     }));
+  }
+
+  /**
+   * A sent message's open history.
+   * Newest first, auto-paginated; `maxItems` caps the total.
+   * Ownership, direct sharing or team access is checked on every page;
+   * public links do not grant access. Older totals may have no detailed history.
+   *
+   * @readonly
+   */
+  readReceiptEvents(
+    message: EmailMessage,
+    options?: IterationOptions,
+  ): AsyncGenerator<EmailReadReceiptEvent> {
+    return iterate('EmailThread.readReceiptEvents', options, {}, () =>
+      paginate<EmailReadReceiptEvent, ReadReceiptCursor>(async (cursor) => {
+        const page = unwrap(
+          await this.client.email.getMessageReadReceiptEvents({
+            path: { thread_id: this.id, message_id: message.id },
+            query: {
+              before_at: cursor?.observed_at,
+              before_id: cursor?.id,
+            },
+          }),
+        );
+        return {
+          items: page.events.map((event) =>
+            emailReadReceiptEvent(this.client, event),
+          ),
+          nextCursor: page.next_cursor,
+        };
+      }),
+    );
   }
 
   /**

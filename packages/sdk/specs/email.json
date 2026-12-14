@@ -4209,6 +4209,59 @@
         }
       }
     },
+    "/email/read-receipts": {
+      "get": {
+        "tags": ["email"],
+        "operationId": "get_recent_read_receipts",
+        "parameters": [
+          {
+            "name": "before_at",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"],
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "before_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "inbox_ids",
+            "in": "query",
+            "description": "Comma-separated inbox ids. Omission means all accessible inboxes.",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecentReadReceiptPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/email/settings": {
       "patch": {
         "tags": ["Settings"],
@@ -5451,6 +5504,117 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/email/threads/{thread_id}/read-receipts/{message_id}": {
+      "get": {
+        "tags": ["email"],
+        "operationId": "get_message_read_receipt_events",
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "message_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "before_at",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"],
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "before_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "inbox_ids",
+            "in": "query",
+            "description": "Comma-separated inbox ids. Omission means all accessible inboxes.",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadReceiptEventPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/email/threads/{thread_id}/read-receipts/{message_id}/open": {
+      "post": {
+        "tags": ["email"],
+        "operationId": "record_message_read_receipt",
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "message_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
           },
           "401": {
             "description": ""
@@ -9521,12 +9685,18 @@
       "MessageReadReceipt": {
         "type": "object",
         "description": "Open state of one tracked, sent message.",
-        "required": ["message_id", "open_count"],
+        "required": ["message_id", "open_count", "historical_open_count"],
         "properties": {
           "first_opened_at": {
             "type": ["string", "null"],
             "format": "date-time",
             "description": "First counted fetch."
+          },
+          "historical_open_count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Approximate fetches recorded before detailed history was available.",
+            "minimum": 0
           },
           "last_opened_at": {
             "type": ["string", "null"],
@@ -9712,6 +9882,143 @@
             "type": "string",
             "format": "date-time",
             "description": "When it is due to go out."
+          }
+        }
+      },
+      "ReadReceiptCursor": {
+        "type": "object",
+        "description": "Stable keyset position, ordered newest first.",
+        "required": ["observed_at", "id"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Tiebreaker for events with the same timestamp."
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Time of the last event on the preceding page."
+          }
+        }
+      },
+      "ReadReceiptDevice": {
+        "type": "string",
+        "description": "A coarse device hint; proxies and ambiguous clients reveal no device.",
+        "enum": ["computer", "phone", "unknown"]
+      },
+      "ReadReceiptEvent": {
+        "type": "object",
+        "description": "One observed image load. Its timestamp is not a verified human read time.",
+        "required": ["id", "message_id", "observed_at", "device", "source"],
+        "properties": {
+          "device": {
+            "$ref": "#/components/schemas/ReadReceiptDevice",
+            "description": "Coarse device hint, if the request exposes one."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Stable event identity and pagination tiebreaker."
+          },
+          "message_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Sent message carrying the tracking image."
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Time the tracking request reached the service."
+          },
+          "reader_name": {
+            "type": ["string", "null"],
+            "description": "Current display name, falling back to the authenticated account address."
+          },
+          "source": {
+            "$ref": "#/components/schemas/ReadReceiptSource",
+            "description": "Whether an intermediary is known to have fetched the image."
+          },
+          "user_id": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Authenticated reader; anonymous image fetches never infer an identity."
+          }
+        }
+      },
+      "ReadReceiptEventPage": {
+        "type": "object",
+        "description": "A page of per-message image loads.",
+        "required": ["events"],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReadReceiptEvent"
+            },
+            "description": "Events ordered newest first."
+          },
+          "next_cursor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReadReceiptCursor",
+                "description": "Present only when another page exists."
+              }
+            ]
+          }
+        }
+      },
+      "ReadReceiptSource": {
+        "type": "string",
+        "description": "What the image request tells us, never proof that a person read the message.",
+        "enum": ["image", "proxy", "macro"]
+      },
+      "RecentReadReceipt": {
+        "type": "object",
+        "description": "Recent activity with the existing thread destination and display name.",
+        "required": ["event", "thread_id", "link_id"],
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ReadReceiptEvent",
+            "description": "The image load."
+          },
+          "link_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Inbox that owns the sent message."
+          },
+          "thread_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Thread to open from Mail's activity list."
+          }
+        }
+      },
+      "RecentReadReceiptPage": {
+        "type": "object",
+        "description": "A page of activity across accessible sending inboxes.",
+        "required": ["events"],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecentReadReceipt"
+            },
+            "description": "Events and their thread destinations."
+          },
+          "next_cursor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReadReceiptCursor",
+                "description": "Present only when another page exists."
+              }
+            ]
           }
         }
       },

@@ -329,6 +329,7 @@ function tabFilters(tab: EmailTab): Partial<EmailSavedViewFilters> | undefined {
         'drafts',
         'scheduled',
         'reminders',
+        'read-receipts',
         'shared',
         'focus',
         'spam',

@@ -18,6 +18,7 @@ export const EMAIL_TAB_IDS = [
   'focus',
   'spam',
   'trash',
+  'read-receipts',
 ] as const;
 
 export type EmailTab = (typeof EMAIL_TAB_IDS)[number];

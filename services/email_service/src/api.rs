@@ -141,6 +141,18 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
             axum::routing::get(read_receipts::thread),
         )
         .route(
+            "/email/threads/{thread_id}/read-receipts/{message_id}",
+            axum::routing::get(read_receipts::message_events),
+        )
+        .route(
+            "/email/threads/{thread_id}/read-receipts/{message_id}/open",
+            axum::routing::post(read_receipts::record_authenticated),
+        )
+        .route(
+            "/email/read-receipts",
+            axum::routing::get(read_receipts::recent_events),
+        )
+        .route(
             "/email/threads/{thread_id}/draft-reply",
             axum::routing::post(draft_reply::draft),
         )

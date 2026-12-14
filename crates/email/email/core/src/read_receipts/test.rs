@@ -1,6 +1,56 @@
 use super::*;
 use std::sync::{Arc, Mutex};
 
+#[test]
+fn proxy_browser_agents_never_report_the_proxys_device_as_the_readers() {
+    for agent in [
+        "Mozilla/5.0 (Windows NT 6.1; WOW64; rv:11.0) Gecko Firefox/11.0 (via ggpht.com GoogleImageProxy)",
+        "Mozilla/5.0 (compatible; MacroImageProxy/1.0) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
+        "Mozilla/5.0 (iPhone) Mobile Prefetch",
+    ] {
+        let request = ReadReceiptRequest::from_user_agent(Some(agent));
+        assert_eq!(request.device, ReadReceiptDevice::Unknown);
+        assert_eq!(request.source, ReadReceiptSource::Proxy);
+    }
+}
+
+#[test]
+fn absent_generic_and_tablet_agents_do_not_guess_a_phone_or_computer() {
+    for agent in [
+        None,
+        Some("Mozilla/5.0"),
+        Some(""),
+        Some("Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) Mobile"),
+        Some("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36"),
+    ] {
+        assert_eq!(
+            ReadReceiptRequest::from_user_agent(agent).device,
+            ReadReceiptDevice::Unknown
+        );
+    }
+    assert_eq!(
+        ReadReceiptRequest::from_user_agent(Some(
+            "Mozilla/5.0 (Linux; Android 14) Mobile Safari/537.36"
+        ))
+        .device,
+        ReadReceiptDevice::Phone
+    );
+    assert_eq!(
+        ReadReceiptRequest::from_user_agent(Some(
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile"
+        ))
+        .device,
+        ReadReceiptDevice::Phone
+    );
+    assert_eq!(
+        ReadReceiptRequest::from_user_agent(Some(
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124.0.0.0"
+        ))
+        .device,
+        ReadReceiptDevice::Computer
+    );
+}
+
 const BASE: &str = "https://gateway.macro.com/email/";
 const PREFIX: &str = "https://gateway.macro.com/email/opens/";
 
@@ -11,7 +61,11 @@ struct State {
     stored: Option<ReadReceiptToken>,
     opens: Vec<(String, DateTime<Utc>, DateTime<Utc>)>,
     inboxes: Vec<Uuid>,
-    thread_queries: Vec<(Uuid, Vec<Uuid>, i64)>,
+    received: Option<ReadReceiptMessage>,
+    named_opens: usize,
+    thread_queries: Vec<(Uuid, i64)>,
+    event_queries: Vec<(Uuid, Uuid)>,
+    recent_queries: Vec<Vec<Uuid>>,
 }
 
 #[derive(Clone, Default)]
@@ -29,6 +83,31 @@ impl Fake {
 }
 
 impl ReadReceiptRepository for Fake {
+    async fn received_html(&self, _: Uuid, _: Uuid) -> Result<Option<ReadReceiptMessage>, Report> {
+        Ok(self
+            .0
+            .lock()
+            .unwrap()
+            .received
+            .as_ref()
+            .map(|message| ReadReceiptMessage {
+                link_id: message.link_id,
+                html: message.html.clone(),
+                global_id: message.global_id.clone(),
+            }))
+    }
+    async fn record_authenticated(
+        &self,
+        _: &ReadReceiptTarget,
+        _: &MacroUserIdStr<'_>,
+        _: &[Uuid],
+        _: DateTime<Utc>,
+        _: DateTime<Utc>,
+        _: ReadReceiptDevice,
+    ) -> Result<bool, Report> {
+        self.0.lock().unwrap().named_opens += 1;
+        Ok(true)
+    }
     async fn tracking_enabled(&self, _: Uuid) -> Result<bool, Report> {
         let state = self.0.lock().unwrap();
         if state.fail {
@@ -52,6 +131,7 @@ impl ReadReceiptRepository for Fake {
         token: &ReadReceiptToken,
         at: DateTime<Utc>,
         debounce_after: DateTime<Utc>,
+        _request: ReadReceiptRequest,
     ) -> Result<bool, Report> {
         self.0
             .lock()
@@ -66,14 +146,42 @@ impl ReadReceiptRepository for Fake {
     async fn thread_receipts(
         &self,
         thread_id: Uuid,
-        link_ids: &[Uuid],
         limit: i64,
     ) -> Result<Vec<MessageReadReceipt>, Report> {
         self.0
             .lock()
             .unwrap()
             .thread_queries
-            .push((thread_id, link_ids.to_vec(), limit));
+            .push((thread_id, limit));
+        Ok(Vec::new())
+    }
+
+    async fn message_events(
+        &self,
+        thread_id: Uuid,
+        message_id: Uuid,
+        _before: Option<&ReadReceiptCursor>,
+        _limit: i64,
+    ) -> Result<Vec<ReadReceiptEvent>, Report> {
+        self.0
+            .lock()
+            .unwrap()
+            .event_queries
+            .push((thread_id, message_id));
+        Ok(Vec::new())
+    }
+
+    async fn recent_events(
+        &self,
+        link_ids: &[Uuid],
+        _before: Option<&ReadReceiptCursor>,
+        _limit: i64,
+    ) -> Result<Vec<RecentReadReceipt>, Report> {
+        self.0
+            .lock()
+            .unwrap()
+            .recent_queries
+            .push(link_ids.to_vec());
         Ok(Vec::new())
     }
 }
@@ -205,7 +313,10 @@ async fn tracking_failure_still_delivers_untracked() {
 #[tokio::test]
 async fn malformed_tokens_never_reach_storage() {
     let fake = Fake::default();
-    fake.service().record_open("not-a-token").await.unwrap();
+    fake.service()
+        .record_open("not-a-token", ReadReceiptRequest::from_user_agent(None))
+        .await
+        .unwrap();
     assert!(fake.0.lock().unwrap().opens.is_empty());
 }
 
@@ -213,7 +324,10 @@ async fn malformed_tokens_never_reach_storage() {
 async fn opens_are_debounced_from_now() {
     let fake = Fake::default();
     let token = ReadReceiptToken::generate();
-    fake.service().record_open(token.as_str()).await.unwrap();
+    fake.service()
+        .record_open(token.as_str(), ReadReceiptRequest::from_user_agent(None))
+        .await
+        .unwrap();
     let opens = &fake.0.lock().unwrap().opens;
     let (stored, at, debounce_after) = &opens[0];
     assert_eq!(stored, token.as_str());
@@ -229,7 +343,7 @@ fn thread_receipt(entity_type: EntityType) -> EntityAccessReceipt<ViewAccessLeve
 }
 
 #[tokio::test]
-async fn thread_receipts_are_scoped_to_the_viewers_inboxes() {
+async fn thread_receipts_are_scoped_to_the_authorized_thread() {
     let fake = Fake::default();
     let inbox = Uuid::now_v7();
     fake.0.lock().unwrap().inboxes = vec![inbox];
@@ -242,14 +356,13 @@ async fn thread_receipts_are_scoped_to_the_viewers_inboxes() {
         queries.as_slice(),
         [(
             Uuid::parse_str("0198f0aa-0000-7000-8000-000000000001").unwrap(),
-            vec![inbox],
             MAX_THREAD_RECEIPTS
         )]
     );
 }
 
 #[tokio::test]
-async fn viewers_without_inbox_access_see_no_receipts() {
+async fn shared_thread_viewers_use_current_thread_access_without_needing_inbox_access() {
     let fake = Fake::default();
     let receipts = fake
         .service()
@@ -257,7 +370,43 @@ async fn viewers_without_inbox_access_see_no_receipts() {
         .await
         .unwrap();
     assert!(receipts.is_empty());
-    assert!(fake.0.lock().unwrap().thread_queries.is_empty());
+    assert_eq!(fake.0.lock().unwrap().thread_queries.len(), 1);
+}
+
+#[tokio::test]
+async fn shared_received_thread_access_does_not_name_a_viewer_outside_the_inbox() {
+    let fake = Fake::default();
+    let inbox = Uuid::now_v7();
+    let token = ReadReceiptToken::generate();
+    fake.0.lock().unwrap().received = Some(ReadReceiptMessage {
+        link_id: inbox,
+        html: format!("<img src=\"{PREFIX}{}\">", token.as_str()),
+        global_id: "message@example.com".to_string(),
+    });
+    fake.0.lock().unwrap().inboxes = vec![Uuid::now_v7()];
+    assert!(matches!(
+        fake.service()
+            .record_authenticated(
+                thread_receipt(EntityType::EmailThread),
+                Uuid::now_v7(),
+                ReadReceiptRequest::from_user_agent(None),
+            )
+            .await,
+        Err(ReadReceiptError::Unauthorized)
+    ));
+    assert_eq!(fake.0.lock().unwrap().named_opens, 0);
+
+    // Owning or being delegated this inbox admits the same received body.
+    fake.0.lock().unwrap().inboxes.push(inbox);
+    fake.service()
+        .record_authenticated(
+            thread_receipt(EntityType::EmailThread),
+            Uuid::now_v7(),
+            ReadReceiptRequest::from_user_agent(None),
+        )
+        .await
+        .unwrap();
+    assert_eq!(fake.0.lock().unwrap().named_opens, 1);
 }
 
 #[tokio::test]
@@ -385,5 +534,27 @@ mod outlook {
     async fn deletions_leave_content_untouched() {
         let html = body(&lease(Some(Utc::now()), true)).await;
         assert!(html.contains("ancestor"));
+    }
+}
+
+#[test]
+fn named_opens_use_only_our_image_token_from_the_stored_body() {
+    let prefix = PixelUrlPrefix::new(BASE);
+    let token = ReadReceiptToken::generate();
+    assert_eq!(
+        prefix
+            .token_in_html(&format!("<img src=\"{}{}\">", PREFIX, token.as_str()))
+            .unwrap(),
+        Some(token.clone())
+    );
+    for html in [
+        format!("<a href=\"{}{}\">open</a>", PREFIX, token.as_str()),
+        format!(
+            "<img src=\"https://outside.invalid/opens/{}\">",
+            token.as_str()
+        ),
+        format!("{}{}", PREFIX, token.as_str()),
+    ] {
+        assert!(prefix.token_in_html(&html).unwrap().is_none());
     }
 }

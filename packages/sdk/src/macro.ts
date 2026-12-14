@@ -220,6 +220,10 @@ export type {
   SentEmail,
 } from './entities/email/message';
 export type {
+  EmailReadReceiptEvent,
+  RecentEmailReadReceipt,
+} from './entities/email/read-receipts';
+export type {
   EmailReadReceipt,
   EmailThread,
   ReplyEmailOptions,

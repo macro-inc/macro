@@ -1,5 +1,8 @@
 // The Email list's empty states, one title and description per tab.
 export default {
+  readReceiptsTitle: 'No recent receipt activity',
+  readReceiptsDescription:
+    'New image loads from your tracked sent emails appear here. Image loads can be automatic.',
   importantTitle: 'Inbox zero',
   importantDescription:
     "You're all caught up. New email will appear here as it arrives.",

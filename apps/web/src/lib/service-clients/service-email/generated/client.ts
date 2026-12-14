@@ -50,6 +50,8 @@ import type {
   GetAttachmentDocumentIDResponse,
   GetAttachmentResponse,
   GetBackfillJobResponse,
+  GetMessageReadReceiptEventsParams,
+  GetRecentReadReceiptsParams,
   GetScheduledMessagesParams,
   GetScheduledResponse,
   GetThreadCalendarInvitations200,
@@ -86,6 +88,8 @@ import type {
   PatchSettingsRequest,
   PatchSettingsResponse,
   PreviewsInboxCursorParams,
+  ReadReceiptEventPage,
+  RecentReadReceiptPage,
   RemoveDraftAttachmentParams,
   RemoveForwardedAttachmentParams,
   RenameLabelRequest,
@@ -4581,6 +4585,75 @@ export const getMessageEml = async (
   } as getMessageEmlResponse;
 };
 
+export type getRecentReadReceiptsResponse200 = {
+  data: RecentReadReceiptPage;
+  status: 200;
+};
+
+export type getRecentReadReceiptsResponse400 = {
+  data: void;
+  status: 400;
+};
+
+export type getRecentReadReceiptsResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type getRecentReadReceiptsResponseSuccess =
+  getRecentReadReceiptsResponse200 & {
+    headers: Headers;
+  };
+export type getRecentReadReceiptsResponseError = (
+  | getRecentReadReceiptsResponse400
+  | getRecentReadReceiptsResponse401
+) & {
+  headers: Headers;
+};
+
+export type getRecentReadReceiptsResponse =
+  | getRecentReadReceiptsResponseSuccess
+  | getRecentReadReceiptsResponseError;
+
+export const getGetRecentReadReceiptsUrl = (
+  params?: GetRecentReadReceiptsParams
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/email/read-receipts?${stringifiedParams}`
+    : `/email/read-receipts`;
+};
+
+export const getRecentReadReceipts = async (
+  params?: GetRecentReadReceiptsParams,
+  options?: RequestInit
+): Promise<getRecentReadReceiptsResponse> => {
+  const res = await fetch(getGetRecentReadReceiptsUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getRecentReadReceiptsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getRecentReadReceiptsResponse;
+};
+
 export type patchSettingsResponse200 = {
   data: PatchSettingsResponse;
   status: 200;
@@ -5790,6 +5863,147 @@ export const getThreadReadReceipts = async (
     status: res.status,
     headers: res.headers,
   } as getThreadReadReceiptsResponse;
+};
+
+export type getMessageReadReceiptEventsResponse200 = {
+  data: ReadReceiptEventPage;
+  status: 200;
+};
+
+export type getMessageReadReceiptEventsResponse400 = {
+  data: void;
+  status: 400;
+};
+
+export type getMessageReadReceiptEventsResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type getMessageReadReceiptEventsResponse403 = {
+  data: void;
+  status: 403;
+};
+
+export type getMessageReadReceiptEventsResponseSuccess =
+  getMessageReadReceiptEventsResponse200 & {
+    headers: Headers;
+  };
+export type getMessageReadReceiptEventsResponseError = (
+  | getMessageReadReceiptEventsResponse400
+  | getMessageReadReceiptEventsResponse401
+  | getMessageReadReceiptEventsResponse403
+) & {
+  headers: Headers;
+};
+
+export type getMessageReadReceiptEventsResponse =
+  | getMessageReadReceiptEventsResponseSuccess
+  | getMessageReadReceiptEventsResponseError;
+
+export const getGetMessageReadReceiptEventsUrl = (
+  threadId: string,
+  messageId: string,
+  params?: GetMessageReadReceiptEventsParams
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/email/threads/${threadId}/read-receipts/${messageId}?${stringifiedParams}`
+    : `/email/threads/${threadId}/read-receipts/${messageId}`;
+};
+
+export const getMessageReadReceiptEvents = async (
+  threadId: string,
+  messageId: string,
+  params?: GetMessageReadReceiptEventsParams,
+  options?: RequestInit
+): Promise<getMessageReadReceiptEventsResponse> => {
+  const res = await fetch(
+    getGetMessageReadReceiptEventsUrl(threadId, messageId, params),
+    {
+      ...options,
+      method: 'GET',
+    }
+  );
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getMessageReadReceiptEventsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getMessageReadReceiptEventsResponse;
+};
+
+export type recordMessageReadReceiptResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type recordMessageReadReceiptResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type recordMessageReadReceiptResponse403 = {
+  data: void;
+  status: 403;
+};
+
+export type recordMessageReadReceiptResponseSuccess =
+  recordMessageReadReceiptResponse204 & {
+    headers: Headers;
+  };
+export type recordMessageReadReceiptResponseError = (
+  | recordMessageReadReceiptResponse401
+  | recordMessageReadReceiptResponse403
+) & {
+  headers: Headers;
+};
+
+export type recordMessageReadReceiptResponse =
+  | recordMessageReadReceiptResponseSuccess
+  | recordMessageReadReceiptResponseError;
+
+export const getRecordMessageReadReceiptUrl = (
+  threadId: string,
+  messageId: string
+) => {
+  return `/email/threads/${threadId}/read-receipts/${messageId}/open`;
+};
+
+export const recordMessageReadReceipt = async (
+  threadId: string,
+  messageId: string,
+  options?: RequestInit
+): Promise<recordMessageReadReceiptResponse> => {
+  const res = await fetch(getRecordMessageReadReceiptUrl(threadId, messageId), {
+    ...options,
+    method: 'POST',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: recordMessageReadReceiptResponse['data'] = body
+    ? JSON.parse(body)
+    : undefined;
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as recordMessageReadReceiptResponse;
 };
 
 export type healthHandlerResponse200 = {

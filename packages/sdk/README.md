@@ -758,6 +758,23 @@ with `setImportant` and `delete`. Omit the inbox to select the caller's primary.
 caller-persisted operation IDs. `email.reminders({ inboxes })` auto-paginates and
 returns thread handles alongside reminder snapshots.
 
+### Read receipts
+
+`thread.readReceipts()` returns open totals for tracked sent messages.
+`thread.readReceiptEvents(message, { maxItems })` iterates detailed opens,
+newest first. Each open carries a message handle, `openedAt`, a coarse device,
+its source, and `readerName` when a person opened their received copy in Macro.
+Automatic image loads do not prove someone read the email.
+
+`macro.email.recentReadReceipts({ inboxes, maxItems })` iterates the newest
+recorded open per thread in owned or delegated sending inboxes, with thread,
+message and inbox handles. Omit `inboxes` for all accessible inboxes; pass an
+empty array for none. Older aggregate totals may have no detailed history.
+
+Thread totals and history require current ownership, direct sharing or team
+access on every read. A public link never grants receipt access. The SDK does
+not record opens: that signal requires a person's own session in the app.
+
 ### Saved views
 
 ```ts

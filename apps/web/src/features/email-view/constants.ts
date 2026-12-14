@@ -20,6 +20,9 @@ export const EMAIL_TAB_LABELS = {
   get scheduled() {
     return t('viewMenus.scheduled');
   },
+  get 'read-receipts'() {
+    return t('viewMenus.readReceipts');
+  },
   get reminders() {
     return t('viewMenus.reminders');
   },

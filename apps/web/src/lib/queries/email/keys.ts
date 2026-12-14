@@ -32,8 +32,18 @@ export const emailKeys = createQueryKeys('email', {
   thread: (threadId: string) => ({
     queryKey: [threadId],
   }),
-  threadReadReceipts: (threadId: string) => ({
-    queryKey: ['read-receipts', threadId],
+  threadReadReceipts: (userId: string | undefined, threadId: string) => ({
+    queryKey: [userId, threadId],
+  }),
+  messageReadReceiptEvents: (
+    userId: string | undefined,
+    threadId: string,
+    messageId: string
+  ) => ({
+    queryKey: [userId, threadId, messageId],
+  }),
+  recentReadReceipts: (userId: string | undefined, linkIds: string[]) => ({
+    queryKey: [userId, { linkIds }],
   }),
   messageInbox: (messageId: string | undefined) => ({
     queryKey: ['message-inbox', messageId],

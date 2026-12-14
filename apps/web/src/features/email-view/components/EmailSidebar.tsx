@@ -26,6 +26,7 @@ const PRIMARY_TAB_IDS = [
   'sent',
   'scheduled',
   'reminders',
+  'read-receipts',
 ] as const satisfies readonly EmailTab[];
 const LIBRARY_TAB_IDS = [
   'all',
@@ -84,10 +85,22 @@ export function EmailNavigation(props: { onNavigate?: () => void }) {
             </div>
             <For
               each={EMAIL_TABS.slice(2).filter(
-                (tab) => tab.id !== 'focus' && isVisible(tab.id)
+                (tab) =>
+                  tab.id !== 'focus' &&
+                  tab.id !== 'read-receipts' &&
+                  isVisible(tab.id)
               )}
             >
-              {(item) => <Tab id={item.id} onNavigate={props.onNavigate} />}
+              {(item) => (
+                <>
+                  <Tab id={item.id} onNavigate={props.onNavigate} />
+                  <Show
+                    when={item.id === 'reminders' && isVisible('read-receipts')}
+                  >
+                    <Tab id="read-receipts" onNavigate={props.onNavigate} />
+                  </Show>
+                </>
+              )}
             </For>
           </ViewSidebar.Nav>
         </ViewSidebar.Section>

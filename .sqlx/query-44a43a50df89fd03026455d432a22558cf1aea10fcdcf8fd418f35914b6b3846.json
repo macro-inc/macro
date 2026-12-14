@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "-- Keep a popular reader's stale histogram from choosing a table scan for EXISTS.\nWITH target AS MATERIALIZED (\n    SELECT $1::uuid AS message_id, $2::uuid AS user_id, $3::timestamptz AS after OFFSET 0\n)\nSELECT EXISTS (\n    SELECT 1 FROM target\n    CROSS JOIN LATERAL (\n        SELECT 1 FROM email_message_read_receipt_events event\n        WHERE event.message_id = target.message_id AND event.user_id = target.user_id\n          AND event.observed_at > target.after\n        ORDER BY event.observed_at DESC LIMIT 1 OFFSET 0\n    ) recent\n) AS \"exists!\"\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "exists!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "44a43a50df89fd03026455d432a22558cf1aea10fcdcf8fd418f35914b6b3846"
+}

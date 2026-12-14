@@ -101,6 +101,7 @@ export const REST: readonly Operation[] = [
   { id: 'GET /email/email/messages/{}', kind: 'rest', scope: 'email' },
   { id: 'GET /email/email/messages/{}/eml', kind: 'rest', scope: 'email' },
   { id: 'PATCH /email/email/messages/labels', kind: 'rest', scope: 'email' },
+  { id: 'GET /email/email/read-receipts', kind: 'rest', scope: 'email' },
   { id: 'PATCH /email/email/settings', kind: 'rest', scope: 'email' },
   {
     id: 'POST /email/email/settings/import-signature',
@@ -140,6 +141,16 @@ export const REST: readonly Operation[] = [
   },
   {
     id: 'GET /email/email/threads/{}/read-receipts',
+    kind: 'rest',
+    scope: 'email',
+  },
+  {
+    id: 'GET /email/email/threads/{}/read-receipts/{}',
+    kind: 'rest',
+    scope: 'email',
+  },
+  {
+    id: 'POST /email/email/threads/{}/read-receipts/{}/open',
     kind: 'rest',
     scope: 'email',
   },

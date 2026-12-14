@@ -1,6 +1,7 @@
 import ArchiveIcon from '@icon/system/regular/archive.svg';
 import BellIcon from '@icon/system/regular/bell-simple.svg';
 import CalendarBlankIcon from '@icon/system/regular/calendar-blank.svg';
+import ChecksIcon from '@icon/system/regular/checks.svg';
 import ClockIcon from '@icon/system/regular/clock.svg';
 import FocusIcon from '@icon/system/regular/crosshair.svg';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg';
@@ -26,6 +27,7 @@ export const EMAIL_TAB_ICONS: Record<
   sent: PaperPlaneTiltIcon,
   scheduled: ClockIcon,
   reminders: BellIcon,
+  'read-receipts': ChecksIcon,
   calendar: CalendarBlankIcon,
   drafts: FileIcon,
   shared: UsersThreeIcon,

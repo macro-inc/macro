@@ -1887,27 +1887,45 @@ open shadow root: Playwright text locators can reach them, but a card's ordinary
 
 ### Read receipts
 
-With read receipts on for an inbox, which
-is the default (see [Settings](settings.md#email-read-receipts)), messages sent from that
-inbox show **Opened** or **Not opened** beside the date in the expanded
-message header. The desktop tooltip and the expanded header details (tap the
-header caret on touch) give the count and first and last open times. Only
-people with access to the sending inbox see it, and the thread refreshes it
-about once a minute. Turning the setting off stops tracking new messages;
-statuses already recorded for that inbox stay visible while another of the
-viewer's inboxes has read receipts on, and every status hides once none does.
-A recipient who reads their own copy in Macro counts as
-an open; the reader loads the pixel only on copies in an inbox the viewer owns
-or is a delegate of that were not sent from one of the viewer's addresses or
-send-as aliases. The sender's copy never loads it, including a copy the sender
-received by CC'ing themselves, and neither does a thread seen only through
-sharing or any copy while the viewer's inboxes load. Quoted replies and
-forwards always drop it, so new recipients never inherit the original's pixel.
-With the image proxy on, a browser caches the pixel, so a recipient's repeat
-opens in Macro on one device count once. Verify with two Macro accounts: open
-the recipient's copy, then check the sender's status; the sender's own views
-must not change it. Opens need the email service's public URL, which the local
-Docker stack cannot serve.
+Read receipts default on per inbox (see [Settings](settings.md#email-read-receipts)).
+Tracked sent messages show an **open count** beside the date. Click or tap
+it for paginated activity, with each request's timestamp and a coarse device
+hint. Unnamed opens show **Unknown reader**; recognized proxies always show an
+unknown device. The panel explains: “Opens can be automatic image loads, so they
+don’t prove the email was read.” Earlier aggregate
+counts remain historical totals; no event rows are invented for them.
+
+**Read receipts**, below **Reminders**, is a full Mail view ordered by the newest
+recorded activity. It reuses the regular thread rows, filters, keyboard
+navigation, split behavior and phone sidebar. Repeated events for one thread
+produce one row with that thread's newest activity timestamp. The view lists
+new detailed events; older totals remain on their messages.
+
+The full view lists activity for selected owned/delegated sending inboxes. Message
+history is visible through current ownership, direct sharing or team access,
+with no separate opt-in; each read checks relationship access again. A public
+link does not show receipts. Authenticated Macro opens show the reader's current
+name only when the received copy is in their own or delegated inbox; the server
+enforces that membership. External image
+requests stay unnamed. Sender views do not count. The public pixel stores no
+raw user agent or IP address. It stores only a coarse device and whether a
+recognizable proxy fetched the image. Repeat image requests within five seconds
+count once; named opens deduplicate per reader within five seconds. Events and
+aggregates commit atomically; mixed-version writers remain in historical totals.
+
+Turning tracking off stops adding pixels to new messages. Existing message
+statuses and recorded history stay visible through current ownership, direct
+sharing or team access.
+Macro suppresses the tracking pixel in its message view and records an
+eligible recipient's visible, expanded message through an authenticated request.
+Sender-owned copies, self-CC copies and shared-only copies do not record opens,
+and quoted replies/forwards remove the pixel. External mail clients may proxy
+or cache images, so their repeated reads may not reach the receipt service.
+
+Verify using test inboxes: open a recipient's copy, check the sender's count,
+history and full view, then confirm sender/shared-only views do not add events
+or expose private receipts. Test desktop and touch layouts, keyboard opening
+and dismissal, and a thread already open in another split.
 
 Sending a reply from an inbox thread marks that thread done but stays on it;
 its Send button's tooltip says **Send and mark as done**. Pressing `e` on a

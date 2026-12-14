@@ -284,7 +284,7 @@ async fn received_message(recipient: &Inbox, subject: &str) -> Result<String, Re
 
 /// A read receipt, end to end: an HTML mail carries a tracking image, the
 /// recipient's client loading it records one open for the sender (a
-/// reload within seconds is not a second open), only the sender reads it,
+/// reload within seconds is not a second open), current thread access gates it,
 /// and once the sender turns receipts off the next mail carries none.
 ///
 /// When it fails, senders never learn their mail was opened, opens are
@@ -346,7 +346,7 @@ async fn read_receipt_records_an_open(provider: Provider) -> Result<(), Report> 
     );
     assert!(opened[0]["first_opened_at"].is_string(), "{opened:?}");
 
-    // Only the sender reads them: the recipient asking for the sent thread's
+    // Without a share, the recipient asking for the sent thread's
     // receipts gets none.
     let theirs = recipient
         .get(&format!("/email/threads/{sent_thread}/read-receipts"))
@@ -362,6 +362,107 @@ async fn read_receipt_records_an_open(provider: Provider) -> Result<(), Report> 
         theirs.status,
         theirs.text
     );
+
+    // An authenticated app open names its actual reader, and a duplicate request
+    // does not add another event. It does not turn the earlier image fetch into a person.
+    let received_preview = recipient.wait_for_preview("inbox", "Proposal").await?;
+    let received_thread = received_preview["id"].as_str().unwrap_or_default();
+    for _ in 0..2 {
+        let response = grace
+            .record_message_open(received_thread, &received)
+            .await?;
+        assert_eq!(response.status, 204);
+    }
+    let sent_id = unopened[0]["message_id"].as_str().unwrap_or_default();
+    let history_path = format!("/email/threads/{sent_thread}/read-receipts/{sent_id}");
+    let history = sender.get(&history_path).await?.ok()?;
+    assert_eq!(history["events"].as_array().map(Vec::len), Some(2));
+    assert_eq!(history["events"][0]["source"], "macro");
+    assert_eq!(
+        history["events"][0]["user_id"],
+        grace.fusion_id().to_string()
+    );
+    assert!(history["events"][1]["user_id"].is_null());
+    let recent = sender.get("/email/read-receipts").await?.ok()?;
+    assert_eq!(recent["events"][0]["thread_id"], sent_thread);
+    assert_eq!(recent["events"][0]["event"]["source"], "macro");
+
+    // A public link opens the thread itself, but never exposes receipt details
+    // or totals to a signed-in outsider who has no relationship grant.
+    let outsider = stack.user("receipt-outsider").await?;
+    let public_permission = uuid::Uuid::now_v7().to_string();
+    sqlx::query(r#"INSERT INTO "SharePermission" (id, "linkShare", "linkShareAccessLevel") VALUES ($1, 'PUBLIC', 'view')"#)
+        .bind(&public_permission).execute(stack.db()).await?;
+    sqlx::query(r#"INSERT INTO "EmailThreadPermission" ("threadId", "sharePermissionId", "userId") VALUES ($1, $2, $3) ON CONFLICT ("threadId") DO UPDATE SET "sharePermissionId" = EXCLUDED."sharePermissionId""#)
+        .bind(&sent_thread).bind(&public_permission).bind(ada.macro_id()).execute(stack.db()).await?;
+    assert_eq!(
+        outsider
+            .get(&format!("/email/threads/{sent_thread}?limit=100"))
+            .await?
+            .status,
+        200
+    );
+    assert!(matches!(
+        outsider.get(&history_path).await?.status,
+        401 | 403
+    ));
+    assert!(matches!(
+        outsider
+            .get(&format!("/email/threads/{sent_thread}/read-receipts"))
+            .await?
+            .status,
+        401 | 403
+    ));
+
+    // Sharing the received thread gives view access, not recipient identity.
+    let shared_received_thread = uuid::Uuid::parse_str(received_thread)?;
+    sqlx::query("INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level) VALUES ($1, 'email_thread', $2, 'user', 'view')")
+        .bind(shared_received_thread).bind(outsider.macro_id()).execute(stack.db()).await?;
+    assert_eq!(
+        outsider
+            .get(&format!("/email/threads/{received_thread}?limit=100"))
+            .await?
+            .status,
+        200
+    );
+    assert!(matches!(
+        outsider
+            .record_message_open(received_thread, &received)
+            .await?
+            .status,
+        401 | 403
+    ));
+    assert_eq!(
+        sender.get(&history_path).await?.ok()?["events"],
+        history["events"]
+    );
+
+    // A teammate's current thread grant is sufficient; removing it immediately
+    // refuses both history and totals. No per-reader opt-in or cached grant.
+    let teammate = stack.user("receipt-teammate").await?;
+    let shared_thread_id = uuid::Uuid::parse_str(&sent_thread)?;
+    sqlx::query("INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level) VALUES ($1, 'email_thread', $2, 'user', 'view') ON CONFLICT DO NOTHING")
+        .bind(shared_thread_id).bind(teammate.macro_id()).execute(stack.db()).await?;
+    let shared = teammate.get(&history_path).await?.ok()?;
+    assert_eq!(shared["events"], history["events"]);
+    let shared_totals = teammate
+        .get(&format!("/email/threads/{sent_thread}/read-receipts"))
+        .await?
+        .ok()?;
+    assert_eq!(shared_totals["receipts"][0]["open_count"], 2);
+    sqlx::query("DELETE FROM entity_access WHERE entity_id = $1 AND entity_type = 'email_thread' AND source_id = $2 AND source_type = 'user'")
+        .bind(shared_thread_id).bind(teammate.macro_id()).execute(stack.db()).await?;
+    assert!(matches!(
+        teammate.get(&history_path).await?.status,
+        401 | 403 | 404
+    ));
+    assert!(matches!(
+        teammate
+            .get(&format!("/email/threads/{sent_thread}/read-receipts"))
+            .await?
+            .status,
+        401 | 403 | 404
+    ));
 
     // Turned off, the next mail is not tracked.
     let settings = sender

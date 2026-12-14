@@ -991,6 +991,7 @@ pub(crate) const CATALOG: &[(&str, &str, Requirement)] = &[
     ("PATCH", "/email/messages/labels", MAIL_READ),
     ("GET", "/email/messages/{id}", MAIL_READ),
     ("GET", "/email/messages/{id}/eml", MAIL_READ),
+    ("GET", "/email/read-receipts", MAIL_READ),
     ("POST", "/email/send-confirmed", MAIL_SEND),
     ("PATCH", "/email/settings", NEVER),
     ("GET", "/email/settings/operations", NEVER),
@@ -1022,6 +1023,17 @@ pub(crate) const CATALOG: &[(&str, &str, Requirement)] = &[
     ),
     ("PATCH", "/email/threads/{thread_id}/project", MAIL_READ),
     ("GET", "/email/threads/{thread_id}/read-receipts", MAIL_READ),
+    (
+        "GET",
+        "/email/threads/{thread_id}/read-receipts/{message_id}",
+        MAIL_READ,
+    ),
+    // A named open must come from the recipient's own human session.
+    (
+        "POST",
+        "/email/threads/{thread_id}/read-receipts/{message_id}/open",
+        NEVER,
+    ),
     ("GET", "/email/verify/{verification_id}", NEVER),
     // entities
     (

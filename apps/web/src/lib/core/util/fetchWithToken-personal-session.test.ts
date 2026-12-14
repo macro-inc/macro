@@ -1,4 +1,4 @@
-import { ok } from 'neverthrow';
+import { err, ok } from 'neverthrow';
 import { afterEach, expect, it, vi } from 'vitest';
 
 const auth = vi.hoisted(() => ({
@@ -18,6 +18,38 @@ vi.mock('@service-auth/fetch', () => ({
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.resetAllMocks();
+});
+
+it('records a named email open with the person session in bearer mode', async () => {
+  const { emailClient } = await import('@service-email/client');
+  auth.accessToken.mockResolvedValue('synthetic-personal-session');
+  auth.apiRequest.mockResolvedValue(
+    err([{ code: 'FORBIDDEN', message: 'A person session is required' }])
+  );
+  const request = vi
+    .fn<typeof fetch>()
+    .mockImplementation(async (_url, init) => {
+      const accepted =
+        new Headers(init?.headers).get('authorization') ===
+        'Bearer synthetic-personal-session';
+      return new Response(null, { status: accepted ? 204 : 403 });
+    });
+  vi.stubGlobal('fetch', request);
+
+  const result = await emailClient.recordMessageReadReceipt(
+    '00000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000000002'
+  );
+
+  expect(result.isOk()).toBe(true);
+  expect(request).toHaveBeenCalledOnce();
+  expect(request.mock.calls[0][0]).toEqual(
+    expect.stringContaining(
+      '/email/threads/00000000-0000-4000-8000-000000000001/read-receipts/00000000-0000-4000-8000-000000000002/open'
+    )
+  );
+  expect(request.mock.calls[0][1]?.method).toBe('POST');
+  expect(request.mock.calls[0][1]?.credentials).toBe('omit');
 });
 
 it('sends the user session credential when IMAP linking runs in bearer mode', async () => {

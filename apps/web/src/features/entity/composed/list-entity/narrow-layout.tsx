@@ -178,7 +178,14 @@ export function NarrowLayout(props: ParentProps<LayoutProps>) {
           {trailingMetadata()}
           <Show when={!props.hasNotifications}>
             <RowEnd actions={props.actions} leadingAction={props.leadingAction}>
-              <Switch fallback={<Entity.Timestamp entity={props.entity} />}>
+              <Switch
+                fallback={
+                  <Entity.Timestamp
+                    entity={props.entity}
+                    overrideTimeStamp={props.timestamp ?? undefined}
+                  />
+                }
+              >
                 <Match when={isTaskEntity(props.entity)}>
                   <Entity.Properties
                     entity={props.entity}

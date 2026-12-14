@@ -4,6 +4,7 @@ import { usePending } from '@app/observability/flow';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import { QueuedSendStatus } from '../../email-compose/queued-send-status';
+import { ReadReceiptActivityMarker } from '../../email-message/views/read-receipt-history';
 import '@entity/composed/ListEntity.css';
 import {
   type ListActivation,
@@ -1024,10 +1025,28 @@ export function EmailList(props: EmailListProps) {
                                           />
                                         </>
                                       }
+                                      timestamp={
+                                        source.receiptForThread?.(
+                                          entityRow().entity.id
+                                        )?.observedAt
+                                      }
                                       metaEnd={
-                                        <EmailFocusScore
-                                          entity={entityRow().entity}
-                                        />
+                                        <>
+                                          <EmailFocusScore
+                                            entity={entityRow().entity}
+                                          />
+                                          <Show
+                                            when={source.receiptForThread?.(
+                                              entityRow().entity.id
+                                            )}
+                                          >
+                                            {(activity) => (
+                                              <ReadReceiptActivityMarker
+                                                activity={activity()}
+                                              />
+                                            )}
+                                          </Show>
+                                        </>
                                       }
                                       previewLeading={
                                         <EmailFocusPreviewLeading

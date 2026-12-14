@@ -166,7 +166,10 @@ export function NarrowInboxLayout(props: LayoutProps) {
             !(isChannelEntity(props.entity) && isSearchEntity(props.entity))
           }
         >
-          <Entity.Timestamp entity={props.entity} />
+          <Entity.Timestamp
+            entity={props.entity}
+            overrideTimeStamp={props.timestamp ?? undefined}
+          />
         </Show>
       </Entity.Slot>
 

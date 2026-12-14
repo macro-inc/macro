@@ -207,3 +207,28 @@ fn sending_mail_covers_the_mail_sends() {
         );
     }
 }
+
+#[test]
+fn mail_read_reaches_receipt_history_but_never_names_the_managed_person() {
+    for path in [
+        "/email/read-receipts",
+        "/email/threads/thread/read-receipts",
+        "/email/threads/thread/read-receipts/message",
+    ] {
+        assert!(
+            requirement("GET", path)
+                .check(ScopeSet::of(&[MailRead]))
+                .is_ok()
+        );
+        assert!(
+            requirement("GET", path)
+                .check(ScopeSet::of(&[Tasks]))
+                .is_err()
+        );
+    }
+    assert!(
+        requirement("POST", "/email/threads/thread/read-receipts/message/open")
+            .check(ScopeSet::ALL)
+            .is_err()
+    );
+}

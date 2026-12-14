@@ -1,0 +1,73 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH page AS MATERIALIZED (\n    SELECT activity.thread_id, activity.link_id, activity.event_id, activity.observed_at\n    FROM unnest($1::uuid[]) AS inbox(link_id)\n    CROSS JOIN LATERAL (\n        SELECT thread_id, link_id, event_id, observed_at\n        FROM email_thread_read_receipt_activity activity\n        WHERE activity.link_id = inbox.link_id\n          AND (activity.observed_at, activity.event_id) <\n              (COALESCE($2, 'infinity'::timestamptz), COALESCE($3, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid))\n        ORDER BY activity.observed_at DESC, activity.event_id DESC LIMIT $4\n    ) activity\n    ORDER BY activity.observed_at DESC, activity.event_id DESC LIMIT $4\n)\nSELECT e.id, e.message_id, e.observed_at, e.user_id,\n    e.device AS \"device: ReadReceiptDevice\", e.source AS \"source: ReadReceiptSource\",\n    page.link_id, page.thread_id, reader.name AS \"reader_name?\"\nFROM page\nJOIN email_message_read_receipt_events e ON e.id = page.event_id\nLEFT JOIN LATERAL (\n    SELECT COALESCE(NULLIF(concat_ws(' ', info.first_name, info.last_name), ''), account.email) AS name\n    FROM macro_user account\n    LEFT JOIN macro_user_info info ON info.macro_user_id = account.id\n    WHERE account.id = e.user_id OFFSET 0\n) reader ON true\nORDER BY page.observed_at DESC, page.event_id DESC\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "message_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "observed_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 3,
+        "name": "user_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "device: ReadReceiptDevice",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "source: ReadReceiptSource",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "link_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 7,
+        "name": "thread_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 8,
+        "name": "reader_name?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Timestamptz",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "35af7cec0a1e7fe9062a9b26c88317831805a394fc1c2eff92d7bc932c1582eb"
+}

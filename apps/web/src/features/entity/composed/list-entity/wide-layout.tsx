@@ -398,7 +398,14 @@ export function WideLayout(props: LayoutProps) {
               !(isChannelEntity(props.entity) && isSearchEntity(props.entity))
             }
           >
-            <Switch fallback={<Entity.Timestamp entity={props.entity} />}>
+            <Switch
+              fallback={
+                <Entity.Timestamp
+                  entity={props.entity}
+                  overrideTimeStamp={props.timestamp ?? undefined}
+                />
+              }
+            >
               {/* The event's own date, not its sync time. */}
               <Match
                 when={props.entity.type === 'calendar_event' && props.entity}

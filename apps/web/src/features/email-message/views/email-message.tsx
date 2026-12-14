@@ -25,6 +25,7 @@ import {
 import { type EmailAttachment, isCalendarFile } from '../core/email-message';
 import { inlineContentIds, isShownInline } from '../core/inline-images';
 import type { ReadReceipt } from '../core/read-receipt';
+import { ReadReceiptHistory } from './read-receipt-history';
 
 export interface InvitationRenderOptions {
   /** Called before a card action opens something else in the app. */
@@ -44,6 +45,7 @@ export interface EmailMessageViewProps {
   renderAvatar?: (message: EmailMessage) => JSX.Element;
   readReceipt?: ReadReceipt;
   showReadReceiptPixel?: boolean;
+  onExpandedBodyElement?: (element: HTMLElement) => void;
   viewerEmail?: string;
   isTouch: boolean;
   isPersonal: boolean;
@@ -247,7 +249,10 @@ export function EmailMessageView(props: EmailMessageViewProps) {
         }
       >
         <TranslationProvider source={translationSource}>
-          <div class="flex flex-col min-w-0 gap-2 overflow-hidden">
+          <div
+            ref={props.onExpandedBodyElement}
+            class="flex flex-col min-w-0 gap-2 overflow-hidden"
+          >
             <EmailMessageTopBar
               message={props.message}
               focused={props.isSelected}
@@ -262,6 +267,17 @@ export function EmailMessageView(props: EmailMessageViewProps) {
               isTouch={props.isTouch}
               viewerEmail={props.viewerEmail}
               readReceipt={props.readReceipt}
+              readReceiptControl={
+                <Show when={props.readReceipt}>
+                  {(receipt) => (
+                    <ReadReceiptHistory
+                      threadId={props.message.thread_db_id}
+                      messageId={props.message.db_id}
+                      receipt={receipt()}
+                    />
+                  )}
+                </Show>
+              }
               hiddenActions={
                 props.onReply
                   ? props.hiddenActions

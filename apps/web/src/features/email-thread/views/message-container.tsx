@@ -1,7 +1,18 @@
 import type { EmailMessage } from '@app/features/email-message/core/email-message';
+import { createReadReceiptOpenRecorder } from '@app/features/email-message/core/read-receipt';
+import { beginInteraction } from '@app/observability/flow';
 import { FloatingInputLoader } from '@core/component/FloatingInputLoader';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { createMemo, createSignal, Match, Show, Switch } from 'solid-js';
+import { useMessageReadVisibility } from '@notifications/components/MessageReadVisibility';
+import { useRecordReadReceipt } from '@queries/email/read-receipts';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  Match,
+  Show,
+  Switch,
+} from 'solid-js';
 import type { EmailMessageAction } from '../../email-message/components/message-actions';
 import { isPersonalMessage } from '../../email-message/core/is-personal-message';
 import { EmailMessageView } from '../../email-message/views/email-message';
@@ -41,6 +52,46 @@ export function MessageContainer(props: MessageContainerProps) {
   } = useEmailThreadViewContext();
   const isTouchDevice = threadContext.isTouch;
   const context = useEmailThreadState();
+  const [receiptElement, setReceiptElement] = createSignal<HTMLElement>();
+  const receiptVisible = useMessageReadVisibility(
+    receiptElement,
+    () => props.message.db_id
+  );
+  const recordReceipt = useRecordReadReceipt();
+  const observeReceipt = createReadReceiptOpenRecorder((messageId) => {
+    fireAndForget(
+      (async () => {
+        const interaction = beginInteraction('email.receipt_open', {
+          attributes: {
+            'message.id': messageId,
+            'thread.id': props.message.thread_db_id,
+          },
+        });
+        try {
+          await recordReceipt.mutateAsync({
+            threadId: props.message.thread_db_id,
+            messageId,
+            parentSpan: interaction.span,
+          });
+        } catch (error) {
+          interaction.span.error(error);
+          throw error;
+        } finally {
+          interaction.end();
+        }
+      })(),
+      'email-receipt-open'
+    );
+  });
+  createEffect(() =>
+    observeReceipt({
+      messageId: props.message.db_id,
+      expanded: props.isExpanded,
+      visible: receiptVisible(),
+      present: threadContext.present?.() ?? true,
+      eligible: rendering.showReadReceiptPixel?.(props.message) ?? false,
+    })
+  );
   const draftChild = createMemo(() => {
     if (!props.message.db_id) return undefined;
     const draft = context.drafts.getDraftForMessage(props.message.db_id);
@@ -181,7 +232,8 @@ export function MessageContainer(props: MessageContainerProps) {
       renderAvatar={rendering.renderAvatar}
       renderOperation={rendering.renderOperation}
       readReceipt={rendering.readReceipt?.(props.message)}
-      showReadReceiptPixel={rendering.showReadReceiptPixel?.(props.message)}
+      showReadReceiptPixel={false}
+      onExpandedBodyElement={setReceiptElement}
       viewerEmail={threadContext.viewerEmail()}
       isTouch={threadContext.isTouch()}
       isPersonal={isPersonalMessage(
