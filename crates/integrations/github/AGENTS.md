@@ -19,8 +19,8 @@ live config); every verified delivery is published to `macro.github_webhooks`. L
 - Outages are `GithubError::Upstream` (502/503). Map port errors with
   `.map_err(Into::into)`; a GitHub 403 is a refusal only after `throttling`
   rules out a rate limit. Diff tokens need `pull_requests:read` and
-  `contents:read`; image tokens `pull_requests:read`, or `issues:read` for
-  conversation comments.
+  `contents:read`; image tokens `pull_requests:read`, `issues:read` for
+  conversation comments, or `contents:read` for linked repository files.
 - OAuth grant writes hold the user guard, then the GitHub account guard,
   through grant and DB changes; disconnect uses the same order. Bound lock and
   advisory waits at 5 s.

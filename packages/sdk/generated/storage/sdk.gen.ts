@@ -4651,8 +4651,8 @@ export class Sdk extends HeyApiClient {
     }
 
     /**
-     * Get an attachment image of the pull request behind a foreign entity record the caller can
-     * view.
+     * Get an image of the pull request behind a foreign entity record the caller can view: an
+     * attachment of one of its bodies, or a file of its repository one of them links to.
      */
     public getGithubPullRequestImage<ThrowOnError extends boolean = false>(options: Options<GetGithubPullRequestImageData, ThrowOnError>): RequestResult<GetGithubPullRequestImageResponses, GetGithubPullRequestImageErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetGithubPullRequestImageResponses, GetGithubPullRequestImageErrors, ThrowOnError>({ url: '/github_pull_requests/{id}/image', ...options });

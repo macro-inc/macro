@@ -26626,7 +26626,7 @@
     "/github_pull_requests/{id}/image": {
       "get": {
         "tags": ["github_pull_requests"],
-        "summary": "Get an attachment image of the pull request behind a foreign entity record the caller can\nview.",
+        "summary": "Get an image of the pull request behind a foreign entity record the caller can view: an\nattachment of one of its bodies, or a file of its repository one of them links to.",
         "operationId": "get_github_pull_request_image",
         "parameters": [
           {
@@ -26642,7 +26642,7 @@
           {
             "name": "url",
             "in": "query",
-            "description": "The attachment URL as the pull request's Markdown writes it",
+            "description": "The attachment or repository file URL as the pull request's Markdown writes it",
             "required": true,
             "schema": {
               "type": "string"

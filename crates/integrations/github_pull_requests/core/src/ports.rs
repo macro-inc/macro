@@ -15,9 +15,10 @@ use super::models::{
     GithubPullRequestChangeset, GithubPullRequestDiff, GithubPullRequestDiffError,
     GithubPullRequestError, GithubPullRequestFacets, GithubPullRequestImage,
     GithubPullRequestImageError, GithubPullRequestRow, GithubPullRequestSortDirection,
-    GithubPullRequestStackUpdate, GithubPullRequestWrite, GithubRepositoryIdentity,
-    PullRequestBody, PullRequestIndexOutcome, PullRequestIndexRecord, PullRequestIndexSummary,
-    PullRequestRef, StoredGithubPullRequest, UpsertGithubPullRequest, UpsertedGithubPullRequest,
+    GithubPullRequestStackUpdate, GithubPullRequestWrite, GithubRepositoryFile,
+    GithubRepositoryIdentity, PullRequestBody, PullRequestIndexOutcome, PullRequestIndexRecord,
+    PullRequestIndexSummary, PullRequestRef, StoredGithubPullRequest, UpsertGithubPullRequest,
+    UpsertedGithubPullRequest,
 };
 
 /// Stores GitHub pull requests as foreign entity records, one record per source.
@@ -354,8 +355,8 @@ pub trait GithubPullRequestChanges: Send + Sync + 'static {
     ) -> impl Future<Output = Result<String, GithubPullRequestChangesError>> + Send;
 }
 
-/// Reads attachment images from GitHub, which serves a private repository's attachments only to
-/// someone with access to it.
+/// Reads pull request images from GitHub, which serves a private repository's attachments and
+/// files only to someone with access to it.
 pub trait GithubPullRequestImageReader: Send + Sync + 'static {
     /// The image of `attachment` in `body` of `pull_request`, read through the GitHub App on
     /// `user`'s behalf. [`GithubPullRequestImageError::NotFound`] when GitHub renders no image
@@ -367,12 +368,23 @@ pub trait GithubPullRequestImageReader: Send + Sync + 'static {
         body: PullRequestBody,
         attachment: GithubAttachmentId,
     ) -> impl Future<Output = Result<GithubPullRequestImage, GithubPullRequestImageError>> + Send;
+
+    /// The image `file`, of [`GithubRepositoryFile::image_type`] `content_type`, read through the
+    /// GitHub App on `user`'s behalf. [`GithubPullRequestImageError::NotFound`] when the
+    /// repository has no such file at that ref.
+    fn read_repository_file(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        file: &GithubRepositoryFile,
+        content_type: &'static str,
+    ) -> impl Future<Output = Result<GithubPullRequestImage, GithubPullRequestImageError>> + Send;
 }
 
 /// A pull request's attachment images, for callers with view access to one of its records.
 pub trait GithubPullRequestImages: Send + Sync + 'static {
     /// The image `url` names, which must be an attachment in the description, a comment or a
-    /// review of the pull request behind the record `receipt` grants view access to.
+    /// review of the pull request behind the record `receipt` grants view access to, or a file of
+    /// the pull request's repository that one of those links to.
     fn image(
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,

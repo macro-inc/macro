@@ -60338,8 +60338,8 @@ export const GetGithubPullRequestChangesPatchResponse = zod
   );
 
 /**
- * @summary Get an attachment image of the pull request behind a foreign entity record the caller can
-view.
+ * @summary Get an image of the pull request behind a foreign entity record the caller can view: an
+attachment of one of its bodies, or a file of its repository one of them links to.
  */
 export const GetGithubPullRequestImageParams = zod.object({
   id: zod
@@ -60350,7 +60350,9 @@ export const GetGithubPullRequestImageParams = zod.object({
 export const GetGithubPullRequestImageQueryParams = zod.object({
   url: zod
     .string()
-    .describe("The attachment URL as the pull request's Markdown writes it"),
+    .describe(
+      "The attachment or repository file URL as the pull request's Markdown writes it"
+    ),
 });
 
 export const GetGithubPullRequestImageResponse = zod.unknown();

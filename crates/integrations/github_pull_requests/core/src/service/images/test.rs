@@ -17,18 +17,24 @@ const ATTACHMENT: &str = "e219d3e6-d2cd-4222-8f04-9838f84db1a3";
 const PNG: &[u8] = b"\x89PNG";
 
 type Read = (String, u64, PullRequestBody, String);
+type FileRead = (String, String, String, &'static str);
 
 /// Records what it was asked to read and answers with an image, except for the bodies in
 /// `unrendered`, where GitHub shows none.
 #[derive(Default)]
 struct StubReader {
     reads: Mutex<Vec<Read>>,
+    file_reads: Mutex<Vec<FileRead>>,
     unrendered: Vec<PullRequestBody>,
 }
 
 impl StubReader {
     fn reads(&self) -> Vec<Read> {
         self.reads.lock().unwrap().clone()
+    }
+
+    fn file_reads(&self) -> Vec<FileRead> {
+        self.file_reads.lock().unwrap().clone()
     }
 }
 
@@ -51,6 +57,24 @@ impl GithubPullRequestImageReader for Arc<StubReader> {
         }
         Ok(GithubPullRequestImage {
             content_type: "image/png",
+            bytes: PNG.to_vec(),
+        })
+    }
+
+    async fn read_repository_file(
+        &self,
+        _user: &MacroUserIdStr<'static>,
+        file: &GithubRepositoryFile,
+        content_type: &'static str,
+    ) -> Result<GithubPullRequestImage, GithubPullRequestImageError> {
+        self.file_reads.lock().unwrap().push((
+            file.repository.to_string(),
+            file.git_ref.clone(),
+            file.path.clone(),
+            content_type,
+        ));
+        Ok(GithubPullRequestImage {
+            content_type,
             bytes: PNG.to_vec(),
         })
     }
@@ -349,4 +373,134 @@ async fn a_caller_without_a_user_is_refused_before_anything_is_read() {
         Err(GithubPullRequestImageError::Unauthorized)
     ));
     assert!(reader.reads().is_empty());
+}
+
+const FILE_SHA: &str = "30b01023e4660b9c7db0354069d722ebd16050fc";
+
+fn file_url() -> String {
+    format!("https://github.com/macro/app/raw/{FILE_SHA}/7/desktop-dark.png")
+}
+
+#[tokio::test]
+async fn a_repository_file_the_description_shows_is_read_as_its_image_type() {
+    let reader = Arc::new(StubReader::default());
+    let service = service(
+        stored_pull_request(
+            Some(&format!("![Desktop, dark]({})", file_url())),
+            Vec::new(),
+        ),
+        &reader,
+    );
+
+    let image = service.image(receipt(), &file_url()).await.unwrap();
+
+    assert_eq!(image.bytes, PNG);
+    assert_eq!(
+        reader.file_reads(),
+        vec![(
+            "macro/app".to_string(),
+            FILE_SHA.to_string(),
+            "7/desktop-dark.png".to_string(),
+            "image/png"
+        )]
+    );
+    assert!(reader.reads().is_empty());
+}
+
+#[tokio::test]
+async fn a_repository_file_a_comment_shows_is_read_whatever_the_case_of_its_repository() {
+    let url = "https://raw.githubusercontent.com/Macro/App/refs/heads/main/shots/a.JPG";
+    let reader = Arc::new(StubReader::default());
+    let service = service(
+        stored_pull_request(
+            None,
+            vec![comment(1, "issue_comment", &format!("<img src=\"{url}\">"))],
+        ),
+        &reader,
+    );
+
+    service.image(receipt(), url).await.unwrap();
+
+    assert_eq!(
+        reader.file_reads(),
+        vec![(
+            "Macro/App".to_string(),
+            "main".to_string(),
+            "shots/a.JPG".to_string(),
+            "image/jpeg"
+        )]
+    );
+}
+
+#[tokio::test]
+async fn a_repository_file_no_body_links_to_is_never_read() {
+    let reader = Arc::new(StubReader::default());
+    let service = service(
+        stored_pull_request(
+            Some(&format!(
+                "![](https://github.com/macro/app/raw/{FILE_SHA}/7/other.png)"
+            )),
+            vec![comment(1, "issue_comment", "Looks good")],
+        ),
+        &reader,
+    );
+
+    let result = service.image(receipt(), &file_url()).await;
+
+    assert!(matches!(result, Err(GithubPullRequestImageError::NotFound)));
+    assert!(reader.file_reads().is_empty());
+}
+
+#[tokio::test]
+async fn a_file_of_another_repository_is_never_read_through_the_pull_request() {
+    let url = format!("https://github.com/macro/secrets/raw/{FILE_SHA}/7/desktop-dark.png");
+    let reader = Arc::new(StubReader::default());
+    let service = service(
+        stored_pull_request(Some(&format!("![]({url})")), Vec::new()),
+        &reader,
+    );
+
+    let result = service.image(receipt(), &url).await;
+
+    assert!(matches!(result, Err(GithubPullRequestImageError::NotFound)));
+    assert!(reader.file_reads().is_empty());
+}
+
+#[tokio::test]
+async fn a_linked_repository_file_that_is_not_a_served_image_is_unsupported_and_never_read() {
+    let url = format!("https://github.com/macro/app/blob/{FILE_SHA}/diagram.svg?raw=true");
+    let reader = Arc::new(StubReader::default());
+    let service = service(
+        stored_pull_request(Some(&format!("![]({url})")), Vec::new()),
+        &reader,
+    );
+
+    let result = service.image(receipt(), &url).await;
+
+    assert!(matches!(
+        result,
+        Err(GithubPullRequestImageError::Unsupported)
+    ));
+    assert!(reader.file_reads().is_empty());
+}
+
+#[tokio::test]
+async fn a_caller_without_a_user_is_refused_before_a_repository_file_is_read() {
+    let reader = Arc::new(StubReader::default());
+    let service = service(
+        stored_pull_request(Some(&format!("![]({})", file_url())), Vec::new()),
+        &reader,
+    );
+    let receipt = EntityAccessReceipt::<ViewAccessLevel>::dangerously_assert_internal_user(
+        &Uuid::new_v4().to_string(),
+        EntityType::ForeignEntity,
+    );
+
+    let result = service.image(receipt, &file_url()).await;
+
+    assert!(matches!(
+        result,
+        Err(GithubPullRequestImageError::Unauthorized)
+    ));
+    assert!(reader.file_reads().is_empty());
 }

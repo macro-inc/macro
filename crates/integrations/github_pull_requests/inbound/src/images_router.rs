@@ -1,10 +1,10 @@
-//! Axum route serving a GitHub pull request's attachment images, merged beside the pull request
-//! routes.
+//! Axum route serving a GitHub pull request's images (its attachments, and the files of its
+//! repository its bodies link to), merged beside the pull request routes.
 //!
 //! The route resolves view access to the caller's foreign entity record before the handler runs,
 //! the same check as `GET /foreign_entity/{id}`. The image is read with the caller's own GitHub
-//! repository access, so a private repository's attachment reaches only its viewers. An `<img>`
-//! loads it with the session cookie.
+//! repository access, so a private repository's image reaches only its viewers. An `<img>` loads
+//! it with the session cookie.
 
 use std::sync::Arc;
 
@@ -36,8 +36,8 @@ use github_pull_requests_core::{
 #[cfg(test)]
 mod test;
 
-/// An attachment never changes under its id, but a viewer's access can end: keep it in the
-/// viewer's own cache for a day, never a shared one.
+/// An attachment never changes under its id, and a linked file is usually pinned to a commit, but
+/// a viewer's access can end: keep it in the viewer's own cache for a day, never a shared one.
 const IMAGE_CACHE_CONTROL: &str = "private, max-age=86400";
 /// The response depends on who asks: another account in the same browser, with another session
 /// cookie or token, must not reuse it from the cache without its own access check.
@@ -100,7 +100,7 @@ impl<S, AccessSvc, Auth> FromRef<GithubPullRequestImagesRouterState<S, AccessSvc
 /// Build the pull request image router.
 ///
 /// Routes:
-/// - `GET /{id}/image?url=` — the attachment image `url` names.
+/// - `GET /{id}/image?url=` — the attachment or repository file image `url` names.
 pub fn github_pull_request_images_router<S, AccessSvc, Auth, T>(
     state: GithubPullRequestImagesRouterState<S, AccessSvc, Auth>,
 ) -> Router<T>
@@ -126,12 +126,12 @@ where
 /// Query for `GET /github_pull_requests/{id}/image`.
 #[derive(Debug, Deserialize)]
 pub struct ImageQuery {
-    /// The attachment URL as the pull request's Markdown writes it.
+    /// The image URL as the pull request's Markdown writes it.
     pub url: String,
 }
 
-/// Get an attachment image of the pull request behind a foreign entity record the caller can
-/// view.
+/// Get an image of the pull request behind a foreign entity record the caller can view: an
+/// attachment of one of its bodies, or a file of its repository one of them links to.
 #[utoipa::path(
     get,
     tag = "github_pull_requests",
@@ -139,7 +139,7 @@ pub struct ImageQuery {
     path = "/github_pull_requests/{id}/image",
     params(
         ("id" = uuid::Uuid, Path, description = "The caller's foreign entity record for the pull request"),
-        ("url" = String, Query, description = "The attachment URL as the pull request's Markdown writes it")
+        ("url" = String, Query, description = "The attachment or repository file URL as the pull request's Markdown writes it")
     ),
     responses(
         (status = 200, description = "The image", content_type = "image/*"),
@@ -151,7 +151,7 @@ pub struct ImageQuery {
         (status = 503, body = ErrorResponse),
     )
 )]
-// No `err`: a missing attachment or no repository access is an expected answer, and the
+// No `err`: a missing image or no repository access is an expected answer, and the
 // response logs Macro's own failures.
 #[tracing::instrument(skip_all)]
 pub async fn get_github_pull_request_image_handler<S, AccessSvc, Auth>(
@@ -212,7 +212,7 @@ impl IntoResponse for PullRequestImageHttpError {
             GithubPullRequestImageError::Upstream(error) => {
                 return <upstream_error::UpstreamError as IntoResponse>::into_response(error);
             }
-            // Not installed, no claim and no such attachment answer alike, so the response says
+            // Not installed, no claim and no such image answer alike, so the response says
             // nothing about other people's repositories.
             GithubPullRequestImageError::NotFound | GithubPullRequestImageError::Unavailable => {
                 (StatusCode::NOT_FOUND, "pull request image not found")

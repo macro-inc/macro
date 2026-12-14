@@ -8,11 +8,14 @@ describe('pullRequestImageSource', () => {
   const route = (src: string) =>
     `${SERVER_HOSTS['document-storage-service']}/github_pull_requests/${pullRequestId}/image?url=${encodeURIComponent(src)}`;
 
-  it('loads every GitHub attachment URL through the pull request, with credentials', () => {
+  it('loads every GitHub attachment and repository file URL through the pull request, with credentials', () => {
     for (const src of [
       'https://github.com/user-attachments/assets/e219d3e6-d2cd-4222-8f04-9838f84db1a3',
       'https://github.com/macro-inc/macro/assets/50156/e219d3e6-d2cd-4222-8f04-9838f84db1a3',
       'https://private-user-images.githubusercontent.com/50156/670603650-e219d3e6-d2cd-4222-8f04-9838f84db1a3.png?jwt=expired',
+      'https://github.com/macro-inc/macro/raw/30b01023e4660b9c7db0354069d722ebd16050fc/1294/shot.png',
+      'https://github.com/macro-inc/macro/blob/pr-assets/shot.png?raw=true',
+      'https://raw.githubusercontent.com/macro-inc/macro/main/docs/shot.png',
     ]) {
       expect(
         pullRequestImageSource({ pullRequestId, native: false }, src)
@@ -30,7 +33,10 @@ describe('pullRequestImageSource', () => {
       'https://github.com.example.com/user-attachments/assets/e219d3e6-d2cd-4222-8f04-9838f84db1a3',
       'http://github.com/user-attachments/assets/e219d3e6-d2cd-4222-8f04-9838f84db1a3',
       'https://github.com:8443/user-attachments/assets/e219d3e6-d2cd-4222-8f04-9838f84db1a3',
-      'https://github.com/macro-inc/macro/blob/pr-assets/shot.png?raw=true',
+      'https://github.com/macro-inc/macro/tree/main/docs',
+      'https://github.com/macro-inc/macro/raw/main',
+      'https://raw.githubusercontent.com/macro-inc/macro/main',
+      'https://raw.githubusercontent.com.example.com/macro-inc/macro/main/shot.png',
       'not a url',
     ]) {
       expect(

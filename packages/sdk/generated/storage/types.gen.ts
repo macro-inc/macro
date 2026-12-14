@@ -43624,7 +43624,7 @@ export type GetGithubPullRequestImageData = {
     };
     query: {
         /**
-         * The attachment URL as the pull request's Markdown writes it
+         * The attachment or repository file URL as the pull request's Markdown writes it
          */
         url: string;
     };

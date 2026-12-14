@@ -405,3 +405,133 @@ async fn github_throttling_the_installation_lookup_is_upstream() {
         "{error:?}"
     );
 }
+
+const FILE_SHA: &str = "30b01023e4660b9c7db0354069d722ebd16050fc";
+const FILE_PATH: &str = "/repos/owner/repo/contents/7/desktop%20dark.png";
+
+fn repository_file() -> GithubRepositoryFile {
+    GithubRepositoryFile::parse(&format!(
+        "https://github.com/owner/repo/raw/{FILE_SHA}/7/desktop%20dark.png"
+    ))
+    .unwrap()
+}
+
+#[tokio::test]
+async fn reads_a_repository_file_from_the_contents_api_with_a_contents_read_token() {
+    let server = MockServer::start().await;
+    let reader = client(&server, serde_json::json!({ "contents": "read" })).await;
+    Mock::given(method("GET"))
+        .and(path(FILE_PATH))
+        .and(wiremock::matchers::query_param("ref", FILE_SHA))
+        .and(header("Authorization", "Bearer repository-read-token"))
+        .and(header("Accept", "application/vnd.github.raw+json"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", "application/vnd.github.raw; charset=utf-8")
+                .set_body_bytes(b"\x89PNG".to_vec()),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let image = reader
+        .read_repository_file(&user(), &repository_file(), "image/png")
+        .await
+        .unwrap();
+
+    assert_eq!(image.content_type, "image/png");
+    assert_eq!(image.bytes, b"\x89PNG");
+}
+
+#[tokio::test]
+async fn a_repository_file_github_does_not_have_is_not_found() {
+    let server = MockServer::start().await;
+    let reader = client(&server, serde_json::json!({ "contents": "read" })).await;
+    Mock::given(method("GET"))
+        .and(path(FILE_PATH))
+        .respond_with(ResponseTemplate::new(404).set_body_string("{}"))
+        .mount(&server)
+        .await;
+
+    let result = reader
+        .read_repository_file(&user(), &repository_file(), "image/png")
+        .await;
+
+    assert!(matches!(result, Err(GithubPullRequestImageError::NotFound)));
+}
+
+#[tokio::test]
+async fn a_repository_file_larger_than_the_cap_is_unsupported() {
+    let server = MockServer::start().await;
+    let reader = client(&server, serde_json::json!({ "contents": "read" })).await;
+    Mock::given(method("GET"))
+        .and(path(FILE_PATH))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![0; MAX_IMAGE_BYTES + 1]))
+        .mount(&server)
+        .await;
+
+    let result = reader
+        .read_repository_file(&user(), &repository_file(), "image/png")
+        .await;
+
+    assert!(matches!(
+        result,
+        Err(GithubPullRequestImageError::Unsupported)
+    ));
+}
+
+#[tokio::test]
+async fn a_user_without_a_claim_to_the_installation_never_reads_a_repository_file() {
+    let server = MockServer::start().await;
+    let mut installations = MockGithubSyncRepo::new();
+    installations
+        .expect_get_installation_sources()
+        .returning(|_| {
+            Box::pin(async {
+                Ok(vec![GithubAppInstallationSource::User(
+                    "macro|someone-else@example.com".to_owned(),
+                )])
+            })
+        });
+    installations
+        .expect_get_user_team_ids()
+        .returning(|_| Box::pin(async { Ok(Vec::new()) }));
+    Mock::given(method("GET"))
+        .and(path("/repos/owner/repo/installation"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({ "id": 42 })))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/app/installations/42/access_tokens"))
+        .respond_with(ResponseTemplate::new(201))
+        .expect(0)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(FILE_PATH))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(0)
+        .mount(&server)
+        .await;
+    let tokens = InstallationTokenService::new(
+        InstallationTokenConfig {
+            client_id: "Iv1.testclient".to_owned(),
+            private_key_pem: include_str!(
+                "../../../core/src/service/installation_tokens/test_key.pem"
+            )
+            .to_owned(),
+        },
+        installations,
+        GithubSyncClientImpl::with_api_base_url(server.uri()),
+    );
+    let reader = GithubPullRequestImageClient::with_origins(tokens, server.uri(), server.uri());
+
+    let result = reader
+        .read_repository_file(&user(), &repository_file(), "image/png")
+        .await;
+
+    assert!(matches!(
+        result,
+        Err(GithubPullRequestImageError::Unavailable)
+    ));
+}

@@ -187,13 +187,15 @@ comment and review images use the shared Markdown image handling: natural size
 capped at the content width, or the author's `<img width/height>`, opening the
 image viewer on click. Images in Markdown or HTML table cells, mid-sentence, or
 inside a link show in place, capped at the cell or line width; clicking a linked
-image follows its link. GitHub attachments (`github.com/user-attachments/assets/…`) load
-through `GET /github_pull_requests/{id}/image?url=` with the viewer's GitHub
-App access, so private repositories' images show in the browser; other images,
-and attachments in the desktop and mobile apps (whose webview lacks the session
-cookie), use the image proxy. An attachment the route cannot serve (no App
-access) retries through the proxy, and an image that still fails to load shows
-as its link. **Hide
+image follows its link. GitHub attachments (`github.com/user-attachments/assets/…`)
+and files of the pull request's repository that a body links to
+(`github.com/{owner}/{repo}/raw|blob/{ref}/…`, `raw.githubusercontent.com/…`)
+load through `GET /github_pull_requests/{id}/image?url=` with the viewer's
+GitHub App access, so private repositories' images show in the browser; other
+images, and these in the desktop and mobile apps (whose webview lacks the
+session cookie), use the image proxy. An image the route cannot serve (no App
+access, another repository's file, SVG) retries through the proxy, and an image
+that still fails to load shows as its link. **Hide
 bots** removes bot comments while preserving human replies. If that empties
 Discussion, the plural hidden-bot count and **Show** action appear; **Show**
 disables Hide bots. A genuinely empty feed shows **No comments yet**.
@@ -410,8 +412,8 @@ A failed first load
 shows a local Retry control without blanking unrelated app chrome.
 Description and comment screenshots hosted on GitHub (including
 `blob/…?raw=true` links) render in the body, in the browser and the desktop
-app; private-repository attachments render in the browser and show as their
-link in the desktop and mobile apps. An image that cannot load shows as its
+app; private-repository attachments and linked repository files render in the
+browser and show as their link in the desktop and mobile apps. An image that cannot load shows as its
 link, never "This image could not be found."
 
 The PR page and Reviews list read the same normalized GraphQL Soup records.

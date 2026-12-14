@@ -1,17 +1,17 @@
-//! Read a pull request's attachment images with a repository-scoped App token.
+//! Read a pull request's images with a repository-scoped App token.
 //!
 //! GitHub serves a private repository's attachments only to signed-in people with access, and
 //! no API returns an attachment by its Markdown URL. The HTML GitHub renders for a body names
 //! each attachment by a signed URL that works for about five minutes, so each read asks for the
-//! one body's HTML, then downloads the image from that URL. Neither the token nor the signed URL
-//! leaves this adapter.
+//! one body's HTML, then downloads the image from that URL. A file committed to the repository
+//! is read from the contents API instead. Neither the token nor a signed URL leaves this adapter.
 
 use std::time::Duration;
 
 use github_pull_requests_core::models::{
-    GITHUB_ATTACHMENT_IMAGE_TYPES, GITHUB_SIGNED_ATTACHMENT_HOST, GithubAttachmentId,
-    GithubPullRequestImage, GithubPullRequestImageError, PullRequestBody, PullRequestRef,
-    signed_attachment_url,
+    GITHUB_PULL_REQUEST_IMAGE_TYPES, GITHUB_SIGNED_ATTACHMENT_HOST, GithubAttachmentId,
+    GithubPullRequestImage, GithubPullRequestImageError, GithubRepositoryFile, PullRequestBody,
+    PullRequestRef, RepositorySlug, signed_attachment_url,
 };
 use github_pull_requests_core::ports::GithubPullRequestImageReader;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -32,10 +32,10 @@ const GITHUB_API_BASE_URL: &str = "https://api.github.com";
 const GITHUB: &str = "GitHub";
 const USER_AGENT: &str = "Macro-Pull-Request-Images";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
-/// Larger attachments are refused rather than held in memory.
+/// Larger images are refused rather than held in memory.
 pub const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 
-/// GitHub REST adapter for a pull request's attachment images.
+/// GitHub REST adapter for a pull request's images.
 pub struct GithubPullRequestImageClient<Installations, Client> {
     tokens: InstallationTokenService<Installations, Client>,
     api: reqwest::Client,
@@ -149,7 +149,7 @@ impl<Installations: GithubSyncRepo, Client: GithubSyncClient>
         &self,
         signed_url: &str,
     ) -> Result<GithubPullRequestImage, GithubPullRequestImageError> {
-        let mut response = self
+        let response = self
             .signed
             .get(signed_url)
             .header("User-Agent", USER_AGENT)
@@ -169,33 +169,108 @@ impl<Installations: GithubSyncRepo, Client: GithubSyncClient>
             .get(CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
             .and_then(|value| {
-                GITHUB_ATTACHMENT_IMAGE_TYPES
+                GITHUB_PULL_REQUEST_IMAGE_TYPES
                     .iter()
                     .copied()
                     .find(|allowed| value.eq_ignore_ascii_case(allowed))
             })
             .ok_or(GithubPullRequestImageError::Unsupported)?;
         span.record("content_type", content_type);
-        if response
-            .content_length()
-            .is_some_and(|length| length > MAX_IMAGE_BYTES as u64)
-        {
-            return Err(GithubPullRequestImageError::Unsupported);
+        image_bytes(response, content_type).await
+    }
+
+    /// The raw bytes of `file` at its ref, read with `token`.
+    #[tracing::instrument(
+        name = "github.pull_request_image.repository_file",
+        skip_all,
+        fields(
+            content_type = content_type,
+            status = tracing::field::Empty,
+            bytes = tracing::field::Empty
+        )
+    )]
+    async fn file_contents(
+        &self,
+        token: &str,
+        file: &GithubRepositoryFile,
+        content_type: &'static str,
+    ) -> Result<GithubPullRequestImage, GithubPullRequestImageError> {
+        // The path stays percent-encoded as the link wrote it; the ref is plain by construction.
+        let url = format!(
+            "{}/repos/{}/{}/contents/{}",
+            self.api_base_url, file.repository.owner, file.repository.name, file.path
+        );
+        let mut headers = reqwest::header::HeaderMap::new();
+        macro_tower_layers::inject_trace_headers(&mut headers);
+        let response = self
+            .api
+            .get(url)
+            .query(&[("ref", file.git_ref.as_str())])
+            .headers(headers)
+            .bearer_auth(token)
+            .header("Accept", "application/vnd.github.raw+json")
+            .header("User-Agent", USER_AGENT)
+            .header("X-GitHub-Api-Version", "2022-11-28")
+            .send()
+            .await
+            .map_err(transport_error)?;
+        let status = response.status();
+        tracing::Span::current().record("status", status.as_u16());
+        if !status.is_success() {
+            let headers = response.headers().clone();
+            let text = response.text().await.map_err(transport_error)?;
+            return Err(status_error(status, &headers, &text));
         }
 
-        let mut bytes = Vec::new();
-        while let Some(chunk) = response.chunk().await.map_err(transport_error)? {
-            if bytes.len() + chunk.len() > MAX_IMAGE_BYTES {
-                return Err(GithubPullRequestImageError::Unsupported);
-            }
-            bytes.extend_from_slice(&chunk);
-        }
-        span.record("bytes", bytes.len());
-        Ok(GithubPullRequestImage {
-            content_type,
-            bytes,
-        })
+        image_bytes(response, content_type).await
     }
+
+    /// A token for `repository` with `permissions`, valid because `user` may reach it.
+    async fn token(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        repository: &RepositorySlug,
+        permissions: &[(&str, &str)],
+    ) -> Result<String, GithubPullRequestImageError> {
+        self.tokens
+            .for_repository(user, &repository.owner, &repository.name, permissions)
+            .await
+            .map(|token| token.token)
+            .map_err(|error| match error {
+                GithubError::RepositoryUnavailable => GithubPullRequestImageError::Unavailable,
+                GithubError::Upstream(error) => GithubPullRequestImageError::Upstream(error),
+                other => {
+                    GithubPullRequestImageError::Other(anyhow::anyhow!("github token: {other}"))
+                }
+            })
+    }
+}
+
+/// The body of a successful image `response`, served as `content_type`, unless it is larger than
+/// [`MAX_IMAGE_BYTES`].
+async fn image_bytes(
+    mut response: reqwest::Response,
+    content_type: &'static str,
+) -> Result<GithubPullRequestImage, GithubPullRequestImageError> {
+    if response
+        .content_length()
+        .is_some_and(|length| length > MAX_IMAGE_BYTES as u64)
+    {
+        return Err(GithubPullRequestImageError::Unsupported);
+    }
+
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(transport_error)? {
+        if bytes.len() + chunk.len() > MAX_IMAGE_BYTES {
+            return Err(GithubPullRequestImageError::Unsupported);
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    tracing::Span::current().record("bytes", bytes.len());
+    Ok(GithubPullRequestImage {
+        content_type,
+        bytes,
+    })
 }
 
 impl<Installations: GithubSyncRepo, Client: GithubSyncClient> GithubPullRequestImageReader
@@ -218,28 +293,31 @@ impl<Installations: GithubSyncRepo, Client: GithubSyncClient> GithubPullRequestI
         body: PullRequestBody,
         attachment: GithubAttachmentId,
     ) -> Result<GithubPullRequestImage, GithubPullRequestImageError> {
-        let repository = &pull_request.repository;
         let token = self
-            .tokens
-            .for_repository(
-                user,
-                &repository.owner,
-                &repository.name,
-                read_permissions(body),
-            )
-            .await
-            .map_err(|error| match error {
-                GithubError::RepositoryUnavailable => GithubPullRequestImageError::Unavailable,
-                GithubError::Upstream(error) => GithubPullRequestImageError::Upstream(error),
-                other => {
-                    GithubPullRequestImageError::Other(anyhow::anyhow!("github token: {other}"))
-                }
-            })?;
-        let html = self.body_html(&token.token, pull_request, body).await?;
+            .token(user, &pull_request.repository, read_permissions(body))
+            .await?;
+        let html = self.body_html(&token, pull_request, body).await?;
         let signed_url = signed_attachment_url(&html, attachment)
             .and_then(|url| self.on_signed_origin(&url))
             .ok_or(GithubPullRequestImageError::NotFound)?;
         self.download(&signed_url).await
+    }
+
+    #[tracing::instrument(
+        name = "github.pull_request_image.read_repository_file",
+        skip_all,
+        fields(repository = %file.repository)
+    )]
+    async fn read_repository_file(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        file: &GithubRepositoryFile,
+        content_type: &'static str,
+    ) -> Result<GithubPullRequestImage, GithubPullRequestImageError> {
+        let token = self
+            .token(user, &file.repository, &[("contents", "read")])
+            .await?;
+        self.file_contents(&token, file, content_type).await
     }
 }
 
@@ -282,7 +360,8 @@ fn upstream(failure: UpstreamFailure) -> GithubPullRequestImageError {
 }
 
 fn transport_error(error: reqwest::Error) -> GithubPullRequestImageError {
-    // The URL can be a signed attachment URL, which must not reach the logs.
+    // The URL can be a signed attachment URL or a private file's path, which must not reach the
+    // logs.
     let error = error.without_url();
     tracing::error!(error = ?error, "request to github failed");
     upstream(UpstreamFailure::from_transport(&error))
