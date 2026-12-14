@@ -845,10 +845,7 @@
             "description": "Invalid name, group or color"
           },
           "403": {
-            "description": "Not an owner or admin of the team"
-          },
-          "404": {
-            "description": "Custom statuses are not available"
+            "description": "Custom task statuses are not enabled for the caller, or not an owner or admin of the team"
           },
           "409": {
             "description": "Duplicate name, id in use, or the catalog is full"
@@ -876,7 +873,7 @@
             "description": "Reordered"
           },
           "403": {
-            "description": "Not an owner or admin of the team"
+            "description": "Custom task statuses are not enabled for the caller, or not an owner or admin of the team"
           },
           "404": {
             "description": "The ids are not every active status of the catalog, each once"
@@ -927,7 +924,7 @@
             "description": "Invalid name or color"
           },
           "403": {
-            "description": "Not an owner or admin of the team"
+            "description": "Custom task statuses are not enabled for the caller, or not an owner or admin of the team"
           },
           "404": {
             "description": "No active status the caller can edit"
@@ -978,7 +975,7 @@
             }
           },
           "403": {
-            "description": "Not an owner or admin of the team"
+            "description": "Custom task statuses are not enabled for the caller, or not an owner or admin of the team"
           },
           "404": {
             "description": "No status the caller can edit"

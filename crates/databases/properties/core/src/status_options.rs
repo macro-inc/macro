@@ -101,6 +101,9 @@ pub enum StatusWriteOutcome {
 pub enum StatusOptionsError {
     #[error("status not found")]
     NotFound,
+    /// `enable-custom-task-statuses` is off for the caller.
+    #[error("custom task statuses are not enabled for this team")]
+    FeatureDisabled,
     #[error("only team owners and admins can edit the team's statuses")]
     Forbidden,
     #[error("{0}")]
@@ -262,12 +265,23 @@ impl<R: StatusOptionsRepository, F: FeatureFlags> StatusOptionsService<R, F> {
         written(outcome)
     }
 
-    /// The flag hides the feature: a caller without it finds nothing.
+    /// Refuses a caller without the flag, then one who may not edit
+    /// `catalog`.
     async fn authorize(
         &self,
         user: &MacroUserIdStr<'_>,
         catalog: StatusCatalog,
     ) -> Result<(), StatusOptionsError> {
+        self.require_enabled(user).await?;
+        if !self.repository.can_edit(user.as_ref(), catalog).await? {
+            return Err(StatusOptionsError::Forbidden);
+        }
+        Ok(())
+    }
+
+    /// Custom statuses are off for a caller without the flag, so every edit
+    /// says so instead of answering as if the status were missing.
+    async fn require_enabled(&self, user: &MacroUserIdStr<'_>) -> Result<(), StatusOptionsError> {
         let enabled = match self.flags.load(user).await {
             Ok(flags) => flags.is_enabled(CUSTOM_TASK_STATUSES_FLAG),
             Err(error) => {
@@ -276,10 +290,7 @@ impl<R: StatusOptionsRepository, F: FeatureFlags> StatusOptionsService<R, F> {
             }
         };
         if !enabled {
-            return Err(StatusOptionsError::NotFound);
-        }
-        if !self.repository.can_edit(user.as_ref(), catalog).await? {
-            return Err(StatusOptionsError::Forbidden);
+            return Err(StatusOptionsError::FeatureDisabled);
         }
         Ok(())
     }
@@ -292,6 +303,7 @@ impl<R: StatusOptionsRepository, F: FeatureFlags> StatusOptionsService<R, F> {
         option_id: Uuid,
         team_id: Option<Uuid>,
     ) -> Result<StatusCatalog, StatusOptionsError> {
+        self.require_enabled(user).await?;
         let catalog = match self.repository.catalog_of(user.as_ref(), option_id).await? {
             Some(catalog) => catalog,
             None if self.repository.is_built_in(option_id).await? => StatusCatalog::of(team_id),

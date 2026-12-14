@@ -128,13 +128,86 @@ fn create(
 }
 
 #[tokio::test]
-async fn statuses_are_hidden_without_the_flag() {
+async fn every_edit_says_custom_statuses_are_off_without_the_flag() {
     let user = MacroUserIdStr::parse_from_str(USER).unwrap();
-    let error = service(false, Some(StatusCatalog::Personal))
-        .create(&user, &create(None, "Queued", "unstarted", None))
+    let rename = || UpdateStatusOptionRequest {
+        team_id: None,
+        name: Some("Shipped".into()),
+        color: None,
+    };
+    // An existing status, a built-in one, and one that doesn't exist.
+    for repo in [
+        Repo {
+            option_catalog: Some(StatusCatalog::Personal),
+            ..Repo::default()
+        },
+        Repo {
+            built_in: true,
+            ..Repo::default()
+        },
+        Repo::default(),
+    ] {
+        let service = service_with(false, repo);
+        let errors = [
+            service
+                .create(&user, &create(None, "Queued", "unstarted", None))
+                .await
+                .unwrap_err(),
+            service
+                .update(&user, Uuid::now_v7(), &rename())
+                .await
+                .unwrap_err(),
+            service
+                .reorder(
+                    &user,
+                    &ReorderStatusOptionsRequest {
+                        team_id: None,
+                        option_ids: vec![Uuid::now_v7()],
+                    },
+                )
+                .await
+                .unwrap_err(),
+            service
+                .archive(&user, Uuid::now_v7(), None)
+                .await
+                .unwrap_err(),
+        ];
+        for error in errors {
+            assert!(
+                matches!(error, StatusOptionsError::FeatureDisabled),
+                "{error:?}"
+            );
+            assert_eq!(
+                error.to_string(),
+                "custom task statuses are not enabled for this team"
+            );
+        }
+        assert!(service.repository.written.lock().unwrap().is_none());
+    }
+}
+
+#[tokio::test]
+async fn a_missing_status_is_not_found_with_the_flag() {
+    let user = MacroUserIdStr::parse_from_str(USER).unwrap();
+    let service = service(true, None);
+    let error = service
+        .update(
+            &user,
+            Uuid::now_v7(),
+            &UpdateStatusOptionRequest {
+                team_id: None,
+                name: Some("Shipped".into()),
+                color: None,
+            },
+        )
         .await
         .unwrap_err();
-    assert!(matches!(error, StatusOptionsError::NotFound));
+    assert!(matches!(error, StatusOptionsError::NotFound), "{error:?}");
+    let error = service
+        .archive(&user, Uuid::now_v7(), None)
+        .await
+        .unwrap_err();
+    assert!(matches!(error, StatusOptionsError::NotFound), "{error:?}");
 }
 
 #[tokio::test]

@@ -1478,13 +1478,9 @@ export type CreateStatusOptionErrors = {
      */
     400: unknown;
     /**
-     * Not an owner or admin of the team
+     * Custom task statuses are not enabled for the caller, or not an owner or admin of the team
      */
     403: unknown;
-    /**
-     * Custom statuses are not available
-     */
-    404: unknown;
     /**
      * Duplicate name, id in use, or the catalog is full
      */
@@ -1506,7 +1502,7 @@ export type ReorderStatusOptionsData = {
 
 export type ReorderStatusOptionsErrors = {
     /**
-     * Not an owner or admin of the team
+     * Custom task statuses are not enabled for the caller, or not an owner or admin of the team
      */
     403: unknown;
     /**
@@ -1542,7 +1538,7 @@ export type UpdateStatusOptionErrors = {
      */
     400: unknown;
     /**
-     * Not an owner or admin of the team
+     * Custom task statuses are not enabled for the caller, or not an owner or admin of the team
      */
     403: unknown;
     /**
@@ -1581,7 +1577,7 @@ export type ArchiveStatusOptionData = {
 
 export type ArchiveStatusOptionErrors = {
     /**
-     * Not an owner or admin of the team
+     * Custom task statuses are not enabled for the caller, or not an owner or admin of the team
      */
     403: unknown;
     /**

@@ -122,6 +122,8 @@ export class TaskNamespace {
    * Add a status to your own task statuses, or your team's when you are a
    * team owner or admin. It goes last in its category, which never changes.
    * Read a catalog's statuses with the Status property's `options()`.
+   * Needs custom task statuses enabled for your team; without them it fails
+   * with 403 "custom task statuses are not enabled for this team".
    *
    * @write
    */
@@ -151,6 +153,8 @@ export class TaskNamespace {
    * Rename or recolor a status. A `null` color puts back the category's. A
    * built-in status edits your own catalog's copy of it, or your team's with
    * `team`, copying every built-in into that catalog on its first such edit.
+   * Needs custom task statuses enabled for your team; without them it fails
+   * with 403 "custom task statuses are not enabled for this team".
    *
    * @write
    * @idempotent
@@ -178,6 +182,8 @@ export class TaskNamespace {
    * Set the order of every active status in your own catalog, or your
    * team's. Pass them all; a status keeps its category, and a built-in
    * stands for the catalog's copy of it.
+   * Needs custom task statuses enabled for your team; without them it fails
+   * with 403 "custom task statuses are not enabled for this team".
    *
    * @write
    * @idempotent
@@ -202,6 +208,8 @@ export class TaskNamespace {
    * offered. A catalog keeps at least one unstarted and one completed status.
    * A built-in status archives your own catalog's copy, or your team's with
    * `team`.
+   * Needs custom task statuses enabled for your team; without them it fails
+   * with 403 "custom task statuses are not enabled for this team".
    *
    * @destructive
    * @idempotent

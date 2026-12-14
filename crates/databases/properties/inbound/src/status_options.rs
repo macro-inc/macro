@@ -65,7 +65,9 @@ impl IntoResponse for StatusOptionsHttpError {
     fn into_response(self) -> Response {
         let status = match self.0 {
             StatusOptionsError::NotFound => StatusCode::NOT_FOUND,
-            StatusOptionsError::Forbidden => StatusCode::FORBIDDEN,
+            StatusOptionsError::Forbidden | StatusOptionsError::FeatureDisabled => {
+                StatusCode::FORBIDDEN
+            }
             StatusOptionsError::Invalid(_) => StatusCode::BAD_REQUEST,
             StatusOptionsError::Conflict(_) => StatusCode::CONFLICT,
             StatusOptionsError::Storage(ref error) => {
@@ -89,8 +91,7 @@ type Caller<Auth> = MacroAuthorizationExtractor<Auth, UserOrInternal>;
     responses(
         (status = 201, body = PropertyOption),
         (status = 400, description = "Invalid name, group or color"),
-        (status = 403, description = "Not an owner or admin of the team"),
-        (status = 404, description = "Custom statuses are not available"),
+        (status = 403, description = "Custom task statuses are not enabled for the caller, or not an owner or admin of the team"),
         (status = 409, description = "Duplicate name, id in use, or the catalog is full"),
     ),
     tags = ["Properties"]
@@ -124,7 +125,7 @@ where
     responses(
         (status = 200, body = PropertyOption),
         (status = 400, description = "Invalid name or color"),
-        (status = 403, description = "Not an owner or admin of the team"),
+        (status = 403, description = "Custom task statuses are not enabled for the caller, or not an owner or admin of the team"),
         (status = 404, description = "No active status the caller can edit"),
         (status = 409, description = "Duplicate name"),
     ),
@@ -154,7 +155,7 @@ where
     request_body = ReorderStatusOptionsRequest,
     responses(
         (status = 204, description = "Reordered"),
-        (status = 403, description = "Not an owner or admin of the team"),
+        (status = 403, description = "Custom task statuses are not enabled for the caller, or not an owner or admin of the team"),
         (status = 404, description = "The ids are not every active status of the catalog, each once"),
     ),
     tags = ["Properties"]
@@ -189,7 +190,7 @@ where
     ),
     responses(
         (status = 200, body = PropertyOption),
-        (status = 403, description = "Not an owner or admin of the team"),
+        (status = 403, description = "Custom task statuses are not enabled for the caller, or not an owner or admin of the team"),
         (status = 404, description = "No status the caller can edit"),
         (status = 409, description = "The catalog's last unstarted or completed status"),
     ),
@@ -239,4 +240,17 @@ where
             post(archive_status_option::<R, F, Auth>),
         )
         .with_state(state)
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn custom_statuses_off_is_forbidden_and_a_missing_status_not_found() {
+        let response = StatusOptionsHttpError(StatusOptionsError::FeatureDisabled).into_response();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        let response = StatusOptionsHttpError(StatusOptionsError::NotFound).into_response();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
 }
