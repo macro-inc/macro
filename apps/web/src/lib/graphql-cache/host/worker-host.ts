@@ -34,6 +34,7 @@ import {
   type ClaimedMutation,
   type CommitOptimisticWriteResult,
   type DeferOptimisticWriteResult,
+  discardInvalidViewProofs,
   type EnqueueOptimisticMutationResult,
   type EntityFilterCacheArgs,
   type EntityFilterCacheResult,
@@ -448,7 +449,7 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
   };
 
   const onMessage = (event: MessageEvent<unknown>) => {
-    const msg = event.data;
+    const msg = discardInvalidViewProofs(event.data);
     if (isCachePush(msg)) {
       if (msg.kind === 'authority-changed') {
         try {
@@ -463,7 +464,12 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
         msg.authorityGeneration === authorityObserver.snapshot()?.generation;
       if (msg.kind === 'cache-hydrated') {
         for (const cb of hydrationSubscribers) {
-          if (!currentAuthority) cb(msg.revision);
+          if (
+            !currentAuthority ||
+            (msg.searchChangedBuckets === undefined &&
+              msg.unchangedViews === undefined)
+          )
+            cb(msg.revision);
           else
             cb(msg.revision, {
               searchChangedBuckets: msg.searchChangedBuckets,

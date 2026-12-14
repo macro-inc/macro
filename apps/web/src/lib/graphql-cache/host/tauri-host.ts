@@ -58,6 +58,7 @@ import {
   parseStorageGeneration,
   validateCacheSearchArgs,
   validateRecordSelectionKeys,
+  validViewProofs,
   withLiveRowShape,
 } from '../protocol';
 import type {
@@ -639,9 +640,11 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
         for (const cb of generationChangeSubscribers)
           cb({ storage: 'reset', queue: 'reset' });
       }
+      const proofsValid = validViewProofs(event.payload.unchangedViews);
       for (const cb of cacheChangeSubscribers) {
         if (
           event.payload.reset ||
+          !proofsValid ||
           event.payload.authorityGeneration !==
             authorityObserver.snapshot()?.generation ||
           (event.payload.searchChangedBuckets === undefined &&
@@ -678,8 +681,9 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
           pendingReads.clear();
           flushAffected();
           observeRevision(revision);
+          const proofsValid = validViewProofs(event.payload.unchangedViews);
           for (const cb of hydrationSubscribers) {
-            if (!currentAuthority) cb(revision);
+            if (!currentAuthority || !proofsValid) cb(revision);
             else
               cb(revision, {
                 searchChangedBuckets: event.payload.searchChangedBuckets,

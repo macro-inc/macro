@@ -15,6 +15,7 @@ import {
   type CacheRequest,
   type CacheResponse,
   CHANNEL_LIST_ROW_NAME,
+  discardInvalidViewProofs,
   isCachePush,
   isCacheResponse,
   isCacheRevision,
@@ -1241,14 +1242,20 @@ export function validateCoordinatorToTabEnvelope(
         return pass(value as CoordinatorToTabEnvelope);
       }
       break;
-    case 'cache-message':
+    case 'cache-message': {
+      const message = discardInvalidViewProofs(value.message);
       if (
         hasOnlyKeys(value, ['coordinatorVersion', 'kind', 'message']) &&
-        isWorkerMessage(value.message)
+        isWorkerMessage(message)
       ) {
-        return pass(value as CoordinatorToTabEnvelope);
+        return pass<CoordinatorToTabEnvelope>({
+          coordinatorVersion: CACHE_COORDINATOR_PROTOCOL_VERSION,
+          kind: 'cache-message',
+          message,
+        });
       }
       break;
+    }
     case 'terminate-engine':
       if (
         hasOnlyKeys(value, [
@@ -1546,7 +1553,8 @@ export function validateEngineToCoordinatorEnvelope(
         return pass(value as EngineToCoordinatorEnvelope);
       }
       break;
-    case 'engine-push':
+    case 'engine-push': {
+      const push = discardInvalidViewProofs(value.push);
       if (
         hasOnlyKeys(value, [
           'coordinatorVersion',
@@ -1555,11 +1563,17 @@ export function validateEngineToCoordinatorEnvelope(
           'push',
         ]) &&
         isPositiveInteger(value.ownerEpoch) &&
-        isCachePush(value.push)
+        isCachePush(push)
       ) {
-        return pass(value as EngineToCoordinatorEnvelope);
+        return pass<EngineToCoordinatorEnvelope>({
+          coordinatorVersion: CACHE_COORDINATOR_PROTOCOL_VERSION,
+          kind: 'engine-push',
+          ownerEpoch: value.ownerEpoch,
+          push,
+        });
       }
       break;
+    }
     case 'engine-assets-ready':
     case 'owner-lock-acquired':
     case 'owner-lock-busy':

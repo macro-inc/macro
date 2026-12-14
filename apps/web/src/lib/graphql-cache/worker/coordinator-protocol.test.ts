@@ -149,6 +149,27 @@ const enginePort = {
 } as unknown as MessagePort;
 
 describe('coordinator runtime protocol', () => {
+  it.each(['cache-changed', 'cache-hydrated'])(
+    'keeps a valid %s revision but drops malformed proofs on both hops',
+    (kind) => {
+      const change = { kind, revision: INITIAL_CACHE_REVISION };
+      const invalid = { ...change, unchangedViews: ['view', null] };
+      const engine = { ...version, kind: 'engine-push', ownerEpoch: 1 };
+      const page = { ...version, kind: 'cache-message' };
+      expect(
+        validateEngineToCoordinatorEnvelope({ ...engine, push: invalid })
+      ).toEqual({ ok: true, value: { ...engine, push: change } });
+      expect(
+        validateCoordinatorToTabEnvelope({ ...page, message: invalid })
+      ).toEqual({ ok: true, value: { ...page, message: change } });
+      expect(
+        validateCoordinatorToTabEnvelope({
+          ...page,
+          message: { ...invalid, revision: 'bad' },
+        }).ok
+      ).toBe(false);
+    }
+  );
   it('accepts a durable-generation read without caller parameters', () => {
     const request = {
       id: 1,

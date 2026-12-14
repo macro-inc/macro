@@ -6,6 +6,8 @@ pub mod authority;
 mod calendar;
 mod hot_tier;
 mod hydration;
+mod optimistic_layers;
+use optimistic_layers::{OptimisticLayers, ReadBatch};
 mod optimistic_replay;
 mod pass_reads;
 mod people;
@@ -418,6 +420,9 @@ pub type OptimisticTransactionId = MutationId;
 /// head can be claimed and settled.
 #[derive(Clone)]
 struct OptimisticLayer {
+    /// Only base-independent contributions can survive a rebase unchanged.
+    /// Retiring an overlay can rewrite its source without changing its ID.
+    reusable_source: Option<String>,
     identity_bindings: Vec<IdentityBinding>,
     identity_keys: BTreeSet<EntityKey<'static>>,
     id: OptimisticTransactionId,
@@ -523,7 +528,7 @@ pub struct Engine<S: Storage> {
     authority: std::sync::OnceLock<Option<authority::CacheAuthority>>,
     optimistic_replay: Option<crate::replay::OptimisticReplay>,
     /// Ordered optimistic mutation layers hydrated from durable storage.
-    optimistic: Vec<OptimisticLayer>,
+    optimistic: OptimisticLayers,
     optimistic_hydrated: bool,
     /// What the last projection passes read, for the write that follows.
     kept_reads: Option<pass_reads::KeptReads>,
@@ -578,7 +583,7 @@ impl<S: Storage> Engine<S> {
             identity: IdentityState::NotHydrated,
             authority: std::sync::OnceLock::new(),
             optimistic_replay: None,
-            optimistic: Vec::new(),
+            optimistic: OptimisticLayers::default(),
             optimistic_hydrated: false,
             kept_reads: None,
             reset_epoch: Uuid::now_v7(),
@@ -724,7 +729,7 @@ impl<S: Storage> Engine<S> {
             .load_mutation_queue()
             .await
             .map_err(EngineError::Storage)?;
-        self.optimistic = self.rebuild_queued_layers(queued).await?;
+        self.optimistic = self.rebuild_queued_layers(queued).await?.into();
         self.optimistic_hydrated = true;
         Ok(())
     }
@@ -750,7 +755,7 @@ impl<S: Storage> Engine<S> {
         let mut before_all = effective_records(&bases, &self.optimistic, &candidates);
         before_all.extend(before);
         let after = effective_records(&bases, &replacement, &candidates);
-        self.optimistic = replacement;
+        self.optimistic = replacement.into();
         live_projection_keys.extend(live_query::projection_keys(&self.optimistic));
         let live_records = candidates.clone();
         self.optimistic_hydrated = true;
@@ -891,29 +896,31 @@ impl<S: Storage> Engine<S> {
                         detail: error.to_string(),
                     }
                 })?;
-            let candidates: BTreeSet<EntityKey<'static>> = updates.keys().cloned().collect();
-            let (candidates, bases) = self
-                .load_link_patch_bases(candidates, &layers, &updates, &patches, staged)
-                .await?;
-            let composed = effective_records(&bases, &layers, &candidates);
-            let mut effective = present_records(composed);
-            merge_updates_into_effective(&mut effective, &updates);
-            // Missing query fields after a format wipe are intentionally not
-            // recreated from stale recipes during hydration. A newly submitted
-            // tail remains strict so invalid caller patches cannot be persisted.
-            optimistic_replay::apply_replayed_links(
-                &self.schema,
-                &mut effective,
-                &mut updates,
-                &patches,
-                strict_tail != Some(queued.id),
-                allow_missing_parents,
-            )?;
-            if updates
-                .keys()
-                .any(|key| key.typename() == Some("GraphqlContact"))
-            {
-                return Err(EngineError::UnfencedContactWrite);
+            if !patches.is_empty() {
+                let candidates: BTreeSet<EntityKey<'static>> = updates.keys().cloned().collect();
+                let (candidates, bases) = self
+                    .load_link_patch_bases(candidates, &layers, &updates, &patches, staged)
+                    .await?;
+                let composed = effective_records(&bases, &layers, &candidates);
+                let mut effective = present_records(composed);
+                merge_updates_into_effective(&mut effective, &updates);
+                // Missing query fields after a format wipe are intentionally not
+                // recreated from stale recipes during hydration. A newly submitted
+                // tail remains strict so invalid caller patches cannot be persisted.
+                optimistic_replay::apply_replayed_links(
+                    &self.schema,
+                    &mut effective,
+                    &mut updates,
+                    &patches,
+                    strict_tail != Some(queued.id),
+                    allow_missing_parents,
+                )?;
+                if updates
+                    .keys()
+                    .any(|key| key.typename() == Some("GraphqlContact"))
+                {
+                    return Err(EngineError::UnfencedContactWrite);
+                }
             }
             let revalidations = deduplicate_revalidations(
                 source.revalidations.iter().cloned().chain(
@@ -924,6 +931,10 @@ impl<S: Storage> Engine<S> {
                 ),
             );
             layers.push(OptimisticLayer {
+                reusable_source: (source.identity_bindings.is_empty()
+                    && source.task_dependency_recipe.is_none()
+                    && patches.is_empty())
+                .then_some(queued.optimistic.optimistic_data_json),
                 identity_keys: source
                     .identity_bindings
                     .iter()
@@ -1117,24 +1128,7 @@ impl<S: Storage> Engine<S> {
             ));
         }
 
-        // Effective read view = durable base + optimistic layers, composed
-        // per key. `composed` holds the merged records for optimistically
-        // touched keys and is never promoted into the hot tier — the durable
-        // LRU base must stay free of optimistic values.
-        let optimistic = merged_optimistic(&self.optimistic);
-        let mut composed: HashMap<EntityKey<'static>, Record> = HashMap::new();
-        for (key, update) in &optimistic {
-            if let Some(base) = self.hot.peek(key) {
-                let mut merged = base.clone();
-                merged.merge(update.clone());
-                composed.insert(key.clone(), merged);
-            }
-        }
-
-        // Durable records fetched from storage this read (pre-merge — safe
-        // to promote into the hot tier afterwards).
-        let mut fetched_base: HashMap<EntityKey<'static>, Record> = HashMap::new();
-        let mut known_absent: BTreeSet<EntityKey<'static>> = BTreeSet::new();
+        let mut batch = ReadBatch::new(&self.hot, &self.optimistic);
         let mut deps = QueryDependencies::default();
 
         let mut plans = ReadPlans::default();
@@ -1148,56 +1142,18 @@ impl<S: Storage> Engine<S> {
             session.projection = Some(Default::default());
         }
         let outcome = loop {
-            let source = EngineSource {
-                hot: &self.hot,
-                fetched: &fetched_base,
-                composed: &composed,
-            };
-            match session.resume(variables, &source, &mut deps, &entity_resolvers, &mut plans)? {
+            match session.resume(variables, &batch, &mut deps, &entity_resolvers, &mut plans)? {
                 ReadOutcome::Complete(data) => break ReadResult::Hit { data },
                 ReadOutcome::Miss { .. } => break ReadResult::Miss,
                 ReadOutcome::NeedRecords(missing) => {
-                    let to_fetch: Vec<EntityKey<'static>> = missing
-                        .into_iter()
-                        .filter(|k| {
-                            !known_absent.contains(k)
-                                && !fetched_base.contains_key(k)
-                                && !composed.contains_key(k)
-                        })
-                        .collect();
-                    if to_fetch.is_empty() {
-                        // Everything missing is genuinely absent → miss.
+                    if !batch.resolve(&self.storage, missing).await? {
                         break ReadResult::Miss;
-                    }
-                    let fetched = self
-                        .storage
-                        .get_batch(&to_fetch)
-                        .await
-                        .map_err(EngineError::Storage)?;
-                    for (key, record) in to_fetch.into_iter().zip(fetched) {
-                        match record {
-                            Some(r) => {
-                                if let Some(update) = optimistic.get(&key) {
-                                    let mut merged = r.clone();
-                                    merged.merge(update.clone());
-                                    composed.insert(key.clone(), merged);
-                                }
-                                fetched_base.insert(key, r);
-                            }
-                            None => {
-                                if let Some(update) = optimistic.get(&key) {
-                                    // Entity exists only optimistically.
-                                    composed.insert(key, update.clone());
-                                } else {
-                                    known_absent.insert(key);
-                                }
-                            }
-                        }
                     }
                 }
             }
         };
 
+        let fetched_base = batch.fetched;
         // Refresh borrowed hot records before cold promotions can evict them.
         for key in &deps.records {
             let _ = self.hot.get(key);
@@ -1267,11 +1223,7 @@ impl<S: Storage> Engine<S> {
             })
             .cloned()
             .collect();
-        let optimistic = merged_optimistic(&self.optimistic);
-        let (projected, dependencies) = self
-            .project_record_batch(selection, &ordered_keys, &optimistic)
-            .await?;
-        let records = projected;
+        let (records, dependencies) = self.project_record_batch(selection, &ordered_keys).await?;
         let canonical_keys = records
             .iter()
             .map(|(key, record)| {
@@ -1317,12 +1269,8 @@ impl<S: Storage> Engine<S> {
             .zip(canonical_keys)
             .zip(durable_uuids)
             .map(|(((record_key, record), canonical), durable)| {
-                let pending = self
-                    .optimistic
-                    .iter()
-                    .rev()
-                    .find(|layer| layer.identity_keys.contains(&canonical));
-                let mutation_uuid = pending.map(|layer| layer.uuid.to_string()).or(durable);
+                let pending = self.optimistic.pending_uuid(&canonical);
+                let mutation_uuid = pending.map(|uuid| uuid.to_string()).or(durable);
                 SelectedRecord {
                     record_key,
                     record,
@@ -1340,21 +1288,9 @@ impl<S: Storage> Engine<S> {
         &mut self,
         selection: &RecordSelection,
         candidate_keys: &[EntityKey<'static>],
-        optimistic: &BTreeMap<EntityKey<'static>, Record>,
     ) -> Result<(Vec<(EntityKey<'static>, Json)>, live_query::RowDependencies), EngineError<S::Error>>
     {
-        // Borrow hot bases through EngineSource, just like ordinary query reads.
-        // Only cold records and optimistic compositions need owned snapshots.
-        let mut fetched_base = HashMap::new();
-        let mut composed = HashMap::new();
-        for (key, update) in optimistic {
-            if let Some(base) = self.hot.peek(key) {
-                let mut effective = base.clone();
-                effective.merge(update.clone());
-                composed.insert(key.clone(), effective);
-            }
-        }
-
+        let mut batch = ReadBatch::new(&self.hot, &self.optimistic);
         let variables = serde_json::Map::new();
         let mut pending: BTreeMap<_, _> = candidate_keys
             .iter()
@@ -1372,20 +1308,14 @@ impl<S: Storage> Engine<S> {
             .collect();
         let mut plans = ReadPlans::default();
         let mut completed = BTreeMap::new();
-        let mut known_absent = BTreeSet::new();
         let mut dependencies = live_query::RowDependencies::new();
         while !pending.is_empty() {
             let mut missing = BTreeSet::new();
-            let source = EngineSource {
-                hot: &self.hot,
-                fetched: &fetched_base,
-                composed: &composed,
-            };
             let current: Vec<_> = pending.keys().cloned().collect();
             for key in current {
                 match pending.get_mut(&key).expect("pending record").resume(
                     &variables,
-                    &source,
+                    &batch,
                     dependencies.entry(key.clone()).or_default(),
                     &EntityResolverLookup::default(),
                     &mut plans,
@@ -1400,47 +1330,12 @@ impl<S: Storage> Engine<S> {
                     ReadOutcome::NeedRecords(keys) => missing.extend(keys),
                 }
             }
-            if pending.is_empty() {
+            if pending.is_empty() || !batch.resolve(&self.storage, missing).await? {
                 break;
-            }
-
-            let to_fetch: Vec<_> = missing
-                .into_iter()
-                .filter(|key| {
-                    !known_absent.contains(key)
-                        && !fetched_base.contains_key(key)
-                        && !composed.contains_key(key)
-                })
-                .collect();
-            if to_fetch.is_empty() {
-                break;
-            }
-            let fetched = self
-                .storage
-                .get_batch(&to_fetch)
-                .await
-                .map_err(EngineError::Storage)?;
-            for (key, record) in to_fetch.into_iter().zip(fetched) {
-                match record {
-                    Some(record) => {
-                        if let Some(update) = optimistic.get(&key) {
-                            let mut effective = record.clone();
-                            effective.merge(update.clone());
-                            composed.insert(key.clone(), effective);
-                        }
-                        fetched_base.insert(key, record);
-                    }
-                    None => {
-                        if let Some(update) = optimistic.get(&key) {
-                            composed.insert(key, update.clone());
-                        } else {
-                            known_absent.insert(key);
-                        }
-                    }
-                }
             }
         }
 
+        let fetched_base = batch.fetched;
         // Keep this read's working set ahead of unrelated hot records.
         for key in dependencies.values().flatten() {
             let _ = self.hot.get(key);
@@ -1876,7 +1771,7 @@ impl<S: Storage> Engine<S> {
 
         let visible_changed =
             if let Some((candidates, before, replacement, after)) = optimistic_update {
-                self.optimistic = replacement;
+                self.optimistic = replacement.into();
                 field_changes = crate::field_changes::between(&before, &after);
                 if revision_advanced {
                     self.live_queries.extend(
@@ -2454,7 +2349,6 @@ impl<S: Storage> Engine<S> {
             .iter()
             .map(MutationQueueSnapshot::from)
             .collect::<Vec<_>>();
-        let old_layers = self.rebuild_queued_layers(queued.clone()).await?;
         let collision = queued
             .iter()
             .find(|queued| queued.uuid == uuid && !queued.superseded)
@@ -2525,7 +2419,18 @@ impl<S: Storage> Engine<S> {
             },
         };
 
-        let mut proposed_queue = queued.clone();
+        // A plain append cannot affect its prefix. Reuse only the exact
+        // durable prefix, never a local snapshot that missed a peer's edit.
+        let append = collision.is_none()
+            && source.link_patches.is_empty()
+            && source.identity_bindings.is_empty()
+            && source.task_dependency_recipe.is_none()
+            && self.optimistic.reusable(&queued);
+        let (old_layers, mut proposed_queue) = if append {
+            (Vec::new(), Vec::new())
+        } else {
+            (self.rebuild_queued_layers(queued.clone()).await?, queued)
+        };
         match expected_kind {
             MutationUpsertKind::Inserted => {}
             MutationUpsertKind::ReplacedPending { removed_id } => {
@@ -2558,8 +2463,23 @@ impl<S: Storage> Engine<S> {
         let mut candidates = layer_keys(&old_layers);
         candidates.extend(layer_keys(&proposed_layers));
         let bases = self.load_bases(&candidates).await?;
-        let before = effective_records(&bases, &old_layers, &candidates);
-        let after = effective_records(&bases, &proposed_layers, &candidates);
+        let (before, after) = if append {
+            let before = effective_records(&bases, &self.optimistic, &candidates);
+            let mut after = before.clone();
+            for (key, update) in &entry.optimistic.normalized_updates {
+                after
+                    .entry(key.clone())
+                    .or_default()
+                    .get_or_insert_with(Record::default)
+                    .merge(update.clone());
+            }
+            (before, after)
+        } else {
+            (
+                effective_records(&bases, &old_layers, &candidates),
+                effective_records(&bases, &proposed_layers, &candidates),
+            )
+        };
 
         let affected_projection_keys = old_layers
             .iter()
@@ -2579,8 +2499,11 @@ impl<S: Storage> Engine<S> {
                 "storage returned misaligned authoritative projection states".to_owned(),
             ));
         }
-        let projection_layers = proposed_layers
+        let prefix: &[OptimisticLayer] = if append { &self.optimistic } else { &[] };
+        let projection_layers = prefix
             .iter()
+            .chain(&proposed_layers)
+            .filter(|layer| !layer.projection_mutations.is_empty())
             .map(|layer| ProjectionMutationLayer {
                 owner: layer.id,
                 mutations: &layer.projection_mutations,
@@ -2644,14 +2567,22 @@ impl<S: Storage> Engine<S> {
             .last_mut()
             .expect("proposed queue contains the new tail")
             .id = upsert.id;
-        self.optimistic = proposed_layers;
-        live_projection_keys.extend(live_query::projection_keys(&self.optimistic));
-        let live_records = candidates.clone();
-
+        if append {
+            live_projection_keys = live_query::projection_keys(&proposed_layers);
+            self.optimistic
+                .push(proposed_layers.pop().expect("appended layer"));
+        } else {
+            self.optimistic = proposed_layers.into();
+            live_projection_keys.extend(live_query::projection_keys(&self.optimistic));
+        }
         let changed = candidates
-            .into_iter()
-            .filter(|key| before.get(key) != after.get(key))
+            .iter()
+            .filter(|&key| before.get(key) != after.get(key))
+            .cloned()
             .collect::<BTreeSet<_>>();
+        // Replay can also change identity metadata or repair links. Only
+        // base-independent layers can rely on the visible diff alone.
+        let live_records = if append { changed.clone() } else { candidates };
         let mut affected_ops = self.deps.ops_for_keys(changed.iter());
         if let Some(origin) = origin_op {
             affected_ops.remove(&origin);
@@ -2847,10 +2778,16 @@ impl<S: Storage> Engine<S> {
             .iter()
             .find(|layer| layer.id == transaction)
             .ok_or(EngineError::UnknownTransaction(transaction))?;
-        let mut rebased_layers = self.optimistic.clone();
-        for layer in &mut rebased_layers {
-            for projection in &mut layer.projection_mutations {
-                identity::remap_projection(projection, identities);
+        // Remapping affects projection facts only. In particular, settling a
+        // plain field edit must not copy every queued normalized record.
+        let mut remapped = Vec::new();
+        if !identities.is_empty() {
+            for layer in self.optimistic.iter() {
+                let mut mutations = layer.projection_mutations.clone();
+                for projection in &mut mutations {
+                    identity::remap_projection(projection, identities);
+                }
+                remapped.push(mutations);
             }
         }
         let affected_keys = settled
@@ -2865,13 +2802,9 @@ impl<S: Storage> Engine<S> {
             .chain(
                 self.optimistic
                     .iter()
-                    .chain(&rebased_layers)
-                    .flat_map(|layer| {
-                        layer
-                            .projection_mutations
-                            .iter()
-                            .map(|mutation| mutation.record_key().clone())
-                    }),
+                    .flat_map(|layer| &layer.projection_mutations)
+                    .chain(remapped.iter().flatten())
+                    .map(|mutation| mutation.record_key().clone()),
             )
             .collect::<BTreeSet<_>>()
             .into_iter()
@@ -2961,12 +2894,14 @@ impl<S: Storage> Engine<S> {
                 }
             }
         }
-        let remaining_layers = rebased_layers
+        let remaining_layers = self
+            .optimistic
             .iter()
-            .filter(|layer| layer.id != transaction)
-            .map(|layer| ProjectionMutationLayer {
+            .enumerate()
+            .filter(|(_, layer)| layer.id != transaction)
+            .map(|(index, layer)| ProjectionMutationLayer {
                 owner: layer.id,
-                mutations: &layer.projection_mutations,
+                mutations: remapped.get(index).unwrap_or(&layer.projection_mutations),
             })
             .collect::<Vec<_>>();
         let replacements = affected_keys
@@ -3339,7 +3274,17 @@ impl<S: Storage> Engine<S> {
                 !record.fields.is_empty()
             });
         }
-        let mut candidates = layer_keys(&self.optimistic);
+        let mut queued = self
+            .storage
+            .load_mutation_queue()
+            .await
+            .map_err(EngineError::Storage)?;
+        let reuse_tail = index == 0 && self.optimistic.reusable(&queued);
+        let mut candidates = if reuse_tail {
+            edited.clone()
+        } else {
+            layer_keys(&self.optimistic)
+        };
         candidates.extend(updates.keys().cloned());
         let (mut candidates, bases) = self
             .load_link_patch_bases(candidates, &[], &updates, &recipes, &RecordUpdates::new())
@@ -3366,19 +3311,22 @@ impl<S: Storage> Engine<S> {
             .stage_shadow_reconciliation(transaction, &projections, &identities)
             .await?;
         let staged: RecordUpdates = entries.iter().cloned().collect();
-        let mut queued = self
-            .storage
-            .load_mutation_queue()
-            .await
-            .map_err(EngineError::Storage)?;
-        queued.retain(|entry| entry.id != transaction);
-        let replacement = self
-            .rebuild_queued_layers_with_staged(queued, None, &staged)
-            .await?;
-        candidates.extend(layer_keys(&replacement));
+        let replacement = if reuse_tail {
+            None
+        } else {
+            queued.retain(|entry| entry.id != transaction);
+            let layers = self
+                .rebuild_queued_layers_with_staged(queued, None, &staged)
+                .await?;
+            candidates.extend(layer_keys(&layers));
+            Some(layers)
+        };
         let mut settled_bases = self.load_bases(&candidates).await?;
         settled_bases.extend(staged);
-        let after = effective_records(&settled_bases, &replacement, &candidates);
+        let remaining = replacement
+            .as_deref()
+            .unwrap_or_else(|| &self.optimistic[1..]);
+        let after = effective_records(&settled_bases, remaining, &candidates);
         if !self
             .storage
             .complete_mutation_with_shadow(
@@ -3403,18 +3351,23 @@ impl<S: Storage> Engine<S> {
         }
 
         // No fallible reads after settlement: publish exactly the staged view.
-        self.optimistic = replacement;
+        self.optimistic.settle_head(replacement);
         // What the server confirmed: a sync page read before it must not
         // write back the state it replaced.
         self.sync_fence
             .fence(edited.into_iter().chain(entries_keys));
         live_projection_keys.extend(live_query::projection_keys(&self.optimistic));
-        let live_records = candidates.clone();
-        let visible_changed: BTreeSet<EntityKey<'static>> = candidates
-            .into_iter()
-            .filter(|key| before.get(key) != after.get(key))
+        let visible_changed: BTreeSet<_> = candidates
+            .iter()
+            .filter(|&key| before.get(key) != after.get(key))
+            .cloned()
             .collect();
         let affected_ops = self.deps.ops_for_keys(visible_changed.iter());
+        let live_records = if reuse_tail {
+            visible_changed
+        } else {
+            candidates
+        };
         self.live_queries.record(
             revision,
             live_query::Changes {
@@ -3491,22 +3444,39 @@ impl<S: Storage> Engine<S> {
         // Failure can mean the server changed elsewhere (for example a draft
         // was sent). Hydration already rebased these durable query variables.
         let revalidations = layer.revalidations.clone();
-        let mut candidates = layer_keys(&self.optimistic);
-        let bases = self.load_bases(&candidates).await?;
-        let before = effective_records(&bases, &self.optimistic, &candidates);
-        let reconciliation = self
-            .stage_shadow_reconciliation(transaction, &[], &IdentityMap::new())
-            .await?;
         let mut queued = self
             .storage
             .load_mutation_queue()
             .await
             .map_err(EngineError::Storage)?;
-        queued.retain(|entry| entry.id != transaction);
-        let replacement = self.rebuild_queued_layers(queued).await?;
-        candidates.extend(layer_keys(&replacement));
+        let reuse_tail = self
+            .optimistic
+            .first()
+            .is_some_and(|head| head.id == transaction)
+            && self.optimistic.reusable(&queued);
+        let mut candidates = if reuse_tail {
+            layer_keys(std::slice::from_ref(layer))
+        } else {
+            layer_keys(&self.optimistic)
+        };
+        let bases = self.load_bases(&candidates).await?;
+        let before = effective_records(&bases, &self.optimistic, &candidates);
+        let reconciliation = self
+            .stage_shadow_reconciliation(transaction, &[], &IdentityMap::new())
+            .await?;
+        let replacement = if reuse_tail {
+            None
+        } else {
+            queued.retain(|entry| entry.id != transaction);
+            let layers = self.rebuild_queued_layers(queued).await?;
+            candidates.extend(layer_keys(&layers));
+            Some(layers)
+        };
         let current_bases = self.load_bases(&candidates).await?;
-        let after = effective_records(&current_bases, &replacement, &candidates);
+        let remaining = replacement
+            .as_deref()
+            .unwrap_or_else(|| &self.optimistic[1..]);
+        let after = effective_records(&current_bases, remaining, &candidates);
         if !self
             .storage
             .discard_mutation_with_shadow(transaction, claim, reconciliation)
@@ -3516,14 +3486,19 @@ impl<S: Storage> Engine<S> {
             return Err(EngineError::StaleMutationClaim(transaction));
         }
         let revision = self.advance_revision()?;
-        self.optimistic = replacement;
+        self.optimistic.settle_head(replacement);
         live_projection_keys.extend(live_query::projection_keys(&self.optimistic));
-        let live_records = candidates.clone();
-        let visible_changed: BTreeSet<EntityKey<'static>> = candidates
-            .into_iter()
-            .filter(|key| before.get(key) != after.get(key))
+        let visible_changed: BTreeSet<_> = candidates
+            .iter()
+            .filter(|&key| before.get(key) != after.get(key))
+            .cloned()
             .collect();
         let affected_ops = self.deps.ops_for_keys(visible_changed.iter());
+        let live_records = if reuse_tail {
+            visible_changed
+        } else {
+            candidates
+        };
         self.live_queries.record(
             revision,
             live_query::Changes {
@@ -4032,39 +4007,6 @@ impl<S: PredicateIndexStorage> Engine<S> {
     }
 }
 
-/// Read view over the durable tiers plus the optimistic composition. Uses
-/// `peek` (no recency mutation) — recency is refreshed once per read from
-/// the dep set.
-struct EngineSource<'a> {
-    hot: &'a HotTier,
-    /// Durable records batch-fetched from storage during this read.
-    fetched: &'a HashMap<EntityKey<'static>, Record>,
-    /// Optimistically touched keys: durable base + layers, pre-merged.
-    /// Takes precedence over both durable tiers.
-    composed: &'a HashMap<EntityKey<'static>, Record>,
-}
-
-impl RecordSource for EngineSource<'_> {
-    fn get(&self, key: &EntityKey<'static>) -> Option<&Record> {
-        self.composed
-            .get(key)
-            .or_else(|| self.fetched.get(key))
-            .or_else(|| self.hot.peek(key))
-    }
-}
-
-/// All active optimistic layers' updates merged in creation order (later
-/// layers override earlier ones field-by-field).
-fn merged_optimistic(layers: &[OptimisticLayer]) -> BTreeMap<EntityKey<'static>, Record> {
-    let mut out: BTreeMap<EntityKey<'static>, Record> = BTreeMap::new();
-    for layer in layers {
-        for (key, record) in &layer.updates {
-            out.entry(key.clone()).or_default().merge(record.clone());
-        }
-    }
-    out
-}
-
 /// Merges partial response updates into already-loaded durable bases without
 /// mutating the hot tier or storage. The caller can then atomically settle a
 /// queued mutation before publishing the staged records in memory.
@@ -4103,19 +4045,32 @@ fn effective_records(
     layers: &[OptimisticLayer],
     keys: &BTreeSet<EntityKey<'static>>,
 ) -> HashMap<EntityKey<'static>, Option<Record>> {
-    keys.iter()
-        .map(|key| {
-            let mut record: Option<Record> = bases.get(key).cloned();
-            for layer in layers {
+    let mut records = keys
+        .iter()
+        .map(|key| (key.clone(), bases.get(key).cloned()))
+        .collect::<HashMap<_, _>>();
+    for layer in layers {
+        // Visit the smaller side. Full replays usually touch many disjoint
+        // keys, while a recipe can request one key from a large layer.
+        if layer.updates.len() <= records.len() {
+            for (key, update) in &layer.updates {
+                if let Some(record) = records.get_mut(key) {
+                    record
+                        .get_or_insert_with(Record::default)
+                        .merge(update.clone());
+                }
+            }
+        } else {
+            for (key, record) in &mut records {
                 if let Some(update) = layer.updates.get(key) {
                     record
                         .get_or_insert_with(Record::default)
                         .merge(update.clone());
                 }
             }
-            (key.clone(), record)
-        })
-        .collect()
+        }
+    }
+    records
 }
 
 fn present_records(

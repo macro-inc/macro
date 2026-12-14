@@ -154,6 +154,22 @@ it('rejects a delayed native read after another window changes authority', async
   await rejected;
 });
 
+it.each(['cache-changed', 'cache-hydrated'])(
+  'refreshes on %s with malformed window proofs',
+  async (kind) => {
+    await host.authority!.current();
+    const listener = vi.fn();
+    host.onCacheChanged(listener, { includeHydration: true });
+    listeners.get(`graphql-cache://${kind}`)!({
+      payload: {
+        revision: '1',
+        authorityGeneration: state.generation,
+        unchangedViews: ['view', 42],
+      },
+    });
+    expect(listener).toHaveBeenCalledExactlyOnceWith('1');
+  }
+);
 it('keeps a committed hydration broadcast stamped with its original authority', async () => {
   await host.authority!.current();
   const generation = state.generation;

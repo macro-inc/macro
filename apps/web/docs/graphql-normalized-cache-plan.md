@@ -1900,10 +1900,17 @@ dependencies; the Mail compiler also binds the readable-account catalog's
 
 The owner uses the complete record/projection journal, validated predicate,
 selected and baseline keys, and a proven full-window sort cutoff. A matching
-entrant, selected dependency change, uncertain facts, optimistic composition,
-journal barrier/gap, or evicted token prevents a proof. Observations are bounded
-to 64 snapshots. Proof failure preserves the committed hydration or write and
-broadcasts broadly. A foreground write records the proof's time and outcome. Native:
+entrant, selected dependency change, uncertain facts, journal barrier/gap, or
+evicted token prevents a proof. Only observations made before an optimistic
+queue starts are eligible. For independent record edits, the journal tracks
+visible changes, so an identical append or a settlement masked by a later edit
+can leave a window unchanged. Replaying links or identities still invalidates
+all potentially affected records. Pending projection shadows can change
+membership or the optimistic flag, so no window is certified while they exist.
+
+Observations are bounded to 64 snapshots. Proof failure preserves the committed
+hydration or write and broadcasts broadly. A foreground write records the
+proof's time and outcome. Native:
 `graphql_cache.write.proof_ms`, `graphql_cache.write.unchanged_views` and
 `graphql_cache.write.proof_failed` on `graphql_cache.native.write`, plus a
 warning; native spans stay on the device. Browser: `cache.proof_ms` on a slow
@@ -1916,9 +1923,12 @@ record/projection dependency. Its continued membership proves the cursor still
 exists. Exhausted windows omit that cutoff so older hydration can expose a new
 continuation; deleting the last lookahead also invalidates the proof.
 
-The subscriber skips only its exact accepted observation. Pagination clears its
-proof until a through-read observes the combined window. Batched hydration
-and write notifications intersect proofs across all writes. Calendar coverage commits
+The subscriber skips only its exact accepted observation. Missing or malformed
+`unchangedViews` never authorize a skip. The browser and native hosts still
+deliver an otherwise valid change notification without those proofs.
+Pagination clears its proof until a through-read observes the combined window.
+Batched hydration and write notifications intersect proofs across all writes.
+Calendar coverage commits
 record their complete normalized deletion set in the same journal and carry the
 same proof metadata, without changing calendar range invalidation. Quick Access search bucket
 hints remain insufficient for Soup property/membership invalidation. Filtering,

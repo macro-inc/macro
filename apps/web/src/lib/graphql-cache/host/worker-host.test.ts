@@ -2174,6 +2174,22 @@ describe('createWorkerCacheHost', () => {
     }
   );
 
+  it.each(['cache-changed', 'cache-hydrated'])(
+    'refreshes on %s with malformed window proofs',
+    async (kind) => {
+      const host = createWorkerCacheHost({ scope: 'scope-1' });
+      const listener = vi.fn();
+      host.onCacheChanged(listener, { includeHydration: true });
+      await host.currentRevision();
+      requireAdapter().push({
+        kind,
+        revision: INITIAL_CACHE_REVISION,
+        unchangedViews: ['view', 42],
+      });
+      expect(listener).toHaveBeenCalledExactlyOnceWith(INITIAL_CACHE_REVISION);
+      host.dispose();
+    }
+  );
   it.each(
     [[], ['note'], ['channel', 'dm']].map((searchChangedBuckets) => ({
       searchChangedBuckets,

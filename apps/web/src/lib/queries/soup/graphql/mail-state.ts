@@ -16,6 +16,12 @@ const selections = [
   selectRecords(MailSignalStateFieldsFragmentDoc),
 ];
 
+type MailFlags = {
+  inboxVisible?: boolean;
+  isRead?: boolean;
+  isSignal?: boolean;
+};
+
 /** Select flags independently: a missing preview or another flag cannot hide a
  * known optimistic/committed update. Callers validate every returned revision. */
 export async function readMailState(
@@ -23,17 +29,15 @@ export async function readMailState(
   keys: string[]
 ) {
   const revisions: CacheRevision[] = [];
-  const records = new Map<
-    string,
-    { inboxVisible?: boolean; isRead?: boolean; isSignal?: boolean }
-  >();
-  for (const selection of selections) {
-    for (let offset = 0; offset < keys.length; offset += 500) {
-      const result = await readRecordsByKeys<{
-        inboxVisible?: boolean;
-        isRead?: boolean;
-        isSignal?: boolean;
-      }>(host, selection, keys.slice(offset, offset + 500));
+  const records = new Map<string, MailFlags>();
+  for (let offset = 0; offset < keys.length; offset += 500) {
+    const batch = keys.slice(offset, offset + 500);
+    const results = await Promise.all(
+      selections.map((selection) =>
+        readRecordsByKeys<MailFlags>(host, selection, batch)
+      )
+    );
+    for (const result of results) {
       revisions.push(result.revision);
       for (const { recordKey, record } of result.records) {
         const flags = records.get(recordKey) ?? {};

@@ -1781,3 +1781,80 @@ fn failed_staged_write_puts_unchanged_hot_records_back() {
         assert!(gets.iter().all(|key| key.contains("prop-2")), "{gets:?}");
     });
 }
+
+/// Compare release builds on the same host. Keep queue depth fixed by rolling
+/// back the head after each append. Both reads hit an unrelated warm record.
+#[test]
+#[ignore = "release timing; run with --ignored --nocapture"]
+fn optimistic_queue_timing() {
+    use cache_core::record_selection::RecordSelection;
+    use std::time::Instant;
+
+    block_on(async {
+        let selection = RecordSelection::parse(
+            cache_core::meta::bundled_schema_ref(),
+            "fragment Flags on GraphqlProperty { id displayName }",
+            "Flags",
+        )
+        .unwrap();
+        let keys = [EntityKey::entity("GraphqlProperty", &["prop-1"])];
+        for depth in [0, 1, 10, 100, 200, 1000] {
+            let mut engine = engine_with_base("Status", "todo").await;
+            let mut samples = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
+            for i in 0..depth + 22 {
+                let mut data = mutation_response("Status", "pending");
+                data["setEntityProperty"]["id"] = json!(format!("queued-{i}"));
+                let mut variables = mutation_vars("pending");
+                variables["input"]["entityId"] = json!(format!("doc-queued-{i}"));
+                let uuid = format!("00000000-0000-4000-8000-{i:012}");
+                let input = BeginOptimisticWrite {
+                    task_dependency_recipe: None,
+                    client_metadata: None,
+                    uuid: &uuid,
+                    query: MUTATION,
+                    operation_name: Some("SetEntityProperty"),
+                    variables: &variables,
+                    data: &data,
+                    link_patches: &[],
+                    revalidations: &[],
+                    created_at_ms: i,
+                    identity_bindings: &[],
+                };
+                let start = Instant::now();
+                engine.begin_optimistic_write(None, input).await.unwrap();
+                let enqueue = start.elapsed();
+                if i < depth {
+                    continue;
+                }
+                let (head, token) = claim_head(&mut engine, "runner", i).await;
+                let start = Instant::now();
+                engine.rollback_optimistic_write(head, token).await.unwrap();
+                let rollback = start.elapsed();
+                let start = Instant::now();
+                let page = read_hit(&mut engine, None).await;
+                let query = start.elapsed();
+                let start = Instant::now();
+                let rows = engine
+                    .read_records_by_keys(&selection, &keys)
+                    .await
+                    .unwrap();
+                let keyed = start.elapsed();
+                assert_eq!(property_of(&page)["displayName"], "Status");
+                assert_eq!(rows[0].record["displayName"], "Status");
+                if i > depth {
+                    for (sample, time) in samples.iter_mut().zip([enqueue, rollback, query, keyed])
+                    {
+                        sample.push(time);
+                    }
+                }
+            }
+            let [enqueue, rollback, query, keyed] = samples.map(|mut times| {
+                times.sort_unstable();
+                times[times.len() / 2]
+            });
+            println!(
+                "depth={depth} p50 enqueue={enqueue:?} rollback={rollback:?} query={query:?} keyed={keyed:?}"
+            );
+        }
+    });
+}

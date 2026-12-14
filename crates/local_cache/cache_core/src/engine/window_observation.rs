@@ -102,6 +102,11 @@ impl<S: Storage> Engine<S> {
         dependencies: BTreeSet<EntityKey<'static>>,
         bound: bool,
     ) {
+        // A proof must start from an authoritative observation. A token
+        // returned during replay stays unknown even after the queue drains.
+        if !self.optimistic.is_empty() {
+            return;
+        }
         self.window_observations.windows.put(
             id,
             WindowObservation {
@@ -153,9 +158,14 @@ impl<S: PredicateIndexStorage> Engine<S> {
     pub async fn unchanged_observed_windows(
         &mut self,
     ) -> Result<Vec<String>, EngineError<S::Error>> {
-        // Optimistic composition can shadow authoritative facts. Keep its
-        // existing conservative invalidations rather than checking bare bases.
-        if !self.optimistic.is_empty() {
+        // A projection shadow can change membership or the optimistic flag
+        // even outside the displayed rows. Record-only edits, by contrast,
+        // are covered by the same dependency journal as durable writes.
+        if self
+            .optimistic
+            .iter()
+            .any(|layer| !layer.projection_mutations.is_empty())
+        {
             return Ok(Vec::new());
         }
         let mut candidates = Vec::new();
@@ -183,6 +193,16 @@ impl<S: PredicateIndexStorage> Engine<S> {
                             .dependencies
                             .contains(&EntityKey(key.as_str().to_owned().into()))
                 })
+            {
+                continue;
+            }
+            // A changed predicate input cannot be checked against a bare
+            // durable record while an overlay can mask the field.
+            if !self.optimistic.is_empty()
+                && window
+                    .fields
+                    .keys()
+                    .any(|(key, _)| changes.records.contains(key))
             {
                 continue;
             }

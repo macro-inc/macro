@@ -759,6 +759,131 @@ fn rotating_subscribers_beyond_one_pane_keep_receiving_deltas() {
 }
 
 #[test]
+fn record_only_optimism_preserves_unrelated_windows_but_not_selected_rows() {
+    block_on(async {
+        let mut engine = Engine::new(InMemoryStorage::new());
+        seed(&mut engine, "visible", 1).await;
+        let shown = engine.read_live_query("view", spec(), None).await.unwrap();
+
+        for (thread, uuid) in [
+            ("other", "00000000-0000-4000-8000-000000000001"),
+            ("visible", "00000000-0000-4000-8000-000000000002"),
+        ] {
+            let variables = json!({"input":{"threadId":thread}});
+            engine.begin_optimistic_write(None, BeginOptimisticWrite {
+                uuid,
+                query: "mutation Read($input: MarkEmailThreadSeenInput!) { markEmailThreadSeen(input: $input) { id isRead } }",
+                operation_name: None,
+                variables: variables.as_object().unwrap(),
+                data: &json!({"markEmailThreadSeen":{"id":thread,"isRead":true}}),
+                client_metadata: None,
+                link_patches: &[],
+                revalidations: &[],
+                identity_bindings: &[],
+                created_at_ms: 0,
+                task_dependency_recipe: None,
+            }).await.unwrap();
+            let unchanged = engine.unchanged_observed_windows().await.unwrap();
+            assert_eq!(unchanged.contains(&shown.observation_id), thread == "other");
+        }
+    });
+}
+
+#[test]
+fn a_masked_settlement_and_an_identical_append_preserve_the_original_window() {
+    block_on(async {
+        for commit in [false, true] {
+            let mut engine = Engine::new(InMemoryStorage::new());
+            seed(&mut engine, "a", 1).await;
+            let original = engine.read_live_query("view", spec(), None).await.unwrap();
+            let query = "mutation Read($input: MarkEmailThreadSeenInput!) { markEmailThreadSeen(input: $input) { id isRead } }";
+            let variables = json!({"input":{"threadId":"a"}});
+            let variables = variables.as_object().unwrap();
+            for uuid in [
+                "00000000-0000-4000-8000-000000000011",
+                "00000000-0000-4000-8000-000000000012",
+            ] {
+                engine
+                    .begin_optimistic_write(
+                        None,
+                        BeginOptimisticWrite {
+                            uuid,
+                            query,
+                            operation_name: None,
+                            variables,
+                            data: &json!({"markEmailThreadSeen":{"id":"a","isRead":false}}),
+                            client_metadata: None,
+                            link_patches: &[],
+                            revalidations: &[],
+                            identity_bindings: &[],
+                            created_at_ms: 0,
+                            task_dependency_recipe: None,
+                        },
+                    )
+                    .await
+                    .unwrap();
+                assert!(
+                    engine
+                        .unchanged_observed_windows()
+                        .await
+                        .unwrap()
+                        .contains(&original.observation_id)
+                );
+            }
+            let during = engine
+                .read_live_query("another", spec(), None)
+                .await
+                .unwrap();
+            let claim = engine
+                .claim_next_mutation(MutationClaimRequest {
+                    owner: "runner".into(),
+                    now_ms: 1,
+                    lease_expires_at_ms: 100,
+                })
+                .await
+                .unwrap()
+                .unwrap();
+            let token = MutationClaimToken {
+                owner: "runner".into(),
+                generation: claim.lease_generation,
+            };
+            let revision = engine.current_revision();
+            let stale = MutationClaimToken {
+                owner: "stale".into(),
+                generation: claim.lease_generation,
+            };
+            assert!(matches!(
+                engine
+                    .rollback_optimistic_write(claim.queued.id, stale)
+                    .await,
+                Err(EngineError::StaleMutationClaim(_))
+            ));
+            assert_eq!(engine.current_revision(), revision);
+            if commit {
+                engine
+                    .commit_optimistic_write(
+                        claim.queued.id,
+                        token,
+                        query,
+                        None,
+                        variables,
+                        &json!({"markEmailThreadSeen":{"id":"a","isRead":true}}),
+                    )
+                    .await
+                    .unwrap();
+            } else {
+                engine
+                    .rollback_optimistic_write(claim.queued.id, token)
+                    .await
+                    .unwrap();
+            }
+            let unchanged = engine.unchanged_observed_windows().await.unwrap();
+            assert!(unchanged.contains(&original.observation_id));
+            assert!(!unchanged.contains(&during.observation_id));
+        }
+    });
+}
+#[test]
 fn a_window_read_under_optimism_is_never_proven_unchanged() {
     block_on(async {
         let mut engine = Engine::new(InMemoryStorage::new());

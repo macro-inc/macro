@@ -1260,6 +1260,23 @@ const hasOnlyWireKeys = (
 const isWireStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((item) => typeof item === 'string');
 
+/** An absent proof permits no skips. A malformed list is never partially trusted. */
+export function validViewProofs(value: unknown): value is string[] | undefined {
+  return value === undefined || isWireStringArray(value);
+}
+
+/** Keep the notification even when its optional proof is corrupt. The caller
+ * must still validate the revision, authority and the rest of the envelope. */
+export function discardInvalidViewProofs(value: unknown): unknown {
+  if (
+    !isWireRecord(value) ||
+    (value.kind !== 'cache-changed' && value.kind !== 'cache-hydrated') ||
+    validViewProofs(value.unchangedViews)
+  )
+    return value;
+  const { unchangedViews: _, ...notification } = value;
+  return notification;
+}
 /** Strictly validates a machine-readable cache response error code. */
 export const isCacheResponseErrorCode = (
   value: unknown
@@ -1427,8 +1444,7 @@ export function isCachePush(value: unknown): value is CachePush {
         ]) &&
         isCacheRevision(value.revision) &&
         (value.reset === undefined || typeof value.reset === 'boolean') &&
-        (value.unchangedViews === undefined ||
-          isWireStringArray(value.unchangedViews)) &&
+        validViewProofs(value.unchangedViews) &&
         (value.searchChangedBuckets === undefined ||
           isWireStringArray(value.searchChangedBuckets))
       );
@@ -1441,8 +1457,7 @@ export function isCachePush(value: unknown): value is CachePush {
           'unchangedViews',
         ]) &&
         isCacheRevision(value.revision) &&
-        (value.unchangedViews === undefined ||
-          isWireStringArray(value.unchangedViews)) &&
+        validViewProofs(value.unchangedViews) &&
         (value.searchChangedBuckets === undefined ||
           isWireStringArray(value.searchChangedBuckets))
       );

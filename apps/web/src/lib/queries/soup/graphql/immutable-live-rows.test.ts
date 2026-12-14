@@ -28,6 +28,44 @@ const rows = () =>
 const identity = { mutationUuid: null, pending: false };
 
 describe('ImmutableLiveRows', () => {
+  it('patches the displayed positions after a reorder with missing rows', () => {
+    const live = rows();
+    live.apply(
+      update({
+        reset: true,
+        keys: ['a', 'b', 'c'],
+        upserts: ['a', 'b', 'c'].map((id) => ({
+          recordKey: id,
+          record: { id, name: id },
+        })),
+      }),
+      true
+    );
+    const first = live.apply(
+      update({ keys: ['c', 'missing', 'a'], removed: ['b'] }),
+      true
+    );
+    const second = live.apply(
+      update({
+        patches: [
+          {
+            recordKey: 'a',
+            fields: [{ path: ['name'], value: 'A' }],
+            identity,
+          },
+          {
+            recordKey: 'c',
+            fields: [{ path: ['name'], value: 'C' }],
+            identity,
+          },
+        ],
+      }),
+      true
+    );
+    expect(second.map((row) => row.record.name)).toEqual(['C', 'A']);
+    expect(first.map((row) => row.record.name)).toEqual(['c', 'a']);
+  });
+
   it('replaces only the rows an update changes', () => {
     const live = rows();
     const first = live.apply(
@@ -76,6 +114,14 @@ describe('ImmutableLiveRows', () => {
       false
     );
     expect(live.apply(update({}), false)).toBe(first);
+    expect(
+      live.apply(
+        update({
+          upserts: [{ recordKey: 'a', record: { id: 'a', name: 'A' } }],
+        }),
+        false
+      )
+    ).toBe(first);
   });
 
   it('patches the record the host sent and shapes the result again', () => {
