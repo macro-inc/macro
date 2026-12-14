@@ -184,7 +184,11 @@ function PipelineMenuItems(props: {
                 text={action.label}
                 icon={action.icon}
                 disabled={action.disabled}
-                class={action.destructive ? 'text-failure-ink' : undefined}
+                class={
+                  action.destructive
+                    ? 'text-failure-ink data-highlighted:text-failure-ink'
+                    : undefined
+                }
                 onClick={action.run}
                 onCopy={async () => (await action.run()) !== false}
               />

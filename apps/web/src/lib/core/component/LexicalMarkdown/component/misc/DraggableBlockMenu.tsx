@@ -859,7 +859,10 @@ export function DraggableBlockMenu(props: {
               </Show>
             </Dropdown.GroupFrame>
             <Dropdown.GroupFrame>
-              <Dropdown.Item class="text-failure-ink" onSelect={deleteBlocks}>
+              <Dropdown.Item
+                class="text-failure-ink data-highlighted:text-failure-ink"
+                onSelect={deleteBlocks}
+              >
                 <Trash class="size-4 shrink-0" aria-hidden="true" />
                 <span class="flex-1 truncate">
                   {t('markdownEditor.deleteBlock')}

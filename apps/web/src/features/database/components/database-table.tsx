@@ -1574,7 +1574,7 @@ export function DatabaseTable(props: DatabaseTableProps) {
                       closeOnSelect
                       icon={TrashIcon}
                       text="Delete record"
-                      class="text-failure"
+                      class="text-failure data-highlighted:text-failure"
                       disabled={props.pending}
                       onClick={() =>
                         deferAction(() =>

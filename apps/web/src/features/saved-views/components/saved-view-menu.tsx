@@ -118,7 +118,7 @@ export function SavedViewMenuItems(props: {
       <Show when={props.owned}>
         <Group>
           <Item
-            class="text-failure-ink"
+            class="text-failure-ink data-highlighted:text-failure-ink"
             disabled={props.disabled}
             onSelect={props.onDelete}
           >

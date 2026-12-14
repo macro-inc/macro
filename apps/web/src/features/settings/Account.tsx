@@ -227,7 +227,7 @@ function ProfilePictureRow(props: { userId: string }) {
                     Upload new picture
                   </Dropdown.Item>
                   <Dropdown.Item
-                    class="text-failure"
+                    class="text-failure data-highlighted:text-failure"
                     onSelect={() => setShowRemoveConfirmModal(true)}
                   >
                     <TrashIcon class="size-4" />

@@ -1,6 +1,6 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import UploadIcon from '@icon/system/regular/upload-simple.svg';
-import { Button, Dialog, Panel, Select } from '@ui';
+import { Button, Dialog, Panel, Select, SelectFieldTrigger } from '@ui';
 import { createSignal, For, Show } from 'solid-js';
 import { PipelineImportFailures } from '../components/pipeline-import-failures';
 import type { CompanyImportPipelines } from '../context/pipelines';
@@ -173,6 +173,7 @@ export function CrmImport(props: {
               modal={false}
             >
               <Select.Trigger
+                as={SelectFieldTrigger}
                 aria-label="Pipeline for Stage and Owner"
                 class="h-10 w-full min-w-0 rounded-lg border border-edge bg-surface-2 px-3 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-ink/20 disabled:opacity-50"
               >

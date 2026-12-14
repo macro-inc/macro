@@ -224,7 +224,7 @@ function ActionMenuContent(props: ActionMenuProps) {
       icon: TrashIcon,
       onClick: actions?.onDelete,
       destructive: true,
-      class: 'text-failure-ink',
+      class: 'text-failure-ink data-highlighted:text-failure-ink',
       iconClass: 'size-4',
     },
   ];
@@ -423,7 +423,9 @@ function ActionMenuContent(props: ActionMenuProps) {
                   {(action) => (
                     <Dropdown.Item
                       class={
-                        action.destructive ? 'text-failure-ink' : undefined
+                        action.destructive
+                          ? 'text-failure-ink data-highlighted:text-failure-ink'
+                          : undefined
                       }
                       onSelect={() => runAction(action)}
                     >

@@ -377,7 +377,11 @@ export function VaultSidebarContent(props: {
                     item={(item) => (
                       <MenuItem
                         text={item.text}
-                        class={item.danger ? 'text-failure-ink' : undefined}
+                        class={
+                          item.danger
+                            ? 'text-failure-ink data-highlighted:text-failure-ink'
+                            : undefined
+                        }
                         onClick={item.onSelect}
                       />
                     )}

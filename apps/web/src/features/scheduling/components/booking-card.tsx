@@ -213,7 +213,10 @@ export function BookingCard(props: {
               </Show>
             </Show>
             <Item
-              class={cn(menu.context && MENU_ITEM_CLASS, 'text-failure')}
+              class={cn(
+                menu.context && MENU_ITEM_CLASS,
+                'text-failure data-highlighted:text-failure'
+              )}
               disabled={!!props.busyId}
               onSelect={() => showDetails(true)}
             >

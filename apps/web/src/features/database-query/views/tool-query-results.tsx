@@ -2,7 +2,7 @@ import {
   DATABASE_QUERY_CHART_MODES,
   type DatabaseQueryDisplayMode,
 } from '@macro-inc/lexical-core/nodes/databaseQueryData';
-import { Select } from '@ui/components/Select';
+import { Select, SelectFieldTrigger } from '@ui/components/Select';
 import { createMemo, createSignal, Show } from 'solid-js';
 import { match, P } from 'ts-pattern';
 import { QueryResults } from '../components/query-results';
@@ -50,6 +50,7 @@ export function ToolQueryResults(props: {
           onChange={(option) => option && setDisplay(option.value)}
         >
           <Select.Trigger
+            as={SelectFieldTrigger}
             aria-label="Display database results"
             class="h-7 rounded px-2 text-xs text-ink outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ink/20"
           >

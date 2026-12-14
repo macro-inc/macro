@@ -392,7 +392,7 @@ export function DriveRedesignHeader(props: {
                           <Show when={canMutate()}>
                             <Dropdown.Separator />
                             <Dropdown.Item
-                              class="text-failure-ink"
+                              class="text-failure-ink data-highlighted:text-failure-ink"
                               onSelect={() => {
                                 const initId = folder().initiativeId;
                                 if (initId && host.deleteProject) {

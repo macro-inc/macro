@@ -172,7 +172,7 @@ export function TableMenu(props: {
               </Dropdown.Item>
               <Dropdown.Item
                 closeOnSelect
-                class="text-failure-ink"
+                class="text-failure-ink data-highlighted:text-failure-ink"
                 onSelect={props.onDelete}
               >
                 <Trash class="size-4" />

@@ -411,7 +411,7 @@ export function ProjectFilesTab(props: {
           <Show when={isOwner() && !isBackingProject()}>
             <Dropdown.Separator />
             <Dropdown.Item
-              class="text-failure-ink"
+              class="text-failure-ink data-highlighted:text-failure-ink"
               onSelect={() =>
                 fireAndForget(
                   handleTrash(menuProps.entity),

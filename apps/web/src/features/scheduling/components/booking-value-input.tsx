@@ -1,4 +1,4 @@
-import { NumberUnitInput, Select } from '@ui';
+import { NumberUnitInput, Select, SelectFieldTrigger } from '@ui';
 import {
   batch,
   createMemo,
@@ -229,6 +229,7 @@ export function BookingValueInput(props: {
                     }}
                   >
                     <Select.Trigger
+                      as={SelectFieldTrigger}
                       {...{ role: 'combobox' }}
                       aria-label={`${props.label} units`}
                       class="h-full w-auto gap-1 rounded-none border-0 bg-transparent px-0 text-sm text-ink-muted focus-visible:ring-1 focus-visible:ring-edge-focus"

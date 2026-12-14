@@ -55,7 +55,7 @@ function DesktopItem(props: { item: ComputerMenuItem }) {
     <Dropdown.Item
       class={
         props.item.danger
-          ? 'text-failure data-highlighted:bg-failure-bg'
+          ? 'text-failure data-highlighted:text-failure data-highlighted:bg-failure-bg'
           : undefined
       }
       disabled={props.item.disabled}

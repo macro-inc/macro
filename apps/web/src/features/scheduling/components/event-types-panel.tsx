@@ -173,7 +173,10 @@ export function EventTypesPanel(props: {
           </Group>
           <Group>
             <Item
-              class={cn(menu.context && MENU_ITEM_CLASS, 'text-failure')}
+              class={cn(
+                menu.context && MENU_ITEM_CLASS,
+                'text-failure data-highlighted:text-failure'
+              )}
               disabled={props.saving}
               onSelect={() => setRemoving(menu.event.id)}
             >

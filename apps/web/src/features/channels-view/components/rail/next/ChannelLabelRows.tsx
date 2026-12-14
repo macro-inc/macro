@@ -141,7 +141,7 @@ function DeleteSectionItem(props: { label: ChannelLabel }) {
             ? 'channelSections.deleteForEveryone'
             : 'channelSections.deleteSection'
         )}
-        class="text-failure-ink"
+        class="text-failure-ink data-highlighted:text-failure-ink"
         onClick={() =>
           fireAndForget(rail.deleteLabel(props.label), 'channels-view')
         }

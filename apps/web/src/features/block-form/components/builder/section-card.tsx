@@ -47,7 +47,10 @@ export function SectionMenu(props: {
           )}
         </Show>
         <Dropdown.Separator class="my-1 h-px bg-edge-divider" />
-        <Dropdown.Item class="text-failure-ink" onSelect={props.onDelete}>
+        <Dropdown.Item
+          class="text-failure-ink data-highlighted:text-failure-ink"
+          onSelect={props.onDelete}
+        >
           <Trash class="size-4" />
           <span class="flex-1">{props.deleteLabel}</span>
         </Dropdown.Item>

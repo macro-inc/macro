@@ -60,7 +60,7 @@ export function ConnectionMore(props: {
                 <Dropdown.Item
                   class={
                     item.danger
-                      ? 'text-failure data-highlighted:bg-failure-bg'
+                      ? 'text-failure data-highlighted:text-failure data-highlighted:bg-failure-bg'
                       : undefined
                   }
                   disabled={item.disabled}

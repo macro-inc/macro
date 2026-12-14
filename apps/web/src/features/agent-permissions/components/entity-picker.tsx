@@ -33,7 +33,7 @@ export function EntityPicker(props: {
         {t('agentPermissions.addException')}
       </Dropdown.Trigger>
       <Dropdown.Content
-        class="min-w-64 max-w-[min(20rem,calc(100vw-1rem))]"
+        class="min-w-64 max-w-[min(20rem,calc(100vw-1rem))] max-h-none"
         portalScope="local"
       >
         <div class="p-1">

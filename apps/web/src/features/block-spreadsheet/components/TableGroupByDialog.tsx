@@ -10,7 +10,7 @@ import {
   summarize,
 } from '@macro-inc/spreadsheet/table-groups';
 import { Button } from '@ui/components/Button';
-import { Select } from '@ui/components/Select';
+import { Select, SelectFieldTrigger } from '@ui/components/Select';
 import { For, Show } from 'solid-js';
 import type { TableGroupView } from '../core/table-types';
 import { SpreadsheetDialog } from './SpreadsheetDialog';
@@ -54,6 +54,7 @@ function Picker(props: {
         )}
       >
         <Select.Trigger
+          as={SelectFieldTrigger}
           aria-label={props.label}
           class="flex h-8 w-full items-center justify-between gap-2 rounded-md border border-edge-muted px-2 text-sm font-normal text-ink"
         >

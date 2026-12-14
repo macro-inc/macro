@@ -661,7 +661,7 @@ export function DatabaseColumnHeader(props: DatabaseColumnHeaderProps) {
                                       onSelect={action.run}
                                       class={
                                         group === 'delete'
-                                          ? 'text-failure-ink'
+                                          ? 'text-failure-ink data-highlighted:text-failure-ink'
                                           : undefined
                                       }
                                     >

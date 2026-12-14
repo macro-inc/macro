@@ -1,4 +1,4 @@
-import { Select, TruncatedText } from '@ui';
+import { Select, SelectFieldTrigger, TruncatedText } from '@ui';
 import { inputClasses } from '@ui/components/Input';
 import { createMemo, type JSX } from 'solid-js';
 
@@ -49,6 +49,7 @@ export function InspectorSelect<T extends string>(props: {
       )}
     >
       <Select.Trigger
+        as={SelectFieldTrigger}
         aria-label={props.label}
         class={inputClasses({
           size: 'sm',

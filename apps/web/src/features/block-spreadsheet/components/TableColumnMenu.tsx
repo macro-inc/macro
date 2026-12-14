@@ -195,7 +195,7 @@ export function TableColumnMenu(props: {
               </Dropdown.Item>
               <Dropdown.Item
                 closeOnSelect
-                class="text-failure-ink"
+                class="text-failure-ink data-highlighted:text-failure-ink"
                 onSelect={() => props.onStructure('delete')}
               >
                 <Trash class="size-4" />

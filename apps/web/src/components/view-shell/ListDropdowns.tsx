@@ -520,7 +520,10 @@ export function ListFilterDropdown<
         <Show when={props.onClear}>
           {(onClear) => (
             <Dropdown.Group>
-              <Dropdown.Item class="text-failure-ink" onSelect={onClear()}>
+              <Dropdown.Item
+                class="text-failure-ink data-highlighted:text-failure-ink"
+                onSelect={onClear()}
+              >
                 {props.clearLabel ?? t('viewMenus.clearFilters')}
               </Dropdown.Item>
             </Dropdown.Group>

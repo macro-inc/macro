@@ -11,7 +11,7 @@ import { TABLE_FILTER_LABELS } from '@macro-inc/spreadsheet/table-filters';
 import { Button } from '@ui/components/Button';
 import { Checkbox } from '@ui/components/Checkbox';
 import { Input } from '@ui/components/Input';
-import { Select } from '@ui/components/Select';
+import { Select, SelectFieldTrigger } from '@ui/components/Select';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import type { TableFilterChoice } from '../core/table-types';
 
@@ -170,6 +170,7 @@ function FilterForm(props: {
           )}
         >
           <Select.Trigger
+            as={SelectFieldTrigger}
             aria-label="Condition"
             class="flex h-7 w-full items-center justify-between rounded-md border border-edge-muted px-2 text-xs text-ink"
           >

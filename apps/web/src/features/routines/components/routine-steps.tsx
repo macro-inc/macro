@@ -466,7 +466,7 @@ function StepMenu(
         </Dropdown.Group>
         <Dropdown.Group>
           <Dropdown.Item
-            class="text-failure-ink"
+            class="text-failure-ink data-highlighted:text-failure-ink"
             disabled={!props.removable}
             onSelect={props.onRemove}
           >

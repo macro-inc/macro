@@ -10,7 +10,11 @@ import CaretDown from '@icon/system/regular/caret-down.svg';
 import { Popover } from '@kobalte/core/popover';
 import { Telemetry } from '@macro-inc/observability';
 import { Checkbox, Slider, Tabs } from '@ui';
-import { Select, selectTriggerClasses } from '@ui/components/Select';
+import {
+  Select,
+  SelectFieldTrigger,
+  selectTriggerClasses,
+} from '@ui/components/Select';
 import { createSignal, type JSX, onCleanup, Show } from 'solid-js';
 import { type Swatch, swatchCss } from '../core/palette';
 import { ColorPicker } from './ribbon/color-picker';
@@ -236,7 +240,7 @@ export function PaneSelect<T extends string>(props: {
         itemComponent={(item) => (
           <Select.Item
             item={item.item}
-            class="flex h-7 cursor-default items-center gap-2 rounded-md px-2 text-ink text-xs outline-none data-[highlighted]:bg-ink/5"
+            class="flex h-7 cursor-default items-center gap-2 rounded-md px-2 text-xs outline-none data-[highlighted]:bg-ink/5"
           >
             <Show when={props.preview}>
               {(preview) => (
@@ -250,6 +254,7 @@ export function PaneSelect<T extends string>(props: {
         )}
       >
         <Select.Trigger
+          as={SelectFieldTrigger}
           aria-label={props.label}
           data-testid={props.testId}
           class="w-full text-ink text-xs"

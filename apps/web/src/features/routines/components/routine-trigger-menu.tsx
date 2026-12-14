@@ -500,7 +500,7 @@ export function TriggerMenu(props: {
           {(remove) => (
             <Dropdown.Group>
               <Dropdown.Item
-                class="text-failure touch:min-h-11"
+                class="text-failure data-highlighted:text-failure touch:min-h-11"
                 onTouchEnd={keepTapInMenu}
                 onSelect={() => remove()()}
               >

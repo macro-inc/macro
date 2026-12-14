@@ -47,6 +47,7 @@ export default defineConfig(async (environment) => {
           buttonGroupFocus: resolve(directory, 'button-group-focus/index.html'),
           crmMultiInbox: resolve(directory, 'crm-multi-inbox/index.html'),
           entityPickerKeys: resolve(directory, 'entity-picker-keys/index.html'),
+          menuBase: resolve(directory, 'menu-base/index.html'),
           calendarComposerTimes: resolve(
             directory,
             'calendar-composer-times/index.html'

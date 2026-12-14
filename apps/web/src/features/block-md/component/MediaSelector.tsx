@@ -132,6 +132,7 @@ export function MediaSelector(props: MediaSelectorProps) {
       </Dropdown.Trigger>
       <Show when={!props?.buttonIsDisabled?.()}>
         <Dropdown.Content
+          class="max-h-none"
           onCloseAutoFocus={() => {
             editor()?.focus();
           }}

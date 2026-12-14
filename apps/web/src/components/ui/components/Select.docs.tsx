@@ -1,9 +1,8 @@
 import { defineDoc } from '@app/features/ui-gallery/types';
-import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import type { CollectionNode } from '@kobalte/core';
 import { createSignal } from 'solid-js';
-import { Select } from './Select';
+import { Select, SelectFieldTrigger } from './Select';
 
 type Option = { value: string; label: string; hint?: string };
 
@@ -38,11 +37,11 @@ function BasicDemo() {
         </Select.Item>
       )}
     >
-      <Select.Trigger class="h-8 w-44 rounded-md border border-edge-muted px-2 text-sm text-ink-muted">
+      <Select.Trigger class="w-44">
         <Select.Value<Option>>
           {(state) => state.selectedOption().label}
         </Select.Value>
-        <CaretDownIcon class="size-3 shrink-0 text-ink-subtle" />
+        <Select.Icon />
       </Select.Trigger>
       <Select.Content>
         <Select.Listbox />
@@ -78,11 +77,11 @@ function RichItemsDemo() {
         </Select.Item>
       )}
     >
-      <Select.Trigger class="h-8 w-56 rounded-md border border-edge-muted px-2 text-sm text-ink-muted">
+      <Select.Trigger class="w-56">
         <Select.Value<Option>>
           {(state) => state.selectedOption().label}
         </Select.Value>
-        <CaretDownIcon class="size-3 shrink-0 text-ink-subtle" />
+        <Select.Icon />
       </Select.Trigger>
       <Select.Content class="min-w-56">
         <Select.Listbox />
@@ -107,11 +106,37 @@ function DisabledDemo() {
         </Select.Item>
       )}
     >
-      <Select.Trigger class="h-8 w-44 rounded-md border border-edge-muted px-2 text-sm text-ink-disabled">
+      <Select.Trigger class="w-44">
         <Select.Value<Option>>
           {(state) => state.selectedOption().label}
         </Select.Value>
-        <CaretDownIcon class="size-3 shrink-0" />
+        <Select.Icon />
+      </Select.Trigger>
+      <Select.Content>
+        <Select.Listbox />
+      </Select.Content>
+    </Select>
+  );
+}
+// #endregion
+
+// #region demo:form-field
+function FormFieldDemo() {
+  const [value, setValue] = createSignal<Option>(OPTIONS[2]!);
+
+  return (
+    <Select<Option>
+      options={OPTIONS}
+      value={value()}
+      onChange={(option) => option && setValue(option)}
+      optionValue="value"
+      optionTextValue="label"
+    >
+      <Select.Trigger as={SelectFieldTrigger} class="w-44">
+        <Select.Value<Option>>
+          {(state) => state.selectedOption().label}
+        </Select.Value>
+        <Select.Icon />
       </Select.Trigger>
       <Select.Content>
         <Select.Listbox />
@@ -127,7 +152,7 @@ export default defineDoc({
   description:
     'A Kobalte select, styled for the app. It is slot-based: you supply the trigger and the item renderer, while `Select.Content` handles portalling, popper sizing, menu chrome, and its own layer depth.',
   status: 'stable',
-  exports: ['Select'],
+  exports: ['Select', 'SelectFieldTrigger'],
   import: "import { Select } from '@ui';",
   // The root is generic over the option type, so it is not named SelectProps.
   propTypes: ['SelectRootProps'],
@@ -136,7 +161,7 @@ export default defineDoc({
       id: 'basic',
       title: 'Basic',
       description:
-        '`optionValue` and `optionTextValue` tell the collection which fields identify and label each option. `Select.Value` receives the selected option, so the trigger renders whatever you want.',
+        '`Select.Trigger` renders a `Button`. `optionValue` and `optionTextValue` tell the collection which fields identify and label each option. `Select.Value` receives the selected option, so the trigger renders whatever you want.',
       render: BasicDemo,
     },
     {
@@ -152,6 +177,13 @@ export default defineDoc({
       description:
         'A disabled select keeps its value visible but will not open.',
       render: DisabledDemo,
+    },
+    {
+      id: 'form-field',
+      title: 'Form field trigger',
+      description:
+        '`Select.Trigger` is a secondary small `Button` by default; pass `variant` and `size` to change it. `as` swaps what it renders: `as={SelectFieldTrigger}` gives the form-field look for a select among inputs.',
+      render: FormFieldDemo,
     },
   ],
 });

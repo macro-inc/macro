@@ -284,7 +284,7 @@ function LaneMenu(props: {
             </Show>
             <Show when={props.option}>
               <Dropdown.Item
-                class="text-failure-ink"
+                class="text-failure-ink data-highlighted:text-failure-ink"
                 onSelect={() => {
                   deleteRequested = true;
                 }}

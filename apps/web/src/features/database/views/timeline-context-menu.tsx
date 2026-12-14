@@ -294,7 +294,7 @@ function RecordItems(props: {
           closeOnSelect
           icon={TrashIcon}
           text="Delete record"
-          class="text-failure"
+          class="text-failure data-highlighted:text-failure"
           disabled={props.menu.pending}
           onClick={() => props.onAction('delete')}
         />

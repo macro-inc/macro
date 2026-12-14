@@ -6,6 +6,7 @@ import {
   Input,
   type InputProps,
   Select,
+  SelectFieldTrigger,
   TextField,
   type TextFieldTextAreaProps,
 } from '@ui';
@@ -138,6 +139,7 @@ export function SelectInput(props: {
       >
         <Select.Label class="sr-only">{props.label}</Select.Label>
         <Select.Trigger
+          as={SelectFieldTrigger}
           aria-label={props.label}
           aria-invalid={message() ? true : undefined}
           aria-describedby={descriptionId()}

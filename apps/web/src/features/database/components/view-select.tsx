@@ -1,6 +1,6 @@
-import { Select } from '@ui/components/Select';
+import { Select, SelectFieldTrigger } from '@ui/components/Select';
 import { Tooltip } from '@ui/components/Tooltip';
-import { createMemo, type JSX } from 'solid-js';
+import { type ComponentProps, createMemo } from 'solid-js';
 
 type ViewSelectOption<Value extends string> = { value: Value; label: string };
 
@@ -46,8 +46,8 @@ export function ViewSelect<Value extends string>(props: {
       >
         <Select.Trigger
           // The trigger is the tooltip's, so keyboard focus opens it too.
-          as={(triggerProps: JSX.ButtonHTMLAttributes<HTMLButtonElement>) => (
-            <Tooltip.Trigger {...triggerProps} as="button" />
+          as={(triggerProps: ComponentProps<typeof SelectFieldTrigger>) => (
+            <Tooltip.Trigger {...triggerProps} as={SelectFieldTrigger} />
           )}
           aria-label={props.label}
           class="h-8 rounded-md border border-edge-muted bg-input px-2 text-xs outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ink/50"

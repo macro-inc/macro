@@ -1,7 +1,6 @@
 import { MenuScrollArea } from '@core/component/ScrollArea';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
-import type { PolymorphicProps } from '@kobalte/core/polymorphic';
 import type {
   SelectContentProps as KobalteSelectContentProps,
   SelectIconProps as KobalteSelectIconProps,
@@ -24,15 +23,18 @@ import {
   type ValidComponent,
 } from 'solid-js';
 import { cn } from '../utils/classname';
+import { MENU_ITEM_DIM } from '../utils/menu-item-dim';
+import { Button, type ButtonProps } from './Button';
 import { MenuLayer } from './Layer';
 import type { SurfaceProps } from './Surface';
 
-/** `as` lets a caller make the trigger another part's trigger too (a tooltip's). */
+/**
+ * A `Button` by default, with the Button's `variant` and `size`. `as` swaps
+ * what it renders: `SelectFieldTrigger` for a select among form fields, or
+ * another part's trigger too (a tooltip's).
+ */
 export type SelectTriggerProps<T extends ValidComponent = 'button'> =
-  PolymorphicProps<T, KobalteSelectTriggerProps<T>> & {
-    class?: string;
-    children?: JSX.Element;
-  };
+  ButtonProps<T> & KobalteSelectTriggerProps<T>;
 
 /** Shared appearance for select and searchable-combobox triggers. */
 export function selectTriggerClasses(className?: string): string {
@@ -41,15 +43,32 @@ export function selectTriggerClasses(className?: string): string {
     className
   );
 }
+
 function SelectTrigger<T extends ValidComponent = 'button'>(
   props: SelectTriggerProps<T>
 ) {
-  const [local, rest] = splitProps(props as SelectTriggerProps, ['class']);
   return (
-    <KobalteSelect.Trigger
-      class={selectTriggerClasses(local.class)}
-      {...rest}
+    <KobalteSelect.Trigger<ValidComponent>
+      variant="secondary"
+      as={Button}
+      size="sm"
+      {...props}
     />
+  );
+}
+
+/**
+ * The form-field look for `Select.Trigger`: pass it as `as` where the select
+ * sits among inputs. It drops the Button `variant` and `size` the trigger
+ * passes by default.
+ */
+export function SelectFieldTrigger(
+  props: JSX.ButtonHTMLAttributes<HTMLButtonElement> &
+    Pick<ButtonProps, 'variant' | 'size'>
+) {
+  const [local, rest] = splitProps(props, ['class', 'variant', 'size']);
+  return (
+    <button type="button" {...rest} class={selectTriggerClasses(local.class)} />
   );
 }
 
@@ -91,6 +110,8 @@ export type SelectContentProps = KobalteSelectContentProps & {
   class?: string;
   children?: JSX.Element;
   depth?: SurfaceProps['depth'];
+  /** Levels deeper than the menu's usual depth, for a select opened from a menu. */
+  depthOffset?: number;
   mount?: PortalMount;
   portalScope?: SelectPortalScope;
 };
@@ -110,6 +131,7 @@ function SelectContent(props: SelectContentProps) {
     'class',
     'children',
     'depth',
+    'depthOffset',
     'mount',
     'portalScope',
   ]);
@@ -119,7 +141,7 @@ function SelectContent(props: SelectContentProps) {
       <KobalteSelect.Portal
         mount={resolvePortalMount(searchRef(), local.mount, local.portalScope)}
       >
-        <MenuLayer depth={local.depth}>
+        <MenuLayer depth={local.depth} extraOffset={local.depthOffset}>
           <KobalteSelect.Content
             class={cn(
               'menu-surface z-action-menu flex max-h-[var(--kb-popper-content-available-height)] min-w-[var(--kb-popper-anchor-width)] flex-col overflow-clip p-1.5 menu-open-animation',
@@ -167,7 +189,8 @@ function SelectItem(props: SelectItemProps) {
   return (
     <KobalteSelect.Item
       class={cn(
-        'group flex w-full cursor-default items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-sm font-normal text-ink outline-none data-disabled:cursor-not-allowed data-disabled:opacity-50 data-highlighted:bg-hover',
+        'group flex w-full cursor-default items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-sm font-normal outline-none data-disabled:cursor-not-allowed data-disabled:opacity-50 data-highlighted:bg-hover',
+        MENU_ITEM_DIM,
         local.class
       )}
       {...rest}
@@ -244,6 +267,8 @@ function SelectRoot<Option, OptGroup = never>(
  *   it.
  * @do Include `Select.ItemIndicator` so the current selection is visible in
  *   the list.
+ * @do Pass `as={SelectFieldTrigger}` to `Select.Trigger` where the select sits
+ *   among form fields; the default Button suits a select among buttons.
  * @do Use `portalScope="local"` when the select lives inside a dialog or other
  *   portal scope.
  * @dont Do not wrap `Select.Content` in a Portal — it already portals itself.

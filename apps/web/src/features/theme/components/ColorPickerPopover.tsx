@@ -1,6 +1,6 @@
 import { Popover } from '@kobalte/core/popover';
 import { Slider } from '@kobalte/core/slider';
-import { cn, Input, Layer, Select } from '@ui';
+import { cn, Input, Layer, Select, SelectFieldTrigger } from '@ui';
 import { inputClasses } from '@ui/components/Input';
 import Color from 'colorjs.io';
 import {
@@ -543,6 +543,7 @@ export function ColorPickerPopover(props: {
                   onChange={(value) => value && setFormat(value)}
                 >
                   <Select.Trigger
+                    as={SelectFieldTrigger}
                     aria-label="Color format"
                     class={inputClasses({
                       size: 'md',

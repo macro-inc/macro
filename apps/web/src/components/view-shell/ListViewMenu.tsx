@@ -11,6 +11,7 @@ import {
   cn,
   Popover,
   Select,
+  SelectFieldTrigger,
   Tabs,
   ToggleSwitch,
   TruncatedText,
@@ -162,7 +163,10 @@ function SelectionRow<TId extends string>(props: {
       )}
     >
       <Select.Label class="text-sm text-ink-muted">{props.label}</Select.Label>
-      <Select.Trigger class="w-auto max-w-full justify-self-end">
+      <Select.Trigger
+        as={SelectFieldTrigger}
+        class="w-auto max-w-full justify-self-end"
+      >
         {/* Select.Value draws nothing while no option is selected. */}
         <Show
           when={props.disabledReason}

@@ -9,7 +9,7 @@ import CheckIcon from '@icon/system/regular/check.svg';
 import type { CollectionNode } from '@kobalte/core';
 import { Checkbox } from '@ui/components/Checkbox';
 import { RadioGroup } from '@ui/components/RadioGroup';
-import { Select } from '@ui/components/Select';
+import { Select, SelectFieldTrigger } from '@ui/components/Select';
 import { cn } from '@ui/utils/classname';
 import type { JSX } from 'solid-js';
 
@@ -108,7 +108,7 @@ export function DialogSelect(props: {
       itemComponent={(item: { item: CollectionNode<DialogOption> }) => (
         <Select.Item
           item={item.item}
-          class="flex items-center justify-between gap-3 rounded-md px-2 py-1.5 text-ink text-sm outline-none data-highlighted:bg-hover"
+          class="flex items-center justify-between gap-3 rounded-md px-2 py-1.5 text-sm outline-none data-highlighted:bg-hover"
         >
           <Select.ItemLabel>{item.item.rawValue.label}</Select.ItemLabel>
           <Select.ItemIndicator>
@@ -118,6 +118,7 @@ export function DialogSelect(props: {
       )}
     >
       <Select.Trigger
+        as={SelectFieldTrigger}
         aria-label={props.label}
         data-testid={props.testId}
         class={cn('text-ink text-sm disabled:opacity-50', props.class)}

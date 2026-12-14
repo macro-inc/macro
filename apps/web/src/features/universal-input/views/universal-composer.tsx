@@ -3,7 +3,7 @@ import { IS_MAC } from '@core/constant/isMac';
 import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { Button, Select, Tooltip } from '@ui';
+import { Button, Select, SelectFieldTrigger, Tooltip } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import {
   createSignal,
@@ -160,7 +160,10 @@ export function UniversalComposer(props: {
               label={`Change type · ${IS_MAC ? '⌘' : 'Ctrl'} + Shift + ←/→`}
               disabled={typeMenuOpen()}
             >
-              <Select.Trigger class="h-9 w-auto max-w-full px-3 text-sm font-medium">
+              <Select.Trigger
+                as={SelectFieldTrigger}
+                class="h-9 w-auto max-w-full px-3 text-sm font-medium"
+              >
                 <TypeIcon intent={type()} class="size-4 shrink-0" />
                 <Select.Value<TypeOption>>
                   {(selection) => {

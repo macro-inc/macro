@@ -188,7 +188,7 @@ export function DatabasePageActions(props: {
           <Show when={props.detail.grant === 'owner'}>
             <Dropdown.Group>
               <Dropdown.Item
-                class="text-failure-ink"
+                class="text-failure-ink data-highlighted:text-failure-ink"
                 onSelect={() => {
                   setDeleteError('');
                   setConfirmDelete(true);

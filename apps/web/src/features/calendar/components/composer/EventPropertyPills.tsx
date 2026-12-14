@@ -11,7 +11,7 @@ import { EditorPopover } from '@property/editors/popover/EditorPopover';
 import { PropertyCaret } from '@property/extractors/PropertyCaret';
 import { PropertyPill } from '@property/extractors/PropertyPill';
 import type { EntityProperty } from '@property/types';
-import { cn, MenuLayer, Select, Tooltip } from '@ui';
+import { cn, MenuLayer, Select, SelectFieldTrigger, Tooltip } from '@ui';
 import { type Accessor, createSignal, For, Show } from 'solid-js';
 import { EventComposerPopoverPortal } from './EventComposerPopoverPortal';
 import {
@@ -393,6 +393,7 @@ export function EventComposerRecurrencePill(
         disabled={!props.readOnlyReason}
       >
         <Select.Trigger
+          as={SelectFieldTrigger}
           aria-label={t('calendar.composerRepeats')}
           aria-readonly={props.readOnly || undefined}
           aria-describedby={props.describedBy}
@@ -440,6 +441,7 @@ export function EventComposerCalendarPill(
       disabled={props.disabled}
     >
       <Select.Trigger
+        as={SelectFieldTrigger}
         aria-label={t('calendar.composerCalendar')}
         aria-readonly={props.readOnly || undefined}
         class={cn(PROPERTY_TRIGGER_CLASS, 'w-40')}

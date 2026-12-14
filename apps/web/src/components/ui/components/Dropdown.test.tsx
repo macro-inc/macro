@@ -457,3 +457,70 @@ for (const {
     expect(around?.getAttribute('data-depth') ?? '0', name).toBe(surfaceDepth);
   });
 }
+
+it('pins a header and footer around the list, with footer items in the menu', () => {
+  render(() => (
+    <Dropdown open modal={false}>
+      <Dropdown.Trigger>Columns</Dropdown.Trigger>
+      <Dropdown.Content
+        aria-label="Columns"
+        header={<input aria-label="Search columns" />}
+        footer={<Dropdown.Item>Reset</Dropdown.Item>}
+      >
+        <Dropdown.Item>Due date</Dropdown.Item>
+        <Dropdown.Item>Tags</Dropdown.Item>
+      </Dropdown.Content>
+    </Dropdown>
+  ));
+  const menu = screen.getByRole('menu', { name: 'Columns' });
+  const search = screen.getByRole('textbox', { name: 'Search columns' });
+  const tags = screen.getByRole('menuitem', { name: 'Tags' });
+  const reset = screen.getByRole('menuitem', { name: 'Reset' });
+  expect(menu.contains(search) && menu.contains(reset)).toBe(true);
+  const list = tags.parentElement;
+  expect(list?.contains(search) || list?.contains(reset)).toBe(false);
+  tags.focus();
+  fireEvent.keyDown(tags, { key: 'ArrowDown' });
+  expect(document.activeElement).toBe(reset);
+});
+
+const DEFAULT_MENU_CAP =
+  'max-h-[min(20rem,var(--kb-popper-content-available-height,100dvh))]';
+
+function openColumnsMenu(menuClass?: string) {
+  render(() => (
+    <Dropdown open modal={false}>
+      <Dropdown.Trigger>Columns</Dropdown.Trigger>
+      <Dropdown.Content
+        aria-label="Columns"
+        class={menuClass}
+        header={<input aria-label="Search columns" />}
+        footer={<Dropdown.Item>Reset</Dropdown.Item>}
+      >
+        {Array.from({ length: 30 }, (_, index) => (
+          <Dropdown.Item>Column {index + 1}</Dropdown.Item>
+        ))}
+      </Dropdown.Content>
+    </Dropdown>
+  ));
+  return screen.getByRole('menu', { name: 'Columns' });
+}
+
+it('caps the menu at 20rem by default, and a caller max-h class replaces the cap', () => {
+  expect(openColumnsMenu().classList.contains(DEFAULT_MENU_CAP)).toBe(true);
+  cleanup();
+  const menu = openColumnsMenu('max-h-96');
+  expect(menu.classList.contains('max-h-96')).toBe(true);
+  expect(menu.classList.contains(DEFAULT_MENU_CAP)).toBe(false);
+});
+
+// jsdom has no layout; the browser test measures that they stay in view.
+it("keeps the header and footer out of a long menu's scrolling list", () => {
+  openColumnsMenu();
+  const list = screen.getByRole('menuitem', { name: 'Column 1' }).parentElement;
+  if (!list) throw new Error('the rows have no list');
+  const search = screen.getByRole('textbox', { name: 'Search columns' });
+  const reset = screen.getByRole('menuitem', { name: 'Reset' });
+  expect(list.contains(search) || list.contains(reset)).toBe(false);
+  expect(search.closest('[role="menu"]')).toBe(reset.closest('[role="menu"]'));
+});

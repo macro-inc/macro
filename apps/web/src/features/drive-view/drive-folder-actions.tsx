@@ -202,7 +202,7 @@ export function DriveFolderActions(props: { folder: DriveFolderMetadata }) {
                 : t('entityActions.delete')
           }
           icon={TrashIcon}
-          class="text-failure-ink"
+          class="text-failure-ink data-highlighted:text-failure-ink"
           onClick={() => {
             const id = initiativeId();
             if (id && redesign?.host.deleteProject) {

@@ -19,6 +19,7 @@ import {
 } from 'solid-js';
 import { copyFromMenu } from '../utils/announce-copied';
 import { cn } from '../utils/classname';
+import { MENU_ITEM_DIM } from '../utils/menu-item-dim';
 import {
   addCtrlJKMenuNavigation,
   highlightFirstMenuItemOnOpen,
@@ -75,6 +76,13 @@ export type DropdownContentProps = ComponentProps<
   portalScope?: DropdownPortalScope;
   /** Block pointer interaction behind the menu with a transparent backdrop. */
   blockingBackdrop?: boolean;
+  /** A header pinned above the scrolling list, such as a search field. */
+  header?: JSX.Element;
+  /**
+   * A footer pinned under the scrolling list, on the menu's own surface with
+   * a top divider. Its items are part of the menu.
+   */
+  footer?: JSX.Element;
 };
 export type DropdownTriggerProps<T extends ValidComponent = 'button'> =
   ButtonProps<T> & KobalteDropdownTriggerProps<T>;
@@ -137,8 +145,7 @@ export type DropdownSubProps = ComponentProps<typeof KobalteDropdownMenu.Sub>;
 
 // Text size is inherited from `Dropdown.Content` (defaults to `text-sm`) so a
 // menu can be resized by passing a `text-*` class to the content.
-const ROW_CLASS =
-  'group menu-row-icon rounded-lg w-full flex items-center gap-2 p-1.5 px-2 text-left font-normal cursor-default outline-none data-highlighted:bg-ink/5 data-disabled:opacity-50 data-disabled:cursor-not-allowed';
+const ROW_CLASS = `group menu-row-icon ${MENU_ITEM_DIM} rounded-lg w-full flex items-center gap-2 p-1.5 px-2 text-left font-normal cursor-default outline-none data-highlighted:bg-ink/5 data-disabled:opacity-50 data-disabled:cursor-not-allowed`;
 
 function resolvePortalMount(
   searchRef: HTMLElement | undefined,
@@ -268,6 +275,8 @@ function DropdownContent(props: DropdownContentProps) {
     'ref',
     'onOpenAutoFocus',
     'blockingBackdrop',
+    'header',
+    'footer',
   ]);
   const handleOpenAutoFocus = (event: Event) => {
     if (local.blockingBackdrop && contentRef) {
@@ -306,16 +315,29 @@ function DropdownContent(props: DropdownContentProps) {
           />
         </Show>
         <KobalteDropdownMenu.Content
-          class={cn('flex flex-col', local.class)}
+          // The menu is capped and the list between the pinned header and
+          // footer scrolls. A caller's own max-h-* class replaces the cap.
+          class={cn(
+            'flex flex-col max-h-[min(20rem,var(--kb-popper-content-available-height,100dvh))]',
+            local.class
+          )}
           depth={local.depth}
           as={DropdownContentFrame}
           {...rest}
           onOpenAutoFocus={handleOpenAutoFocus}
           ref={setContentRef}
         >
+          <Show when={local.header}>
+            <div class="shrink-0">{local.header}</div>
+          </Show>
           <MenuScrollArea class="flex flex-col divide-y divide-edge-divider">
             {local.children}
           </MenuScrollArea>
+          <Show when={local.footer}>
+            <div class="shrink-0 border-t border-edge-divider">
+              {local.footer}
+            </div>
+          </Show>
         </KobalteDropdownMenu.Content>
       </KobalteDropdownMenu.Portal>
     </MenuStackProvider>

@@ -88,7 +88,9 @@ export const SoupEntityActionMenuItems = (
                       )
                     }
                     class={
-                      action().destructive ? 'text-failure-ink' : undefined
+                      action().destructive
+                        ? 'text-failure-ink data-highlighted:text-failure-ink'
+                        : undefined
                     }
                   />
                 }

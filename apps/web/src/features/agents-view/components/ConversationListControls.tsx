@@ -228,7 +228,10 @@ export function ConversationListControls(props: ConversationListControlsProps) {
               </Dropdown.CheckboxItem>
             </Dropdown.Group>
             <Dropdown.Group>
-              <Dropdown.Item class="text-failure-ink" onSelect={clearAll}>
+              <Dropdown.Item
+                class="text-failure-ink data-highlighted:text-failure-ink"
+                onSelect={clearAll}
+              >
                 {t('viewMenus.clearFilters')}
               </Dropdown.Item>
             </Dropdown.Group>

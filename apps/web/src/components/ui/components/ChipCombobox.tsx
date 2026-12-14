@@ -4,6 +4,7 @@ import XIcon from '@icon/system/regular/x.svg';
 import { Combobox, useComboboxContext } from '@kobalte/core/combobox';
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { cn } from '../utils/classname';
+import { MENU_ITEM_DIM } from '../utils/menu-item-dim';
 import { MenuLayer } from './Layer';
 
 /** How a value reads on its suggestion row and chip. */
@@ -235,7 +236,10 @@ export function ChipCombobox(props: ChipComboboxProps): JSX.Element {
       itemComponent={(itemProps) => (
         <Combobox.Item
           item={itemProps.item}
-          class="flex min-h-8 items-center gap-2 rounded-lg px-2 text-sm text-ink outline-none data-highlighted:bg-hover touch:min-h-11"
+          class={cn(
+            'flex min-h-8 items-center gap-2 rounded-lg px-2 text-sm outline-none data-highlighted:bg-hover touch:min-h-11',
+            MENU_ITEM_DIM
+          )}
         >
           <Show when={itemProps.item.rawValue.icon}>{(icon) => icon()()}</Show>
           <Combobox.ItemLabel class="min-w-0 flex-1 truncate">

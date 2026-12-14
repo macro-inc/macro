@@ -269,7 +269,7 @@ export function RoutineRowMenu(props: ParentProps<RoutineRowMenuProps>) {
                               disabled={entry.disabled}
                               class={
                                 entry.destructive
-                                  ? 'text-failure-ink'
+                                  ? 'text-failure-ink data-highlighted:text-failure-ink'
                                   : undefined
                               }
                               onClick={entry.run}

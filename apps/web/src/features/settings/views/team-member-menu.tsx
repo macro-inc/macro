@@ -170,7 +170,7 @@ export function TeamMemberMenu(props: TeamMemberMenuProps) {
         </Show>
         <Dropdown.Group>
           <Dropdown.Item
-            class="text-failure data-highlighted:bg-failure-bg"
+            class="text-failure data-highlighted:text-failure data-highlighted:bg-failure-bg"
             disabled={!!props.removalLock}
             onSelect={props.onRemove}
           >

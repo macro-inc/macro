@@ -177,7 +177,7 @@ export function TeamInviteLinkSection(props: {
                       Reset link
                     </Dropdown.Item>
                     <Dropdown.Item
-                      class="text-failure data-highlighted:bg-failure-bg"
+                      class="text-failure data-highlighted:text-failure data-highlighted:bg-failure-bg"
                       onSelect={() => setConfirming('off')}
                     >
                       <PowerIcon class="size-4" />

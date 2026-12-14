@@ -322,7 +322,7 @@ export function RoutineDetailView(props: {
                   <Dropdown.Separator />
                   <Dropdown.Group>
                     <Dropdown.Item
-                      class="text-failure-ink"
+                      class="text-failure-ink data-highlighted:text-failure-ink"
                       onSelect={props.onDelete}
                     >
                       <TrashIcon class="size-4" />

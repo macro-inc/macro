@@ -213,7 +213,7 @@ export function AvailabilityPanel(props: {
         </Group>
         <Group>
           <Item
-            class="text-failure"
+            class="text-failure data-highlighted:text-failure"
             onSelect={(schedule, opener) => {
               dialogOpener = opener;
               setRemove(schedule.id);

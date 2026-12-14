@@ -415,7 +415,9 @@ function ProjectMenuItems(props: ProjectMenuProps) {
                         shortcut={action.shortcut}
                         disabled={action.disabled}
                         class={
-                          action.destructive ? 'text-failure-ink' : undefined
+                          action.destructive
+                            ? 'text-failure-ink data-highlighted:text-failure-ink'
+                            : undefined
                         }
                         onClick={action.run}
                         onCopy={async () => (await action.run()) !== false}

@@ -94,7 +94,7 @@ export function QuestionFooter(props: {
           <Dropdown.Separator class="my-1 h-px bg-edge-divider" />
           <Dropdown.Group>
             <Dropdown.Item
-              class="text-failure-ink"
+              class="text-failure-ink data-highlighted:text-failure-ink"
               onSelect={props.onDeleteColumn}
             >
               <Warning class="size-4" />

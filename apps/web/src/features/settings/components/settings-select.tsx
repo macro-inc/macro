@@ -1,4 +1,4 @@
-import { Select } from '@ui';
+import { Select, SelectFieldTrigger } from '@ui';
 
 type SettingsOption = { id: string; name: string };
 
@@ -26,6 +26,7 @@ export function SettingsSelect(props: {
       disallowEmptySelection
     >
       <Select.Trigger
+        as={SelectFieldTrigger}
         aria-label={props.label}
         class={props.triggerClass ?? 'settings-input w-full'}
       >

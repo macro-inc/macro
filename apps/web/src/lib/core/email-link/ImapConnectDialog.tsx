@@ -42,6 +42,7 @@ import {
   Panel,
   SecretInput,
   Select,
+  SelectFieldTrigger,
 } from '@ui';
 import {
   createEffect,
@@ -172,7 +173,7 @@ function EndpointFields(props: {
           <Select.Label class="font-medium">
             {t('imap.connection')}
           </Select.Label>
-          <Select.Trigger>
+          <Select.Trigger as={SelectFieldTrigger}>
             <Select.Value<{
               port: number;
               tls: Endpoint['tls'];

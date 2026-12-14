@@ -127,7 +127,7 @@ function DesktopAgentPicker(props: AgentPickerProps) {
         <CaretDownIcon class="size-[15px] shrink-0" />
       </Dropdown.Trigger>
       <Dropdown.Content
-        class="w-88 max-w-[calc(100vw-1rem)] overflow-hidden"
+        class="w-88 max-w-[calc(100vw-1rem)] max-h-none overflow-hidden"
         onPointerDown={(event: PointerEvent) => event.stopPropagation()}
         onMouseDown={(event: MouseEvent) => event.stopPropagation()}
       >

@@ -16,7 +16,7 @@ export type RemovableTeamAgent = Pick<TeamAgent, 'teamId' | 'userId' | 'name'>;
 export function RemoveTeamAgentMenuItem(props: { onSelect: () => void }) {
   return (
     <Dropdown.Item
-      class="text-failure data-highlighted:bg-failure-bg"
+      class="text-failure data-highlighted:text-failure data-highlighted:bg-failure-bg"
       onSelect={() => props.onSelect()}
     >
       <TrashIcon class="size-4" />

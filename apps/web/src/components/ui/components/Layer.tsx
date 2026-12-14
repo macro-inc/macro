@@ -47,13 +47,23 @@ export function LayerScope(props: {
   );
 }
 
-/** Float above the logical opener, retaining the normal menu fallback without a Layer. */
-export function MenuLayer(props: Pick<LayerProps, 'children' | 'depth'>) {
+/**
+ * Float above the logical opener, retaining the normal menu fallback without a
+ * Layer. `extraOffset` stands a menu that many levels deeper than usual (a
+ * menu that opens from a menu and should stand out from it); depth still
+ * clamps at 4.
+ */
+export function MenuLayer(
+  props: Pick<LayerProps, 'children' | 'depth'> & { extraOffset?: number }
+) {
   const parentDepth = useContext(LayerContext);
   return (
     <Layer
       depth={props.depth ?? (parentDepth ? undefined : 2)}
-      offset={props.depth === undefined && parentDepth ? 1 : 0}
+      offset={
+        (props.depth === undefined && parentDepth ? 1 : 0) +
+        (props.extraOffset ?? 0)
+      }
     >
       {props.children}
     </Layer>
