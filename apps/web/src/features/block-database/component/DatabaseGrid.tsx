@@ -99,6 +99,7 @@ function TableAdapter(
               fallback={
                 <DatabaseRecordsV2
                   {...host.records}
+                  view={props.view}
                   contentClass={props.contentClass}
                 />
               }

@@ -15,7 +15,7 @@ import { titleColumn } from './table';
 import type { DatabaseViewState } from './view-state';
 
 /** A table layout's column, with its width and whether its text wraps. */
-type LayoutColumn = {
+export type LayoutColumn = {
   column: DatabaseViewColumn;
   width: number | null;
   /** Unset, the column's text wraps. */
