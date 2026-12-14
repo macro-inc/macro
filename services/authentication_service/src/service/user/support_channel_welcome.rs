@@ -15,10 +15,6 @@ use {
 #[cfg(test)]
 mod test;
 
-const JACOB_EMAIL: &str = "jacob@macro.com";
-const JULIA_EMAIL: &str = "julia@macro.com";
-const TEO_EMAIL: &str = "teo@macro.com";
-
 /// The channel operation required to post a new user's welcome messages.
 pub trait SupportChannelMessageGateway: Send + Sync {
     /// Post a welcome message.
@@ -73,13 +69,14 @@ impl<A: EntityAccessService> SupportChannelMessageGateway for AuthorizedSupportC
     }
 }
 
-fn support_user(email: &str) -> Result<MacroUserIdStr<'static>, Report> {
-    Ok(MacroUserIdStr::try_from_email(email)
+fn support_user(name: &str) -> Result<MacroUserIdStr<'static>, Report> {
+    let email = format!("{name}@macro.com");
+    Ok(MacroUserIdStr::try_from_email(&email)
         .context_with(|| format!("invalid Macro support user email: {email}"))?)
 }
 
-pub(crate) fn support_sender() -> Result<MacroUserIdStr<'static>, Report> {
-    support_user(JULIA_EMAIL)
+pub(crate) fn team_support_sender() -> Result<MacroUserIdStr<'static>, Report> {
+    support_user("chaitanya")
 }
 
 #[tracing::instrument(skip_all, fields(%channel_id), err)]
@@ -107,9 +104,9 @@ pub async fn post_support_channel_welcome(
 ) -> Result<(), Report> {
     let channel_id =
         Uuid::parse_str(channel_id).context("support channel returned an invalid id")?;
-    let jacob = support_user(JACOB_EMAIL)?;
-    let julia = support_sender()?;
-    let teo = support_user(TEO_EMAIL)?;
+    let jacob = support_user("jacob")?;
+    let julia = support_user("julia")?;
+    let teo = support_user("teo")?;
 
     let new_user_mention = user_mention(&new_user)?;
 

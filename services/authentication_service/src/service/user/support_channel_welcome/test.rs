@@ -87,6 +87,30 @@ async fn posts_the_welcome_message() {
 }
 
 #[tokio::test]
+async fn team_welcome_comes_from_the_team_sender_and_mentions_only_the_owner() {
+    let gateway = RecordingGateway::default();
+    let owner = user_id("owner@example.com");
+    post_team_welcome(
+        &gateway,
+        team_support_sender().unwrap(),
+        Uuid::now_v7(),
+        owner.clone(),
+    )
+    .await
+    .unwrap();
+
+    let posted = gateway.posted.lock().unwrap();
+    let [welcome] = posted.as_slice() else {
+        panic!("expected one team welcome");
+    };
+    assert_eq!(
+        welcome.actor.as_user(),
+        Some(&support_user("chaitanya").unwrap())
+    );
+    assert_eq!(welcome.request.mentions, vec![SimpleMention::user(&owner)]);
+}
+
+#[tokio::test]
 async fn rejects_an_invalid_channel_id_without_posting() {
     let gateway = RecordingGateway::default();
 

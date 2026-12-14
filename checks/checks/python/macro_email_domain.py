@@ -471,7 +471,7 @@ BASELINE: dict[str, int] = {
     "services/authentication_service/src/outbound/google_identity_links/test.rs": 6,
     "services/authentication_service/src/service/signup_policy.rs": 1,
     "services/authentication_service/src/service/signup_policy/test.rs": 4,
-    "services/authentication_service/src/service/user/support_channel_welcome.rs": 3,
+    "services/authentication_service/src/service/user/support_channel_welcome.rs": 1,
     "services/authentication_service/src/service/user/support_channel_welcome/test.rs": 5,
     "services/contacts_service/examples/generate_message.rs": 11,
     "services/contacts_service/src/bin/contacts_backfill.rs": 15,

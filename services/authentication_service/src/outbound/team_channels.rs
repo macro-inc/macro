@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use crate::{
     api::context::{ChannelServiceType, EntityAccessServiceType},
     service::user::support_channel_welcome::{
-        AuthorizedSupportChannelMessages, post_team_welcome, support_sender,
+        AuthorizedSupportChannelMessages, post_team_welcome, team_support_sender,
     },
 };
 
@@ -68,7 +68,7 @@ impl TeamChannels for ChannelServiceTeamChannels {
         team_id: Uuid,
         member: &MacroUserIdStr<'_>,
     ) -> Result<(), rootcause::Report> {
-        let sender = support_sender()?;
+        let sender = team_support_sender()?;
         if let Some((channel_id, owner)) = self
             .channels
             .open_team_support(team_id, member, &sender)
