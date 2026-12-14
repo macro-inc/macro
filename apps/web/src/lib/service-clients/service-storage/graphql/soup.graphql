@@ -574,6 +574,7 @@ fragment SoupPropertyValueFields on GraphqlPropertyValue {
 			group
 			sourceOptionId
 			displayOrder
+			color
 		}
 	}
 	... on GraphqlEntityReferencePropertyValue {

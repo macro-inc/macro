@@ -114,6 +114,7 @@ function getSystemPropertyOptions(
       ),
       group: option.group,
       source_option_id: option.source_option_id,
+      color: option.color ?? null,
     });
   }
   return options;

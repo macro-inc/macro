@@ -73,6 +73,7 @@ export function selectOptionEntries(
             id,
             group: option.group ?? null,
             source_option_id: option.source_option_id ?? null,
+            color: option.color ?? null,
           },
         },
       ];

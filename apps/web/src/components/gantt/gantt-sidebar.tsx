@@ -141,10 +141,13 @@ export function GanttControls(props: ParentProps) {
 
 /** Group headings stay visible across the list and calendar, independent of the drawer. */
 export function GanttGroupHeader(
-  props: Omit<JSX.HTMLAttributes<HTMLDivElement>, 'style'>
+  props: Omit<JSX.HTMLAttributes<HTMLDivElement>, 'style'> & {
+    /** Extra styles, such as a tint's color; the header owns its width. */
+    style?: JSX.CSSProperties;
+  }
 ) {
   const gantt = useGantt();
-  const [local, rest] = splitProps(props, ['children', 'class']);
+  const [local, rest] = splitProps(props, ['children', 'class', 'style']);
   const width = () => {
     const visible = gantt.visibleRange();
     return (
@@ -161,7 +164,7 @@ export function GanttGroupHeader(
         'group/header sticky left-1 z-[25] my-0.5 flex h-[calc(100%-4px)] items-center rounded-lg border border-edge-muted text-xs font-medium text-ink-muted hover:bg-active',
         local.class
       )}
-      style={{ width: `${Math.max(0, width() - 8)}px` }}
+      style={{ ...local.style, width: `${Math.max(0, width() - 8)}px` }}
     >
       {local.children}
     </Surface>

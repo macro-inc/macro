@@ -227,13 +227,11 @@ export function ProjectsGantt(props: {
                               groupId={group().groupId}
                             />
                             <Gantt.GroupHeader
-                              class={
-                                collection.groupBy() === 'status'
-                                  ? statusGroupHeaderTint(
-                                      statusOf(group().groupId)
-                                    )
-                                  : undefined
-                              }
+                              {...(collection.groupBy() === 'status'
+                                ? statusGroupHeaderTint(
+                                    statusOf(group().groupId)
+                                  )
+                                : {})}
                             >
                               <button
                                 type="button"

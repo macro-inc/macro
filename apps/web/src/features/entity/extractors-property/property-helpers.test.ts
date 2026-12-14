@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import { SYSTEM_PROPERTY_IDS } from '@property/constants';
+import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import type { Property } from '@property/types';
+import { getSelectedTaskStatus } from '@property/utils/typeGuards';
 import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
 import { describe, expect, it } from 'vitest';
+import type { SoupPropertyWithOptions } from '../types/entity';
 import {
   buildTaskProjectDefaultProperty,
   soupPropertyToProperty,
@@ -128,5 +130,31 @@ describe('soupPropertyToProperty dates', () => {
       dueSoupProperty({ type: 'Date', value: '2026-11-27T05:00:00Z' })
     );
     expect('hasTime' in day).toBe(false);
+  });
+});
+
+describe('soupPropertyToProperty statuses', () => {
+  it("keeps a selected catalog status's color", () => {
+    const status: SoupPropertyWithOptions = {
+      ...selectSoupProperty('team-doing'),
+      definition: {
+        ...selectSoupProperty('team-doing').definition,
+        id: SYSTEM_PROPERTY_IDS.STATUS,
+        is_system: true,
+      },
+      selected_options: [
+        {
+          id: 'team-doing',
+          group: 'started',
+          source_option_id: PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS,
+          display_order: 1,
+          color: '#E5484D',
+        },
+      ],
+    };
+
+    expect(getSelectedTaskStatus(soupPropertyToProperty(status))).toMatchObject(
+      { id: 'team-doing', color: '#E5484D' }
+    );
   });
 });

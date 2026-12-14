@@ -1,10 +1,7 @@
 import type { SoupPropertyWithOptions } from '@entity/types/entity';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
-import {
-  isCompletedStatus,
-  type SelectedOption,
-  selectedOption,
-} from '@property/utils/task-status';
+import { isCompletedStatus, selectedOption } from '@property/utils/task-status';
+import type { SoupSelectedOption } from '@service-storage/generated/schemas';
 import type {
   SoupAgentSessionFieldsFragment,
   SoupPropertyFieldsFragment,
@@ -85,13 +82,14 @@ function mapGraphqlPropertyValue(
 /** The options the server described with a select value. */
 export function mapSelectedOptions(
   value: GraphqlPropertyValue | null | undefined
-): SelectedOption[] | undefined {
+): SoupSelectedOption[] | undefined {
   if (value?.__typename !== 'GraphqlSelectOptionPropertyValue') return;
   return value.selectedOptions?.map((option) => ({
     id: option.id,
     group: option.group,
     source_option_id: option.sourceOptionId,
     display_order: option.displayOrder,
+    color: option.color,
   }));
 }
 

@@ -469,6 +469,15 @@ message SoupProperty {
   string id = 1;
   PropertyDefinition definition = 2;
   PropertyValue value = 3;
+  repeated SoupSelectedOption selected_options = 4;
+}
+
+message SoupSelectedOption {
+  string id = 1;
+  optional string group = 2;
+  optional string source_option_id = 3;
+  int32 display_order = 4;
+  optional string color = 5;
 }
 
 message SoupPropertyList {

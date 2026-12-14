@@ -4,7 +4,7 @@ use properties_types::service::property_value::PropertyValue;
 use properties_types::shared::{
     DataType, DateRange, DateValue, EntityReference, EntityType, PropertyOwner,
 };
-use soup_property::SoupProperty;
+use soup_property::{SoupProperty, SoupSelectedOption};
 
 use crate::convert::{optional_uuid, uuid};
 use crate::generated as proto;
@@ -272,7 +272,37 @@ impl From<SoupProperty> for proto::SoupProperty {
             id: value.id.to_string(),
             definition: Some(value.definition.into()),
             value: value.value.map(Into::into),
+            selected_options: value.selected_options.into_iter().map(Into::into).collect(),
         }
+    }
+}
+
+impl From<SoupSelectedOption> for proto::SoupSelectedOption {
+    fn from(value: SoupSelectedOption) -> Self {
+        Self {
+            id: value.id.to_string(),
+            group: value.group,
+            source_option_id: value.source_option_id.map(|id| id.to_string()),
+            display_order: value.display_order,
+            color: value.color,
+        }
+    }
+}
+
+impl TryFrom<proto::SoupSelectedOption> for SoupSelectedOption {
+    type Error = ConversionError;
+
+    fn try_from(value: proto::SoupSelectedOption) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: uuid(&value.id, "selected_options.id")?,
+            group: value.group,
+            source_option_id: value
+                .source_option_id
+                .map(|id| uuid(&id, "selected_options.source_option_id"))
+                .transpose()?,
+            display_order: value.display_order,
+            color: value.color,
+        })
     }
 }
 
@@ -284,6 +314,11 @@ impl TryFrom<proto::SoupProperty> for SoupProperty {
             id: uuid(&value.id, "id")?,
             definition: required(value.definition, "definition")?.try_into()?,
             value: value.value.map(TryInto::try_into).transpose()?,
+            selected_options: value
+                .selected_options
+                .into_iter()
+                .map(TryInto::try_into)
+                .collect::<Result<Vec<_>, _>>()?,
         })
     }
 }

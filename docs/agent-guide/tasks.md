@@ -353,6 +353,11 @@ every Status picker, filter, facet and `status:` operator offers them, open-task
 tabs and `status:open` include Backlog, and Duplicate counts as closed. A task on
 a team or personal catalog shows its option like the system status it was copied
 from, or like the first system status of its category.
+A status given a color in Settings > Tasks shows that color wherever it is drawn:
+icons in rows, menus, previews, search results and the calendar, group-header
+tints in List and Gantt, Board column icons and activity pills. A status without
+one keeps its category's theme color. Filters list the system statuses, so they
+keep the theme colors, and the calendar session rail follows the category.
 The property edit menus use 16px status and priority icons on desktop and mobile,
 including empty-value options.
 Each status has its own `task-status-*` theme color, shared by task icons and

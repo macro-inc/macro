@@ -67,7 +67,8 @@ export const TaskGroupHeader = (
     <SoupSectionHeader
       onClick={() => props.group.toggle()}
       highlighted={props.highlighted}
-      class={statusTint()}
+      class={statusTint().class}
+      style={statusTint().style}
     >
       <Layer depth={3}>
         <div class="flex items-center justify-center size-4.5 shrink-0 rounded-xs group-hover/header:bg-ink/5">

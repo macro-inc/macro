@@ -170,6 +170,7 @@ function optimisticStatusOptions(
         group: system.category,
         sourceOptionId: null,
         displayOrder: system.displayOrder,
+        color: null,
       });
     } else if (option?.group) {
       described.push({
@@ -178,6 +179,7 @@ function optimisticStatusOptions(
         group: option.group,
         sourceOptionId: option.source_option_id ?? null,
         displayOrder: option.display_order,
+        color: option.color ?? null,
       });
     } else {
       return null;

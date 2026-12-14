@@ -170,11 +170,16 @@ export function useItemPreviewData(
         }
       >
         <span
+          style={
+            iconProps.theme === 'monochrome'
+              ? undefined
+              : resolveTaskStatusColor(statusId(), completed()).style
+          }
           class={cn(
             ICON_SIZE_CLASSES[layout.size ?? 'xs'],
             iconProps.theme === 'monochrome'
               ? 'text-current'
-              : resolveTaskStatusColor(statusId(), completed()),
+              : resolveTaskStatusColor(statusId(), completed()).class,
             layout.class,
             'overflow-visible'
           )}

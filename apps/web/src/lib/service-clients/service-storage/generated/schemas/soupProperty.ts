@@ -6,17 +6,23 @@
  */
 import type { PropertyDefinition } from './propertyDefinition.ts';
 import type { PropertyValue } from './propertyValue.ts';
+import type { SoupSelectedOption } from './soupSelectedOption.ts';
 
 /**
  * A property attached to a Soup item.
  *
- * This is a simplified representation that includes only the definition and value,
- * omitting the entity property assignment metadata and options.
+ * This is a simplified representation: the definition, the value, and the
+ * selected options, without the assignment metadata or the full option list.
  */
 export interface SoupProperty {
   /** The property definition */
   definition: PropertyDefinition;
   /** Globally unique id of the assignment attaching this property to an entity. */
   id: string;
+  /**
+   * The options the value selects, in value order, so a reader can draw a
+   * Status's category and color.
+   */
+  selected_options?: SoupSelectedOption[];
   value?: null | PropertyValue;
 }

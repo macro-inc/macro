@@ -27857,8 +27857,10 @@ dependencies = [
 name = "soup_property"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "properties_types",
  "serde",
+ "serde_json",
  "utoipa",
  "uuid",
  "workspace-hack",

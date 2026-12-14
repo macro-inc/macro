@@ -63,7 +63,7 @@ use search_types::unified::{
     UnifiedSearchRequest, UnifiedSearchResponse, UnifiedSearchResponseItem,
 };
 use search_types::{MatchType, SearchHighlight, SearchOn, TermMatching};
-use soup_property::SoupProperty;
+use soup_property::{SoupProperty, SoupSelectedOption};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use tonic::transport::{Channel, Endpoint};
@@ -132,6 +132,7 @@ fn all_soup_properties() -> Vec<SoupProperty> {
                 Some(EntityType::Document),
             ),
             value: Some(PropertyValue::Bool(true)),
+            selected_options: Vec::new(),
         },
         SoupProperty {
             id: ID_1,
@@ -142,6 +143,7 @@ fn all_soup_properties() -> Vec<SoupProperty> {
                 Some(EntityType::Task),
             ),
             value: Some(PropertyValue::Num(42.5)),
+            selected_options: Vec::new(),
         },
         SoupProperty {
             id: ID_1,
@@ -152,11 +154,13 @@ fn all_soup_properties() -> Vec<SoupProperty> {
                 Some(EntityType::DatabaseRow),
             ),
             value: Some(PropertyValue::Str("value".into())),
+            selected_options: Vec::new(),
         },
         SoupProperty {
             id: ID_1,
             definition: make_def(ID_2, PropertyOwner::System, DataType::Date, None),
             value: Some(PropertyValue::Date(DateValue::with_time(ts(1_700_000_200)))),
+            selected_options: Vec::new(),
         },
         SoupProperty {
             id: ID_1,
@@ -164,11 +168,28 @@ fn all_soup_properties() -> Vec<SoupProperty> {
             value: Some(PropertyValue::DateRange(
                 DateRange::new(ts(1_700_000_200), ts(1_700_000_300)).unwrap(),
             )),
+            selected_options: Vec::new(),
         },
         SoupProperty {
             id: ID_1,
             definition: make_def(ID_2, PropertyOwner::System, DataType::Tag, None),
             value: Some(PropertyValue::SelectOption(vec![ID_3, ID_4])),
+            selected_options: vec![
+                SoupSelectedOption {
+                    id: ID_3,
+                    group: Some("started".into()),
+                    source_option_id: Some(ID_4),
+                    display_order: 1,
+                    color: Some("#E5484D".into()),
+                },
+                SoupSelectedOption {
+                    id: ID_4,
+                    group: None,
+                    source_option_id: None,
+                    display_order: 2,
+                    color: None,
+                },
+            ],
         },
         SoupProperty {
             id: ID_1,
@@ -176,16 +197,19 @@ fn all_soup_properties() -> Vec<SoupProperty> {
             value: Some(PropertyValue::EntityRef(vec![
                 EntityReference::with_message_id("entity-1", EntityType::Channel, ID_4),
             ])),
+            selected_options: Vec::new(),
         },
         SoupProperty {
             id: ID_1,
             definition: make_def(ID_2, PropertyOwner::System, DataType::Link, None),
             value: Some(PropertyValue::Link(vec!["https://example.com".into()])),
+            selected_options: Vec::new(),
         },
         SoupProperty {
             id: ID_1,
             definition: make_def(ID_2, PropertyOwner::System, DataType::SelectString, None),
             value: None,
+            selected_options: Vec::new(),
         },
     ]
 }

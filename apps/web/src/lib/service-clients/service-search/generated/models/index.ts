@@ -131,6 +131,7 @@ export * from './simpleUnifiedSearchParams.ts';
 export * from './simpleUnifiedSearchResponseBaseItem.ts';
 export * from './simpleUnifiedSearchResponseBaseItemHumanReadableTimestamp.ts';
 export * from './soupProperty.ts';
+export * from './soupSelectedOption.ts';
 export * from './tagFilterMode.ts';
 export * from './taskFilters.ts';
 export * from './termMatching.ts';

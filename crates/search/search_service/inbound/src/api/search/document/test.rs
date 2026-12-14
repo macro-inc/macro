@@ -685,6 +685,7 @@ fn make_test_soup_property(name: &str) -> SoupProperty {
             is_metadata: false,
         },
         value: Some(PropertyValue::EntityRef(vec![])),
+        selected_options: Vec::new(),
     }
 }
 

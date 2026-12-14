@@ -302,7 +302,7 @@ describe('buildOptimisticSetEntityProperty', () => {
     });
   });
 
-  it('describes the selected Status option so readers see its group at once', () => {
+  it('describes the selected Status option so readers see its group and color at once', () => {
     const status = {
       ...instantiated,
       propertyDefinitionId: SYSTEM_PROPERTY_IDS.STATUS,
@@ -312,7 +312,7 @@ describe('buildOptimisticSetEntityProperty', () => {
           property_definition_id: SYSTEM_PROPERTY_IDS.STATUS,
           value: { type: 'string' as const, value: 'Done' },
           display_order: 3,
-          color: null,
+          color: '#46A758',
           group: 'completed',
           source_option_id: PROPERTY_OPTION_IDS.STATUS.COMPLETED,
           created_at: '',
@@ -337,6 +337,7 @@ describe('buildOptimisticSetEntityProperty', () => {
         group: 'started',
         sourceOptionId: null,
         displayOrder: 2,
+        color: null,
       },
     ]);
     expect(selected(['team-done'])).toEqual([
@@ -346,6 +347,7 @@ describe('buildOptimisticSetEntityProperty', () => {
         group: 'completed',
         sourceOptionId: PROPERTY_OPTION_IDS.STATUS.COMPLETED,
         displayOrder: 3,
+        color: '#46A758',
       },
     ]);
     // Never guess an option the client has no row for.

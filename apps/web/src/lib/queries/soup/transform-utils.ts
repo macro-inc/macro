@@ -17,6 +17,7 @@ import type {
   SearchData,
   WithSearch,
 } from '@entity';
+import type { SoupPropertyWithOptions } from '@entity/types/entity';
 import type { DirectoryChannel } from '@queries/channel/directory-core';
 import type {
   CallRecordSearchResult,
@@ -28,10 +29,7 @@ import type {
   SoupProperty as SearchSoupProperty,
   UnifiedSearchResponseItem,
 } from '@service-search/generated/models';
-import type {
-  SoupCalendarEventTime,
-  SoupProperty,
-} from '@service-storage/generated/schemas';
+import type { SoupCalendarEventTime } from '@service-storage/generated/schemas';
 import type { ChannelType } from '@service-storage/generated/schemas/channelType';
 import { formatDocumentName } from '@service-storage/util/filename';
 import { differenceInMilliseconds } from 'date-fns';
@@ -39,10 +37,13 @@ import { createMemo } from 'solid-js';
 import { match, P } from 'ts-pattern';
 import { mapAgentSessionSearchResult } from './agent-session-search';
 
-/** Search sends a property's entity type only when it has one. */
+/**
+ * Search sends a property's entity type only when it has one, and its
+ * selected options, so a Status draws its category and color.
+ */
 function soupProperties(
   properties: SearchSoupProperty[] | null | undefined
-): SoupProperty[] | undefined {
+): SoupPropertyWithOptions[] | undefined {
   return properties?.map((property) => ({
     ...property,
     definition: {

@@ -7,6 +7,7 @@ export const SoupSectionHeader = (props: {
   onClick?: () => void;
   highlighted?: boolean;
   class?: string;
+  style?: JSX.CSSProperties;
 }) => {
   return (
     <Layer depth={2}>
@@ -15,6 +16,7 @@ export const SoupSectionHeader = (props: {
         type={props.onClick ? 'button' : undefined}
         onClick={props.onClick}
         data-highlighted={props.highlighted || undefined}
+        style={props.style}
         class={cn(
           'group/header relative w-[calc(100%-0.5rem)] mx-1 my-0.5 rounded-lg px-2 py-1.5 flex items-center gap-2.5 text-xs font-semibold tracking-tight',
           'text-ink-muted bg-surface border border-edge-muted relative',

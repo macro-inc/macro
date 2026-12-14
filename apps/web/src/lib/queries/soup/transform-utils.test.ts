@@ -1,10 +1,14 @@
 import { canMarkNotDone } from '@app/features/next-soup/actions/can-mark-not-done';
+import { isTaskEntity } from '@entity/types/entity';
+import { getTaskStatus } from '@entity/utils/task-properties';
+import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import type { UnifiedSearchResponseItem } from '@service-search/generated/models';
 import { describe, expect, it, vi } from 'vitest';
 import { createSearchResponseItemMapper } from './transform-utils';
 
 vi.mock('@core/constant/allBlocks', () => ({
   blockNameToDefaultFile: {},
+  fileTypeToBlockName: vi.fn(),
   itemToSafeName: vi.fn(),
 }));
 vi.mock('@core/context/channels', () => ({ useChannelDirectory: vi.fn() }));
@@ -113,4 +117,61 @@ describe('email search results', () => {
       ]);
     }
   );
+});
+
+describe('task search results', () => {
+  it("keep a Status's selected option, with its color", () => {
+    const result = {
+      type: 'document',
+      id: 'task',
+      document_id: 'task',
+      document_name: 'Ship it',
+      name: 'Ship it',
+      owner_id: 'owner',
+      document_search_results: [],
+      file_type: 'md',
+      sub_type: 'task',
+      metadata: {
+        created_at: '2026-09-01T00:00:00Z',
+        updated_at: '2026-09-01T00:00:00Z',
+      },
+      properties: [
+        {
+          id: 'assignment',
+          definition: {
+            id: SYSTEM_PROPERTY_IDS.STATUS,
+            display_name: 'Status',
+            data_type: 'SELECT_STRING',
+            is_metadata: false,
+            is_multi_select: false,
+            is_system: true,
+            owner: { scope: 'system' },
+            specific_entity_type: null,
+            created_at: '2026-09-01T00:00:00Z',
+            updated_at: '2026-09-01T00:00:00Z',
+          },
+          value: { type: 'SelectOption', value: ['team-doing'] },
+          selected_options: [
+            {
+              id: 'team-doing',
+              group: 'started',
+              source_option_id: PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS,
+              display_order: 1,
+              color: '#E5484D',
+            },
+          ],
+        },
+      ],
+    } satisfies UnifiedSearchResponseItem;
+
+    const [entity] = createSearchResponseItemMapper([])(result, 'ship');
+
+    expect(entity && isTaskEntity(entity) && getTaskStatus(entity)).toEqual({
+      id: 'team-doing',
+      group: 'started',
+      source_option_id: PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS,
+      display_order: 1,
+      color: '#E5484D',
+    });
+  });
 });

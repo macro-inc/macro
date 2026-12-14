@@ -3,7 +3,7 @@ import {
   PROPERTY_OPTION_IDS,
   SYSTEM_PROPERTY_IDS,
 } from '@property/identifiers';
-import type { SelectedOption } from '@property/utils/task-status';
+import type { SoupSelectedOption } from '@service-storage/generated/schemas';
 import { createRoot } from 'solid-js';
 import { describe, expect, it } from 'vitest';
 import { createSortState } from '../create-sort-state';
@@ -104,7 +104,7 @@ describe('the name sort', () => {
 describe('the status sort', () => {
   it('orders catalog options with system options by category, then catalog order', () => {
     // The categories and orders the server sends with each task's Status.
-    const catalog: Record<string, SelectedOption> = {
+    const catalog: Record<string, SoupSelectedOption> = {
       'team-backlog': {
         id: 'team-backlog',
         group: 'backlog',

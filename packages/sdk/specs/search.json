@@ -5008,7 +5008,7 @@
       },
       "SoupProperty": {
         "type": "object",
-        "description": "A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.",
+        "description": "A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.",
         "required": ["id", "definition"],
         "properties": {
           "definition": {
@@ -5020,6 +5020,13 @@
             "format": "uuid",
             "description": "Globally unique id of the assignment attaching this property to an entity."
           },
+          "selected_options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SoupSelectedOption"
+            },
+            "description": "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+          },
           "value": {
             "oneOf": [
               {
@@ -5030,6 +5037,36 @@
                 "description": "The property value, if set"
               }
             ]
+          }
+        }
+      },
+      "SoupSelectedOption": {
+        "type": "object",
+        "description": "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list.",
+        "required": ["id", "display_order"],
+        "properties": {
+          "color": {
+            "type": ["string", "null"],
+            "description": "The option's own color; absent uses its group's."
+          },
+          "display_order": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Ordering within the definition's options."
+          },
+          "group": {
+            "type": ["string", "null"],
+            "description": "The option's group; for Status, its category."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The option's id."
+          },
+          "source_option_id": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The option this catalog copy was made from."
           }
         }
       },

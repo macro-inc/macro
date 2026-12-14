@@ -21,9 +21,10 @@ import { systemOptionLabel } from '@property/utils/system-labels';
 import {
   systemTaskStatusId,
   type TaskStatus,
+  taskStatusOwnColor,
 } from '@property/utils/task-status';
 import { ComposerSurface, cn, Layer } from '@ui';
-import { createMemo, Match, Show, Switch } from 'solid-js';
+import { createMemo, type JSX, Match, Show, Switch } from 'solid-js';
 import type { TaskGroupBy } from '../../types';
 
 export const EMPTY_GROUP_PROPERTY_IDS: Partial<Record<TaskGroupBy, string>> = {
@@ -56,12 +57,26 @@ const STATUS_GROUP_HEADER_TINTS: Record<string, string> = {
     'bg-task-status-canceled/5 border-task-status-canceled/10 data-highlighted:bg-task-status-canceled/10 hover:bg-task-status-canceled/10',
 };
 
-/** A status group's header tint, from the system option it stands for. */
+/** The tint for a status with its own color, set as `--status-tint`. */
+const OWN_COLOR_TINT =
+  'bg-(--status-tint)/5 border-(--status-tint)/10 data-highlighted:bg-(--status-tint)/10 hover:bg-(--status-tint)/10';
+
+export type StatusGroupHeaderTint = {
+  class?: string;
+  style?: JSX.CSSProperties;
+};
+
+/**
+ * A status group's header tint: the option's own color when it has one, else
+ * the color of the system option it stands for.
+ */
 export function statusGroupHeaderTint(
   status: TaskStatus | undefined
-): string | undefined {
+): StatusGroupHeaderTint {
+  const own = taskStatusOwnColor(status);
+  if (own) return { class: OWN_COLOR_TINT, style: { '--status-tint': own } };
   const systemId = systemTaskStatusId(status);
-  return systemId ? STATUS_GROUP_HEADER_TINTS[systemId] : undefined;
+  return { class: systemId ? STATUS_GROUP_HEADER_TINTS[systemId] : undefined };
 }
 
 export function TaskGroupHeader(props: {
@@ -147,9 +162,10 @@ export function TaskGroupHeader(props: {
               // Paint the touch border without shifting the shared row geometry.
               isTouchDevice() &&
                 'rounded-lg border-edge-muted bg-surface after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-inherit',
-              statusTint(),
+              statusTint().class,
               props.focused && 'bg-active'
             )}
+            style={statusTint().style}
           >
             <button
               type="button"

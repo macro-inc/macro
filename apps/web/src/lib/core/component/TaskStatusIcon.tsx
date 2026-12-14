@@ -12,6 +12,7 @@ import {
   isClosedStatus,
   systemTaskStatusId,
   type TaskStatus,
+  taskStatusOwnColor,
 } from '@property/utils/task-status';
 import { cn } from '@ui/utils/classname';
 import { type Component, type JSX, Match, Switch } from 'solid-js';
@@ -73,12 +74,17 @@ export function resolveTaskStatusId(status?: TaskStatus, completed?: boolean) {
     : PROPERTY_OPTION_IDS.STATUS.NOT_STARTED;
 }
 
-/** The resolved color also belongs on a caller-owned icon footprint. */
+/**
+ * A Status's color for a caller-owned footprint: the option's own color as a
+ * style when it has one, else its system status's color class.
+ */
 export function resolveTaskStatusColor(
   status?: TaskStatus,
   completed?: boolean
-) {
-  return STATUS_ICONS[resolveTaskStatusId(status, completed)].color;
+): { class?: string; style?: JSX.CSSProperties } {
+  const own = taskStatusOwnColor(status);
+  if (own) return { style: { color: own } };
+  return { class: STATUS_ICONS[resolveTaskStatusId(status, completed)].color };
 }
 
 /** Task identity reflects its live status, including lightweight preview seeds. */
@@ -148,11 +154,16 @@ export function TaskStatusIcon(
       </Switch>
     </span>
   );
+  const color = () =>
+    props.theme === 'monochrome'
+      ? { class: 'text-current' }
+      : resolveTaskStatusColor(props.status, props.completed);
   return (
     <span
+      style={color().style}
       class={cn(
         ICON_SIZE_CLASSES[props.size ?? 'xs'],
-        props.theme === 'monochrome' ? 'text-current' : status().color,
+        color().class,
         props.useBackground && 'bg-task/20 p-[20%]',
         props.class,
         showBadge() && 'overflow-visible'

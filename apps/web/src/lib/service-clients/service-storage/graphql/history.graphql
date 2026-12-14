@@ -92,6 +92,7 @@ fragment GraphqlDocumentQuickAccessProperties on GraphqlSoupDocument {
 					group
 					sourceOptionId
 					displayOrder
+					color
 				}
 			}
 		}

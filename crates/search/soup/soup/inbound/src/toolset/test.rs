@@ -435,6 +435,7 @@ fn test_from_soup_item_resolves_tags_via_caller_map() {
             known_option,
             unknown_option,
         ])),
+        selected_options: Vec::new(),
     };
 
     let doc = SoupDocument {

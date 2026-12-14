@@ -62696,6 +62696,43 @@ export const GetItemsSoupResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
                           value: zod
                             .union([
                               zod.null(),
@@ -62851,7 +62888,7 @@ export const GetItemsSoupResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -63141,309 +63178,42 @@ export const GetItemsSoupResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
-                          value: zod
-                            .union([
-                              zod.null(),
+                          selected_options: zod
+                            .array(
                               zod
-                                .union([
-                                  zod
-                                    .object({
-                                      type: zod.enum(['Boolean']),
-                                      value: zod
-                                        .boolean()
-                                        .describe(
-                                          'Boolean value\nSerializes as: {"type": "Boolean", "value": true}'
-                                        ),
-                                    })
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
                                     .describe(
-                                      'Boolean value\nSerializes as: {"type": "Boolean", "value": true}'
+                                      "The option's own color; absent uses its group's."
                                     ),
-                                  zod
-                                    .object({
-                                      type: zod.enum(['Number']),
-                                      value: zod
-                                        .number()
-                                        .describe(
-                                          'Numeric value\nSerializes as: {"type": "Number", "value": 42.5}'
-                                        ),
-                                    })
+                                  display_order: zod
+                                    .int()
                                     .describe(
-                                      'Numeric value\nSerializes as: {"type": "Number", "value": 42.5}'
+                                      "Ordering within the definition's options."
                                     ),
-                                  zod
-                                    .object({
-                                      type: zod.enum(['String']),
-                                      value: zod
-                                        .string()
-                                        .describe(
-                                          'String value\nSerializes as: {"type": "String", "value": "text"}'
-                                        ),
-                                    })
+                                  group: zod
+                                    .string()
+                                    .nullish()
                                     .describe(
-                                      'String value\nSerializes as: {"type": "String", "value": "text"}'
+                                      "The option's group; for Status, its category."
                                     ),
-                                  zod
-                                    .object({
-                                      has_time: zod
-                                        .boolean()
-                                        .optional()
-                                        .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
-                                        ),
-                                      type: zod.enum(['Date']),
-                                      value: zod.iso
-                                        .datetime({ offset: true })
-                                        .describe(
-                                          'Date value, with or without a time of day\nSerializes as: {"type": "Date", "value": "2025-01-01T00:00:00Z"}, plus "has_time": true when a time was set'
-                                        ),
-                                    })
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
                                     .describe(
-                                      'Date value, with or without a time of day\nSerializes as: {"type": "Date", "value": "2025-01-01T00:00:00Z"}, plus "has_time": true when a time was set'
+                                      'The option this catalog copy was made from.'
                                     ),
-                                  zod
-                                    .object({
-                                      type: zod.enum(['DateRange']),
-                                      value: zod
-                                        .object({
-                                          end: zod.iso
-                                            .datetime({ offset: true })
-                                            .describe(
-                                              'Where it ends; never before the start.'
-                                            ),
-                                          start: zod.iso
-                                            .datetime({ offset: true })
-                                            .describe('Where it starts.'),
-                                        })
-                                        .describe(
-                                          'Date range value\nSerializes as: {"type": "DateRange", "value": {"start": "2025-01-01T00:00:00Z", "end": "2025-01-31T00:00:00Z"}}'
-                                        ),
-                                    })
-                                    .describe(
-                                      'Date range value\nSerializes as: {"type": "DateRange", "value": {"start": "2025-01-01T00:00:00Z", "end": "2025-01-31T00:00:00Z"}}'
-                                    ),
-                                  zod
-                                    .object({
-                                      type: zod.enum(['SelectOption']),
-                                      value: zod
-                                        .array(zod.uuid())
-                                        .describe(
-                                          'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "SelectOption", "value": ["uuid"]} (length 0 or 1)\nMulti-select: {"type": "SelectOption", "value": ["uuid1", "uuid2", ...]} (length 0+)'
-                                        ),
-                                    })
-                                    .describe(
-                                      'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "SelectOption", "value": ["uuid"]} (length 0 or 1)\nMulti-select: {"type": "SelectOption", "value": ["uuid1", "uuid2", ...]} (length 0+)'
-                                    ),
-                                  zod
-                                    .object({
-                                      type: zod.enum(['EntityReference']),
-                                      value: zod
-                                        .array(
-                                          zod
-                                            .object({
-                                              entity_id: zod.string(),
-                                              entity_type: zod
-                                                .enum([
-                                                  'CALENDAR_EVENT',
-                                                  'CALL_RECORD',
-                                                  'CHANNEL',
-                                                  'CHAT',
-                                                  'COMPANY',
-                                                  'DATABASE_ROW',
-                                                  'CONTACT',
-                                                  'DOCUMENT',
-                                                  'INITIATIVE',
-                                                  'PROJECT',
-                                                  'TASK',
-                                                  'THREAD',
-                                                  'USER',
-                                                ])
-                                                .describe(
-                                                  'Type of entity that can be referenced by entity properties.'
-                                                ),
-                                              specific_message_id: zod
-                                                .uuid()
-                                                .nullish()
-                                                .describe(
-                                                  'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread/channel/chat.'
-                                                ),
-                                            })
-                                            .describe(
-                                              'Entity reference for entity-type property values.'
-                                            )
-                                        )
-                                        .describe(
-                                          'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "EntityReference", "value": [{...}]} (length 0 or 1)\nMulti-select: {"type": "EntityReference", "value": [{...}, {...}, ...]} (length 0+)'
-                                        ),
-                                    })
-                                    .describe(
-                                      'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "EntityReference", "value": [{...}]} (length 0 or 1)\nMulti-select: {"type": "EntityReference", "value": [{...}, {...}, ...]} (length 0+)'
-                                    ),
-                                  zod
-                                    .object({
-                                      type: zod.enum(['Link']),
-                                      value: zod
-                                        .array(zod.string())
-                                        .describe(
-                                          'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "Link", "value": ["https://example.com"]} (length 0 or 1)\nMulti-select: {"type": "Link", "value": ["https://example.com", "https://other.com"]} (length 0+)'
-                                        ),
-                                    })
-                                    .describe(
-                                      'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "Link", "value": ["https://example.com"]} (length 0 or 1)\nMulti-select: {"type": "Link", "value": ["https://example.com", "https://other.com"]} (length 0+)'
-                                    ),
-                                ])
-                                .describe('The property value, if set'),
-                            ])
-                            .optional(),
-                        })
-                        .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
-                        )
-                    )
-                    .describe('Properties attached to the entity.'),
-                })
-                .describe(
-                  'Property fields that can be flattened into property-bearing Soup items.'
-                )
-                .and(
-                  zod.object({
-                    createdAt: zod.iso
-                      .datetime({ offset: true })
-                      .describe('The time the chat was created'),
-                    deletedAt: zod.iso
-                      .datetime({ offset: true })
-                      .nullish()
-                      .describe('The time the chat was deleted'),
-                    id: zod.uuid().describe('The chat uuid'),
-                    isPersistent: zod
-                      .boolean()
-                      .describe('Whether the chat is persistent or not'),
-                    model: zod
-                      .string()
-                      .nullish()
-                      .describe(
-                        'The last model selected for a sent message (`provider/model` id).'
-                      ),
-                    name: zod.string().describe('The name of the chat'),
-                    ownerId: zod.string().describe('Who the chat belongs to'),
-                    projectId: zod
-                      .uuid()
-                      .nullish()
-                      .describe('The project id of the chat'),
-                    updatedAt: zod.iso
-                      .datetime({ offset: true })
-                      .describe('The time the chat was last updated'),
-                    viewedAt: zod.iso
-                      .datetime({ offset: true })
-                      .nullish()
-                      .describe('The time the chat was last viewed'),
-                  })
-                )
-                .describe('Chat item.'),
-              tag: zod.enum(['chat']),
-            })
-            .describe('Chat item.'),
-          zod
-            .object({
-              data: zod
-                .object({
-                  properties: zod
-                    .array(
-                      zod
-                        .object({
-                          definition: zod
-                            .object({
-                              created_at: zod.iso.datetime({ offset: true }),
-                              data_type: zod
-                                .enum([
-                                  'BOOLEAN',
-                                  'DATE',
-                                  'DATE_RANGE',
-                                  'NUMBER',
-                                  'STRING',
-                                  'SELECT_NUMBER',
-                                  'SELECT_STRING',
-                                  'TAG',
-                                  'ENTITY',
-                                  'LINK',
-                                ])
+                                })
                                 .describe(
-                                  'Data type for property values, determining storage and validation.'
-                                ),
-                              display_name: zod.string(),
-                              id: zod.uuid(),
-                              is_metadata: zod
-                                .boolean()
-                                .describe(
-                                  'Flag to indicate if this is a system-generated metadata property.\nNot stored in database - computed at service layer.'
-                                ),
-                              is_multi_select: zod.boolean(),
-                              is_system: zod
-                                .boolean()
-                                .describe(
-                                  'Flag to indicate if this is a system property (stored in DB).'
-                                ),
-                              owner: zod
-                                .union([
-                                  zod
-                                    .object({
-                                      scope: zod.enum(['user']),
-                                      user_id: zod.string(),
-                                    })
-                                    .describe('User-scoped property.'),
-                                  zod
-                                    .object({
-                                      scope: zod.enum(['team']),
-                                      team_id: zod.uuid(),
-                                    })
-                                    .describe('Team-scoped property.'),
-                                  zod
-                                    .object({
-                                      database_id: zod.uuid(),
-                                      scope: zod.enum(['database']),
-                                    })
-                                    .describe(
-                                      'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user/team property namespace.'
-                                    ),
-                                  zod
-                                    .object({
-                                      scope: zod.enum(['system']),
-                                    })
-                                    .describe(
-                                      'System-owned property (no user, team, or database owner).'
-                                    ),
-                                ])
-                                .describe(
-                                  'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
-                                ),
-                              specific_entity_type: zod.union([
-                                zod.null(),
-                                zod
-                                  .enum([
-                                    'CALENDAR_EVENT',
-                                    'CALL_RECORD',
-                                    'CHANNEL',
-                                    'CHAT',
-                                    'COMPANY',
-                                    'DATABASE_ROW',
-                                    'CONTACT',
-                                    'DOCUMENT',
-                                    'INITIATIVE',
-                                    'PROJECT',
-                                    'TASK',
-                                    'THREAD',
-                                    'USER',
-                                  ])
-                                  .describe(
-                                    'Type of entity that can be referenced by entity properties.'
-                                  ),
-                              ]),
-                              updated_at: zod.iso.datetime({ offset: true }),
-                            })
-                            .describe('The property definition'),
-                          id: zod
-                            .uuid()
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
                             .describe(
-                              'Globally unique id of the assignment attaching this property to an entity.'
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
                             ),
                           value: zod
                             .union([
@@ -63600,7 +63370,348 @@ export const GetItemsSoupResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
+                        )
+                    )
+                    .describe('Properties attached to the entity.'),
+                })
+                .describe(
+                  'Property fields that can be flattened into property-bearing Soup items.'
+                )
+                .and(
+                  zod.object({
+                    createdAt: zod.iso
+                      .datetime({ offset: true })
+                      .describe('The time the chat was created'),
+                    deletedAt: zod.iso
+                      .datetime({ offset: true })
+                      .nullish()
+                      .describe('The time the chat was deleted'),
+                    id: zod.uuid().describe('The chat uuid'),
+                    isPersistent: zod
+                      .boolean()
+                      .describe('Whether the chat is persistent or not'),
+                    model: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'The last model selected for a sent message (`provider/model` id).'
+                      ),
+                    name: zod.string().describe('The name of the chat'),
+                    ownerId: zod.string().describe('Who the chat belongs to'),
+                    projectId: zod
+                      .uuid()
+                      .nullish()
+                      .describe('The project id of the chat'),
+                    updatedAt: zod.iso
+                      .datetime({ offset: true })
+                      .describe('The time the chat was last updated'),
+                    viewedAt: zod.iso
+                      .datetime({ offset: true })
+                      .nullish()
+                      .describe('The time the chat was last viewed'),
+                  })
+                )
+                .describe('Chat item.'),
+              tag: zod.enum(['chat']),
+            })
+            .describe('Chat item.'),
+          zod
+            .object({
+              data: zod
+                .object({
+                  properties: zod
+                    .array(
+                      zod
+                        .object({
+                          definition: zod
+                            .object({
+                              created_at: zod.iso.datetime({ offset: true }),
+                              data_type: zod
+                                .enum([
+                                  'BOOLEAN',
+                                  'DATE',
+                                  'DATE_RANGE',
+                                  'NUMBER',
+                                  'STRING',
+                                  'SELECT_NUMBER',
+                                  'SELECT_STRING',
+                                  'TAG',
+                                  'ENTITY',
+                                  'LINK',
+                                ])
+                                .describe(
+                                  'Data type for property values, determining storage and validation.'
+                                ),
+                              display_name: zod.string(),
+                              id: zod.uuid(),
+                              is_metadata: zod
+                                .boolean()
+                                .describe(
+                                  'Flag to indicate if this is a system-generated metadata property.\nNot stored in database - computed at service layer.'
+                                ),
+                              is_multi_select: zod.boolean(),
+                              is_system: zod
+                                .boolean()
+                                .describe(
+                                  'Flag to indicate if this is a system property (stored in DB).'
+                                ),
+                              owner: zod
+                                .union([
+                                  zod
+                                    .object({
+                                      scope: zod.enum(['user']),
+                                      user_id: zod.string(),
+                                    })
+                                    .describe('User-scoped property.'),
+                                  zod
+                                    .object({
+                                      scope: zod.enum(['team']),
+                                      team_id: zod.uuid(),
+                                    })
+                                    .describe('Team-scoped property.'),
+                                  zod
+                                    .object({
+                                      database_id: zod.uuid(),
+                                      scope: zod.enum(['database']),
+                                    })
+                                    .describe(
+                                      'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user/team property namespace.'
+                                    ),
+                                  zod
+                                    .object({
+                                      scope: zod.enum(['system']),
+                                    })
+                                    .describe(
+                                      'System-owned property (no user, team, or database owner).'
+                                    ),
+                                ])
+                                .describe(
+                                  'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
+                                ),
+                              specific_entity_type: zod.union([
+                                zod.null(),
+                                zod
+                                  .enum([
+                                    'CALENDAR_EVENT',
+                                    'CALL_RECORD',
+                                    'CHANNEL',
+                                    'CHAT',
+                                    'COMPANY',
+                                    'DATABASE_ROW',
+                                    'CONTACT',
+                                    'DOCUMENT',
+                                    'INITIATIVE',
+                                    'PROJECT',
+                                    'TASK',
+                                    'THREAD',
+                                    'USER',
+                                  ])
+                                  .describe(
+                                    'Type of entity that can be referenced by entity properties.'
+                                  ),
+                              ]),
+                              updated_at: zod.iso.datetime({ offset: true }),
+                            })
+                            .describe('The property definition'),
+                          id: zod
+                            .uuid()
+                            .describe(
+                              'Globally unique id of the assignment attaching this property to an entity.'
+                            ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
+                          value: zod
+                            .union([
+                              zod.null(),
+                              zod
+                                .union([
+                                  zod
+                                    .object({
+                                      type: zod.enum(['Boolean']),
+                                      value: zod
+                                        .boolean()
+                                        .describe(
+                                          'Boolean value\nSerializes as: {"type": "Boolean", "value": true}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Boolean value\nSerializes as: {"type": "Boolean", "value": true}'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['Number']),
+                                      value: zod
+                                        .number()
+                                        .describe(
+                                          'Numeric value\nSerializes as: {"type": "Number", "value": 42.5}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Numeric value\nSerializes as: {"type": "Number", "value": 42.5}'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['String']),
+                                      value: zod
+                                        .string()
+                                        .describe(
+                                          'String value\nSerializes as: {"type": "String", "value": "text"}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'String value\nSerializes as: {"type": "String", "value": "text"}'
+                                    ),
+                                  zod
+                                    .object({
+                                      has_time: zod
+                                        .boolean()
+                                        .optional()
+                                        .describe(
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                        ),
+                                      type: zod.enum(['Date']),
+                                      value: zod.iso
+                                        .datetime({ offset: true })
+                                        .describe(
+                                          'Date value, with or without a time of day\nSerializes as: {"type": "Date", "value": "2025-01-01T00:00:00Z"}, plus "has_time": true when a time was set'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Date value, with or without a time of day\nSerializes as: {"type": "Date", "value": "2025-01-01T00:00:00Z"}, plus "has_time": true when a time was set'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['DateRange']),
+                                      value: zod
+                                        .object({
+                                          end: zod.iso
+                                            .datetime({ offset: true })
+                                            .describe(
+                                              'Where it ends; never before the start.'
+                                            ),
+                                          start: zod.iso
+                                            .datetime({ offset: true })
+                                            .describe('Where it starts.'),
+                                        })
+                                        .describe(
+                                          'Date range value\nSerializes as: {"type": "DateRange", "value": {"start": "2025-01-01T00:00:00Z", "end": "2025-01-31T00:00:00Z"}}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Date range value\nSerializes as: {"type": "DateRange", "value": {"start": "2025-01-01T00:00:00Z", "end": "2025-01-31T00:00:00Z"}}'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['SelectOption']),
+                                      value: zod
+                                        .array(zod.uuid())
+                                        .describe(
+                                          'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "SelectOption", "value": ["uuid"]} (length 0 or 1)\nMulti-select: {"type": "SelectOption", "value": ["uuid1", "uuid2", ...]} (length 0+)'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "SelectOption", "value": ["uuid"]} (length 0 or 1)\nMulti-select: {"type": "SelectOption", "value": ["uuid1", "uuid2", ...]} (length 0+)'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['EntityReference']),
+                                      value: zod
+                                        .array(
+                                          zod
+                                            .object({
+                                              entity_id: zod.string(),
+                                              entity_type: zod
+                                                .enum([
+                                                  'CALENDAR_EVENT',
+                                                  'CALL_RECORD',
+                                                  'CHANNEL',
+                                                  'CHAT',
+                                                  'COMPANY',
+                                                  'DATABASE_ROW',
+                                                  'CONTACT',
+                                                  'DOCUMENT',
+                                                  'INITIATIVE',
+                                                  'PROJECT',
+                                                  'TASK',
+                                                  'THREAD',
+                                                  'USER',
+                                                ])
+                                                .describe(
+                                                  'Type of entity that can be referenced by entity properties.'
+                                                ),
+                                              specific_message_id: zod
+                                                .uuid()
+                                                .nullish()
+                                                .describe(
+                                                  'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread/channel/chat.'
+                                                ),
+                                            })
+                                            .describe(
+                                              'Entity reference for entity-type property values.'
+                                            )
+                                        )
+                                        .describe(
+                                          'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "EntityReference", "value": [{...}]} (length 0 or 1)\nMulti-select: {"type": "EntityReference", "value": [{...}, {...}, ...]} (length 0+)'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "EntityReference", "value": [{...}]} (length 0 or 1)\nMulti-select: {"type": "EntityReference", "value": [{...}, {...}, ...]} (length 0+)'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['Link']),
+                                      value: zod
+                                        .array(zod.string())
+                                        .describe(
+                                          'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "Link", "value": ["https://example.com"]} (length 0 or 1)\nMulti-select: {"type": "Link", "value": ["https://example.com", "https://other.com"]} (length 0+)'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "Link", "value": ["https://example.com"]} (length 0 or 1)\nMulti-select: {"type": "Link", "value": ["https://example.com", "https://other.com"]} (length 0+)'
+                                    ),
+                                ])
+                                .describe('The property value, if set'),
+                            ])
+                            .optional(),
+                        })
+                        .describe(
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -63815,6 +63926,43 @@ export const GetItemsSoupResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
                           value: zod
                             .union([
                               zod.null(),
@@ -63970,7 +64118,7 @@ export const GetItemsSoupResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -64251,6 +64399,45 @@ export const GetItemsSoupResponse = zod
                                 .describe(
                                   'Globally unique id of the assignment attaching this property to an entity.'
                                 ),
+                              selected_options: zod
+                                .array(
+                                  zod
+                                    .object({
+                                      color: zod
+                                        .string()
+                                        .nullish()
+                                        .describe(
+                                          "The option's own color; absent uses its group's."
+                                        ),
+                                      display_order: zod
+                                        .int()
+                                        .describe(
+                                          "Ordering within the definition's options."
+                                        ),
+                                      group: zod
+                                        .string()
+                                        .nullish()
+                                        .describe(
+                                          "The option's group; for Status, its category."
+                                        ),
+                                      id: zod
+                                        .uuid()
+                                        .describe("The option's id."),
+                                      source_option_id: zod
+                                        .uuid()
+                                        .nullish()
+                                        .describe(
+                                          'The option this catalog copy was made from.'
+                                        ),
+                                    })
+                                    .describe(
+                                      "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                    )
+                                )
+                                .optional()
+                                .describe(
+                                  "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                ),
                               value: zod
                                 .union([
                                   zod.null(),
@@ -64406,7 +64593,7 @@ export const GetItemsSoupResponse = zod
                                 .optional(),
                             })
                             .describe(
-                              'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                              'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                             )
                         )
                         .describe('Properties attached to the entity.'),
@@ -65025,6 +65212,43 @@ export const GetItemsSoupResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
                           value: zod
                             .union([
                               zod.null(),
@@ -65180,7 +65404,7 @@ export const GetItemsSoupResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -65419,6 +65643,45 @@ export const GetItemsSoupResponse = zod
                                 .describe(
                                   'Globally unique id of the assignment attaching this property to an entity.'
                                 ),
+                              selected_options: zod
+                                .array(
+                                  zod
+                                    .object({
+                                      color: zod
+                                        .string()
+                                        .nullish()
+                                        .describe(
+                                          "The option's own color; absent uses its group's."
+                                        ),
+                                      display_order: zod
+                                        .int()
+                                        .describe(
+                                          "Ordering within the definition's options."
+                                        ),
+                                      group: zod
+                                        .string()
+                                        .nullish()
+                                        .describe(
+                                          "The option's group; for Status, its category."
+                                        ),
+                                      id: zod
+                                        .uuid()
+                                        .describe("The option's id."),
+                                      source_option_id: zod
+                                        .uuid()
+                                        .nullish()
+                                        .describe(
+                                          'The option this catalog copy was made from.'
+                                        ),
+                                    })
+                                    .describe(
+                                      "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                    )
+                                )
+                                .optional()
+                                .describe(
+                                  "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                ),
                               value: zod
                                 .union([
                                   zod.null(),
@@ -65574,7 +65837,7 @@ export const GetItemsSoupResponse = zod
                                 .optional(),
                             })
                             .describe(
-                              'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                              'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                             )
                         )
                         .describe('Properties attached to the entity.'),
@@ -65757,6 +66020,43 @@ export const GetItemsSoupResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
                           value: zod
                             .union([
                               zod.null(),
@@ -65912,7 +66212,7 @@ export const GetItemsSoupResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -66117,6 +66417,43 @@ export const GetItemsSoupResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
                           value: zod
                             .union([
                               zod.null(),
@@ -66272,7 +66609,7 @@ export const GetItemsSoupResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -66489,6 +66826,43 @@ export const GetItemsSoupResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
                           value: zod
                             .union([
                               zod.null(),
@@ -66644,7 +67018,7 @@ export const GetItemsSoupResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -66878,6 +67252,43 @@ export const GetItemsSoupResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
                           value: zod
                             .union([
                               zod.null(),
@@ -67033,7 +67444,7 @@ export const GetItemsSoupResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -67266,6 +67677,43 @@ export const GetItemsSoupResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
                           value: zod
                             .union([
                               zod.null(),
@@ -67421,7 +67869,7 @@ export const GetItemsSoupResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -67629,6 +68077,43 @@ export const GetItemsSoupResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
                           value: zod
                             .union([
                               zod.null(),
@@ -67784,7 +68269,7 @@ export const GetItemsSoupResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -68948,6 +69433,43 @@ export const PostItemsSoupResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
                           value: zod
                             .union([
                               zod.null(),
@@ -69103,7 +69625,7 @@ export const PostItemsSoupResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -69393,309 +69915,42 @@ export const PostItemsSoupResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
-                          value: zod
-                            .union([
-                              zod.null(),
+                          selected_options: zod
+                            .array(
                               zod
-                                .union([
-                                  zod
-                                    .object({
-                                      type: zod.enum(['Boolean']),
-                                      value: zod
-                                        .boolean()
-                                        .describe(
-                                          'Boolean value\nSerializes as: {"type": "Boolean", "value": true}'
-                                        ),
-                                    })
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
                                     .describe(
-                                      'Boolean value\nSerializes as: {"type": "Boolean", "value": true}'
+                                      "The option's own color; absent uses its group's."
                                     ),
-                                  zod
-                                    .object({
-                                      type: zod.enum(['Number']),
-                                      value: zod
-                                        .number()
-                                        .describe(
-                                          'Numeric value\nSerializes as: {"type": "Number", "value": 42.5}'
-                                        ),
-                                    })
+                                  display_order: zod
+                                    .int()
                                     .describe(
-                                      'Numeric value\nSerializes as: {"type": "Number", "value": 42.5}'
+                                      "Ordering within the definition's options."
                                     ),
-                                  zod
-                                    .object({
-                                      type: zod.enum(['String']),
-                                      value: zod
-                                        .string()
-                                        .describe(
-                                          'String value\nSerializes as: {"type": "String", "value": "text"}'
-                                        ),
-                                    })
+                                  group: zod
+                                    .string()
+                                    .nullish()
                                     .describe(
-                                      'String value\nSerializes as: {"type": "String", "value": "text"}'
+                                      "The option's group; for Status, its category."
                                     ),
-                                  zod
-                                    .object({
-                                      has_time: zod
-                                        .boolean()
-                                        .optional()
-                                        .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
-                                        ),
-                                      type: zod.enum(['Date']),
-                                      value: zod.iso
-                                        .datetime({ offset: true })
-                                        .describe(
-                                          'Date value, with or without a time of day\nSerializes as: {"type": "Date", "value": "2025-01-01T00:00:00Z"}, plus "has_time": true when a time was set'
-                                        ),
-                                    })
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
                                     .describe(
-                                      'Date value, with or without a time of day\nSerializes as: {"type": "Date", "value": "2025-01-01T00:00:00Z"}, plus "has_time": true when a time was set'
+                                      'The option this catalog copy was made from.'
                                     ),
-                                  zod
-                                    .object({
-                                      type: zod.enum(['DateRange']),
-                                      value: zod
-                                        .object({
-                                          end: zod.iso
-                                            .datetime({ offset: true })
-                                            .describe(
-                                              'Where it ends; never before the start.'
-                                            ),
-                                          start: zod.iso
-                                            .datetime({ offset: true })
-                                            .describe('Where it starts.'),
-                                        })
-                                        .describe(
-                                          'Date range value\nSerializes as: {"type": "DateRange", "value": {"start": "2025-01-01T00:00:00Z", "end": "2025-01-31T00:00:00Z"}}'
-                                        ),
-                                    })
-                                    .describe(
-                                      'Date range value\nSerializes as: {"type": "DateRange", "value": {"start": "2025-01-01T00:00:00Z", "end": "2025-01-31T00:00:00Z"}}'
-                                    ),
-                                  zod
-                                    .object({
-                                      type: zod.enum(['SelectOption']),
-                                      value: zod
-                                        .array(zod.uuid())
-                                        .describe(
-                                          'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "SelectOption", "value": ["uuid"]} (length 0 or 1)\nMulti-select: {"type": "SelectOption", "value": ["uuid1", "uuid2", ...]} (length 0+)'
-                                        ),
-                                    })
-                                    .describe(
-                                      'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "SelectOption", "value": ["uuid"]} (length 0 or 1)\nMulti-select: {"type": "SelectOption", "value": ["uuid1", "uuid2", ...]} (length 0+)'
-                                    ),
-                                  zod
-                                    .object({
-                                      type: zod.enum(['EntityReference']),
-                                      value: zod
-                                        .array(
-                                          zod
-                                            .object({
-                                              entity_id: zod.string(),
-                                              entity_type: zod
-                                                .enum([
-                                                  'CALENDAR_EVENT',
-                                                  'CALL_RECORD',
-                                                  'CHANNEL',
-                                                  'CHAT',
-                                                  'COMPANY',
-                                                  'DATABASE_ROW',
-                                                  'CONTACT',
-                                                  'DOCUMENT',
-                                                  'INITIATIVE',
-                                                  'PROJECT',
-                                                  'TASK',
-                                                  'THREAD',
-                                                  'USER',
-                                                ])
-                                                .describe(
-                                                  'Type of entity that can be referenced by entity properties.'
-                                                ),
-                                              specific_message_id: zod
-                                                .uuid()
-                                                .nullish()
-                                                .describe(
-                                                  'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread/channel/chat.'
-                                                ),
-                                            })
-                                            .describe(
-                                              'Entity reference for entity-type property values.'
-                                            )
-                                        )
-                                        .describe(
-                                          'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "EntityReference", "value": [{...}]} (length 0 or 1)\nMulti-select: {"type": "EntityReference", "value": [{...}, {...}, ...]} (length 0+)'
-                                        ),
-                                    })
-                                    .describe(
-                                      'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "EntityReference", "value": [{...}]} (length 0 or 1)\nMulti-select: {"type": "EntityReference", "value": [{...}, {...}, ...]} (length 0+)'
-                                    ),
-                                  zod
-                                    .object({
-                                      type: zod.enum(['Link']),
-                                      value: zod
-                                        .array(zod.string())
-                                        .describe(
-                                          'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "Link", "value": ["https://example.com"]} (length 0 or 1)\nMulti-select: {"type": "Link", "value": ["https://example.com", "https://other.com"]} (length 0+)'
-                                        ),
-                                    })
-                                    .describe(
-                                      'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "Link", "value": ["https://example.com"]} (length 0 or 1)\nMulti-select: {"type": "Link", "value": ["https://example.com", "https://other.com"]} (length 0+)'
-                                    ),
-                                ])
-                                .describe('The property value, if set'),
-                            ])
-                            .optional(),
-                        })
-                        .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
-                        )
-                    )
-                    .describe('Properties attached to the entity.'),
-                })
-                .describe(
-                  'Property fields that can be flattened into property-bearing Soup items.'
-                )
-                .and(
-                  zod.object({
-                    createdAt: zod.iso
-                      .datetime({ offset: true })
-                      .describe('The time the chat was created'),
-                    deletedAt: zod.iso
-                      .datetime({ offset: true })
-                      .nullish()
-                      .describe('The time the chat was deleted'),
-                    id: zod.uuid().describe('The chat uuid'),
-                    isPersistent: zod
-                      .boolean()
-                      .describe('Whether the chat is persistent or not'),
-                    model: zod
-                      .string()
-                      .nullish()
-                      .describe(
-                        'The last model selected for a sent message (`provider/model` id).'
-                      ),
-                    name: zod.string().describe('The name of the chat'),
-                    ownerId: zod.string().describe('Who the chat belongs to'),
-                    projectId: zod
-                      .uuid()
-                      .nullish()
-                      .describe('The project id of the chat'),
-                    updatedAt: zod.iso
-                      .datetime({ offset: true })
-                      .describe('The time the chat was last updated'),
-                    viewedAt: zod.iso
-                      .datetime({ offset: true })
-                      .nullish()
-                      .describe('The time the chat was last viewed'),
-                  })
-                )
-                .describe('Chat item.'),
-              tag: zod.enum(['chat']),
-            })
-            .describe('Chat item.'),
-          zod
-            .object({
-              data: zod
-                .object({
-                  properties: zod
-                    .array(
-                      zod
-                        .object({
-                          definition: zod
-                            .object({
-                              created_at: zod.iso.datetime({ offset: true }),
-                              data_type: zod
-                                .enum([
-                                  'BOOLEAN',
-                                  'DATE',
-                                  'DATE_RANGE',
-                                  'NUMBER',
-                                  'STRING',
-                                  'SELECT_NUMBER',
-                                  'SELECT_STRING',
-                                  'TAG',
-                                  'ENTITY',
-                                  'LINK',
-                                ])
+                                })
                                 .describe(
-                                  'Data type for property values, determining storage and validation.'
-                                ),
-                              display_name: zod.string(),
-                              id: zod.uuid(),
-                              is_metadata: zod
-                                .boolean()
-                                .describe(
-                                  'Flag to indicate if this is a system-generated metadata property.\nNot stored in database - computed at service layer.'
-                                ),
-                              is_multi_select: zod.boolean(),
-                              is_system: zod
-                                .boolean()
-                                .describe(
-                                  'Flag to indicate if this is a system property (stored in DB).'
-                                ),
-                              owner: zod
-                                .union([
-                                  zod
-                                    .object({
-                                      scope: zod.enum(['user']),
-                                      user_id: zod.string(),
-                                    })
-                                    .describe('User-scoped property.'),
-                                  zod
-                                    .object({
-                                      scope: zod.enum(['team']),
-                                      team_id: zod.uuid(),
-                                    })
-                                    .describe('Team-scoped property.'),
-                                  zod
-                                    .object({
-                                      database_id: zod.uuid(),
-                                      scope: zod.enum(['database']),
-                                    })
-                                    .describe(
-                                      'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user/team property namespace.'
-                                    ),
-                                  zod
-                                    .object({
-                                      scope: zod.enum(['system']),
-                                    })
-                                    .describe(
-                                      'System-owned property (no user, team, or database owner).'
-                                    ),
-                                ])
-                                .describe(
-                                  'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
-                                ),
-                              specific_entity_type: zod.union([
-                                zod.null(),
-                                zod
-                                  .enum([
-                                    'CALENDAR_EVENT',
-                                    'CALL_RECORD',
-                                    'CHANNEL',
-                                    'CHAT',
-                                    'COMPANY',
-                                    'DATABASE_ROW',
-                                    'CONTACT',
-                                    'DOCUMENT',
-                                    'INITIATIVE',
-                                    'PROJECT',
-                                    'TASK',
-                                    'THREAD',
-                                    'USER',
-                                  ])
-                                  .describe(
-                                    'Type of entity that can be referenced by entity properties.'
-                                  ),
-                              ]),
-                              updated_at: zod.iso.datetime({ offset: true }),
-                            })
-                            .describe('The property definition'),
-                          id: zod
-                            .uuid()
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
                             .describe(
-                              'Globally unique id of the assignment attaching this property to an entity.'
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
                             ),
                           value: zod
                             .union([
@@ -69852,7 +70107,348 @@ export const PostItemsSoupResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
+                        )
+                    )
+                    .describe('Properties attached to the entity.'),
+                })
+                .describe(
+                  'Property fields that can be flattened into property-bearing Soup items.'
+                )
+                .and(
+                  zod.object({
+                    createdAt: zod.iso
+                      .datetime({ offset: true })
+                      .describe('The time the chat was created'),
+                    deletedAt: zod.iso
+                      .datetime({ offset: true })
+                      .nullish()
+                      .describe('The time the chat was deleted'),
+                    id: zod.uuid().describe('The chat uuid'),
+                    isPersistent: zod
+                      .boolean()
+                      .describe('Whether the chat is persistent or not'),
+                    model: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'The last model selected for a sent message (`provider/model` id).'
+                      ),
+                    name: zod.string().describe('The name of the chat'),
+                    ownerId: zod.string().describe('Who the chat belongs to'),
+                    projectId: zod
+                      .uuid()
+                      .nullish()
+                      .describe('The project id of the chat'),
+                    updatedAt: zod.iso
+                      .datetime({ offset: true })
+                      .describe('The time the chat was last updated'),
+                    viewedAt: zod.iso
+                      .datetime({ offset: true })
+                      .nullish()
+                      .describe('The time the chat was last viewed'),
+                  })
+                )
+                .describe('Chat item.'),
+              tag: zod.enum(['chat']),
+            })
+            .describe('Chat item.'),
+          zod
+            .object({
+              data: zod
+                .object({
+                  properties: zod
+                    .array(
+                      zod
+                        .object({
+                          definition: zod
+                            .object({
+                              created_at: zod.iso.datetime({ offset: true }),
+                              data_type: zod
+                                .enum([
+                                  'BOOLEAN',
+                                  'DATE',
+                                  'DATE_RANGE',
+                                  'NUMBER',
+                                  'STRING',
+                                  'SELECT_NUMBER',
+                                  'SELECT_STRING',
+                                  'TAG',
+                                  'ENTITY',
+                                  'LINK',
+                                ])
+                                .describe(
+                                  'Data type for property values, determining storage and validation.'
+                                ),
+                              display_name: zod.string(),
+                              id: zod.uuid(),
+                              is_metadata: zod
+                                .boolean()
+                                .describe(
+                                  'Flag to indicate if this is a system-generated metadata property.\nNot stored in database - computed at service layer.'
+                                ),
+                              is_multi_select: zod.boolean(),
+                              is_system: zod
+                                .boolean()
+                                .describe(
+                                  'Flag to indicate if this is a system property (stored in DB).'
+                                ),
+                              owner: zod
+                                .union([
+                                  zod
+                                    .object({
+                                      scope: zod.enum(['user']),
+                                      user_id: zod.string(),
+                                    })
+                                    .describe('User-scoped property.'),
+                                  zod
+                                    .object({
+                                      scope: zod.enum(['team']),
+                                      team_id: zod.uuid(),
+                                    })
+                                    .describe('Team-scoped property.'),
+                                  zod
+                                    .object({
+                                      database_id: zod.uuid(),
+                                      scope: zod.enum(['database']),
+                                    })
+                                    .describe(
+                                      'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user/team property namespace.'
+                                    ),
+                                  zod
+                                    .object({
+                                      scope: zod.enum(['system']),
+                                    })
+                                    .describe(
+                                      'System-owned property (no user, team, or database owner).'
+                                    ),
+                                ])
+                                .describe(
+                                  'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
+                                ),
+                              specific_entity_type: zod.union([
+                                zod.null(),
+                                zod
+                                  .enum([
+                                    'CALENDAR_EVENT',
+                                    'CALL_RECORD',
+                                    'CHANNEL',
+                                    'CHAT',
+                                    'COMPANY',
+                                    'DATABASE_ROW',
+                                    'CONTACT',
+                                    'DOCUMENT',
+                                    'INITIATIVE',
+                                    'PROJECT',
+                                    'TASK',
+                                    'THREAD',
+                                    'USER',
+                                  ])
+                                  .describe(
+                                    'Type of entity that can be referenced by entity properties.'
+                                  ),
+                              ]),
+                              updated_at: zod.iso.datetime({ offset: true }),
+                            })
+                            .describe('The property definition'),
+                          id: zod
+                            .uuid()
+                            .describe(
+                              'Globally unique id of the assignment attaching this property to an entity.'
+                            ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
+                          value: zod
+                            .union([
+                              zod.null(),
+                              zod
+                                .union([
+                                  zod
+                                    .object({
+                                      type: zod.enum(['Boolean']),
+                                      value: zod
+                                        .boolean()
+                                        .describe(
+                                          'Boolean value\nSerializes as: {"type": "Boolean", "value": true}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Boolean value\nSerializes as: {"type": "Boolean", "value": true}'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['Number']),
+                                      value: zod
+                                        .number()
+                                        .describe(
+                                          'Numeric value\nSerializes as: {"type": "Number", "value": 42.5}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Numeric value\nSerializes as: {"type": "Number", "value": 42.5}'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['String']),
+                                      value: zod
+                                        .string()
+                                        .describe(
+                                          'String value\nSerializes as: {"type": "String", "value": "text"}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'String value\nSerializes as: {"type": "String", "value": "text"}'
+                                    ),
+                                  zod
+                                    .object({
+                                      has_time: zod
+                                        .boolean()
+                                        .optional()
+                                        .describe(
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                        ),
+                                      type: zod.enum(['Date']),
+                                      value: zod.iso
+                                        .datetime({ offset: true })
+                                        .describe(
+                                          'Date value, with or without a time of day\nSerializes as: {"type": "Date", "value": "2025-01-01T00:00:00Z"}, plus "has_time": true when a time was set'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Date value, with or without a time of day\nSerializes as: {"type": "Date", "value": "2025-01-01T00:00:00Z"}, plus "has_time": true when a time was set'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['DateRange']),
+                                      value: zod
+                                        .object({
+                                          end: zod.iso
+                                            .datetime({ offset: true })
+                                            .describe(
+                                              'Where it ends; never before the start.'
+                                            ),
+                                          start: zod.iso
+                                            .datetime({ offset: true })
+                                            .describe('Where it starts.'),
+                                        })
+                                        .describe(
+                                          'Date range value\nSerializes as: {"type": "DateRange", "value": {"start": "2025-01-01T00:00:00Z", "end": "2025-01-31T00:00:00Z"}}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Date range value\nSerializes as: {"type": "DateRange", "value": {"start": "2025-01-01T00:00:00Z", "end": "2025-01-31T00:00:00Z"}}'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['SelectOption']),
+                                      value: zod
+                                        .array(zod.uuid())
+                                        .describe(
+                                          'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "SelectOption", "value": ["uuid"]} (length 0 or 1)\nMulti-select: {"type": "SelectOption", "value": ["uuid1", "uuid2", ...]} (length 0+)'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "SelectOption", "value": ["uuid"]} (length 0 or 1)\nMulti-select: {"type": "SelectOption", "value": ["uuid1", "uuid2", ...]} (length 0+)'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['EntityReference']),
+                                      value: zod
+                                        .array(
+                                          zod
+                                            .object({
+                                              entity_id: zod.string(),
+                                              entity_type: zod
+                                                .enum([
+                                                  'CALENDAR_EVENT',
+                                                  'CALL_RECORD',
+                                                  'CHANNEL',
+                                                  'CHAT',
+                                                  'COMPANY',
+                                                  'DATABASE_ROW',
+                                                  'CONTACT',
+                                                  'DOCUMENT',
+                                                  'INITIATIVE',
+                                                  'PROJECT',
+                                                  'TASK',
+                                                  'THREAD',
+                                                  'USER',
+                                                ])
+                                                .describe(
+                                                  'Type of entity that can be referenced by entity properties.'
+                                                ),
+                                              specific_message_id: zod
+                                                .uuid()
+                                                .nullish()
+                                                .describe(
+                                                  'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread/channel/chat.'
+                                                ),
+                                            })
+                                            .describe(
+                                              'Entity reference for entity-type property values.'
+                                            )
+                                        )
+                                        .describe(
+                                          'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "EntityReference", "value": [{...}]} (length 0 or 1)\nMulti-select: {"type": "EntityReference", "value": [{...}, {...}, ...]} (length 0+)'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "EntityReference", "value": [{...}]} (length 0 or 1)\nMulti-select: {"type": "EntityReference", "value": [{...}, {...}, ...]} (length 0+)'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['Link']),
+                                      value: zod
+                                        .array(zod.string())
+                                        .describe(
+                                          'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "Link", "value": ["https://example.com"]} (length 0 or 1)\nMulti-select: {"type": "Link", "value": ["https://example.com", "https://other.com"]} (length 0+)'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "Link", "value": ["https://example.com"]} (length 0 or 1)\nMulti-select: {"type": "Link", "value": ["https://example.com", "https://other.com"]} (length 0+)'
+                                    ),
+                                ])
+                                .describe('The property value, if set'),
+                            ])
+                            .optional(),
+                        })
+                        .describe(
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -70067,6 +70663,43 @@ export const PostItemsSoupResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
                           value: zod
                             .union([
                               zod.null(),
@@ -70222,7 +70855,7 @@ export const PostItemsSoupResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -70503,6 +71136,45 @@ export const PostItemsSoupResponse = zod
                                 .describe(
                                   'Globally unique id of the assignment attaching this property to an entity.'
                                 ),
+                              selected_options: zod
+                                .array(
+                                  zod
+                                    .object({
+                                      color: zod
+                                        .string()
+                                        .nullish()
+                                        .describe(
+                                          "The option's own color; absent uses its group's."
+                                        ),
+                                      display_order: zod
+                                        .int()
+                                        .describe(
+                                          "Ordering within the definition's options."
+                                        ),
+                                      group: zod
+                                        .string()
+                                        .nullish()
+                                        .describe(
+                                          "The option's group; for Status, its category."
+                                        ),
+                                      id: zod
+                                        .uuid()
+                                        .describe("The option's id."),
+                                      source_option_id: zod
+                                        .uuid()
+                                        .nullish()
+                                        .describe(
+                                          'The option this catalog copy was made from.'
+                                        ),
+                                    })
+                                    .describe(
+                                      "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                    )
+                                )
+                                .optional()
+                                .describe(
+                                  "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                ),
                               value: zod
                                 .union([
                                   zod.null(),
@@ -70658,7 +71330,7 @@ export const PostItemsSoupResponse = zod
                                 .optional(),
                             })
                             .describe(
-                              'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                              'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                             )
                         )
                         .describe('Properties attached to the entity.'),
@@ -71277,6 +71949,43 @@ export const PostItemsSoupResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
                           value: zod
                             .union([
                               zod.null(),
@@ -71432,7 +72141,7 @@ export const PostItemsSoupResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -71671,6 +72380,45 @@ export const PostItemsSoupResponse = zod
                                 .describe(
                                   'Globally unique id of the assignment attaching this property to an entity.'
                                 ),
+                              selected_options: zod
+                                .array(
+                                  zod
+                                    .object({
+                                      color: zod
+                                        .string()
+                                        .nullish()
+                                        .describe(
+                                          "The option's own color; absent uses its group's."
+                                        ),
+                                      display_order: zod
+                                        .int()
+                                        .describe(
+                                          "Ordering within the definition's options."
+                                        ),
+                                      group: zod
+                                        .string()
+                                        .nullish()
+                                        .describe(
+                                          "The option's group; for Status, its category."
+                                        ),
+                                      id: zod
+                                        .uuid()
+                                        .describe("The option's id."),
+                                      source_option_id: zod
+                                        .uuid()
+                                        .nullish()
+                                        .describe(
+                                          'The option this catalog copy was made from.'
+                                        ),
+                                    })
+                                    .describe(
+                                      "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                    )
+                                )
+                                .optional()
+                                .describe(
+                                  "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                ),
                               value: zod
                                 .union([
                                   zod.null(),
@@ -71826,7 +72574,7 @@ export const PostItemsSoupResponse = zod
                                 .optional(),
                             })
                             .describe(
-                              'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                              'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                             )
                         )
                         .describe('Properties attached to the entity.'),
@@ -72009,6 +72757,43 @@ export const PostItemsSoupResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
                           value: zod
                             .union([
                               zod.null(),
@@ -72164,7 +72949,7 @@ export const PostItemsSoupResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -72369,6 +73154,43 @@ export const PostItemsSoupResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
                           value: zod
                             .union([
                               zod.null(),
@@ -72524,7 +73346,7 @@ export const PostItemsSoupResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -72741,6 +73563,43 @@ export const PostItemsSoupResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
                           value: zod
                             .union([
                               zod.null(),
@@ -72896,7 +73755,7 @@ export const PostItemsSoupResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -73130,6 +73989,43 @@ export const PostItemsSoupResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
                           value: zod
                             .union([
                               zod.null(),
@@ -73285,7 +74181,7 @@ export const PostItemsSoupResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -73518,6 +74414,43 @@ export const PostItemsSoupResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
                           value: zod
                             .union([
                               zod.null(),
@@ -73673,7 +74606,7 @@ export const PostItemsSoupResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -73881,6 +74814,43 @@ export const PostItemsSoupResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
                           value: zod
                             .union([
                               zod.null(),
@@ -74036,7 +75006,7 @@ export const PostItemsSoupResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -74538,6 +75508,43 @@ export const PostItemsSoupAstResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
                           value: zod
                             .union([
                               zod.null(),
@@ -74693,7 +75700,7 @@ export const PostItemsSoupAstResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -74983,309 +75990,42 @@ export const PostItemsSoupAstResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
-                          value: zod
-                            .union([
-                              zod.null(),
+                          selected_options: zod
+                            .array(
                               zod
-                                .union([
-                                  zod
-                                    .object({
-                                      type: zod.enum(['Boolean']),
-                                      value: zod
-                                        .boolean()
-                                        .describe(
-                                          'Boolean value\nSerializes as: {"type": "Boolean", "value": true}'
-                                        ),
-                                    })
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
                                     .describe(
-                                      'Boolean value\nSerializes as: {"type": "Boolean", "value": true}'
+                                      "The option's own color; absent uses its group's."
                                     ),
-                                  zod
-                                    .object({
-                                      type: zod.enum(['Number']),
-                                      value: zod
-                                        .number()
-                                        .describe(
-                                          'Numeric value\nSerializes as: {"type": "Number", "value": 42.5}'
-                                        ),
-                                    })
+                                  display_order: zod
+                                    .int()
                                     .describe(
-                                      'Numeric value\nSerializes as: {"type": "Number", "value": 42.5}'
+                                      "Ordering within the definition's options."
                                     ),
-                                  zod
-                                    .object({
-                                      type: zod.enum(['String']),
-                                      value: zod
-                                        .string()
-                                        .describe(
-                                          'String value\nSerializes as: {"type": "String", "value": "text"}'
-                                        ),
-                                    })
+                                  group: zod
+                                    .string()
+                                    .nullish()
                                     .describe(
-                                      'String value\nSerializes as: {"type": "String", "value": "text"}'
+                                      "The option's group; for Status, its category."
                                     ),
-                                  zod
-                                    .object({
-                                      has_time: zod
-                                        .boolean()
-                                        .optional()
-                                        .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
-                                        ),
-                                      type: zod.enum(['Date']),
-                                      value: zod.iso
-                                        .datetime({ offset: true })
-                                        .describe(
-                                          'Date value, with or without a time of day\nSerializes as: {"type": "Date", "value": "2025-01-01T00:00:00Z"}, plus "has_time": true when a time was set'
-                                        ),
-                                    })
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
                                     .describe(
-                                      'Date value, with or without a time of day\nSerializes as: {"type": "Date", "value": "2025-01-01T00:00:00Z"}, plus "has_time": true when a time was set'
+                                      'The option this catalog copy was made from.'
                                     ),
-                                  zod
-                                    .object({
-                                      type: zod.enum(['DateRange']),
-                                      value: zod
-                                        .object({
-                                          end: zod.iso
-                                            .datetime({ offset: true })
-                                            .describe(
-                                              'Where it ends; never before the start.'
-                                            ),
-                                          start: zod.iso
-                                            .datetime({ offset: true })
-                                            .describe('Where it starts.'),
-                                        })
-                                        .describe(
-                                          'Date range value\nSerializes as: {"type": "DateRange", "value": {"start": "2025-01-01T00:00:00Z", "end": "2025-01-31T00:00:00Z"}}'
-                                        ),
-                                    })
-                                    .describe(
-                                      'Date range value\nSerializes as: {"type": "DateRange", "value": {"start": "2025-01-01T00:00:00Z", "end": "2025-01-31T00:00:00Z"}}'
-                                    ),
-                                  zod
-                                    .object({
-                                      type: zod.enum(['SelectOption']),
-                                      value: zod
-                                        .array(zod.uuid())
-                                        .describe(
-                                          'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "SelectOption", "value": ["uuid"]} (length 0 or 1)\nMulti-select: {"type": "SelectOption", "value": ["uuid1", "uuid2", ...]} (length 0+)'
-                                        ),
-                                    })
-                                    .describe(
-                                      'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "SelectOption", "value": ["uuid"]} (length 0 or 1)\nMulti-select: {"type": "SelectOption", "value": ["uuid1", "uuid2", ...]} (length 0+)'
-                                    ),
-                                  zod
-                                    .object({
-                                      type: zod.enum(['EntityReference']),
-                                      value: zod
-                                        .array(
-                                          zod
-                                            .object({
-                                              entity_id: zod.string(),
-                                              entity_type: zod
-                                                .enum([
-                                                  'CALENDAR_EVENT',
-                                                  'CALL_RECORD',
-                                                  'CHANNEL',
-                                                  'CHAT',
-                                                  'COMPANY',
-                                                  'DATABASE_ROW',
-                                                  'CONTACT',
-                                                  'DOCUMENT',
-                                                  'INITIATIVE',
-                                                  'PROJECT',
-                                                  'TASK',
-                                                  'THREAD',
-                                                  'USER',
-                                                ])
-                                                .describe(
-                                                  'Type of entity that can be referenced by entity properties.'
-                                                ),
-                                              specific_message_id: zod
-                                                .uuid()
-                                                .nullish()
-                                                .describe(
-                                                  'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread/channel/chat.'
-                                                ),
-                                            })
-                                            .describe(
-                                              'Entity reference for entity-type property values.'
-                                            )
-                                        )
-                                        .describe(
-                                          'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "EntityReference", "value": [{...}]} (length 0 or 1)\nMulti-select: {"type": "EntityReference", "value": [{...}, {...}, ...]} (length 0+)'
-                                        ),
-                                    })
-                                    .describe(
-                                      'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "EntityReference", "value": [{...}]} (length 0 or 1)\nMulti-select: {"type": "EntityReference", "value": [{...}, {...}, ...]} (length 0+)'
-                                    ),
-                                  zod
-                                    .object({
-                                      type: zod.enum(['Link']),
-                                      value: zod
-                                        .array(zod.string())
-                                        .describe(
-                                          'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "Link", "value": ["https://example.com"]} (length 0 or 1)\nMulti-select: {"type": "Link", "value": ["https://example.com", "https://other.com"]} (length 0+)'
-                                        ),
-                                    })
-                                    .describe(
-                                      'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "Link", "value": ["https://example.com"]} (length 0 or 1)\nMulti-select: {"type": "Link", "value": ["https://example.com", "https://other.com"]} (length 0+)'
-                                    ),
-                                ])
-                                .describe('The property value, if set'),
-                            ])
-                            .optional(),
-                        })
-                        .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
-                        )
-                    )
-                    .describe('Properties attached to the entity.'),
-                })
-                .describe(
-                  'Property fields that can be flattened into property-bearing Soup items.'
-                )
-                .and(
-                  zod.object({
-                    createdAt: zod.iso
-                      .datetime({ offset: true })
-                      .describe('The time the chat was created'),
-                    deletedAt: zod.iso
-                      .datetime({ offset: true })
-                      .nullish()
-                      .describe('The time the chat was deleted'),
-                    id: zod.uuid().describe('The chat uuid'),
-                    isPersistent: zod
-                      .boolean()
-                      .describe('Whether the chat is persistent or not'),
-                    model: zod
-                      .string()
-                      .nullish()
-                      .describe(
-                        'The last model selected for a sent message (`provider/model` id).'
-                      ),
-                    name: zod.string().describe('The name of the chat'),
-                    ownerId: zod.string().describe('Who the chat belongs to'),
-                    projectId: zod
-                      .uuid()
-                      .nullish()
-                      .describe('The project id of the chat'),
-                    updatedAt: zod.iso
-                      .datetime({ offset: true })
-                      .describe('The time the chat was last updated'),
-                    viewedAt: zod.iso
-                      .datetime({ offset: true })
-                      .nullish()
-                      .describe('The time the chat was last viewed'),
-                  })
-                )
-                .describe('Chat item.'),
-              tag: zod.enum(['chat']),
-            })
-            .describe('Chat item.'),
-          zod
-            .object({
-              data: zod
-                .object({
-                  properties: zod
-                    .array(
-                      zod
-                        .object({
-                          definition: zod
-                            .object({
-                              created_at: zod.iso.datetime({ offset: true }),
-                              data_type: zod
-                                .enum([
-                                  'BOOLEAN',
-                                  'DATE',
-                                  'DATE_RANGE',
-                                  'NUMBER',
-                                  'STRING',
-                                  'SELECT_NUMBER',
-                                  'SELECT_STRING',
-                                  'TAG',
-                                  'ENTITY',
-                                  'LINK',
-                                ])
+                                })
                                 .describe(
-                                  'Data type for property values, determining storage and validation.'
-                                ),
-                              display_name: zod.string(),
-                              id: zod.uuid(),
-                              is_metadata: zod
-                                .boolean()
-                                .describe(
-                                  'Flag to indicate if this is a system-generated metadata property.\nNot stored in database - computed at service layer.'
-                                ),
-                              is_multi_select: zod.boolean(),
-                              is_system: zod
-                                .boolean()
-                                .describe(
-                                  'Flag to indicate if this is a system property (stored in DB).'
-                                ),
-                              owner: zod
-                                .union([
-                                  zod
-                                    .object({
-                                      scope: zod.enum(['user']),
-                                      user_id: zod.string(),
-                                    })
-                                    .describe('User-scoped property.'),
-                                  zod
-                                    .object({
-                                      scope: zod.enum(['team']),
-                                      team_id: zod.uuid(),
-                                    })
-                                    .describe('Team-scoped property.'),
-                                  zod
-                                    .object({
-                                      database_id: zod.uuid(),
-                                      scope: zod.enum(['database']),
-                                    })
-                                    .describe(
-                                      'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user/team property namespace.'
-                                    ),
-                                  zod
-                                    .object({
-                                      scope: zod.enum(['system']),
-                                    })
-                                    .describe(
-                                      'System-owned property (no user, team, or database owner).'
-                                    ),
-                                ])
-                                .describe(
-                                  'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
-                                ),
-                              specific_entity_type: zod.union([
-                                zod.null(),
-                                zod
-                                  .enum([
-                                    'CALENDAR_EVENT',
-                                    'CALL_RECORD',
-                                    'CHANNEL',
-                                    'CHAT',
-                                    'COMPANY',
-                                    'DATABASE_ROW',
-                                    'CONTACT',
-                                    'DOCUMENT',
-                                    'INITIATIVE',
-                                    'PROJECT',
-                                    'TASK',
-                                    'THREAD',
-                                    'USER',
-                                  ])
-                                  .describe(
-                                    'Type of entity that can be referenced by entity properties.'
-                                  ),
-                              ]),
-                              updated_at: zod.iso.datetime({ offset: true }),
-                            })
-                            .describe('The property definition'),
-                          id: zod
-                            .uuid()
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
                             .describe(
-                              'Globally unique id of the assignment attaching this property to an entity.'
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
                             ),
                           value: zod
                             .union([
@@ -75442,7 +76182,348 @@ export const PostItemsSoupAstResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
+                        )
+                    )
+                    .describe('Properties attached to the entity.'),
+                })
+                .describe(
+                  'Property fields that can be flattened into property-bearing Soup items.'
+                )
+                .and(
+                  zod.object({
+                    createdAt: zod.iso
+                      .datetime({ offset: true })
+                      .describe('The time the chat was created'),
+                    deletedAt: zod.iso
+                      .datetime({ offset: true })
+                      .nullish()
+                      .describe('The time the chat was deleted'),
+                    id: zod.uuid().describe('The chat uuid'),
+                    isPersistent: zod
+                      .boolean()
+                      .describe('Whether the chat is persistent or not'),
+                    model: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'The last model selected for a sent message (`provider/model` id).'
+                      ),
+                    name: zod.string().describe('The name of the chat'),
+                    ownerId: zod.string().describe('Who the chat belongs to'),
+                    projectId: zod
+                      .uuid()
+                      .nullish()
+                      .describe('The project id of the chat'),
+                    updatedAt: zod.iso
+                      .datetime({ offset: true })
+                      .describe('The time the chat was last updated'),
+                    viewedAt: zod.iso
+                      .datetime({ offset: true })
+                      .nullish()
+                      .describe('The time the chat was last viewed'),
+                  })
+                )
+                .describe('Chat item.'),
+              tag: zod.enum(['chat']),
+            })
+            .describe('Chat item.'),
+          zod
+            .object({
+              data: zod
+                .object({
+                  properties: zod
+                    .array(
+                      zod
+                        .object({
+                          definition: zod
+                            .object({
+                              created_at: zod.iso.datetime({ offset: true }),
+                              data_type: zod
+                                .enum([
+                                  'BOOLEAN',
+                                  'DATE',
+                                  'DATE_RANGE',
+                                  'NUMBER',
+                                  'STRING',
+                                  'SELECT_NUMBER',
+                                  'SELECT_STRING',
+                                  'TAG',
+                                  'ENTITY',
+                                  'LINK',
+                                ])
+                                .describe(
+                                  'Data type for property values, determining storage and validation.'
+                                ),
+                              display_name: zod.string(),
+                              id: zod.uuid(),
+                              is_metadata: zod
+                                .boolean()
+                                .describe(
+                                  'Flag to indicate if this is a system-generated metadata property.\nNot stored in database - computed at service layer.'
+                                ),
+                              is_multi_select: zod.boolean(),
+                              is_system: zod
+                                .boolean()
+                                .describe(
+                                  'Flag to indicate if this is a system property (stored in DB).'
+                                ),
+                              owner: zod
+                                .union([
+                                  zod
+                                    .object({
+                                      scope: zod.enum(['user']),
+                                      user_id: zod.string(),
+                                    })
+                                    .describe('User-scoped property.'),
+                                  zod
+                                    .object({
+                                      scope: zod.enum(['team']),
+                                      team_id: zod.uuid(),
+                                    })
+                                    .describe('Team-scoped property.'),
+                                  zod
+                                    .object({
+                                      database_id: zod.uuid(),
+                                      scope: zod.enum(['database']),
+                                    })
+                                    .describe(
+                                      'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user/team property namespace.'
+                                    ),
+                                  zod
+                                    .object({
+                                      scope: zod.enum(['system']),
+                                    })
+                                    .describe(
+                                      'System-owned property (no user, team, or database owner).'
+                                    ),
+                                ])
+                                .describe(
+                                  'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
+                                ),
+                              specific_entity_type: zod.union([
+                                zod.null(),
+                                zod
+                                  .enum([
+                                    'CALENDAR_EVENT',
+                                    'CALL_RECORD',
+                                    'CHANNEL',
+                                    'CHAT',
+                                    'COMPANY',
+                                    'DATABASE_ROW',
+                                    'CONTACT',
+                                    'DOCUMENT',
+                                    'INITIATIVE',
+                                    'PROJECT',
+                                    'TASK',
+                                    'THREAD',
+                                    'USER',
+                                  ])
+                                  .describe(
+                                    'Type of entity that can be referenced by entity properties.'
+                                  ),
+                              ]),
+                              updated_at: zod.iso.datetime({ offset: true }),
+                            })
+                            .describe('The property definition'),
+                          id: zod
+                            .uuid()
+                            .describe(
+                              'Globally unique id of the assignment attaching this property to an entity.'
+                            ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
+                          value: zod
+                            .union([
+                              zod.null(),
+                              zod
+                                .union([
+                                  zod
+                                    .object({
+                                      type: zod.enum(['Boolean']),
+                                      value: zod
+                                        .boolean()
+                                        .describe(
+                                          'Boolean value\nSerializes as: {"type": "Boolean", "value": true}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Boolean value\nSerializes as: {"type": "Boolean", "value": true}'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['Number']),
+                                      value: zod
+                                        .number()
+                                        .describe(
+                                          'Numeric value\nSerializes as: {"type": "Number", "value": 42.5}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Numeric value\nSerializes as: {"type": "Number", "value": 42.5}'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['String']),
+                                      value: zod
+                                        .string()
+                                        .describe(
+                                          'String value\nSerializes as: {"type": "String", "value": "text"}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'String value\nSerializes as: {"type": "String", "value": "text"}'
+                                    ),
+                                  zod
+                                    .object({
+                                      has_time: zod
+                                        .boolean()
+                                        .optional()
+                                        .describe(
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                        ),
+                                      type: zod.enum(['Date']),
+                                      value: zod.iso
+                                        .datetime({ offset: true })
+                                        .describe(
+                                          'Date value, with or without a time of day\nSerializes as: {"type": "Date", "value": "2025-01-01T00:00:00Z"}, plus "has_time": true when a time was set'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Date value, with or without a time of day\nSerializes as: {"type": "Date", "value": "2025-01-01T00:00:00Z"}, plus "has_time": true when a time was set'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['DateRange']),
+                                      value: zod
+                                        .object({
+                                          end: zod.iso
+                                            .datetime({ offset: true })
+                                            .describe(
+                                              'Where it ends; never before the start.'
+                                            ),
+                                          start: zod.iso
+                                            .datetime({ offset: true })
+                                            .describe('Where it starts.'),
+                                        })
+                                        .describe(
+                                          'Date range value\nSerializes as: {"type": "DateRange", "value": {"start": "2025-01-01T00:00:00Z", "end": "2025-01-31T00:00:00Z"}}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Date range value\nSerializes as: {"type": "DateRange", "value": {"start": "2025-01-01T00:00:00Z", "end": "2025-01-31T00:00:00Z"}}'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['SelectOption']),
+                                      value: zod
+                                        .array(zod.uuid())
+                                        .describe(
+                                          'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "SelectOption", "value": ["uuid"]} (length 0 or 1)\nMulti-select: {"type": "SelectOption", "value": ["uuid1", "uuid2", ...]} (length 0+)'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "SelectOption", "value": ["uuid"]} (length 0 or 1)\nMulti-select: {"type": "SelectOption", "value": ["uuid1", "uuid2", ...]} (length 0+)'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['EntityReference']),
+                                      value: zod
+                                        .array(
+                                          zod
+                                            .object({
+                                              entity_id: zod.string(),
+                                              entity_type: zod
+                                                .enum([
+                                                  'CALENDAR_EVENT',
+                                                  'CALL_RECORD',
+                                                  'CHANNEL',
+                                                  'CHAT',
+                                                  'COMPANY',
+                                                  'DATABASE_ROW',
+                                                  'CONTACT',
+                                                  'DOCUMENT',
+                                                  'INITIATIVE',
+                                                  'PROJECT',
+                                                  'TASK',
+                                                  'THREAD',
+                                                  'USER',
+                                                ])
+                                                .describe(
+                                                  'Type of entity that can be referenced by entity properties.'
+                                                ),
+                                              specific_message_id: zod
+                                                .uuid()
+                                                .nullish()
+                                                .describe(
+                                                  'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread/channel/chat.'
+                                                ),
+                                            })
+                                            .describe(
+                                              'Entity reference for entity-type property values.'
+                                            )
+                                        )
+                                        .describe(
+                                          'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "EntityReference", "value": [{...}]} (length 0 or 1)\nMulti-select: {"type": "EntityReference", "value": [{...}, {...}, ...]} (length 0+)'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "EntityReference", "value": [{...}]} (length 0 or 1)\nMulti-select: {"type": "EntityReference", "value": [{...}, {...}, ...]} (length 0+)'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['Link']),
+                                      value: zod
+                                        .array(zod.string())
+                                        .describe(
+                                          'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "Link", "value": ["https://example.com"]} (length 0 or 1)\nMulti-select: {"type": "Link", "value": ["https://example.com", "https://other.com"]} (length 0+)'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "Link", "value": ["https://example.com"]} (length 0 or 1)\nMulti-select: {"type": "Link", "value": ["https://example.com", "https://other.com"]} (length 0+)'
+                                    ),
+                                ])
+                                .describe('The property value, if set'),
+                            ])
+                            .optional(),
+                        })
+                        .describe(
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -75657,6 +76738,43 @@ export const PostItemsSoupAstResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
                           value: zod
                             .union([
                               zod.null(),
@@ -75812,7 +76930,7 @@ export const PostItemsSoupAstResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -76093,6 +77211,45 @@ export const PostItemsSoupAstResponse = zod
                                 .describe(
                                   'Globally unique id of the assignment attaching this property to an entity.'
                                 ),
+                              selected_options: zod
+                                .array(
+                                  zod
+                                    .object({
+                                      color: zod
+                                        .string()
+                                        .nullish()
+                                        .describe(
+                                          "The option's own color; absent uses its group's."
+                                        ),
+                                      display_order: zod
+                                        .int()
+                                        .describe(
+                                          "Ordering within the definition's options."
+                                        ),
+                                      group: zod
+                                        .string()
+                                        .nullish()
+                                        .describe(
+                                          "The option's group; for Status, its category."
+                                        ),
+                                      id: zod
+                                        .uuid()
+                                        .describe("The option's id."),
+                                      source_option_id: zod
+                                        .uuid()
+                                        .nullish()
+                                        .describe(
+                                          'The option this catalog copy was made from.'
+                                        ),
+                                    })
+                                    .describe(
+                                      "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                    )
+                                )
+                                .optional()
+                                .describe(
+                                  "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                ),
                               value: zod
                                 .union([
                                   zod.null(),
@@ -76248,7 +77405,7 @@ export const PostItemsSoupAstResponse = zod
                                 .optional(),
                             })
                             .describe(
-                              'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                              'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                             )
                         )
                         .describe('Properties attached to the entity.'),
@@ -76867,6 +78024,43 @@ export const PostItemsSoupAstResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
                           value: zod
                             .union([
                               zod.null(),
@@ -77022,7 +78216,7 @@ export const PostItemsSoupAstResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -77261,6 +78455,45 @@ export const PostItemsSoupAstResponse = zod
                                 .describe(
                                   'Globally unique id of the assignment attaching this property to an entity.'
                                 ),
+                              selected_options: zod
+                                .array(
+                                  zod
+                                    .object({
+                                      color: zod
+                                        .string()
+                                        .nullish()
+                                        .describe(
+                                          "The option's own color; absent uses its group's."
+                                        ),
+                                      display_order: zod
+                                        .int()
+                                        .describe(
+                                          "Ordering within the definition's options."
+                                        ),
+                                      group: zod
+                                        .string()
+                                        .nullish()
+                                        .describe(
+                                          "The option's group; for Status, its category."
+                                        ),
+                                      id: zod
+                                        .uuid()
+                                        .describe("The option's id."),
+                                      source_option_id: zod
+                                        .uuid()
+                                        .nullish()
+                                        .describe(
+                                          'The option this catalog copy was made from.'
+                                        ),
+                                    })
+                                    .describe(
+                                      "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                    )
+                                )
+                                .optional()
+                                .describe(
+                                  "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                ),
                               value: zod
                                 .union([
                                   zod.null(),
@@ -77416,7 +78649,7 @@ export const PostItemsSoupAstResponse = zod
                                 .optional(),
                             })
                             .describe(
-                              'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                              'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                             )
                         )
                         .describe('Properties attached to the entity.'),
@@ -77599,6 +78832,43 @@ export const PostItemsSoupAstResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
                           value: zod
                             .union([
                               zod.null(),
@@ -77754,7 +79024,7 @@ export const PostItemsSoupAstResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -77959,6 +79229,43 @@ export const PostItemsSoupAstResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
                           value: zod
                             .union([
                               zod.null(),
@@ -78114,7 +79421,7 @@ export const PostItemsSoupAstResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -78331,6 +79638,43 @@ export const PostItemsSoupAstResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
                           value: zod
                             .union([
                               zod.null(),
@@ -78486,7 +79830,7 @@ export const PostItemsSoupAstResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -78720,6 +80064,43 @@ export const PostItemsSoupAstResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
                           value: zod
                             .union([
                               zod.null(),
@@ -78875,7 +80256,7 @@ export const PostItemsSoupAstResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -79108,6 +80489,43 @@ export const PostItemsSoupAstResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
                           value: zod
                             .union([
                               zod.null(),
@@ -79263,7 +80681,7 @@ export const PostItemsSoupAstResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -79471,6 +80889,43 @@ export const PostItemsSoupAstResponse = zod
                             .describe(
                               'Globally unique id of the assignment attaching this property to an entity.'
                             ),
+                          selected_options: zod
+                            .array(
+                              zod
+                                .object({
+                                  color: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's own color; absent uses its group's."
+                                    ),
+                                  display_order: zod
+                                    .int()
+                                    .describe(
+                                      "Ordering within the definition's options."
+                                    ),
+                                  group: zod
+                                    .string()
+                                    .nullish()
+                                    .describe(
+                                      "The option's group; for Status, its category."
+                                    ),
+                                  id: zod.uuid().describe("The option's id."),
+                                  source_option_id: zod
+                                    .uuid()
+                                    .nullish()
+                                    .describe(
+                                      'The option this catalog copy was made from.'
+                                    ),
+                                })
+                                .describe(
+                                  "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                )
+                            )
+                            .optional()
+                            .describe(
+                              "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                            ),
                           value: zod
                             .union([
                               zod.null(),
@@ -79626,7 +81081,7 @@ export const PostItemsSoupAstResponse = zod
                             .optional(),
                         })
                         .describe(
-                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                          'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                         )
                     )
                     .describe('Properties attached to the entity.'),
@@ -80586,6 +82041,45 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .describe(
                                     'Globally unique id of the assignment attaching this property to an entity.'
                                   ),
+                                selected_options: zod
+                                  .array(
+                                    zod
+                                      .object({
+                                        color: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's own color; absent uses its group's."
+                                          ),
+                                        display_order: zod
+                                          .int()
+                                          .describe(
+                                            "Ordering within the definition's options."
+                                          ),
+                                        group: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's group; for Status, its category."
+                                          ),
+                                        id: zod
+                                          .uuid()
+                                          .describe("The option's id."),
+                                        source_option_id: zod
+                                          .uuid()
+                                          .nullish()
+                                          .describe(
+                                            'The option this catalog copy was made from.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                      )
+                                  )
+                                  .optional()
+                                  .describe(
+                                    "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                  ),
                                 value: zod
                                   .union([
                                     zod.null(),
@@ -80741,7 +82235,7 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .optional(),
                               })
                               .describe(
-                                'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                                'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                               )
                           )
                           .describe('Properties attached to the entity.'),
@@ -81043,315 +82537,44 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .describe(
                                     'Globally unique id of the assignment attaching this property to an entity.'
                                   ),
-                                value: zod
-                                  .union([
-                                    zod.null(),
+                                selected_options: zod
+                                  .array(
                                     zod
-                                      .union([
-                                        zod
-                                          .object({
-                                            type: zod.enum(['Boolean']),
-                                            value: zod
-                                              .boolean()
-                                              .describe(
-                                                'Boolean value\nSerializes as: {"type": "Boolean", "value": true}'
-                                              ),
-                                          })
+                                      .object({
+                                        color: zod
+                                          .string()
+                                          .nullish()
                                           .describe(
-                                            'Boolean value\nSerializes as: {"type": "Boolean", "value": true}'
+                                            "The option's own color; absent uses its group's."
                                           ),
-                                        zod
-                                          .object({
-                                            type: zod.enum(['Number']),
-                                            value: zod
-                                              .number()
-                                              .describe(
-                                                'Numeric value\nSerializes as: {"type": "Number", "value": 42.5}'
-                                              ),
-                                          })
+                                        display_order: zod
+                                          .int()
                                           .describe(
-                                            'Numeric value\nSerializes as: {"type": "Number", "value": 42.5}'
+                                            "Ordering within the definition's options."
                                           ),
-                                        zod
-                                          .object({
-                                            type: zod.enum(['String']),
-                                            value: zod
-                                              .string()
-                                              .describe(
-                                                'String value\nSerializes as: {"type": "String", "value": "text"}'
-                                              ),
-                                          })
+                                        group: zod
+                                          .string()
+                                          .nullish()
                                           .describe(
-                                            'String value\nSerializes as: {"type": "String", "value": "text"}'
+                                            "The option's group; for Status, its category."
                                           ),
-                                        zod
-                                          .object({
-                                            has_time: zod
-                                              .boolean()
-                                              .optional()
-                                              .describe(
-                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
-                                              ),
-                                            type: zod.enum(['Date']),
-                                            value: zod.iso
-                                              .datetime({ offset: true })
-                                              .describe(
-                                                'Date value, with or without a time of day\nSerializes as: {"type": "Date", "value": "2025-01-01T00:00:00Z"}, plus "has_time": true when a time was set'
-                                              ),
-                                          })
+                                        id: zod
+                                          .uuid()
+                                          .describe("The option's id."),
+                                        source_option_id: zod
+                                          .uuid()
+                                          .nullish()
                                           .describe(
-                                            'Date value, with or without a time of day\nSerializes as: {"type": "Date", "value": "2025-01-01T00:00:00Z"}, plus "has_time": true when a time was set'
+                                            'The option this catalog copy was made from.'
                                           ),
-                                        zod
-                                          .object({
-                                            type: zod.enum(['DateRange']),
-                                            value: zod
-                                              .object({
-                                                end: zod.iso
-                                                  .datetime({ offset: true })
-                                                  .describe(
-                                                    'Where it ends; never before the start.'
-                                                  ),
-                                                start: zod.iso
-                                                  .datetime({ offset: true })
-                                                  .describe('Where it starts.'),
-                                              })
-                                              .describe(
-                                                'Date range value\nSerializes as: {"type": "DateRange", "value": {"start": "2025-01-01T00:00:00Z", "end": "2025-01-31T00:00:00Z"}}'
-                                              ),
-                                          })
-                                          .describe(
-                                            'Date range value\nSerializes as: {"type": "DateRange", "value": {"start": "2025-01-01T00:00:00Z", "end": "2025-01-31T00:00:00Z"}}'
-                                          ),
-                                        zod
-                                          .object({
-                                            type: zod.enum(['SelectOption']),
-                                            value: zod
-                                              .array(zod.uuid())
-                                              .describe(
-                                                'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "SelectOption", "value": ["uuid"]} (length 0 or 1)\nMulti-select: {"type": "SelectOption", "value": ["uuid1", "uuid2", ...]} (length 0+)'
-                                              ),
-                                          })
-                                          .describe(
-                                            'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "SelectOption", "value": ["uuid"]} (length 0 or 1)\nMulti-select: {"type": "SelectOption", "value": ["uuid1", "uuid2", ...]} (length 0+)'
-                                          ),
-                                        zod
-                                          .object({
-                                            type: zod.enum(['EntityReference']),
-                                            value: zod
-                                              .array(
-                                                zod
-                                                  .object({
-                                                    entity_id: zod.string(),
-                                                    entity_type: zod
-                                                      .enum([
-                                                        'CALENDAR_EVENT',
-                                                        'CALL_RECORD',
-                                                        'CHANNEL',
-                                                        'CHAT',
-                                                        'COMPANY',
-                                                        'DATABASE_ROW',
-                                                        'CONTACT',
-                                                        'DOCUMENT',
-                                                        'INITIATIVE',
-                                                        'PROJECT',
-                                                        'TASK',
-                                                        'THREAD',
-                                                        'USER',
-                                                      ])
-                                                      .describe(
-                                                        'Type of entity that can be referenced by entity properties.'
-                                                      ),
-                                                    specific_message_id: zod
-                                                      .uuid()
-                                                      .nullish()
-                                                      .describe(
-                                                        'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread/channel/chat.'
-                                                      ),
-                                                  })
-                                                  .describe(
-                                                    'Entity reference for entity-type property values.'
-                                                  )
-                                              )
-                                              .describe(
-                                                'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "EntityReference", "value": [{...}]} (length 0 or 1)\nMulti-select: {"type": "EntityReference", "value": [{...}, {...}, ...]} (length 0+)'
-                                              ),
-                                          })
-                                          .describe(
-                                            'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "EntityReference", "value": [{...}]} (length 0 or 1)\nMulti-select: {"type": "EntityReference", "value": [{...}, {...}, ...]} (length 0+)'
-                                          ),
-                                        zod
-                                          .object({
-                                            type: zod.enum(['Link']),
-                                            value: zod
-                                              .array(zod.string())
-                                              .describe(
-                                                'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "Link", "value": ["https://example.com"]} (length 0 or 1)\nMulti-select: {"type": "Link", "value": ["https://example.com", "https://other.com"]} (length 0+)'
-                                              ),
-                                          })
-                                          .describe(
-                                            'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "Link", "value": ["https://example.com"]} (length 0 or 1)\nMulti-select: {"type": "Link", "value": ["https://example.com", "https://other.com"]} (length 0+)'
-                                          ),
-                                      ])
-                                      .describe('The property value, if set'),
-                                  ])
-                                  .optional(),
-                              })
-                              .describe(
-                                'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
-                              )
-                          )
-                          .describe('Properties attached to the entity.'),
-                      })
-                      .describe(
-                        'Property fields that can be flattened into property-bearing Soup items.'
-                      )
-                      .and(
-                        zod.object({
-                          createdAt: zod.iso
-                            .datetime({ offset: true })
-                            .describe('The time the chat was created'),
-                          deletedAt: zod.iso
-                            .datetime({ offset: true })
-                            .nullish()
-                            .describe('The time the chat was deleted'),
-                          id: zod.uuid().describe('The chat uuid'),
-                          isPersistent: zod
-                            .boolean()
-                            .describe('Whether the chat is persistent or not'),
-                          model: zod
-                            .string()
-                            .nullish()
-                            .describe(
-                              'The last model selected for a sent message (`provider/model` id).'
-                            ),
-                          name: zod.string().describe('The name of the chat'),
-                          ownerId: zod
-                            .string()
-                            .describe('Who the chat belongs to'),
-                          projectId: zod
-                            .uuid()
-                            .nullish()
-                            .describe('The project id of the chat'),
-                          updatedAt: zod.iso
-                            .datetime({ offset: true })
-                            .describe('The time the chat was last updated'),
-                          viewedAt: zod.iso
-                            .datetime({ offset: true })
-                            .nullish()
-                            .describe('The time the chat was last viewed'),
-                        })
-                      )
-                      .describe('Chat item.'),
-                    tag: zod.enum(['chat']),
-                  })
-                  .describe('Chat item.'),
-                zod
-                  .object({
-                    data: zod
-                      .object({
-                        properties: zod
-                          .array(
-                            zod
-                              .object({
-                                definition: zod
-                                  .object({
-                                    created_at: zod.iso.datetime({
-                                      offset: true,
-                                    }),
-                                    data_type: zod
-                                      .enum([
-                                        'BOOLEAN',
-                                        'DATE',
-                                        'DATE_RANGE',
-                                        'NUMBER',
-                                        'STRING',
-                                        'SELECT_NUMBER',
-                                        'SELECT_STRING',
-                                        'TAG',
-                                        'ENTITY',
-                                        'LINK',
-                                      ])
+                                      })
                                       .describe(
-                                        'Data type for property values, determining storage and validation.'
-                                      ),
-                                    display_name: zod.string(),
-                                    id: zod.uuid(),
-                                    is_metadata: zod
-                                      .boolean()
-                                      .describe(
-                                        'Flag to indicate if this is a system-generated metadata property.\nNot stored in database - computed at service layer.'
-                                      ),
-                                    is_multi_select: zod.boolean(),
-                                    is_system: zod
-                                      .boolean()
-                                      .describe(
-                                        'Flag to indicate if this is a system property (stored in DB).'
-                                      ),
-                                    owner: zod
-                                      .union([
-                                        zod
-                                          .object({
-                                            scope: zod.enum(['user']),
-                                            user_id: zod.string(),
-                                          })
-                                          .describe('User-scoped property.'),
-                                        zod
-                                          .object({
-                                            scope: zod.enum(['team']),
-                                            team_id: zod.uuid(),
-                                          })
-                                          .describe('Team-scoped property.'),
-                                        zod
-                                          .object({
-                                            database_id: zod.uuid(),
-                                            scope: zod.enum(['database']),
-                                          })
-                                          .describe(
-                                            'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user/team property namespace.'
-                                          ),
-                                        zod
-                                          .object({
-                                            scope: zod.enum(['system']),
-                                          })
-                                          .describe(
-                                            'System-owned property (no user, team, or database owner).'
-                                          ),
-                                      ])
-                                      .describe(
-                                        'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
-                                      ),
-                                    specific_entity_type: zod.union([
-                                      zod.null(),
-                                      zod
-                                        .enum([
-                                          'CALENDAR_EVENT',
-                                          'CALL_RECORD',
-                                          'CHANNEL',
-                                          'CHAT',
-                                          'COMPANY',
-                                          'DATABASE_ROW',
-                                          'CONTACT',
-                                          'DOCUMENT',
-                                          'INITIATIVE',
-                                          'PROJECT',
-                                          'TASK',
-                                          'THREAD',
-                                          'USER',
-                                        ])
-                                        .describe(
-                                          'Type of entity that can be referenced by entity properties.'
-                                        ),
-                                    ]),
-                                    updated_at: zod.iso.datetime({
-                                      offset: true,
-                                    }),
-                                  })
-                                  .describe('The property definition'),
-                                id: zod
-                                  .uuid()
+                                        "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                      )
+                                  )
+                                  .optional()
                                   .describe(
-                                    'Globally unique id of the assignment attaching this property to an entity.'
+                                    "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
                                   ),
                                 value: zod
                                   .union([
@@ -81508,7 +82731,356 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .optional(),
                               })
                               .describe(
-                                'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                                'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
+                              )
+                          )
+                          .describe('Properties attached to the entity.'),
+                      })
+                      .describe(
+                        'Property fields that can be flattened into property-bearing Soup items.'
+                      )
+                      .and(
+                        zod.object({
+                          createdAt: zod.iso
+                            .datetime({ offset: true })
+                            .describe('The time the chat was created'),
+                          deletedAt: zod.iso
+                            .datetime({ offset: true })
+                            .nullish()
+                            .describe('The time the chat was deleted'),
+                          id: zod.uuid().describe('The chat uuid'),
+                          isPersistent: zod
+                            .boolean()
+                            .describe('Whether the chat is persistent or not'),
+                          model: zod
+                            .string()
+                            .nullish()
+                            .describe(
+                              'The last model selected for a sent message (`provider/model` id).'
+                            ),
+                          name: zod.string().describe('The name of the chat'),
+                          ownerId: zod
+                            .string()
+                            .describe('Who the chat belongs to'),
+                          projectId: zod
+                            .uuid()
+                            .nullish()
+                            .describe('The project id of the chat'),
+                          updatedAt: zod.iso
+                            .datetime({ offset: true })
+                            .describe('The time the chat was last updated'),
+                          viewedAt: zod.iso
+                            .datetime({ offset: true })
+                            .nullish()
+                            .describe('The time the chat was last viewed'),
+                        })
+                      )
+                      .describe('Chat item.'),
+                    tag: zod.enum(['chat']),
+                  })
+                  .describe('Chat item.'),
+                zod
+                  .object({
+                    data: zod
+                      .object({
+                        properties: zod
+                          .array(
+                            zod
+                              .object({
+                                definition: zod
+                                  .object({
+                                    created_at: zod.iso.datetime({
+                                      offset: true,
+                                    }),
+                                    data_type: zod
+                                      .enum([
+                                        'BOOLEAN',
+                                        'DATE',
+                                        'DATE_RANGE',
+                                        'NUMBER',
+                                        'STRING',
+                                        'SELECT_NUMBER',
+                                        'SELECT_STRING',
+                                        'TAG',
+                                        'ENTITY',
+                                        'LINK',
+                                      ])
+                                      .describe(
+                                        'Data type for property values, determining storage and validation.'
+                                      ),
+                                    display_name: zod.string(),
+                                    id: zod.uuid(),
+                                    is_metadata: zod
+                                      .boolean()
+                                      .describe(
+                                        'Flag to indicate if this is a system-generated metadata property.\nNot stored in database - computed at service layer.'
+                                      ),
+                                    is_multi_select: zod.boolean(),
+                                    is_system: zod
+                                      .boolean()
+                                      .describe(
+                                        'Flag to indicate if this is a system property (stored in DB).'
+                                      ),
+                                    owner: zod
+                                      .union([
+                                        zod
+                                          .object({
+                                            scope: zod.enum(['user']),
+                                            user_id: zod.string(),
+                                          })
+                                          .describe('User-scoped property.'),
+                                        zod
+                                          .object({
+                                            scope: zod.enum(['team']),
+                                            team_id: zod.uuid(),
+                                          })
+                                          .describe('Team-scoped property.'),
+                                        zod
+                                          .object({
+                                            database_id: zod.uuid(),
+                                            scope: zod.enum(['database']),
+                                          })
+                                          .describe(
+                                            'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user/team property namespace.'
+                                          ),
+                                        zod
+                                          .object({
+                                            scope: zod.enum(['system']),
+                                          })
+                                          .describe(
+                                            'System-owned property (no user, team, or database owner).'
+                                          ),
+                                      ])
+                                      .describe(
+                                        'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
+                                      ),
+                                    specific_entity_type: zod.union([
+                                      zod.null(),
+                                      zod
+                                        .enum([
+                                          'CALENDAR_EVENT',
+                                          'CALL_RECORD',
+                                          'CHANNEL',
+                                          'CHAT',
+                                          'COMPANY',
+                                          'DATABASE_ROW',
+                                          'CONTACT',
+                                          'DOCUMENT',
+                                          'INITIATIVE',
+                                          'PROJECT',
+                                          'TASK',
+                                          'THREAD',
+                                          'USER',
+                                        ])
+                                        .describe(
+                                          'Type of entity that can be referenced by entity properties.'
+                                        ),
+                                    ]),
+                                    updated_at: zod.iso.datetime({
+                                      offset: true,
+                                    }),
+                                  })
+                                  .describe('The property definition'),
+                                id: zod
+                                  .uuid()
+                                  .describe(
+                                    'Globally unique id of the assignment attaching this property to an entity.'
+                                  ),
+                                selected_options: zod
+                                  .array(
+                                    zod
+                                      .object({
+                                        color: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's own color; absent uses its group's."
+                                          ),
+                                        display_order: zod
+                                          .int()
+                                          .describe(
+                                            "Ordering within the definition's options."
+                                          ),
+                                        group: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's group; for Status, its category."
+                                          ),
+                                        id: zod
+                                          .uuid()
+                                          .describe("The option's id."),
+                                        source_option_id: zod
+                                          .uuid()
+                                          .nullish()
+                                          .describe(
+                                            'The option this catalog copy was made from.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                      )
+                                  )
+                                  .optional()
+                                  .describe(
+                                    "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                  ),
+                                value: zod
+                                  .union([
+                                    zod.null(),
+                                    zod
+                                      .union([
+                                        zod
+                                          .object({
+                                            type: zod.enum(['Boolean']),
+                                            value: zod
+                                              .boolean()
+                                              .describe(
+                                                'Boolean value\nSerializes as: {"type": "Boolean", "value": true}'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Boolean value\nSerializes as: {"type": "Boolean", "value": true}'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['Number']),
+                                            value: zod
+                                              .number()
+                                              .describe(
+                                                'Numeric value\nSerializes as: {"type": "Number", "value": 42.5}'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Numeric value\nSerializes as: {"type": "Number", "value": 42.5}'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['String']),
+                                            value: zod
+                                              .string()
+                                              .describe(
+                                                'String value\nSerializes as: {"type": "String", "value": "text"}'
+                                              ),
+                                          })
+                                          .describe(
+                                            'String value\nSerializes as: {"type": "String", "value": "text"}'
+                                          ),
+                                        zod
+                                          .object({
+                                            has_time: zod
+                                              .boolean()
+                                              .optional()
+                                              .describe(
+                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                              ),
+                                            type: zod.enum(['Date']),
+                                            value: zod.iso
+                                              .datetime({ offset: true })
+                                              .describe(
+                                                'Date value, with or without a time of day\nSerializes as: {"type": "Date", "value": "2025-01-01T00:00:00Z"}, plus "has_time": true when a time was set'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Date value, with or without a time of day\nSerializes as: {"type": "Date", "value": "2025-01-01T00:00:00Z"}, plus "has_time": true when a time was set'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['DateRange']),
+                                            value: zod
+                                              .object({
+                                                end: zod.iso
+                                                  .datetime({ offset: true })
+                                                  .describe(
+                                                    'Where it ends; never before the start.'
+                                                  ),
+                                                start: zod.iso
+                                                  .datetime({ offset: true })
+                                                  .describe('Where it starts.'),
+                                              })
+                                              .describe(
+                                                'Date range value\nSerializes as: {"type": "DateRange", "value": {"start": "2025-01-01T00:00:00Z", "end": "2025-01-31T00:00:00Z"}}'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Date range value\nSerializes as: {"type": "DateRange", "value": {"start": "2025-01-01T00:00:00Z", "end": "2025-01-31T00:00:00Z"}}'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['SelectOption']),
+                                            value: zod
+                                              .array(zod.uuid())
+                                              .describe(
+                                                'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "SelectOption", "value": ["uuid"]} (length 0 or 1)\nMulti-select: {"type": "SelectOption", "value": ["uuid1", "uuid2", ...]} (length 0+)'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "SelectOption", "value": ["uuid"]} (length 0 or 1)\nMulti-select: {"type": "SelectOption", "value": ["uuid1", "uuid2", ...]} (length 0+)'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['EntityReference']),
+                                            value: zod
+                                              .array(
+                                                zod
+                                                  .object({
+                                                    entity_id: zod.string(),
+                                                    entity_type: zod
+                                                      .enum([
+                                                        'CALENDAR_EVENT',
+                                                        'CALL_RECORD',
+                                                        'CHANNEL',
+                                                        'CHAT',
+                                                        'COMPANY',
+                                                        'DATABASE_ROW',
+                                                        'CONTACT',
+                                                        'DOCUMENT',
+                                                        'INITIATIVE',
+                                                        'PROJECT',
+                                                        'TASK',
+                                                        'THREAD',
+                                                        'USER',
+                                                      ])
+                                                      .describe(
+                                                        'Type of entity that can be referenced by entity properties.'
+                                                      ),
+                                                    specific_message_id: zod
+                                                      .uuid()
+                                                      .nullish()
+                                                      .describe(
+                                                        'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread/channel/chat.'
+                                                      ),
+                                                  })
+                                                  .describe(
+                                                    'Entity reference for entity-type property values.'
+                                                  )
+                                              )
+                                              .describe(
+                                                'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "EntityReference", "value": [{...}]} (length 0 or 1)\nMulti-select: {"type": "EntityReference", "value": [{...}, {...}, ...]} (length 0+)'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "EntityReference", "value": [{...}]} (length 0 or 1)\nMulti-select: {"type": "EntityReference", "value": [{...}, {...}, ...]} (length 0+)'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['Link']),
+                                            value: zod
+                                              .array(zod.string())
+                                              .describe(
+                                                'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "Link", "value": ["https://example.com"]} (length 0 or 1)\nMulti-select: {"type": "Link", "value": ["https://example.com", "https://other.com"]} (length 0+)'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "Link", "value": ["https://example.com"]} (length 0 or 1)\nMulti-select: {"type": "Link", "value": ["https://example.com", "https://other.com"]} (length 0+)'
+                                          ),
+                                      ])
+                                      .describe('The property value, if set'),
+                                  ])
+                                  .optional(),
+                              })
+                              .describe(
+                                'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                               )
                           )
                           .describe('Properties attached to the entity.'),
@@ -81731,6 +83303,45 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .describe(
                                     'Globally unique id of the assignment attaching this property to an entity.'
                                   ),
+                                selected_options: zod
+                                  .array(
+                                    zod
+                                      .object({
+                                        color: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's own color; absent uses its group's."
+                                          ),
+                                        display_order: zod
+                                          .int()
+                                          .describe(
+                                            "Ordering within the definition's options."
+                                          ),
+                                        group: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's group; for Status, its category."
+                                          ),
+                                        id: zod
+                                          .uuid()
+                                          .describe("The option's id."),
+                                        source_option_id: zod
+                                          .uuid()
+                                          .nullish()
+                                          .describe(
+                                            'The option this catalog copy was made from.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                      )
+                                  )
+                                  .optional()
+                                  .describe(
+                                    "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                  ),
                                 value: zod
                                   .union([
                                     zod.null(),
@@ -81886,7 +83497,7 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .optional(),
                               })
                               .describe(
-                                'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                                'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                               )
                           )
                           .describe('Properties attached to the entity.'),
@@ -82182,6 +83793,45 @@ export const PostItemsSoupAstGroupedResponse = zod
                                       .describe(
                                         'Globally unique id of the assignment attaching this property to an entity.'
                                       ),
+                                    selected_options: zod
+                                      .array(
+                                        zod
+                                          .object({
+                                            color: zod
+                                              .string()
+                                              .nullish()
+                                              .describe(
+                                                "The option's own color; absent uses its group's."
+                                              ),
+                                            display_order: zod
+                                              .int()
+                                              .describe(
+                                                "Ordering within the definition's options."
+                                              ),
+                                            group: zod
+                                              .string()
+                                              .nullish()
+                                              .describe(
+                                                "The option's group; for Status, its category."
+                                              ),
+                                            id: zod
+                                              .uuid()
+                                              .describe("The option's id."),
+                                            source_option_id: zod
+                                              .uuid()
+                                              .nullish()
+                                              .describe(
+                                                'The option this catalog copy was made from.'
+                                              ),
+                                          })
+                                          .describe(
+                                            "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                          )
+                                      )
+                                      .optional()
+                                      .describe(
+                                        "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                      ),
                                     value: zod
                                       .union([
                                         zod.null(),
@@ -82349,7 +83999,7 @@ export const PostItemsSoupAstGroupedResponse = zod
                                       .optional(),
                                   })
                                   .describe(
-                                    'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                                    'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                                   )
                               )
                               .describe('Properties attached to the entity.'),
@@ -83025,6 +84675,45 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .describe(
                                     'Globally unique id of the assignment attaching this property to an entity.'
                                   ),
+                                selected_options: zod
+                                  .array(
+                                    zod
+                                      .object({
+                                        color: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's own color; absent uses its group's."
+                                          ),
+                                        display_order: zod
+                                          .int()
+                                          .describe(
+                                            "Ordering within the definition's options."
+                                          ),
+                                        group: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's group; for Status, its category."
+                                          ),
+                                        id: zod
+                                          .uuid()
+                                          .describe("The option's id."),
+                                        source_option_id: zod
+                                          .uuid()
+                                          .nullish()
+                                          .describe(
+                                            'The option this catalog copy was made from.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                      )
+                                  )
+                                  .optional()
+                                  .describe(
+                                    "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                  ),
                                 value: zod
                                   .union([
                                     zod.null(),
@@ -83180,7 +84869,7 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .optional(),
                               })
                               .describe(
-                                'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                                'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                               )
                           )
                           .describe('Properties attached to the entity.'),
@@ -83431,6 +85120,45 @@ export const PostItemsSoupAstGroupedResponse = zod
                                       .describe(
                                         'Globally unique id of the assignment attaching this property to an entity.'
                                       ),
+                                    selected_options: zod
+                                      .array(
+                                        zod
+                                          .object({
+                                            color: zod
+                                              .string()
+                                              .nullish()
+                                              .describe(
+                                                "The option's own color; absent uses its group's."
+                                              ),
+                                            display_order: zod
+                                              .int()
+                                              .describe(
+                                                "Ordering within the definition's options."
+                                              ),
+                                            group: zod
+                                              .string()
+                                              .nullish()
+                                              .describe(
+                                                "The option's group; for Status, its category."
+                                              ),
+                                            id: zod
+                                              .uuid()
+                                              .describe("The option's id."),
+                                            source_option_id: zod
+                                              .uuid()
+                                              .nullish()
+                                              .describe(
+                                                'The option this catalog copy was made from.'
+                                              ),
+                                          })
+                                          .describe(
+                                            "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                          )
+                                      )
+                                      .optional()
+                                      .describe(
+                                        "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                      ),
                                     value: zod
                                       .union([
                                         zod.null(),
@@ -83598,7 +85326,7 @@ export const PostItemsSoupAstGroupedResponse = zod
                                       .optional(),
                                   })
                                   .describe(
-                                    'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                                    'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                                   )
                               )
                               .describe('Properties attached to the entity.'),
@@ -83791,6 +85519,45 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .describe(
                                     'Globally unique id of the assignment attaching this property to an entity.'
                                   ),
+                                selected_options: zod
+                                  .array(
+                                    zod
+                                      .object({
+                                        color: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's own color; absent uses its group's."
+                                          ),
+                                        display_order: zod
+                                          .int()
+                                          .describe(
+                                            "Ordering within the definition's options."
+                                          ),
+                                        group: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's group; for Status, its category."
+                                          ),
+                                        id: zod
+                                          .uuid()
+                                          .describe("The option's id."),
+                                        source_option_id: zod
+                                          .uuid()
+                                          .nullish()
+                                          .describe(
+                                            'The option this catalog copy was made from.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                      )
+                                  )
+                                  .optional()
+                                  .describe(
+                                    "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                  ),
                                 value: zod
                                   .union([
                                     zod.null(),
@@ -83946,7 +85713,7 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .optional(),
                               })
                               .describe(
-                                'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                                'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                               )
                           )
                           .describe('Properties attached to the entity.'),
@@ -84157,6 +85924,45 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .describe(
                                     'Globally unique id of the assignment attaching this property to an entity.'
                                   ),
+                                selected_options: zod
+                                  .array(
+                                    zod
+                                      .object({
+                                        color: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's own color; absent uses its group's."
+                                          ),
+                                        display_order: zod
+                                          .int()
+                                          .describe(
+                                            "Ordering within the definition's options."
+                                          ),
+                                        group: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's group; for Status, its category."
+                                          ),
+                                        id: zod
+                                          .uuid()
+                                          .describe("The option's id."),
+                                        source_option_id: zod
+                                          .uuid()
+                                          .nullish()
+                                          .describe(
+                                            'The option this catalog copy was made from.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                      )
+                                  )
+                                  .optional()
+                                  .describe(
+                                    "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                  ),
                                 value: zod
                                   .union([
                                     zod.null(),
@@ -84312,7 +86118,7 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .optional(),
                               })
                               .describe(
-                                'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                                'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                               )
                           )
                           .describe('Properties attached to the entity.'),
@@ -84549,6 +86355,45 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .describe(
                                     'Globally unique id of the assignment attaching this property to an entity.'
                                   ),
+                                selected_options: zod
+                                  .array(
+                                    zod
+                                      .object({
+                                        color: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's own color; absent uses its group's."
+                                          ),
+                                        display_order: zod
+                                          .int()
+                                          .describe(
+                                            "Ordering within the definition's options."
+                                          ),
+                                        group: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's group; for Status, its category."
+                                          ),
+                                        id: zod
+                                          .uuid()
+                                          .describe("The option's id."),
+                                        source_option_id: zod
+                                          .uuid()
+                                          .nullish()
+                                          .describe(
+                                            'The option this catalog copy was made from.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                      )
+                                  )
+                                  .optional()
+                                  .describe(
+                                    "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                  ),
                                 value: zod
                                   .union([
                                     zod.null(),
@@ -84704,7 +86549,7 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .optional(),
                               })
                               .describe(
-                                'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                                'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                               )
                           )
                           .describe('Properties attached to the entity.'),
@@ -84944,6 +86789,45 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .describe(
                                     'Globally unique id of the assignment attaching this property to an entity.'
                                   ),
+                                selected_options: zod
+                                  .array(
+                                    zod
+                                      .object({
+                                        color: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's own color; absent uses its group's."
+                                          ),
+                                        display_order: zod
+                                          .int()
+                                          .describe(
+                                            "Ordering within the definition's options."
+                                          ),
+                                        group: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's group; for Status, its category."
+                                          ),
+                                        id: zod
+                                          .uuid()
+                                          .describe("The option's id."),
+                                        source_option_id: zod
+                                          .uuid()
+                                          .nullish()
+                                          .describe(
+                                            'The option this catalog copy was made from.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                      )
+                                  )
+                                  .optional()
+                                  .describe(
+                                    "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                  ),
                                 value: zod
                                   .union([
                                     zod.null(),
@@ -85099,7 +86983,7 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .optional(),
                               })
                               .describe(
-                                'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                                'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                               )
                           )
                           .describe('Properties attached to the entity.'),
@@ -85338,6 +87222,45 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .describe(
                                     'Globally unique id of the assignment attaching this property to an entity.'
                                   ),
+                                selected_options: zod
+                                  .array(
+                                    zod
+                                      .object({
+                                        color: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's own color; absent uses its group's."
+                                          ),
+                                        display_order: zod
+                                          .int()
+                                          .describe(
+                                            "Ordering within the definition's options."
+                                          ),
+                                        group: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's group; for Status, its category."
+                                          ),
+                                        id: zod
+                                          .uuid()
+                                          .describe("The option's id."),
+                                        source_option_id: zod
+                                          .uuid()
+                                          .nullish()
+                                          .describe(
+                                            'The option this catalog copy was made from.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                      )
+                                  )
+                                  .optional()
+                                  .describe(
+                                    "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                  ),
                                 value: zod
                                   .union([
                                     zod.null(),
@@ -85493,7 +87416,7 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .optional(),
                               })
                               .describe(
-                                'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                                'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                               )
                           )
                           .describe('Properties attached to the entity.'),
@@ -85711,6 +87634,45 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .describe(
                                     'Globally unique id of the assignment attaching this property to an entity.'
                                   ),
+                                selected_options: zod
+                                  .array(
+                                    zod
+                                      .object({
+                                        color: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's own color; absent uses its group's."
+                                          ),
+                                        display_order: zod
+                                          .int()
+                                          .describe(
+                                            "Ordering within the definition's options."
+                                          ),
+                                        group: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's group; for Status, its category."
+                                          ),
+                                        id: zod
+                                          .uuid()
+                                          .describe("The option's id."),
+                                        source_option_id: zod
+                                          .uuid()
+                                          .nullish()
+                                          .describe(
+                                            'The option this catalog copy was made from.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                      )
+                                  )
+                                  .optional()
+                                  .describe(
+                                    "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                  ),
                                 value: zod
                                   .union([
                                     zod.null(),
@@ -85866,7 +87828,7 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .optional(),
                               })
                               .describe(
-                                'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                                'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                               )
                           )
                           .describe('Properties attached to the entity.'),
@@ -86218,6 +88180,45 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .describe(
                                     'Globally unique id of the assignment attaching this property to an entity.'
                                   ),
+                                selected_options: zod
+                                  .array(
+                                    zod
+                                      .object({
+                                        color: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's own color; absent uses its group's."
+                                          ),
+                                        display_order: zod
+                                          .int()
+                                          .describe(
+                                            "Ordering within the definition's options."
+                                          ),
+                                        group: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's group; for Status, its category."
+                                          ),
+                                        id: zod
+                                          .uuid()
+                                          .describe("The option's id."),
+                                        source_option_id: zod
+                                          .uuid()
+                                          .nullish()
+                                          .describe(
+                                            'The option this catalog copy was made from.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                      )
+                                  )
+                                  .optional()
+                                  .describe(
+                                    "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                  ),
                                 value: zod
                                   .union([
                                     zod.null(),
@@ -86373,7 +88374,7 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .optional(),
                               })
                               .describe(
-                                'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                                'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                               )
                           )
                           .describe('Properties attached to the entity.'),
@@ -86675,315 +88676,44 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .describe(
                                     'Globally unique id of the assignment attaching this property to an entity.'
                                   ),
-                                value: zod
-                                  .union([
-                                    zod.null(),
+                                selected_options: zod
+                                  .array(
                                     zod
-                                      .union([
-                                        zod
-                                          .object({
-                                            type: zod.enum(['Boolean']),
-                                            value: zod
-                                              .boolean()
-                                              .describe(
-                                                'Boolean value\nSerializes as: {"type": "Boolean", "value": true}'
-                                              ),
-                                          })
+                                      .object({
+                                        color: zod
+                                          .string()
+                                          .nullish()
                                           .describe(
-                                            'Boolean value\nSerializes as: {"type": "Boolean", "value": true}'
+                                            "The option's own color; absent uses its group's."
                                           ),
-                                        zod
-                                          .object({
-                                            type: zod.enum(['Number']),
-                                            value: zod
-                                              .number()
-                                              .describe(
-                                                'Numeric value\nSerializes as: {"type": "Number", "value": 42.5}'
-                                              ),
-                                          })
+                                        display_order: zod
+                                          .int()
                                           .describe(
-                                            'Numeric value\nSerializes as: {"type": "Number", "value": 42.5}'
+                                            "Ordering within the definition's options."
                                           ),
-                                        zod
-                                          .object({
-                                            type: zod.enum(['String']),
-                                            value: zod
-                                              .string()
-                                              .describe(
-                                                'String value\nSerializes as: {"type": "String", "value": "text"}'
-                                              ),
-                                          })
+                                        group: zod
+                                          .string()
+                                          .nullish()
                                           .describe(
-                                            'String value\nSerializes as: {"type": "String", "value": "text"}'
+                                            "The option's group; for Status, its category."
                                           ),
-                                        zod
-                                          .object({
-                                            has_time: zod
-                                              .boolean()
-                                              .optional()
-                                              .describe(
-                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
-                                              ),
-                                            type: zod.enum(['Date']),
-                                            value: zod.iso
-                                              .datetime({ offset: true })
-                                              .describe(
-                                                'Date value, with or without a time of day\nSerializes as: {"type": "Date", "value": "2025-01-01T00:00:00Z"}, plus "has_time": true when a time was set'
-                                              ),
-                                          })
+                                        id: zod
+                                          .uuid()
+                                          .describe("The option's id."),
+                                        source_option_id: zod
+                                          .uuid()
+                                          .nullish()
                                           .describe(
-                                            'Date value, with or without a time of day\nSerializes as: {"type": "Date", "value": "2025-01-01T00:00:00Z"}, plus "has_time": true when a time was set'
+                                            'The option this catalog copy was made from.'
                                           ),
-                                        zod
-                                          .object({
-                                            type: zod.enum(['DateRange']),
-                                            value: zod
-                                              .object({
-                                                end: zod.iso
-                                                  .datetime({ offset: true })
-                                                  .describe(
-                                                    'Where it ends; never before the start.'
-                                                  ),
-                                                start: zod.iso
-                                                  .datetime({ offset: true })
-                                                  .describe('Where it starts.'),
-                                              })
-                                              .describe(
-                                                'Date range value\nSerializes as: {"type": "DateRange", "value": {"start": "2025-01-01T00:00:00Z", "end": "2025-01-31T00:00:00Z"}}'
-                                              ),
-                                          })
-                                          .describe(
-                                            'Date range value\nSerializes as: {"type": "DateRange", "value": {"start": "2025-01-01T00:00:00Z", "end": "2025-01-31T00:00:00Z"}}'
-                                          ),
-                                        zod
-                                          .object({
-                                            type: zod.enum(['SelectOption']),
-                                            value: zod
-                                              .array(zod.uuid())
-                                              .describe(
-                                                'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "SelectOption", "value": ["uuid"]} (length 0 or 1)\nMulti-select: {"type": "SelectOption", "value": ["uuid1", "uuid2", ...]} (length 0+)'
-                                              ),
-                                          })
-                                          .describe(
-                                            'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "SelectOption", "value": ["uuid"]} (length 0 or 1)\nMulti-select: {"type": "SelectOption", "value": ["uuid1", "uuid2", ...]} (length 0+)'
-                                          ),
-                                        zod
-                                          .object({
-                                            type: zod.enum(['EntityReference']),
-                                            value: zod
-                                              .array(
-                                                zod
-                                                  .object({
-                                                    entity_id: zod.string(),
-                                                    entity_type: zod
-                                                      .enum([
-                                                        'CALENDAR_EVENT',
-                                                        'CALL_RECORD',
-                                                        'CHANNEL',
-                                                        'CHAT',
-                                                        'COMPANY',
-                                                        'DATABASE_ROW',
-                                                        'CONTACT',
-                                                        'DOCUMENT',
-                                                        'INITIATIVE',
-                                                        'PROJECT',
-                                                        'TASK',
-                                                        'THREAD',
-                                                        'USER',
-                                                      ])
-                                                      .describe(
-                                                        'Type of entity that can be referenced by entity properties.'
-                                                      ),
-                                                    specific_message_id: zod
-                                                      .uuid()
-                                                      .nullish()
-                                                      .describe(
-                                                        'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread/channel/chat.'
-                                                      ),
-                                                  })
-                                                  .describe(
-                                                    'Entity reference for entity-type property values.'
-                                                  )
-                                              )
-                                              .describe(
-                                                'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "EntityReference", "value": [{...}]} (length 0 or 1)\nMulti-select: {"type": "EntityReference", "value": [{...}, {...}, ...]} (length 0+)'
-                                              ),
-                                          })
-                                          .describe(
-                                            'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "EntityReference", "value": [{...}]} (length 0 or 1)\nMulti-select: {"type": "EntityReference", "value": [{...}, {...}, ...]} (length 0+)'
-                                          ),
-                                        zod
-                                          .object({
-                                            type: zod.enum(['Link']),
-                                            value: zod
-                                              .array(zod.string())
-                                              .describe(
-                                                'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "Link", "value": ["https://example.com"]} (length 0 or 1)\nMulti-select: {"type": "Link", "value": ["https://example.com", "https://other.com"]} (length 0+)'
-                                              ),
-                                          })
-                                          .describe(
-                                            'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "Link", "value": ["https://example.com"]} (length 0 or 1)\nMulti-select: {"type": "Link", "value": ["https://example.com", "https://other.com"]} (length 0+)'
-                                          ),
-                                      ])
-                                      .describe('The property value, if set'),
-                                  ])
-                                  .optional(),
-                              })
-                              .describe(
-                                'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
-                              )
-                          )
-                          .describe('Properties attached to the entity.'),
-                      })
-                      .describe(
-                        'Property fields that can be flattened into property-bearing Soup items.'
-                      )
-                      .and(
-                        zod.object({
-                          createdAt: zod.iso
-                            .datetime({ offset: true })
-                            .describe('The time the chat was created'),
-                          deletedAt: zod.iso
-                            .datetime({ offset: true })
-                            .nullish()
-                            .describe('The time the chat was deleted'),
-                          id: zod.uuid().describe('The chat uuid'),
-                          isPersistent: zod
-                            .boolean()
-                            .describe('Whether the chat is persistent or not'),
-                          model: zod
-                            .string()
-                            .nullish()
-                            .describe(
-                              'The last model selected for a sent message (`provider/model` id).'
-                            ),
-                          name: zod.string().describe('The name of the chat'),
-                          ownerId: zod
-                            .string()
-                            .describe('Who the chat belongs to'),
-                          projectId: zod
-                            .uuid()
-                            .nullish()
-                            .describe('The project id of the chat'),
-                          updatedAt: zod.iso
-                            .datetime({ offset: true })
-                            .describe('The time the chat was last updated'),
-                          viewedAt: zod.iso
-                            .datetime({ offset: true })
-                            .nullish()
-                            .describe('The time the chat was last viewed'),
-                        })
-                      )
-                      .describe('Chat item.'),
-                    tag: zod.enum(['chat']),
-                  })
-                  .describe('Chat item.'),
-                zod
-                  .object({
-                    data: zod
-                      .object({
-                        properties: zod
-                          .array(
-                            zod
-                              .object({
-                                definition: zod
-                                  .object({
-                                    created_at: zod.iso.datetime({
-                                      offset: true,
-                                    }),
-                                    data_type: zod
-                                      .enum([
-                                        'BOOLEAN',
-                                        'DATE',
-                                        'DATE_RANGE',
-                                        'NUMBER',
-                                        'STRING',
-                                        'SELECT_NUMBER',
-                                        'SELECT_STRING',
-                                        'TAG',
-                                        'ENTITY',
-                                        'LINK',
-                                      ])
+                                      })
                                       .describe(
-                                        'Data type for property values, determining storage and validation.'
-                                      ),
-                                    display_name: zod.string(),
-                                    id: zod.uuid(),
-                                    is_metadata: zod
-                                      .boolean()
-                                      .describe(
-                                        'Flag to indicate if this is a system-generated metadata property.\nNot stored in database - computed at service layer.'
-                                      ),
-                                    is_multi_select: zod.boolean(),
-                                    is_system: zod
-                                      .boolean()
-                                      .describe(
-                                        'Flag to indicate if this is a system property (stored in DB).'
-                                      ),
-                                    owner: zod
-                                      .union([
-                                        zod
-                                          .object({
-                                            scope: zod.enum(['user']),
-                                            user_id: zod.string(),
-                                          })
-                                          .describe('User-scoped property.'),
-                                        zod
-                                          .object({
-                                            scope: zod.enum(['team']),
-                                            team_id: zod.uuid(),
-                                          })
-                                          .describe('Team-scoped property.'),
-                                        zod
-                                          .object({
-                                            database_id: zod.uuid(),
-                                            scope: zod.enum(['database']),
-                                          })
-                                          .describe(
-                                            'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user/team property namespace.'
-                                          ),
-                                        zod
-                                          .object({
-                                            scope: zod.enum(['system']),
-                                          })
-                                          .describe(
-                                            'System-owned property (no user, team, or database owner).'
-                                          ),
-                                      ])
-                                      .describe(
-                                        'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
-                                      ),
-                                    specific_entity_type: zod.union([
-                                      zod.null(),
-                                      zod
-                                        .enum([
-                                          'CALENDAR_EVENT',
-                                          'CALL_RECORD',
-                                          'CHANNEL',
-                                          'CHAT',
-                                          'COMPANY',
-                                          'DATABASE_ROW',
-                                          'CONTACT',
-                                          'DOCUMENT',
-                                          'INITIATIVE',
-                                          'PROJECT',
-                                          'TASK',
-                                          'THREAD',
-                                          'USER',
-                                        ])
-                                        .describe(
-                                          'Type of entity that can be referenced by entity properties.'
-                                        ),
-                                    ]),
-                                    updated_at: zod.iso.datetime({
-                                      offset: true,
-                                    }),
-                                  })
-                                  .describe('The property definition'),
-                                id: zod
-                                  .uuid()
+                                        "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                      )
+                                  )
+                                  .optional()
                                   .describe(
-                                    'Globally unique id of the assignment attaching this property to an entity.'
+                                    "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
                                   ),
                                 value: zod
                                   .union([
@@ -87140,7 +88870,356 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .optional(),
                               })
                               .describe(
-                                'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                                'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
+                              )
+                          )
+                          .describe('Properties attached to the entity.'),
+                      })
+                      .describe(
+                        'Property fields that can be flattened into property-bearing Soup items.'
+                      )
+                      .and(
+                        zod.object({
+                          createdAt: zod.iso
+                            .datetime({ offset: true })
+                            .describe('The time the chat was created'),
+                          deletedAt: zod.iso
+                            .datetime({ offset: true })
+                            .nullish()
+                            .describe('The time the chat was deleted'),
+                          id: zod.uuid().describe('The chat uuid'),
+                          isPersistent: zod
+                            .boolean()
+                            .describe('Whether the chat is persistent or not'),
+                          model: zod
+                            .string()
+                            .nullish()
+                            .describe(
+                              'The last model selected for a sent message (`provider/model` id).'
+                            ),
+                          name: zod.string().describe('The name of the chat'),
+                          ownerId: zod
+                            .string()
+                            .describe('Who the chat belongs to'),
+                          projectId: zod
+                            .uuid()
+                            .nullish()
+                            .describe('The project id of the chat'),
+                          updatedAt: zod.iso
+                            .datetime({ offset: true })
+                            .describe('The time the chat was last updated'),
+                          viewedAt: zod.iso
+                            .datetime({ offset: true })
+                            .nullish()
+                            .describe('The time the chat was last viewed'),
+                        })
+                      )
+                      .describe('Chat item.'),
+                    tag: zod.enum(['chat']),
+                  })
+                  .describe('Chat item.'),
+                zod
+                  .object({
+                    data: zod
+                      .object({
+                        properties: zod
+                          .array(
+                            zod
+                              .object({
+                                definition: zod
+                                  .object({
+                                    created_at: zod.iso.datetime({
+                                      offset: true,
+                                    }),
+                                    data_type: zod
+                                      .enum([
+                                        'BOOLEAN',
+                                        'DATE',
+                                        'DATE_RANGE',
+                                        'NUMBER',
+                                        'STRING',
+                                        'SELECT_NUMBER',
+                                        'SELECT_STRING',
+                                        'TAG',
+                                        'ENTITY',
+                                        'LINK',
+                                      ])
+                                      .describe(
+                                        'Data type for property values, determining storage and validation.'
+                                      ),
+                                    display_name: zod.string(),
+                                    id: zod.uuid(),
+                                    is_metadata: zod
+                                      .boolean()
+                                      .describe(
+                                        'Flag to indicate if this is a system-generated metadata property.\nNot stored in database - computed at service layer.'
+                                      ),
+                                    is_multi_select: zod.boolean(),
+                                    is_system: zod
+                                      .boolean()
+                                      .describe(
+                                        'Flag to indicate if this is a system property (stored in DB).'
+                                      ),
+                                    owner: zod
+                                      .union([
+                                        zod
+                                          .object({
+                                            scope: zod.enum(['user']),
+                                            user_id: zod.string(),
+                                          })
+                                          .describe('User-scoped property.'),
+                                        zod
+                                          .object({
+                                            scope: zod.enum(['team']),
+                                            team_id: zod.uuid(),
+                                          })
+                                          .describe('Team-scoped property.'),
+                                        zod
+                                          .object({
+                                            database_id: zod.uuid(),
+                                            scope: zod.enum(['database']),
+                                          })
+                                          .describe(
+                                            'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user/team property namespace.'
+                                          ),
+                                        zod
+                                          .object({
+                                            scope: zod.enum(['system']),
+                                          })
+                                          .describe(
+                                            'System-owned property (no user, team, or database owner).'
+                                          ),
+                                      ])
+                                      .describe(
+                                        'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
+                                      ),
+                                    specific_entity_type: zod.union([
+                                      zod.null(),
+                                      zod
+                                        .enum([
+                                          'CALENDAR_EVENT',
+                                          'CALL_RECORD',
+                                          'CHANNEL',
+                                          'CHAT',
+                                          'COMPANY',
+                                          'DATABASE_ROW',
+                                          'CONTACT',
+                                          'DOCUMENT',
+                                          'INITIATIVE',
+                                          'PROJECT',
+                                          'TASK',
+                                          'THREAD',
+                                          'USER',
+                                        ])
+                                        .describe(
+                                          'Type of entity that can be referenced by entity properties.'
+                                        ),
+                                    ]),
+                                    updated_at: zod.iso.datetime({
+                                      offset: true,
+                                    }),
+                                  })
+                                  .describe('The property definition'),
+                                id: zod
+                                  .uuid()
+                                  .describe(
+                                    'Globally unique id of the assignment attaching this property to an entity.'
+                                  ),
+                                selected_options: zod
+                                  .array(
+                                    zod
+                                      .object({
+                                        color: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's own color; absent uses its group's."
+                                          ),
+                                        display_order: zod
+                                          .int()
+                                          .describe(
+                                            "Ordering within the definition's options."
+                                          ),
+                                        group: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's group; for Status, its category."
+                                          ),
+                                        id: zod
+                                          .uuid()
+                                          .describe("The option's id."),
+                                        source_option_id: zod
+                                          .uuid()
+                                          .nullish()
+                                          .describe(
+                                            'The option this catalog copy was made from.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                      )
+                                  )
+                                  .optional()
+                                  .describe(
+                                    "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                  ),
+                                value: zod
+                                  .union([
+                                    zod.null(),
+                                    zod
+                                      .union([
+                                        zod
+                                          .object({
+                                            type: zod.enum(['Boolean']),
+                                            value: zod
+                                              .boolean()
+                                              .describe(
+                                                'Boolean value\nSerializes as: {"type": "Boolean", "value": true}'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Boolean value\nSerializes as: {"type": "Boolean", "value": true}'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['Number']),
+                                            value: zod
+                                              .number()
+                                              .describe(
+                                                'Numeric value\nSerializes as: {"type": "Number", "value": 42.5}'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Numeric value\nSerializes as: {"type": "Number", "value": 42.5}'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['String']),
+                                            value: zod
+                                              .string()
+                                              .describe(
+                                                'String value\nSerializes as: {"type": "String", "value": "text"}'
+                                              ),
+                                          })
+                                          .describe(
+                                            'String value\nSerializes as: {"type": "String", "value": "text"}'
+                                          ),
+                                        zod
+                                          .object({
+                                            has_time: zod
+                                              .boolean()
+                                              .optional()
+                                              .describe(
+                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                              ),
+                                            type: zod.enum(['Date']),
+                                            value: zod.iso
+                                              .datetime({ offset: true })
+                                              .describe(
+                                                'Date value, with or without a time of day\nSerializes as: {"type": "Date", "value": "2025-01-01T00:00:00Z"}, plus "has_time": true when a time was set'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Date value, with or without a time of day\nSerializes as: {"type": "Date", "value": "2025-01-01T00:00:00Z"}, plus "has_time": true when a time was set'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['DateRange']),
+                                            value: zod
+                                              .object({
+                                                end: zod.iso
+                                                  .datetime({ offset: true })
+                                                  .describe(
+                                                    'Where it ends; never before the start.'
+                                                  ),
+                                                start: zod.iso
+                                                  .datetime({ offset: true })
+                                                  .describe('Where it starts.'),
+                                              })
+                                              .describe(
+                                                'Date range value\nSerializes as: {"type": "DateRange", "value": {"start": "2025-01-01T00:00:00Z", "end": "2025-01-31T00:00:00Z"}}'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Date range value\nSerializes as: {"type": "DateRange", "value": {"start": "2025-01-01T00:00:00Z", "end": "2025-01-31T00:00:00Z"}}'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['SelectOption']),
+                                            value: zod
+                                              .array(zod.uuid())
+                                              .describe(
+                                                'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "SelectOption", "value": ["uuid"]} (length 0 or 1)\nMulti-select: {"type": "SelectOption", "value": ["uuid1", "uuid2", ...]} (length 0+)'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "SelectOption", "value": ["uuid"]} (length 0 or 1)\nMulti-select: {"type": "SelectOption", "value": ["uuid1", "uuid2", ...]} (length 0+)'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['EntityReference']),
+                                            value: zod
+                                              .array(
+                                                zod
+                                                  .object({
+                                                    entity_id: zod.string(),
+                                                    entity_type: zod
+                                                      .enum([
+                                                        'CALENDAR_EVENT',
+                                                        'CALL_RECORD',
+                                                        'CHANNEL',
+                                                        'CHAT',
+                                                        'COMPANY',
+                                                        'DATABASE_ROW',
+                                                        'CONTACT',
+                                                        'DOCUMENT',
+                                                        'INITIATIVE',
+                                                        'PROJECT',
+                                                        'TASK',
+                                                        'THREAD',
+                                                        'USER',
+                                                      ])
+                                                      .describe(
+                                                        'Type of entity that can be referenced by entity properties.'
+                                                      ),
+                                                    specific_message_id: zod
+                                                      .uuid()
+                                                      .nullish()
+                                                      .describe(
+                                                        'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread/channel/chat.'
+                                                      ),
+                                                  })
+                                                  .describe(
+                                                    'Entity reference for entity-type property values.'
+                                                  )
+                                              )
+                                              .describe(
+                                                'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "EntityReference", "value": [{...}]} (length 0 or 1)\nMulti-select: {"type": "EntityReference", "value": [{...}, {...}, ...]} (length 0+)'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "EntityReference", "value": [{...}]} (length 0 or 1)\nMulti-select: {"type": "EntityReference", "value": [{...}, {...}, ...]} (length 0+)'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['Link']),
+                                            value: zod
+                                              .array(zod.string())
+                                              .describe(
+                                                'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "Link", "value": ["https://example.com"]} (length 0 or 1)\nMulti-select: {"type": "Link", "value": ["https://example.com", "https://other.com"]} (length 0+)'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {"type": "Link", "value": ["https://example.com"]} (length 0 or 1)\nMulti-select: {"type": "Link", "value": ["https://example.com", "https://other.com"]} (length 0+)'
+                                          ),
+                                      ])
+                                      .describe('The property value, if set'),
+                                  ])
+                                  .optional(),
+                              })
+                              .describe(
+                                'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                               )
                           )
                           .describe('Properties attached to the entity.'),
@@ -87363,6 +89442,45 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .describe(
                                     'Globally unique id of the assignment attaching this property to an entity.'
                                   ),
+                                selected_options: zod
+                                  .array(
+                                    zod
+                                      .object({
+                                        color: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's own color; absent uses its group's."
+                                          ),
+                                        display_order: zod
+                                          .int()
+                                          .describe(
+                                            "Ordering within the definition's options."
+                                          ),
+                                        group: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's group; for Status, its category."
+                                          ),
+                                        id: zod
+                                          .uuid()
+                                          .describe("The option's id."),
+                                        source_option_id: zod
+                                          .uuid()
+                                          .nullish()
+                                          .describe(
+                                            'The option this catalog copy was made from.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                      )
+                                  )
+                                  .optional()
+                                  .describe(
+                                    "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                  ),
                                 value: zod
                                   .union([
                                     zod.null(),
@@ -87518,7 +89636,7 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .optional(),
                               })
                               .describe(
-                                'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                                'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                               )
                           )
                           .describe('Properties attached to the entity.'),
@@ -87814,6 +89932,45 @@ export const PostItemsSoupAstGroupedResponse = zod
                                       .describe(
                                         'Globally unique id of the assignment attaching this property to an entity.'
                                       ),
+                                    selected_options: zod
+                                      .array(
+                                        zod
+                                          .object({
+                                            color: zod
+                                              .string()
+                                              .nullish()
+                                              .describe(
+                                                "The option's own color; absent uses its group's."
+                                              ),
+                                            display_order: zod
+                                              .int()
+                                              .describe(
+                                                "Ordering within the definition's options."
+                                              ),
+                                            group: zod
+                                              .string()
+                                              .nullish()
+                                              .describe(
+                                                "The option's group; for Status, its category."
+                                              ),
+                                            id: zod
+                                              .uuid()
+                                              .describe("The option's id."),
+                                            source_option_id: zod
+                                              .uuid()
+                                              .nullish()
+                                              .describe(
+                                                'The option this catalog copy was made from.'
+                                              ),
+                                          })
+                                          .describe(
+                                            "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                          )
+                                      )
+                                      .optional()
+                                      .describe(
+                                        "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                      ),
                                     value: zod
                                       .union([
                                         zod.null(),
@@ -87981,7 +90138,7 @@ export const PostItemsSoupAstGroupedResponse = zod
                                       .optional(),
                                   })
                                   .describe(
-                                    'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                                    'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                                   )
                               )
                               .describe('Properties attached to the entity.'),
@@ -88657,6 +90814,45 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .describe(
                                     'Globally unique id of the assignment attaching this property to an entity.'
                                   ),
+                                selected_options: zod
+                                  .array(
+                                    zod
+                                      .object({
+                                        color: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's own color; absent uses its group's."
+                                          ),
+                                        display_order: zod
+                                          .int()
+                                          .describe(
+                                            "Ordering within the definition's options."
+                                          ),
+                                        group: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's group; for Status, its category."
+                                          ),
+                                        id: zod
+                                          .uuid()
+                                          .describe("The option's id."),
+                                        source_option_id: zod
+                                          .uuid()
+                                          .nullish()
+                                          .describe(
+                                            'The option this catalog copy was made from.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                      )
+                                  )
+                                  .optional()
+                                  .describe(
+                                    "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                  ),
                                 value: zod
                                   .union([
                                     zod.null(),
@@ -88812,7 +91008,7 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .optional(),
                               })
                               .describe(
-                                'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                                'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                               )
                           )
                           .describe('Properties attached to the entity.'),
@@ -89063,6 +91259,45 @@ export const PostItemsSoupAstGroupedResponse = zod
                                       .describe(
                                         'Globally unique id of the assignment attaching this property to an entity.'
                                       ),
+                                    selected_options: zod
+                                      .array(
+                                        zod
+                                          .object({
+                                            color: zod
+                                              .string()
+                                              .nullish()
+                                              .describe(
+                                                "The option's own color; absent uses its group's."
+                                              ),
+                                            display_order: zod
+                                              .int()
+                                              .describe(
+                                                "Ordering within the definition's options."
+                                              ),
+                                            group: zod
+                                              .string()
+                                              .nullish()
+                                              .describe(
+                                                "The option's group; for Status, its category."
+                                              ),
+                                            id: zod
+                                              .uuid()
+                                              .describe("The option's id."),
+                                            source_option_id: zod
+                                              .uuid()
+                                              .nullish()
+                                              .describe(
+                                                'The option this catalog copy was made from.'
+                                              ),
+                                          })
+                                          .describe(
+                                            "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                          )
+                                      )
+                                      .optional()
+                                      .describe(
+                                        "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                      ),
                                     value: zod
                                       .union([
                                         zod.null(),
@@ -89230,7 +91465,7 @@ export const PostItemsSoupAstGroupedResponse = zod
                                       .optional(),
                                   })
                                   .describe(
-                                    'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                                    'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                                   )
                               )
                               .describe('Properties attached to the entity.'),
@@ -89423,6 +91658,45 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .describe(
                                     'Globally unique id of the assignment attaching this property to an entity.'
                                   ),
+                                selected_options: zod
+                                  .array(
+                                    zod
+                                      .object({
+                                        color: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's own color; absent uses its group's."
+                                          ),
+                                        display_order: zod
+                                          .int()
+                                          .describe(
+                                            "Ordering within the definition's options."
+                                          ),
+                                        group: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's group; for Status, its category."
+                                          ),
+                                        id: zod
+                                          .uuid()
+                                          .describe("The option's id."),
+                                        source_option_id: zod
+                                          .uuid()
+                                          .nullish()
+                                          .describe(
+                                            'The option this catalog copy was made from.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                      )
+                                  )
+                                  .optional()
+                                  .describe(
+                                    "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                  ),
                                 value: zod
                                   .union([
                                     zod.null(),
@@ -89578,7 +91852,7 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .optional(),
                               })
                               .describe(
-                                'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                                'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                               )
                           )
                           .describe('Properties attached to the entity.'),
@@ -89789,6 +92063,45 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .describe(
                                     'Globally unique id of the assignment attaching this property to an entity.'
                                   ),
+                                selected_options: zod
+                                  .array(
+                                    zod
+                                      .object({
+                                        color: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's own color; absent uses its group's."
+                                          ),
+                                        display_order: zod
+                                          .int()
+                                          .describe(
+                                            "Ordering within the definition's options."
+                                          ),
+                                        group: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's group; for Status, its category."
+                                          ),
+                                        id: zod
+                                          .uuid()
+                                          .describe("The option's id."),
+                                        source_option_id: zod
+                                          .uuid()
+                                          .nullish()
+                                          .describe(
+                                            'The option this catalog copy was made from.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                      )
+                                  )
+                                  .optional()
+                                  .describe(
+                                    "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                  ),
                                 value: zod
                                   .union([
                                     zod.null(),
@@ -89944,7 +92257,7 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .optional(),
                               })
                               .describe(
-                                'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                                'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                               )
                           )
                           .describe('Properties attached to the entity.'),
@@ -90181,6 +92494,45 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .describe(
                                     'Globally unique id of the assignment attaching this property to an entity.'
                                   ),
+                                selected_options: zod
+                                  .array(
+                                    zod
+                                      .object({
+                                        color: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's own color; absent uses its group's."
+                                          ),
+                                        display_order: zod
+                                          .int()
+                                          .describe(
+                                            "Ordering within the definition's options."
+                                          ),
+                                        group: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's group; for Status, its category."
+                                          ),
+                                        id: zod
+                                          .uuid()
+                                          .describe("The option's id."),
+                                        source_option_id: zod
+                                          .uuid()
+                                          .nullish()
+                                          .describe(
+                                            'The option this catalog copy was made from.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                      )
+                                  )
+                                  .optional()
+                                  .describe(
+                                    "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                  ),
                                 value: zod
                                   .union([
                                     zod.null(),
@@ -90336,7 +92688,7 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .optional(),
                               })
                               .describe(
-                                'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                                'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                               )
                           )
                           .describe('Properties attached to the entity.'),
@@ -90576,6 +92928,45 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .describe(
                                     'Globally unique id of the assignment attaching this property to an entity.'
                                   ),
+                                selected_options: zod
+                                  .array(
+                                    zod
+                                      .object({
+                                        color: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's own color; absent uses its group's."
+                                          ),
+                                        display_order: zod
+                                          .int()
+                                          .describe(
+                                            "Ordering within the definition's options."
+                                          ),
+                                        group: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's group; for Status, its category."
+                                          ),
+                                        id: zod
+                                          .uuid()
+                                          .describe("The option's id."),
+                                        source_option_id: zod
+                                          .uuid()
+                                          .nullish()
+                                          .describe(
+                                            'The option this catalog copy was made from.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                      )
+                                  )
+                                  .optional()
+                                  .describe(
+                                    "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                  ),
                                 value: zod
                                   .union([
                                     zod.null(),
@@ -90731,7 +93122,7 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .optional(),
                               })
                               .describe(
-                                'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                                'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                               )
                           )
                           .describe('Properties attached to the entity.'),
@@ -90970,6 +93361,45 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .describe(
                                     'Globally unique id of the assignment attaching this property to an entity.'
                                   ),
+                                selected_options: zod
+                                  .array(
+                                    zod
+                                      .object({
+                                        color: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's own color; absent uses its group's."
+                                          ),
+                                        display_order: zod
+                                          .int()
+                                          .describe(
+                                            "Ordering within the definition's options."
+                                          ),
+                                        group: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's group; for Status, its category."
+                                          ),
+                                        id: zod
+                                          .uuid()
+                                          .describe("The option's id."),
+                                        source_option_id: zod
+                                          .uuid()
+                                          .nullish()
+                                          .describe(
+                                            'The option this catalog copy was made from.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                      )
+                                  )
+                                  .optional()
+                                  .describe(
+                                    "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                  ),
                                 value: zod
                                   .union([
                                     zod.null(),
@@ -91125,7 +93555,7 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .optional(),
                               })
                               .describe(
-                                'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                                'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                               )
                           )
                           .describe('Properties attached to the entity.'),
@@ -91343,6 +93773,45 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .describe(
                                     'Globally unique id of the assignment attaching this property to an entity.'
                                   ),
+                                selected_options: zod
+                                  .array(
+                                    zod
+                                      .object({
+                                        color: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's own color; absent uses its group's."
+                                          ),
+                                        display_order: zod
+                                          .int()
+                                          .describe(
+                                            "Ordering within the definition's options."
+                                          ),
+                                        group: zod
+                                          .string()
+                                          .nullish()
+                                          .describe(
+                                            "The option's group; for Status, its category."
+                                          ),
+                                        id: zod
+                                          .uuid()
+                                          .describe("The option's id."),
+                                        source_option_id: zod
+                                          .uuid()
+                                          .nullish()
+                                          .describe(
+                                            'The option this catalog copy was made from.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A selected option as a Soup item shows it: enough to draw it without the\ndefinition's option list."
+                                      )
+                                  )
+                                  .optional()
+                                  .describe(
+                                    "The options the value selects, in value order, so a reader can draw a\nStatus's category and color."
+                                  ),
                                 value: zod
                                   .union([
                                     zod.null(),
@@ -91498,7 +93967,7 @@ export const PostItemsSoupAstGroupedResponse = zod
                                   .optional(),
                               })
                               .describe(
-                                'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                                'A property attached to a Soup item.\n\nThis is a simplified representation: the definition, the value, and the\nselected options, without the assignment metadata or the full option list.'
                               )
                           )
                           .describe('Properties attached to the entity.'),

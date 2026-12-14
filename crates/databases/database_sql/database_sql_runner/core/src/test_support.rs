@@ -617,6 +617,7 @@ pub fn soup_item(row: &StoredRow) -> SoupItem<SoupPropertiesField> {
                         is_metadata: false,
                     },
                     value: Some(value.clone()),
+                    selected_options: Vec::new(),
                 })
                 .collect(),
         ),

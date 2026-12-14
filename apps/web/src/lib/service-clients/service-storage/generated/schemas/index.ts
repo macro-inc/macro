@@ -1425,6 +1425,7 @@ export * from './soupPage.ts';
 export * from './soupProjectSoupPropertiesField.ts';
 export * from './soupPropertiesField.ts';
 export * from './soupProperty.ts';
+export * from './soupSelectedOption.ts';
 export * from './soupTeam.ts';
 export * from './soupThreadInfo.ts';
 export * from './soupThreadReply.ts';

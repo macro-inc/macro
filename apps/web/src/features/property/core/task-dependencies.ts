@@ -25,12 +25,13 @@ type StatusProperties = readonly {
           group?: string | null;
           sourceOptionId?: string | null;
           displayOrder?: number;
+          color?: string | null;
         }[]
       | null;
   } | null;
 }[];
 
-/** The task's Status option, with the group and source the server sent. */
+/** The task's Status option, with the group, source and color the server sent. */
 export function statusOf(properties: StatusProperties): TaskStatus | undefined {
   const value = properties.find(
     (property) => property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS
@@ -42,6 +43,7 @@ export function statusOf(properties: StatusProperties): TaskStatus | undefined {
       group: option.group,
       source_option_id: option.sourceOptionId,
       display_order: option.displayOrder,
+      color: option.color,
     })),
     value.optionIds?.[0]
   );

@@ -27546,8 +27546,8 @@ export type SoupPropertiesField = {
 /**
  * A property attached to a Soup item.
  *
- * This is a simplified representation that includes only the definition and value,
- * omitting the entity property assignment metadata and options.
+ * This is a simplified representation: the definition, the value, and the
+ * selected options, without the assignment metadata or the full option list.
  */
 export type SoupProperty = {
     /**
@@ -27558,7 +27558,39 @@ export type SoupProperty = {
      * Globally unique id of the assignment attaching this property to an entity.
      */
     id: string;
+    /**
+     * The options the value selects, in value order, so a reader can draw a
+     * Status's category and color.
+     */
+    selected_options?: Array<SoupSelectedOption>;
     value?: null | PropertyValue;
+};
+
+/**
+ * A selected option as a Soup item shows it: enough to draw it without the
+ * definition's option list.
+ */
+export type SoupSelectedOption = {
+    /**
+     * The option's own color; absent uses its group's.
+     */
+    color?: string | null;
+    /**
+     * Ordering within the definition's options.
+     */
+    display_order: number;
+    /**
+     * The option's group; for Status, its category.
+     */
+    group?: string | null;
+    /**
+     * The option's id.
+     */
+    id: string;
+    /**
+     * The option this catalog copy was made from.
+     */
+    source_option_id?: string | null;
 };
 
 /**

@@ -9,13 +9,15 @@ export type TaskStatusCategory =
 
 /**
  * A selected option as the server sends it with a property value: its id,
- * group, source and order. Status reads its category from `group`.
+ * group, source, order and color. Status reads its category from `group`.
  */
 export type SelectedOption = {
   id: string;
   group?: string | null;
   source_option_id?: string | null;
   display_order?: number;
+  /** The color set on the option; absent or null uses its category's. */
+  color?: string | null;
 };
 
 /**
@@ -100,6 +102,14 @@ function taskStatusFacts(
     displayOrder: status.display_order ?? 0,
     sourceOptionId: status.source_option_id ?? undefined,
   };
+}
+
+/** The color set on a Status option, if any; a bare id has none. */
+export function taskStatusOwnColor(
+  status: TaskStatus | undefined
+): string | undefined {
+  if (!status || typeof status === 'string') return undefined;
+  return status.color || undefined;
 }
 
 /** The selected option for an id, as the server described it, else the id. */

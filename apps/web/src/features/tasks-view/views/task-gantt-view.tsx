@@ -280,13 +280,11 @@ export function TaskGanttView(props: {
                         >
                           {(group) => (
                             <Gantt.GroupHeader
-                              class={
-                                props.groupBy === 'status'
-                                  ? statusGroupHeaderTint(
-                                      statusOf(group().groupId)
-                                    )
-                                  : undefined
-                              }
+                              {...(props.groupBy === 'status'
+                                ? statusGroupHeaderTint(
+                                    statusOf(group().groupId)
+                                  )
+                                : {})}
                             >
                               <button
                                 type="button"
