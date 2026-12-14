@@ -58,12 +58,12 @@ async fn responses_transport_prices_actual_tier_and_rejects_mismatched_request()
 async fn streaming_prices_completed_openai_and_claude_tiers_once() {
     for (model, protocol, speed, body, wire, expected) in [
         (
-            "openai/gpt-6-astra",
+            "openai/gpt-6.2-sol",
             WireProtocol::Responses,
             ModelSpeed::Ultrafast,
-            json!({"model":"gpt-6-astra","service_tier":"ultrafast"}),
+            json!({"model":"gpt-6.2-sol","service_tier":"ultrafast"}),
             "data: {\"type\":\"response.completed\",\"response\":{\"service_tier\":\"ultrafast\",\"usage\":{\"input_tokens\":10,\"output_tokens\":20}}}\n\n",
-            "gpt-6-astra:ultrafast",
+            "gpt-6.2-sol:ultrafast",
         ),
         (
             "anthropic/claude-opus-5-5",
@@ -143,7 +143,7 @@ async fn child_completion_does_not_inherit_parent_speed_pricing() {
     let parent = MeteringContext::for_session(
         recorder.clone(),
         &usage,
-        "openai/gpt-6-astra",
+        "openai/gpt-6.2-sol",
         ModelSpeed::Ultrafast,
     )
     .unwrap();
@@ -173,9 +173,9 @@ async fn missing_delivered_tier_preserves_legacy_provider_results() {
     for (protocol, model, speed, request_body, response) in [
         (
             WireProtocol::Responses,
-            "openai/gpt-6-astra",
+            "openai/gpt-6.2-sol",
             ModelSpeed::Ultrafast,
-            json!({"model":"gpt-6-astra","service_tier":"ultrafast"}),
+            json!({"model":"gpt-6.2-sol","service_tier":"ultrafast"}),
             json!({"status":"completed","usage":{"input_tokens":10,"output_tokens":20}}),
         ),
         (

@@ -23,7 +23,7 @@ const MEMBERSHIP: Record<string, [string, number[]] | undefined> = {
   'claude-opus-4-5': ['opus', [4, 5]],
   'gpt-5.6-sol': ['sol', [5, 6]],
   'gpt-5.5': undefined,
-  'gpt-5.6-terra': undefined,
+  'gpt-5.6-terra': ['terra', [5, 6]],
   'gpt-5.4': undefined,
   'gpt-5.2': undefined,
   'gpt-5.6-luna': ['luna', [5, 6]],
@@ -94,6 +94,7 @@ describe('Cursor model listing', () => {
       ['sol', 'gpt-5.6-sol'],
       ['fable', 'claude-fable-5-1'],
       ['haiku', 'claude-haiku-4-5'],
+      ['terra', 'gpt-5.6-terra'],
       ['luna', 'gpt-5.6-luna'],
     ]);
   });
@@ -116,6 +117,7 @@ describe('Cursor model listing', () => {
       'GPT-5.6 Sol',
       'Fable 5.1',
       'Haiku 4.5',
+      'GPT-5.6 Terra',
       'GPT-5.6 Luna',
     ]);
   });

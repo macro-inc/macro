@@ -23,6 +23,7 @@ export type ModelChannelId =
   | 'fable'
   | 'astra'
   | 'sol'
+  | 'terra'
   | 'luna'
   | 'hydrogen'
   | 'neon'
@@ -47,6 +48,7 @@ export const MODEL_CHANNELS: readonly ModelChannel[] = [
   { id: 'hydrogen', keyword: 'hydrogen', provider: 'google' },
   { id: 'fable', keyword: 'fable', provider: 'anthropic' },
   { id: 'haiku', keyword: 'haiku', provider: 'anthropic' },
+  { id: 'terra', keyword: 'terra', provider: 'openai' },
   { id: 'luna', keyword: 'luna', provider: 'openai' },
   { id: 'neon', keyword: 'neon', provider: 'google' },
   { id: 'carbon', keyword: 'carbon', provider: 'google' },
@@ -100,7 +102,7 @@ type Reading =
  * Reads one spelling of a model (its id or its name). It is a channel member
  * when the channel's keyword is a whole word and every other word is a vendor
  * word or the one version. Any other word (`fast`, `thinking`, `mini`,
- * `codex`, `terra`, "default") makes it a variant: still selectable as itself,
+ * `codex`, "default") makes it a variant: still selectable as itself,
  * but never the channel's latest.
  */
 function readTokens(tokens: readonly string[]): Reading {

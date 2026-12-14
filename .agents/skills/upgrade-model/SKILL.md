@@ -38,10 +38,10 @@ for the retired ID in callers and tests rather than assuming a particular input
 component contains it. Keep the frontend catalog aligned with the backend.
 
 The agent model selector needs no change for a new release of an existing
-line (Opus, Sonnet, Haiku, Fable, GPT Astra, Sol, Luna, Gemini Hydrogen): its
-Suggested rows are release channels (`constant/model-channels.ts`) that follow
-the newest member of each line in the harness's live catalog, and browser-saved
-channel choices move to it. A new line becomes a Suggested row with one
+line (Opus, Sonnet, Haiku, Fable, GPT Astra, Sol, Terra, Luna, Gemini
+Hydrogen): its Suggested rows are release channels
+(`constant/model-channels.ts`) that follow the newest member of each line in
+the harness's live catalog, and browser-saved channel choices move to it. A new line becomes a Suggested row with one
 `MODEL_CHANNELS` entry, and the same channel in the backend's
 `ModelChannel` (below).
 

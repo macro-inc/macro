@@ -25,7 +25,7 @@ fn setup(model: &str, speed: ModelSpeed) -> (PerCallUsage, Arc<Recorder>) {
 
 #[test]
 fn prices_delivered_tier_and_each_calls_inclusive_prompt() {
-    let (pricing, recorder) = setup("openai/gpt-6-astra", ModelSpeed::Ultrafast);
+    let (pricing, recorder) = setup("openai/gpt-6.2-sol", ModelSpeed::Ultrafast);
     for (input, cached, tier) in [
         (270_000, 2_000, "ultrafast"),
         (270_000, 2_001, "ultrafast"),
@@ -42,9 +42,9 @@ fn prices_delivered_tier_and_each_calls_inclusive_prompt() {
     assert_eq!(
         events.iter().map(|e| e.model.as_str()).collect::<Vec<_>>(),
         [
-            "gpt-6-astra:ultrafast",
-            "gpt-6-astra:ultrafast:long",
-            "gpt-6-astra"
+            "gpt-6.2-sol:ultrafast",
+            "gpt-6.2-sol:ultrafast:long",
+            "gpt-6.2-sol"
         ]
     );
     assert!(matches!(

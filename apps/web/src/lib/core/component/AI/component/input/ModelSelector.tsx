@@ -33,8 +33,9 @@ const MODEL_DESCRIPTION: Record<TModel, string> = {
   [Model.sonnet55]: 'Everyday writing, coding, and questions',
   [Model.opus55]: 'Complex tasks and deeper analysis',
   [Model.haiku55]: 'Quick answers and lighter tasks',
-  [Model.gpt6Astra]: 'Frontier reasoning for the hardest problems',
+  [Model.gpt63Astra]: 'Frontier reasoning for the hardest problems',
   [Model.gpt62Sol]: 'Balanced reasoning, coding, and speed',
+  [Model.gpt61Terra]: 'Fast writing, visual reasoning, and computer use',
   [Model.gpt6Luna]: 'Fast help with everyday tasks',
   [Model.gemini4Hydrogen]: 'Fast answers over data and documents',
 };

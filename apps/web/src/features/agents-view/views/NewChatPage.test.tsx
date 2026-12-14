@@ -1066,6 +1066,7 @@ describe('agent-led new conversation', () => {
         'GPT-5.6 Sol',
         'Fable 5.1',
         'Haiku 4.5',
+        'GPT-5.6 Terra',
         'GPT-5.6 Luna',
       ]);
       fireEvent.click(suggested.getByRole('button', { name: 'GPT-5.6 Sol' }));

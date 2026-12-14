@@ -32,10 +32,14 @@ impl Provider {
 /// its `ai_pricing` rows, before a brain can use it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, strum::EnumIter)]
 pub enum BrainModel {
+    /// OpenAI GPT-6.3 Astra.
+    Gpt63Astra,
     /// OpenAI GPT-6 Astra.
     Gpt6Astra,
     /// OpenAI GPT-6.2 Sol.
     Gpt62Sol,
+    /// OpenAI GPT-6.1 Terra.
+    Gpt61Terra,
     /// OpenAI GPT-6 Luna.
     Gpt6Luna,
     /// Google Gemini 4 Hydrogen, on Macro's shared Gemini key.
@@ -49,7 +53,11 @@ impl BrainModel {
     /// The provider that serves it.
     pub fn provider(self) -> Provider {
         match self {
-            Self::Gpt6Astra | Self::Gpt62Sol | Self::Gpt6Luna => Provider::Openai,
+            Self::Gpt63Astra
+            | Self::Gpt6Astra
+            | Self::Gpt62Sol
+            | Self::Gpt61Terra
+            | Self::Gpt6Luna => Provider::Openai,
             Self::Gemini4Hydrogen | Self::Gemini4Neon => Provider::Google,
         }
     }
@@ -57,8 +65,10 @@ impl BrainModel {
     /// The id the provider's API takes, and its `ai_pricing` row's base.
     pub fn wire_id(self) -> &'static str {
         match self {
+            Self::Gpt63Astra => "gpt-6.3-astra",
             Self::Gpt6Astra => "gpt-6-astra",
             Self::Gpt62Sol => "gpt-6.2-sol",
+            Self::Gpt61Terra => "gpt-6.1-terra",
             Self::Gpt6Luna => "gpt-6-luna",
             Self::Gemini4Hydrogen => "gemini-4-hydrogen",
             Self::Gemini4Neon => "gemini-4-neon",
@@ -70,7 +80,12 @@ impl BrainModel {
     pub fn keeps_thoughts_private(self) -> bool {
         match self {
             Self::Gemini4Neon => true,
-            Self::Gpt6Astra | Self::Gpt62Sol | Self::Gpt6Luna | Self::Gemini4Hydrogen => false,
+            Self::Gpt63Astra
+            | Self::Gpt6Astra
+            | Self::Gpt62Sol
+            | Self::Gpt61Terra
+            | Self::Gpt6Luna
+            | Self::Gemini4Hydrogen => false,
         }
     }
 
@@ -81,7 +96,12 @@ impl BrainModel {
     pub fn bills_audio_as_text(self) -> bool {
         match self {
             Self::Gemini4Hydrogen => true,
-            Self::Gpt6Astra | Self::Gpt62Sol | Self::Gpt6Luna | Self::Gemini4Neon => false,
+            Self::Gpt63Astra
+            | Self::Gpt6Astra
+            | Self::Gpt62Sol
+            | Self::Gpt61Terra
+            | Self::Gpt6Luna
+            | Self::Gemini4Neon => false,
         }
     }
 

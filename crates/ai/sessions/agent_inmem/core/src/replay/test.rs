@@ -690,8 +690,8 @@ fn speed_replays_only_from_confirmed_configuration() {
     let mut frames = vec![config_frame("speed", "ultrafast")];
     assert_eq!(replay_speed(&frames), ModelSpeed::Standard);
     let options = crate::model_options::session_config_options(
-        "openai/gpt-6-astra",
-        &["openai/gpt-6-astra"],
+        "openai/gpt-6.2-sol",
+        &["openai/gpt-6.2-sol"],
         ReasoningEffort::Default,
         ModelSpeed::Ultrafast,
     );

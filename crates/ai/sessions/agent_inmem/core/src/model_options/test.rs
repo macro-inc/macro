@@ -54,9 +54,17 @@ fn model_image_capability_survives_acp_projection() {
 fn speed_is_advertised_only_for_supported_models_with_current_value() {
     use agent_client_protocol::schema::v1::{SessionConfigKind, SessionConfigSelectOptions};
     use agent_loop::{ModelSpeed, ReasoningEffort};
-    for (model, speed) in [
-        ("openai/gpt-6-astra", ModelSpeed::Ultrafast),
-        ("openai/gpt-6.2-sol", ModelSpeed::Ultrafast),
+    for (model, speed, offered) in [
+        (
+            "openai/gpt-6.3-astra",
+            ModelSpeed::Priority,
+            &["standard", "priority"][..],
+        ),
+        (
+            "openai/gpt-6.2-sol",
+            ModelSpeed::Ultrafast,
+            &["standard", "priority", "ultrafast"][..],
+        ),
     ] {
         let options =
             super::session_config_options(model, &[model], ReasoningEffort::Default, speed);
@@ -76,7 +84,7 @@ fn speed_is_advertised_only_for_supported_models_with_current_value() {
                 .iter()
                 .map(|choice| choice.value.to_string())
                 .collect::<Vec<_>>(),
-            ["standard", "priority", "ultrafast"]
+            offered
         );
     }
     assert!(super::speed_config_option("anthropic/claude-opus-5-5", ModelSpeed::Fast).is_none());

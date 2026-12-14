@@ -28,9 +28,11 @@ impl ModelSpeed {
     pub fn supported(self, model: &str) -> bool {
         match self {
             Self::Standard => true,
-            Self::Priority => matches!(model, "openai/gpt-6-astra" | "openai/gpt-6.2-sol"),
+            Self::Priority => matches!(model, "openai/gpt-6.3-astra" | "openai/gpt-6.2-sol"),
             Self::Fast => ANTHROPIC_FAST_MODE_ENABLED && model == "anthropic/claude-opus-5-5",
-            Self::Ultrafast => matches!(model, "openai/gpt-6-astra" | "openai/gpt-6.2-sol"),
+            // GPT-6.3 Astra has no Ultrafast tier
+            // (https://developers.openai.com/api/docs/models/gpt-6.3-astra).
+            Self::Ultrafast => model == "openai/gpt-6.2-sol",
         }
     }
 
@@ -46,8 +48,9 @@ impl ModelSpeed {
     pub fn has_per_call_pricing(model: &str) -> bool {
         matches!(
             model,
-            "openai/gpt-6-astra"
+            "openai/gpt-6.3-astra"
                 | "openai/gpt-6.2-sol"
+                | "openai/gpt-6.1-terra"
                 | "openai/gpt-6-luna"
                 | "anthropic/claude-opus-5-5"
                 | "anthropic/claude-haiku-5-5"

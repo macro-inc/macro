@@ -30,6 +30,8 @@ pub enum ModelChannel {
     Astra,
     /// GPT Sol.
     Sol,
+    /// GPT Terra.
+    Terra,
     /// GPT Luna.
     Luna,
     /// Gemini Hydrogen.
@@ -40,13 +42,14 @@ pub enum ModelChannel {
     Carbon,
 }
 
-const CHANNELS: [ModelChannel; 10] = [
+const CHANNELS: [ModelChannel; 11] = [
     ModelChannel::Opus,
     ModelChannel::Sonnet,
     ModelChannel::Haiku,
     ModelChannel::Fable,
     ModelChannel::Astra,
     ModelChannel::Sol,
+    ModelChannel::Terra,
     ModelChannel::Luna,
     ModelChannel::Hydrogen,
     ModelChannel::Neon,
@@ -63,6 +66,7 @@ impl ModelChannel {
             Self::Fable => "fable",
             Self::Astra => "astra",
             Self::Sol => "sol",
+            Self::Terra => "terra",
             Self::Luna => "luna",
             Self::Hydrogen => "hydrogen",
             Self::Neon => "neon",
@@ -74,7 +78,7 @@ impl ModelChannel {
     const fn provider(self) -> &'static str {
         match self {
             Self::Opus | Self::Sonnet | Self::Haiku | Self::Fable => "anthropic",
-            Self::Astra | Self::Sol | Self::Luna => "openai",
+            Self::Astra | Self::Sol | Self::Terra | Self::Luna => "openai",
             Self::Hydrogen | Self::Neon | Self::Carbon => "google",
         }
     }
@@ -90,6 +94,7 @@ impl ModelChannel {
             Self::Fable
             | Self::Astra
             | Self::Sol
+            | Self::Terra
             | Self::Luna
             | Self::Hydrogen
             | Self::Neon
@@ -107,6 +112,7 @@ impl fmt::Display for ModelChannel {
             Self::Fable => "Claude Fable",
             Self::Astra => "GPT Astra",
             Self::Sol => "GPT Sol",
+            Self::Terra => "GPT Terra",
             Self::Luna => "GPT Luna",
             Self::Hydrogen => "Gemini Hydrogen",
             Self::Neon => "Gemini Neon",

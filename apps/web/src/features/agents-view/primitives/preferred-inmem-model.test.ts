@@ -43,9 +43,9 @@ describe('preferred in-memory model', () => {
     });
     createRoot((dispose) => {
       expect(createPreferredInmemModel('user-a').model()).toBe('channel:astra');
-      createPreferredInmemModel('user-a').remember('openai/gpt-6-astra');
+      createPreferredInmemModel('user-a').remember('openai/gpt-6.3-astra');
       expect(createPreferredInmemModel('user-a').model()).toBe(
-        'openai/gpt-6-astra'
+        'openai/gpt-6.3-astra'
       );
       dispose();
     });

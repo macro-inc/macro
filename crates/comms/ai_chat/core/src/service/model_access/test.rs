@@ -59,7 +59,15 @@ fn only_the_current_openai_generation_is_offered() {
         .copied()
         .filter(|model| model.starts_with("openai/"))
         .collect();
-    assert_eq!(openai, ["openai/gpt-6-astra", GPT_6_2_SOL, GPT_6_LUNA]);
+    assert_eq!(
+        openai,
+        [
+            "openai/gpt-6.3-astra",
+            GPT_6_2_SOL,
+            "openai/gpt-6.1-terra",
+            GPT_6_LUNA
+        ]
+    );
 }
 
 fn current_model(model: &str) -> &str {
@@ -86,6 +94,7 @@ fn a_release_off_the_catalog_runs_on_an_offered_one() {
     assert_eq!(current_model("anthropic/claude-sonnet-4-5"), SONNET_5_5);
     assert_eq!(current_model("anthropic/claude-opus-4-1"), OPUS_5_5);
     assert_eq!(current_model("openai/gpt-6.1-sol"), GPT_6_2_SOL);
+    assert_eq!(current_model("openai/gpt-6-astra"), "openai/gpt-6.3-astra");
     assert_eq!(current_model("openai/gpt-5-mini"), GPT_6_LUNA);
     assert_eq!(current_model(GEMINI_3_8_FLASH), GEMINI_HYDROGEN);
 }

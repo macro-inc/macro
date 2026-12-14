@@ -51,7 +51,7 @@ fn an_openai_model_off_the_list_is_refused_with_the_list() {
     assert_eq!(refused.kind, RejectionKind::ModelNotAllowed);
     assert_eq!(
         refused.message,
-        "model `gpt-4o` is not available on Macro credits; use one of: gpt-6-astra, gpt-6.2-sol, gpt-6-luna"
+        "model `gpt-4o` is not available on Macro credits; use one of: gpt-6.3-astra, gpt-6-astra, gpt-6.2-sol, gpt-6.1-terra, gpt-6-luna"
     );
 
     let unserved = check(

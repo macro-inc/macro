@@ -89,7 +89,11 @@ impl GoogleWire {
                 .gemini_4
                 .as_ref()
                 .map(|gemini_4| (gemini_4.base_url.as_str(), &gemini_4.key)),
-            BrainModel::Gpt6Astra | BrainModel::Gpt62Sol | BrainModel::Gpt6Luna => None,
+            BrainModel::Gpt63Astra
+            | BrainModel::Gpt6Astra
+            | BrainModel::Gpt62Sol
+            | BrainModel::Gpt61Terra
+            | BrainModel::Gpt6Luna => None,
         }
     }
 }

@@ -144,11 +144,8 @@ describe('Codex on a paired machine', () => {
     expect(resolveSelection(channelRef('luna'), models)).toBe('gpt-6-luna');
   });
 
-  it('leaves tierless and other-tier slugs out of every channel', () => {
+  it('leaves tierless slugs out of every channel', () => {
     expect(channelOf({ id: 'gpt-5.6', name: 'gpt-5.6' })).toBeUndefined();
-    expect(channelOf({ id: 'gpt-5.6-terra', name: 'GPT-5.6-Terra' })).toBe(
-      undefined
-    );
     expect(
       channelChoices(models).map(({ channel, latest }) => [
         channel.id,
@@ -156,6 +153,7 @@ describe('Codex on a paired machine', () => {
       ])
     ).toEqual([
       ['astra', 'gpt-6.1-astra'],
+      ['terra', 'gpt-5.6-terra'],
       ['luna', 'gpt-6-luna'],
     ]);
   });

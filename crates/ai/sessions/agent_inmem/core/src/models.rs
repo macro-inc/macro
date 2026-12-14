@@ -106,7 +106,7 @@ pub fn supports_images(id: &str) -> Option<bool> {
 /// itself reads: Fireworks serves MiniMax M3 at 512k of its native 1M.
 ///
 /// Sources (2026-10-10, Haiku 5.5, GPT-6.2 Sol and GPT-6 Luna 2026-11-24,
-/// Gemini 4 Hydrogen 2026-11-26): the model pages at
+/// Gemini 4 Hydrogen 2026-11-26, GPT-6.3 Astra and GPT-6.1 Terra 2026-12-14): the model pages at
 /// https://developers.openai.com/api/docs/models,
 /// https://fireworks.ai/models and
 /// https://aistudio.google.com/docs/models/gemini-4-hydrogen,
@@ -119,7 +119,10 @@ pub fn context_window(id: &str) -> Option<u64> {
         "anthropic/claude-sonnet-5-5"
         | "anthropic/claude-opus-5-5"
         | "anthropic/claude-haiku-5-5" => 1_000_000,
-        "openai/gpt-6-astra" | "openai/gpt-6.2-sol" | "openai/gpt-6-luna" => 1_050_000,
+        "openai/gpt-6.3-astra"
+        | "openai/gpt-6.2-sol"
+        | "openai/gpt-6.1-terra"
+        | "openai/gpt-6-luna" => 1_050_000,
         "google/gemini-4-hydrogen" | GEMINI_4_NEON | GEMINI_4_CARBON => 1_048_576,
         "fireworks/kimi-k3"
         | "fireworks/deepseek-v4p1-flash-1017"

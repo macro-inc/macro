@@ -3527,7 +3527,7 @@ async fn changing_speed_applies_to_next_turn_and_rejects_unsupported_models() {
             &[
                 "anthropic/claude-sonnet-5-5",
                 "anthropic/claude-opus-5-5",
-                "openai/gpt-6-astra",
+                "openai/gpt-6.2-sol",
             ]
         }
         fn run_turn(
@@ -3574,7 +3574,7 @@ async fn changing_speed_applies_to_next_turn_and_rejects_unsupported_models() {
             .send_request(SetSessionConfigOptionRequest::new(
                 session.clone(),
                 MODEL_CONFIG_ID,
-                "openai/gpt-6-astra",
+                "openai/gpt-6.2-sol",
             ))
             .block_task()
             .await

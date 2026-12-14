@@ -21,8 +21,9 @@ export function isModelSpeed(value: unknown): value is ModelSpeed {
  * enabled for the deployment.
  */
 export function speedsForModel(model: string): readonly ModelSpeed[] {
-  if (model === Model.gpt6Astra || model === Model.gpt62Sol)
-    return ['standard', 'priority', 'ultrafast'];
+  if (model === Model.gpt62Sol) return ['standard', 'priority', 'ultrafast'];
+  // GPT-6.3 Astra has no Ultrafast tier.
+  if (model === Model.gpt63Astra) return ['standard', 'priority'];
   return ['standard'];
 }
 

@@ -37,7 +37,7 @@ describe('modelsForPlan / defaultModelForPlan', () => {
     expect(free).not.toContain(Model.sonnet55);
     expect(free).not.toContain(Model.opus55);
     expect(free).not.toContain(Model.gpt62Sol);
-    expect(free).not.toContain(Model.gpt6Astra);
+    expect(free).not.toContain(Model.gpt63Astra);
   });
 
   it('offers only the current Anthropic generation', () => {
@@ -53,7 +53,12 @@ describe('modelsForPlan / defaultModelForPlan', () => {
     const openai = Object.values(Model).filter(
       (id) => MODEL_PROVIDER[id] === 'openai'
     );
-    expect(openai).toEqual([Model.gpt6Astra, Model.gpt62Sol, Model.gpt6Luna]);
+    expect(openai).toEqual([
+      Model.gpt63Astra,
+      Model.gpt62Sol,
+      Model.gpt61Terra,
+      Model.gpt6Luna,
+    ]);
   });
 });
 
@@ -76,6 +81,8 @@ describe('parseModel', () => {
 
   it('opens a retired model on its replacement', () => {
     expect(parseModel('anthropic/claude-haiku-4-5')).toBe(Model.haiku55);
+    expect(parseModel('openai/gpt-6-astra')).toBe(Model.gpt63Astra);
+    expect(parseModel('openai/gpt-6.2-astra')).toBe(Model.gpt63Astra);
     expect(parseModel('openai/gpt-6.1-sol')).toBe(Model.gpt62Sol);
     expect(parseModel('openai/gpt-5.6')).toBe(Model.gpt62Sol);
     expect(parseModel('openai/gpt-5.5')).toBe(Model.gpt62Sol);
