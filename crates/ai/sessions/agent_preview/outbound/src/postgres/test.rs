@@ -580,3 +580,67 @@ async fn expired_watchers_cannot_renew_past_active_limits(pool: PgPool) {
     assert!(repo.watchers(session(), 10).await.unwrap().is_empty());
     assert_eq!(repo.watchers(second, 10).await.unwrap(), vec![other]);
 }
+/// Records the level of every event, through `tracing` alone (no
+/// `tracing-subscriber`, which this crate may not use).
+#[derive(Clone, Default)]
+struct EventLevels(Arc<Mutex<Vec<tracing::Level>>>);
+impl EventLevels {
+    fn take(&self) -> Vec<tracing::Level> {
+        std::mem::take(&mut *self.0.lock().expect("event levels lock"))
+    }
+}
+impl tracing::Subscriber for EventLevels {
+    fn enabled(&self, _metadata: &tracing::Metadata<'_>) -> bool {
+        true
+    }
+    fn new_span(&self, _span: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+    fn record(&self, _span: &tracing::span::Id, _values: &tracing::span::Record<'_>) {}
+    fn record_follows_from(&self, _span: &tracing::span::Id, _follows: &tracing::span::Id) {}
+    fn event(&self, event: &tracing::Event<'_>) {
+        self.0
+            .lock()
+            .expect("event levels lock")
+            .push(*event.metadata().level());
+    }
+    fn enter(&self, _span: &tracing::span::Id) {}
+    fn exit(&self, _span: &tracing::span::Id) {}
+}
+/// A spent, unknown or expired SSH credential or browser ticket is a refusal,
+/// not an error: the repository logs nothing at ERROR for it. A database
+/// failure still does.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn refused_credentials_do_not_log_at_error(pool: PgPool) {
+    let repo = PgPreviewRepository::new(pool.clone());
+    let events = EventLevels::default();
+    let _guard = tracing::subscriber::set_default(events.clone());
+    // Register the callsites, then recompute their interest on this thread:
+    // another test's thread can cache them as never wanted.
+    let _ = repo.claim([0; 32], Uuid::now_v7()).await;
+    tracing::callsite::rebuild_interest_cache();
+    events.take();
+
+    assert!(matches!(
+        repo.claim([0; 32], Uuid::now_v7()).await,
+        Err(PreviewError::Denied)
+    ));
+    assert!(matches!(
+        repo.authenticate(
+            CredentialKind::Ticket,
+            &PreviewId::generate(),
+            [0; 32],
+            true
+        )
+        .await,
+        Err(PreviewError::Denied)
+    ));
+    assert!(!events.take().contains(&tracing::Level::ERROR));
+
+    pool.close().await;
+    assert!(matches!(
+        repo.claim([0; 32], Uuid::now_v7()).await,
+        Err(PreviewError::Unavailable)
+    ));
+    assert!(events.take().contains(&tracing::Level::ERROR));
+}

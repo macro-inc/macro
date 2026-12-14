@@ -18,10 +18,75 @@ impl PgPreviewRepository {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
+    /// The work of [`PreviewRepository::claim`], inside its span.
+    async fn claim_in_span(
+        &self,
+        hash: [u8; 32],
+        replica: Uuid,
+    ) -> Result<StoredPreview, PreviewError> {
+        let row = sqlx::query!(
+            r#"WITH credential AS (
+                DELETE FROM agent_preview_credential WHERE hash = $1 AND kind = 'ssh' AND expires_at > now()
+                RETURNING preview_id
+            ) UPDATE agent_preview_lease l SET replica_id = $2 FROM credential c
+              WHERE l.id = c.preview_id AND l.replica_id IS NULL AND l.status = 'starting'
+              AND l.expires_at > now() AND EXISTS (SELECT 1 FROM agent_preview_replica WHERE id = $2 AND expires_at > now())
+              RETURNING l.metadata AS "metadata: Json<StoredPreview>", l.status"#,
+            hash.as_slice(), replica
+        ).fetch_optional(&self.pool).await.map_err(unavailable)?.ok_or(PreviewError::Denied)?;
+        record(row.metadata.0, Some(replica), &row.status)
+    }
+    /// The work of [`PreviewRepository::authenticate`], inside its span.
+    async fn authenticate_in_span(
+        &self,
+        kind: CredentialKind,
+        id: &PreviewId,
+        hash: [u8; 32],
+        consume: bool,
+    ) -> Result<StoredCredential, PreviewError> {
+        // Atomic DELETE consumes a ticket once. Reusable cookies take no row
+        // lock, so one browser's Vite module fan-out can authenticate concurrently.
+        let row = if consume {
+            sqlx::query!(
+                "DELETE FROM agent_preview_credential WHERE hash = $1 AND preview_id = $2 AND kind = $3 AND expires_at > now() RETURNING user_id, expires_at",
+                hash.as_slice(), id.to_string(), kind.as_str()
+            ).fetch_optional(&self.pool).await.map_err(unavailable)?.map(|r| (r.user_id, r.expires_at))
+        } else {
+            sqlx::query!(
+                "SELECT user_id, expires_at FROM agent_preview_credential WHERE hash = $1 AND preview_id = $2 AND kind = $3 AND expires_at > now()",
+                hash.as_slice(), id.to_string(), kind.as_str()
+            ).fetch_optional(&self.pool).await.map_err(unavailable)?.map(|r| (r.user_id, r.expires_at))
+        }.ok_or(PreviewError::Denied)?;
+        Ok(StoredCredential {
+            hash,
+            preview: id.clone(),
+            user: row
+                .0
+                .map(MacroUserIdStr::try_from)
+                .transpose()
+                .map_err(|_| PreviewError::Unavailable)?,
+            expires: row.1.timestamp_millis(),
+        })
+    }
 }
 fn unavailable(error: sqlx::Error) -> PreviewError {
     tracing::warn!(?error, "preview repository failed");
     PreviewError::Unavailable
+}
+/// Close a credential lookup's span. A refused credential (unknown, already
+/// used, expired) is the caller's answer, recorded as `outcome = "denied"`,
+/// not an error. Only a failure on our side logs at ERROR.
+fn settle<T>(result: Result<T, PreviewError>) -> Result<T, PreviewError> {
+    let span = tracing::Span::current();
+    match &result {
+        Ok(_) => span.record("outcome", "ok"),
+        Err(PreviewError::Denied) => span.record("outcome", "denied"),
+        Err(error) => {
+            tracing::error!(%error, "preview credential lookup failed");
+            span.record("outcome", "failed")
+        }
+    };
+    result
 }
 fn timestamp(ms: i64) -> Result<DateTime<Utc>, PreviewError> {
     DateTime::from_timestamp_millis(ms).ok_or(PreviewError::Invalid)
@@ -124,19 +189,19 @@ impl PreviewRepository for PgPreviewRepository {
         ).fetch_optional(&self.pool).await.map_err(unavailable)?.ok_or(PreviewError::Offline)?;
         record(row.metadata.0, row.replica_id, &row.status)
     }
-    #[tracing::instrument(skip_all, fields(%replica), err)]
+    #[tracing::instrument(skip_all, fields(%replica, outcome = tracing::field::Empty))]
     async fn claim(&self, hash: [u8; 32], replica: Uuid) -> Result<StoredPreview, PreviewError> {
-        let row = sqlx::query!(
-            r#"WITH credential AS (
-                DELETE FROM agent_preview_credential WHERE hash = $1 AND kind = 'ssh' AND expires_at > now()
-                RETURNING preview_id
-            ) UPDATE agent_preview_lease l SET replica_id = $2 FROM credential c
-              WHERE l.id = c.preview_id AND l.replica_id IS NULL AND l.status = 'starting'
-              AND l.expires_at > now() AND EXISTS (SELECT 1 FROM agent_preview_replica WHERE id = $2 AND expires_at > now())
-              RETURNING l.metadata AS "metadata: Json<StoredPreview>", l.status"#,
-            hash.as_slice(), replica
-        ).fetch_optional(&self.pool).await.map_err(unavailable)?.ok_or(PreviewError::Denied)?;
-        record(row.metadata.0, Some(replica), &row.status)
+        settle(self.claim_in_span(hash, replica).await)
+    }
+    #[tracing::instrument(skip_all, fields(preview_id = %id, outcome = tracing::field::Empty))]
+    async fn authenticate(
+        &self,
+        kind: CredentialKind,
+        id: &PreviewId,
+        hash: [u8; 32],
+        consume: bool,
+    ) -> Result<StoredCredential, PreviewError> {
+        settle(self.authenticate_in_span(kind, id, hash, consume).await)
     }
     #[tracing::instrument(skip_all, fields(preview_id = %id, %replica), err)]
     async fn status(
@@ -203,38 +268,6 @@ impl PreviewRepository for PgPreviewRepository {
         }
         tx.commit().await.map_err(unavailable)?;
         Ok(())
-    }
-    #[tracing::instrument(skip_all, fields(preview_id = %id), err)]
-    async fn authenticate(
-        &self,
-        kind: CredentialKind,
-        id: &PreviewId,
-        hash: [u8; 32],
-        consume: bool,
-    ) -> Result<StoredCredential, PreviewError> {
-        // Atomic DELETE consumes a ticket once. Reusable cookies take no row
-        // lock, so one browser's Vite module fan-out can authenticate concurrently.
-        let row = if consume {
-            sqlx::query!(
-                "DELETE FROM agent_preview_credential WHERE hash = $1 AND preview_id = $2 AND kind = $3 AND expires_at > now() RETURNING user_id, expires_at",
-                hash.as_slice(), id.to_string(), kind.as_str()
-            ).fetch_optional(&self.pool).await.map_err(unavailable)?.map(|r| (r.user_id, r.expires_at))
-        } else {
-            sqlx::query!(
-                "SELECT user_id, expires_at FROM agent_preview_credential WHERE hash = $1 AND preview_id = $2 AND kind = $3 AND expires_at > now()",
-                hash.as_slice(), id.to_string(), kind.as_str()
-            ).fetch_optional(&self.pool).await.map_err(unavailable)?.map(|r| (r.user_id, r.expires_at))
-        }.ok_or(PreviewError::Denied)?;
-        Ok(StoredCredential {
-            hash,
-            preview: id.clone(),
-            user: row
-                .0
-                .map(MacroUserIdStr::try_from)
-                .transpose()
-                .map_err(|_| PreviewError::Unavailable)?,
-            expires: row.1.timestamp_millis(),
-        })
     }
     #[tracing::instrument(skip_all, fields(%replica), err)]
     async fn heartbeat(
