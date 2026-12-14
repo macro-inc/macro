@@ -1435,6 +1435,79 @@ describe('Agents', () => {
     });
   });
 
+  it('keeps a team agent off a machine its team does not share', async () => {
+    harnessMocks.query.data = [MACROD_HARNESS];
+    modelMocks.queries[`macrod:${MACROD_HARNESS.id}`] = successfulModels([
+      { id: 'claude-code', name: 'Claude Code' },
+    ]);
+    render(() => <Agents {...agentsPageProps} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add agent' }));
+
+    const dialog = screen.getByRole('region', { name: /^(New|Edit) agent$/ });
+    fireEvent.input(within(dialog).getByLabelText('Name'), {
+      target: { value: 'Bug fixer' },
+    });
+    fireEvent.click(within(dialog).getByLabelText('Team'));
+    fireEvent.click(
+      within(dialog).getByRole('radio', { name: 'On your machine' })
+    );
+
+    // The server refuses a team agent on an unshared machine, so the form
+    // falls back to private instead of failing on Create.
+    expect(within(dialog).getByLabelText('Private')).toHaveProperty(
+      'checked',
+      true
+    );
+    expect(within(dialog).getByLabelText('Team')).toHaveProperty(
+      'disabled',
+      true
+    );
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Create agent' })
+    );
+    await waitFor(() =>
+      expect(agentMocks.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          harness: 'macrod',
+          harnessId: MACROD_HARNESS.id,
+          teamId: undefined,
+        })
+      )
+    );
+  });
+
+  it('makes a team agent on a machine shared with the team', async () => {
+    harnessMocks.query.data = [
+      { ...MACROD_HARNESS, shared_team_ids: ['team-1'] },
+    ];
+    modelMocks.queries[`macrod:${MACROD_HARNESS.id}`] = successfulModels([
+      { id: 'claude-code', name: 'Claude Code' },
+    ]);
+    render(() => <Agents {...agentsPageProps} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add agent' }));
+
+    const dialog = screen.getByRole('region', { name: /^(New|Edit) agent$/ });
+    fireEvent.input(within(dialog).getByLabelText('Name'), {
+      target: { value: 'Bug fixer' },
+    });
+    fireEvent.click(within(dialog).getByLabelText('Team'));
+    fireEvent.click(
+      within(dialog).getByRole('radio', { name: 'On your machine' })
+    );
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Create agent' })
+    );
+    await waitFor(() =>
+      expect(agentMocks.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          harness: 'macrod',
+          harnessId: MACROD_HARNESS.id,
+          teamId: 'team-1',
+        })
+      )
+    );
+  });
+
   it("saves a new agent's API key after the agent, for its model's provider", async () => {
     render(() => <Agents {...agentsPageProps} />);
     fireEvent.click(screen.getByRole('button', { name: 'Add agent' }));

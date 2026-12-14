@@ -134,6 +134,7 @@ import {
   apiKeyProviderName,
   apiKeyProviderOf,
 } from './core/agent-api-key';
+import { runtimeServesTeam } from './core/agent-team-runtime';
 import {
   ChoiceRow,
   SettingsCard,
@@ -173,6 +174,8 @@ type ConnectedHarness = {
   name: string;
   kind: 'builtin' | 'macrod';
   allowPermissionBypass: boolean;
+  /** The teams a machine is shared with; empty for built-in runtimes. */
+  teamIds: readonly string[];
   target: AgentModelTarget;
   connected?: boolean;
   /** A team's Macro computer rather than a machine someone paired. */
@@ -189,6 +192,7 @@ const IN_MEMORY_HARNESS: ConnectedHarness = {
   name: MACRO_HARNESS_NAME,
   kind: 'builtin',
   allowPermissionBypass: true,
+  teamIds: [],
   target: { harness: 'in-memory' },
 };
 
@@ -336,6 +340,7 @@ export function Agents(props: {
             name: 'Cursor',
             kind: 'builtin',
             allowPermissionBypass: true,
+            teamIds: [],
             target,
           };
         }
@@ -355,6 +360,7 @@ export function Agents(props: {
               .join(' · '),
             kind: 'macrod',
             allowPermissionBypass: harness.allow_permission_bypass ?? false,
+            teamIds: harness.shared_team_ids,
             target,
             connected: harness.connected,
             computer: true,
@@ -377,6 +383,7 @@ export function Agents(props: {
             .join(' · '),
           kind: 'macrod',
           allowPermissionBypass: harness?.allow_permission_bypass ?? false,
+          teamIds: harness?.shared_team_ids ?? [],
           target,
           connected: harness?.connected,
         };
@@ -1131,6 +1138,16 @@ function AgentEditorPage(props: {
   const [share, setShare] = createSignal<AgentShare>(
     props.agent?.bot.owner?.type === 'team' ? 'Team' : 'Private'
   );
+  // The team a Team agent belongs to: its current one, or the viewer's.
+  const teamOwnerId = () => {
+    const currentOwner = props.agent?.bot.owner;
+    return currentOwner?.type === 'team'
+      ? currentOwner.team_id
+      : props.currentTeamId;
+  };
+  const harnessServesTeam = () =>
+    runtimeServesTeam(selectedHarness(), teamOwnerId());
+  const canShareOnHarness = () => props.canShareWithTeam && harnessServesTeam();
   const connections = useConnectors();
   const [mcp, setMcp] = createSignal<AgentMcpServers>(
     integrationMcp(props.agent?.mcp)
@@ -1497,6 +1514,11 @@ function AgentEditorPage(props: {
 
   const handleHarnessChange = (id: string) => {
     setHarnessId(id);
+    // A team agent can't run on a machine its team doesn't share; picking
+    // one makes the agent private rather than leave a form that can't save.
+    if (share() === 'Team' && !harnessServesTeam() && props.canMakePrivate) {
+      setShare('Private');
+    }
     setDefaultModelId(preferredModelId(id));
     setAutoAcceptChoice(false);
     setCodingChoice(undefined);
@@ -1527,15 +1549,10 @@ function AgentEditorPage(props: {
     selectedDefaultModelId().length > 0 &&
     (channelMode() === 'all' || selectedChannelIds().length > 0) &&
     (mcp().scope === 'owner_connections' || selectedMcpServers().length > 0) &&
-    (share() === 'Private' ? props.canMakePrivate : props.canShareWithTeam);
+    (share() === 'Private' ? props.canMakePrivate : canShareOnHarness());
 
-  const selectedTeamId = () => {
-    if (share() === 'Private') return undefined;
-    const currentOwner = props.agent?.bot.owner;
-    return currentOwner?.type === 'team'
-      ? currentOwner.team_id
-      : props.currentTeamId;
-  };
+  const selectedTeamId = () =>
+    share() === 'Private' ? undefined : teamOwnerId();
 
   const submit = async () => {
     if (!canCreate()) return;
@@ -1564,6 +1581,12 @@ function AgentEditorPage(props: {
     await saveApiKey(saved);
     await savePermissions(saved);
     close();
+  };
+
+  const teamShareDescription = () => {
+    if (!props.canShareWithTeam) return t('settingsAgents.teamNeedsTeam');
+    if (!harnessServesTeam()) return t('settingsAgents.teamNeedsSharedMachine');
+    return t('settingsAgents.teamDescription');
   };
 
   const submitLabel = () => {
@@ -1885,12 +1908,8 @@ function AgentEditorPage(props: {
                     value="team"
                     checked={share() === 'Team'}
                     title={t('settingsAgents.shareTeam')}
-                    description={
-                      props.canShareWithTeam
-                        ? t('settingsAgents.teamDescription')
-                        : t('settingsAgents.teamNeedsTeam')
-                    }
-                    disabled={!props.canShareWithTeam}
+                    description={teamShareDescription()}
+                    disabled={!canShareOnHarness()}
                     onChange={() => setShare('Team')}
                   />
                 </fieldset>

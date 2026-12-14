@@ -116,6 +116,8 @@ export default {
   privateCreatorOnly: 'Only the agent creator can make it private.',
   teamDescription: 'Your team can use this agent in shared channels.',
   teamNeedsTeam: 'Create or join a team before sharing agents.',
+  teamNeedsSharedMachine:
+    'Share this machine with your team to make a team agent on it.',
   teamNeedsOwner:
     'Team agents need a team owner. Create or join a team in Team settings to enable this option.',
   advanced: 'Advanced',
