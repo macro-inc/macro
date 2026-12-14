@@ -654,3 +654,84 @@ fn a_callsite_in_another_file_or_version_is_kept() {
         assert!(text.contains("channel closed"), "{sink}: {text}");
     }
 }
+
+/// sqlx asks whether `log` takes a query (`log::log_enabled!`) before every
+/// query, and logs nothing when no sink takes it. The question must hide
+/// nothing after it, and neither may a record no sink takes: a lost
+/// `rpc.server` span split callers' traces.
+#[test]
+fn asking_whether_log_is_on_hides_nothing_after_it() {
+    use opentelemetry::trace::TracerProvider as _;
+    let _dispatch = one_dispatcher_at_a_time();
+    let (exporter, provider) = test_tracer_provider();
+    let infos = SharedWriter::default();
+    let dependencies = DependencyLogFilter {
+        suppressed: &["refused_dependency"],
+        quiet: &[],
+        dropped: &[],
+    };
+    let subscriber = Registry::default()
+        .with(
+            tracing_subscriber::fmt::layer()
+                .with_ansi(false)
+                .with_writer(infos.clone())
+                .with_filter(dependencies.and(EnvFilter::new("info"))),
+        )
+        .with(
+            tracing_opentelemetry::layer()
+                .with_tracer(provider.tracer("test"))
+                .with_filter(dependencies.and(EnvFilter::new("info"))),
+        );
+    let bridge = LogBridge::default();
+    let query = log::Metadata::builder()
+        .target("sqlx::query")
+        .level(log::Level::Debug)
+        .build();
+    tracing::subscriber::with_default(subscriber, || {
+        for round in 0..3 {
+            let _ = log::Log::enabled(&bridge, &query);
+            tracing::info_span!("after_the_question", round).in_scope(|| {
+                tracing::info!("inside the span");
+            });
+            log::Log::log(
+                &bridge,
+                &log::Record::builder()
+                    .args(format_args!("a dependency's record"))
+                    .level(log::Level::Info)
+                    .target("rustls::client")
+                    .build(),
+            );
+            tracing::info_span!("after_a_record", round).in_scope(|| {});
+            log::Log::log(
+                &bridge,
+                &log::Record::builder()
+                    .args(format_args!("a refused record"))
+                    .level(log::Level::Info)
+                    .target("refused_dependency")
+                    .build(),
+            );
+            tracing::info_span!("after_a_refused_record", round).in_scope(|| {});
+        }
+    });
+    let names: Vec<String> = exporter
+        .get_finished_spans()
+        .unwrap()
+        .iter()
+        .map(|span| span.name.to_string())
+        .collect();
+    for name in [
+        "after_the_question",
+        "after_a_record",
+        "after_a_refused_record",
+    ] {
+        assert_eq!(
+            names.iter().filter(|exported| *exported == name).count(),
+            3,
+            "{name}: {names:?}"
+        );
+    }
+    let text = infos.contents();
+    assert_eq!(text.matches("inside the span").count(), 3, "{text}");
+    assert_eq!(text.matches("a dependency's record").count(), 3, "{text}");
+    assert!(!text.contains("a refused record"), "{text}");
+}

@@ -45,3 +45,6 @@ service.
   only: an `event_enabled` veto leaves `tracing-subscriber` 0.3's per-sink
   filter state behind, which aborts a debug build and loses the next event in
   release.
+- `log` records go through `LogBridge` (`init_with_log_bridge`), never
+  `SubscriberInitExt::init`'s bare `LogTracer`: its `log::log_enabled!` answer
+  (sqlx asks per query) leaves that state behind and hides the next span.

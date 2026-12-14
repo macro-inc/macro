@@ -6,10 +6,12 @@ version = "0.1.0"
 
 [dependencies]
 dotenvy = { workspace = true }
+log = { workspace = true }
 macro_env = { workspace = true }
 opentelemetry = { workspace = true, features = ["logs", "metrics", "trace"] }
 opentelemetry_sdk = { workspace = true, features = ["logs", "metrics", "rt-tokio", "trace"] }
 opentelemetry-appender-tracing = { workspace = true }
+tracing-log = { workspace = true }
 opentelemetry-otlp = { workspace = true }
 rootcause = { workspace = true }
 rootcause-tracing = { workspace = true }

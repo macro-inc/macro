@@ -182,7 +182,7 @@ tower = { version = "0.5.3", default-features = false, features = ["balance", "b
 tower-http = { version = "0.6.11", features = ["compression-gzip", "cors", "fs", "limit", "request-id", "timeout", "trace", "util"] }
 tracing = { version = "0.1.44", features = ["log"] }
 tracing-core = { version = "0.1.36" }
-tracing-log = { version = "0.2.0", default-features = false, features = ["log-tracer", "std"] }
+tracing-log = { version = "0.2.0" }
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
 triomphe = { version = "0.1.15" }
 tungstenite = { version = "0.28.0", features = ["__rustls-tls", "url"] }
@@ -373,7 +373,7 @@ tower = { version = "0.5.3", default-features = false, features = ["balance", "b
 tower-http = { version = "0.6.11", features = ["compression-gzip", "cors", "fs", "limit", "request-id", "timeout", "trace", "util"] }
 tracing = { version = "0.1.44", features = ["log"] }
 tracing-core = { version = "0.1.36" }
-tracing-log = { version = "0.2.0", default-features = false, features = ["log-tracer", "std"] }
+tracing-log = { version = "0.2.0" }
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
 triomphe = { version = "0.1.15" }
 tungstenite = { version = "0.28.0", features = ["__rustls-tls", "url"] }

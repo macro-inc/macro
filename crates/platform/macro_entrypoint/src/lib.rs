@@ -22,11 +22,11 @@ use opentelemetry_sdk::metrics::SdkMeterProvider;
 use opentelemetry_sdk::trace::SdkTracerProvider;
 use rootcause::hooks::Hooks;
 use rootcause_tracing::{RootcauseLayer, SpanCollector};
+use tracing_log::{AsLog as _, AsTrace as _, LogTracer};
 use tracing_subscriber::{
     EnvFilter, Layer, Registry,
     filter::{FilterExt, LevelFilter},
     layer::SubscriberExt,
-    util::SubscriberInitExt,
 };
 use tracing_tree::HierarchicalLayer;
 
@@ -292,7 +292,7 @@ impl MacroEntrypoint {
                         )
                         .with(otel_layer)
                         .with(log_bridge)
-                        .init();
+                        .init_with_log_bridge();
                 } else {
                     Registry::default()
                         .with(
@@ -307,7 +307,7 @@ impl MacroEntrypoint {
                                 .pretty()
                                 .with_filter(dependency_filter.and(rust_log_filter)),
                         )
-                        .init();
+                        .init_with_log_bridge();
                 }
 
                 InitializedEntrypoint {
@@ -377,7 +377,7 @@ impl MacroEntrypoint {
                     .with(RootcauseLayer.with_filter(dependency_filter.and(rootcause_filter)))
                     .with(fmt_layer)
                     .with(otel_layer)
-                    .init();
+                    .init_with_log_bridge();
 
                 // Prod/develop logs reach Datadog as JSON on stdout (the fmt
                 // layer above); no OTLP log export there.
@@ -608,6 +608,57 @@ struct DependencyLogFilter {
     suppressed: &'static [&'static str],
     quiet: &'static [&'static str],
     dropped: &'static [DroppedCallsite],
+}
+
+/// Makes a subscriber the process's global one at startup and sends `log`
+/// records to it through [`LogBridge`], where `SubscriberInitExt::init` installs
+/// a bare [`LogTracer`].
+trait InitWithLogBridge {
+    fn init_with_log_bridge(self);
+}
+
+impl<S: tracing::Subscriber + Send + Sync + 'static> InitWithLogBridge for S {
+    fn init_with_log_bridge(self) {
+        tracing::subscriber::set_global_default(self)
+            .expect("the tracing subscriber is set once, at startup");
+        log::set_boxed_logger(Box::new(LogBridge::default()))
+            .expect("the log bridge is set once, at startup");
+        log::set_max_level(LevelFilter::current().as_log());
+    }
+}
+
+/// Sends `log` records to the `tracing` subscriber like [`LogTracer`], but
+/// answers whether a level is on (`log::log_enabled!`) from the level alone.
+///
+/// [`LogTracer`] asks the subscriber, and `tracing-subscriber` 0.3's per-sink
+/// filters keep their answers for the event that should follow. When none
+/// follows (sqlx asks before every query, then logs nothing when no sink takes
+/// it), the next span or event on the thread whose callsite every sink always
+/// takes, so no filter is asked again, reaches no sink: a request's
+/// `rpc.server` span went missing, and its children started a trace of their
+/// own. Both answers check the level ceiling first, and past it the global
+/// subscriber here, whose filters are all per sink, answered true while any
+/// sink exists: dependencies get the same answer.
+///
+/// `tracing::enabled!` with no event after it can leave the same answers
+/// behind when the sinks' filters disagree; this doesn't cover it.
+#[derive(Default)]
+struct LogBridge(LogTracer);
+
+impl log::Log for LogBridge {
+    fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
+        metadata.level().as_trace() <= LevelFilter::current()
+    }
+
+    fn log(&self, record: &log::Record<'_>) {
+        // Under the ceiling, `LogTracer` asks the subscriber and then sends the
+        // record as an event even when no sink takes it, and each sink's
+        // `on_event` clears the answer it kept. That holds while no layer vetoes
+        // an event in `event_enabled`, which skips `on_event`.
+        self.0.log(record);
+    }
+
+    fn flush(&self) {}
 }
 
 impl DependencyLogFilter {
