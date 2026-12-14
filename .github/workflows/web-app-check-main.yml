@@ -163,9 +163,9 @@ jobs:
             exit 0
           }
           [ "$CODEGEN_INPUTS" = true ] && result "A generator input changed." true
-          # The merge commit's first parent is the main this merge result was
-          # built on; a fresh fetch of main could be newer.
-          base=$(git cat-file -p HEAD | sed -n 's/^parent //p' | sed -n 1p)
+          # On a PR merge commit the first parent is the base branch; on a main batch
+          # SCHEMA_BASE supplies the lane's last passing commit.
+          base="${SCHEMA_BASE:-$(git cat-file -p HEAD | sed -n 's/^parent //p' | sed -n 1p)}"
           [ -n "$base" ] || result "No base commit to compare with." true
           git fetch -q --depth=1 origin "$base"
           names='utoipa|ToSchema|IntoParams|specta|schemars|JsonSchema'

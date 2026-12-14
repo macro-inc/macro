@@ -17,7 +17,15 @@ export default defineConfig({
   expect: { timeout: 20_000 },
   fullyParallel: false,
   workers: 1,
-  reporter: 'line',
+  reporter: process.env.PLAYWRIGHT_JUNIT_DIR
+    ? [
+        ['line'],
+        [
+          'junit',
+          { outputFile: `${process.env.PLAYWRIGHT_JUNIT_DIR}/pptx.xml` },
+        ],
+      ]
+    : 'line',
   use: {
     baseURL: externalBaseURL ?? `http://127.0.0.1:${port}`,
     trace: 'retain-on-failure',

@@ -49,6 +49,9 @@ rules:
       # published releases through the API; checks out nothing and reads
       # nothing from the run.
       - sync-public-releases.yml
+      # workflow_run after Main Train lanes on main / train/checkpoint: reads
+      # commit statuses and blobless trees only; checks out nothing.
+      - train_coordinator.yml
   excessive-permissions:
     ignore:
       # No `permissions:` block, so jobs get the repository's default token.

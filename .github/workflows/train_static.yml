@@ -1,0 +1,3662 @@
+# DO NOT EDIT — regenerate with `cargo x workflows` (from the repository root).
+# Source: tooling/xtask/crates/xtask_workflows/src/workflows/post_merge_train.rs
+name: Main Train · Static
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: limited
+  CARGO_PROFILE_TEST_DEBUG: limited
+  RUST_BACKTRACE: '1'
+  RUSTFLAGS: -C link-arg=-fuse-ld=lld
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Expected commit SHA (informational; status always attaches to GITHUB_SHA)
+        type: string
+        default: ''
+      base:
+        description: Last commit this lane passed at; empty runs the full lane
+        type: string
+        default: ''
+      mode:
+        description: 'Run mode: checkpoint (pinned ref), feedback (lookahead on main), or manual'
+        type: choice
+        options:
+          - checkpoint
+          - feedback
+          - manual
+        default: manual
+permissions:
+  contents: read
+jobs:
+  path-check:
+    runs-on: namespace-profile-linux-small;overrides.cache-tag=${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/train/checkpoint') && 'train-static-rust' || 'rust-ci' }}
+    outputs:
+      should_run: ${{ (inputs.base == '' || steps.filter.outputs.should_run == 'true' || steps.filter.outputs.suite_changed == 'true') && 'true' || 'false' }}
+      doppler_candidates: ${{ steps.filter.outputs.doppler_candidates }}
+      rpc_kms_interop: ${{ steps.filter.outputs.rpc_kms_interop }}
+      sqlx_core_pool: ${{ steps.filter.outputs.sqlx_core_pool }}
+      query_data: ${{ steps.filter.outputs.query_data }}
+      graphql_schema: ${{ steps.filter.outputs.graphql_schema }}
+      rust_packages: ${{ steps.nextest-filter.outputs.rust_packages }}
+      skip_tests: ${{ steps.nextest-filter.outputs.skip_tests }}
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          clean: 'false'
+          fetch-depth: '0'
+          persist-credentials: 'false'
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
+      - name: Setup Rust
+        uses: ./.github/actions/setup-rust
+        with:
+          sccache: 'false'
+          rust-cache: 'false'
+      - id: filter
+        name: Filter changed paths
+        if: '!(inputs.base == '''')'
+        uses: dorny/paths-filter@d1c1ffe0248fe513906c8e24db8ea791d46f8590
+        with:
+          filters: |
+            should_run:
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'Cross.toml'
+              - 'clippy.toml'
+              - 'deny.toml'
+              - 'rust-toolchain.toml'
+              - '.cargo/**'
+              - '.config/**'
+              - '.sqlx/**'
+              - 'crates/**'
+              - 'services/**'
+              - 'vendor/chrono-tz/**'
+              - 'vendor/sqlx-core/**'
+              - 'vendor/sqlx-postgres/**'
+              - 'vendor/utoipa-swagger-ui/**'
+              - 'tooling/xtask/**'
+              - 'static_assets/**'
+              - 'nix/**'
+              - 'nix-support/node_modules*'
+              - 'flake.nix'
+              - 'flake.lock'
+              - 'bun.lock'
+              - 'packages/sdk/**'
+              - 'packages/sdk-docs/**'
+              - 'packages/code-mode-sdk/**'
+              - '.github/actions/setup-nix/**'
+              - '.github/actions/setup-nix-dev-shell/**'
+              - '.github/actions/teardown-nix/**'
+              - '.github/actions/setup-sccache/**'
+              - 'infra/stacks/internal-pki/**'
+              - '.github/services-config.json'
+              - .github/workflows/code_check_cloud_storage.yml
+            doppler_candidates:
+              - 'infra/stacks/internal-pki/**'
+              - '.github/services-config.json'
+              - '**/src/**/config.rs'
+              - 'Cargo.lock'
+              - '**/src/config.rs'
+              - '**/src/doppler_config.rs'
+              - '**/Cargo.toml'
+              - 'tooling/xtask/crates/xtask_doppler_bins/**'
+              - .github/workflows/code_check_cloud_storage.yml
+            rpc_kms_interop:
+              - 'crates/platform/http/macro_rpc/**'
+              - 'infra/stacks/internal-pki/**'
+              - 'tooling/xtask/crates/xtask_workflows/src/workflows/scripts/check_rpc_kms_interop.sh'
+            sqlx_core_pool:
+              - 'vendor/sqlx-core/**'
+              - 'crates/platform/db/readonly_pool/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'tooling/xtask/crates/xtask_workflows/src/workflows/scripts/check_sqlx_core_pool.sh'
+            graphql_schema:
+              - 'static_assets/schema.graphql'
+              - 'tooling/xtask/crates/xtask_graphql_schema_compat/**'
+              - .github/workflows/code_check_cloud_storage.yml
+            query_data:
+              - '**/.sqlx/**'
+            suite_changed:
+              - '.github/workflows/main_tests.yml'
+              - '.github/workflows/train_rust.yml'
+              - '.github/workflows/cloud_storage_tests.yml'
+              - '.github/actions/**'
+              - 'tooling/xtask/crates/xtask_workflows/**'
+          base: ${{ inputs.base }}
+          ref: ${{ github.sha }}
+      - name: compute changed files
+        if: inputs.base == '' || steps.filter.outputs.should_run == 'true' || steps.filter.outputs.suite_changed == 'true'
+        run: |
+          set -euo pipefail
+
+          # Compare against the merge-base so a deleted file still appears. `--no-renames`
+          # turns a rename into a delete+add pair so the old path is attributed to its
+          # package (otherwise git reports only the new name).
+
+          # The checkout keeps no credential, and a private repository refuses a fetch
+          # without one.
+          fetch() {
+            local auth
+            auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+            git -c "http.https://github.com/.extraheader=" \
+              -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth}" \
+              fetch --no-tags "$@"
+          }
+
+          # Main tests set MAIN_TESTS_BASE to the commit `main` last passed at, with
+          # its history fetched; empty, there is none, and every test runs.
+          if [ -n "${MAIN_TESTS_BASE+set}" ]; then
+            if [ -z "$MAIN_TESTS_BASE" ]; then
+              echo "No commit to compare with; running every test"
+              : > /tmp/changed-files
+              exit 0
+            fi
+            compare_rev="$MAIN_TESTS_BASE"
+          elif [ -z "${GITHUB_BASE_REF:-}" ]; then
+            compare_rev="$(git rev-parse HEAD~1)"
+          else
+            fetch origin "$GITHUB_BASE_REF:refs/remotes/origin/$GITHUB_BASE_REF"
+
+            # The checkout holds only the PR merge commit and its two parents. Normally
+            # the first parent is on the base branch, so the merge-base is immediate.
+            # Stacked PRs can arrive with a merge commit built on another branch's tip;
+            # deepen the PR side until its history reaches the base branch instead of
+            # falling back to the full suite.
+            compare_rev=""
+            for deepen in 0 200 2000; do
+              if [ "$deepen" -gt 0 ]; then
+                echo "No merge-base with origin/${GITHUB_BASE_REF} yet; deepening PR history by ${deepen}"
+                fetch --deepen="$deepen" origin "$GITHUB_SHA" || break
+              fi
+              if compare_rev="$(git merge-base "origin/${GITHUB_BASE_REF}" HEAD)"; then
+                break
+              fi
+              compare_rev=""
+            done
+
+            if [ -z "$compare_rev" ]; then
+              echo "Unable to find merge-base for origin/${GITHUB_BASE_REF}; falling back to full test suite" >&2
+              : > /tmp/changed-files
+              exit 0
+            fi
+          fi
+
+          printf '%s\n' "$compare_rev" > /tmp/base-revision
+          git diff --name-only --no-renames "$compare_rev" "$GITHUB_SHA" > /tmp/changed-files
+        shell: bash
+        env:
+          MAIN_TESTS_BASE: ${{ inputs.base }}
+      - name: Mount nextest-filter and cargo registry cache
+        if: (inputs.base == '' || steps.filter.outputs.should_run == 'true' || steps.filter.outputs.suite_changed == 'true') && ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
+        with:
+          path: |-
+            /home/runner/.cache/macro-nextest-filter
+            /home/runner/.cargo/registry
+            /home/runner/.cargo/git
+        continue-on-error: true
+      - id: nextest-filter
+        name: compute nextest package filter
+        if: inputs.base == '' || steps.filter.outputs.should_run == 'true' || steps.filter.outputs.suite_changed == 'true'
+        run: |
+          set -euo pipefail
+
+          # Writes for the check/test jobs:
+          #   rust_packages — all | none | space-separated packages (changed + reverse deps)
+          #   skip_tests    — true keeps clippy on rust_packages while the live-Postgres
+          #                   test job stays skipped (`.sqlx`-only or clippy.toml-only diffs)
+          #
+          # Toolchain and cargo/nextest config edits force `all`. Root Cargo.toml and
+          # Cargo.lock go to the xtask: determinator's old/new graph comparison scopes
+          # lockfile, member, and workspace-dependency changes, and the xtask returns
+          # `all` for any other root-manifest edit (profiles, lints, patches, …).
+          # Cross.toml and deny.toml configure other tools and select nothing here.
+          # clippy.toml changes lint results but not test outcomes (handled below).
+          # flake.nix, the Nix shell action, and this workflow file used to live on the
+          # full-suite list and turned every dev-shell tweak into a full-suite rebuild.
+
+          # The filter runs as a release binary cached per source tree: a debug build
+          # spends ~20 s in guppy on this runner, and compiling it took ~25 s more. The
+          # key covers every input of the build. It lives in Namespace's remote cache, which
+          # every runner sees, because a cache volume holds it on only some jobs. Forks have
+          # no credentials for that cache and always build, in a plain scratch directory.
+          filter_bin=""
+
+          # The token goes through a config descriptor so it stays out of curl's arguments.
+          filter_cache_request() {
+            curl --fail --silent --show-error --max-time 30 --retry 2 \
+              --config <(printf 'header = "Authorization: Bearer %s"\n' "$SCCACHE_WEBDAV_TOKEN") "$@"
+          }
+
+          # With no arguments a working filter exits non-zero and prints its usage. A corrupt
+          # binary in the cache would otherwise fail path-check for every PR on that key.
+          filter_bin_runs() {
+            chmod +x "$filter_bin"
+            case "$("$filter_bin" 2>&1 || true)" in
+              *usage:*) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
+
+          ensure_filter_bin() {
+            [ -n "$filter_bin" ] && return 0
+            local key cache_url=""
+            key="$(git rev-parse \
+              HEAD:tooling/xtask/crates/xtask_nextest_filter \
+              HEAD:tooling/xtask/crates/xtask_graph \
+              HEAD:tooling/xtask/crates/xtask_paths \
+              HEAD:Cargo.lock \
+              HEAD:Cargo.toml \
+              HEAD:rust-toolchain.toml | sha256sum | cut -c1-16)"
+            filter_bin="$RUNNER_TEMP/xtask_nextest_filter-$key"
+
+            if [ -n "${SCCACHE_WEBDAV_ENDPOINT:-}" ]; then
+              cache_url="$SCCACHE_WEBDAV_ENDPOINT/nextest-filter/$key"
+              if filter_cache_request --output "$filter_bin" "$cache_url" && filter_bin_runs; then
+                echo "Using cached nextest-filter build $key"
+                return 0
+              fi
+            fi
+
+            echo "Building nextest-filter $key"
+            CARGO_TARGET_DIR="$FILTER_CACHE_DIR/target" \
+              cargo build --release --locked --quiet -p xtask_nextest_filter
+            cp "$FILTER_CACHE_DIR/target/release/xtask_nextest_filter" "$filter_bin"
+
+            # Losing the upload costs the next job a rebuild, not a failure.
+            if [ -n "$cache_url" ]; then
+              filter_cache_request --upload-file "$filter_bin" "$cache_url" \
+                || echo "::warning::Could not save the nextest filter to the remote cache"
+            fi
+          }
+
+          emit() {
+            echo "rust_packages=$1" >> "$GITHUB_OUTPUT"
+            echo "skip_tests=$2" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+
+          if [ ! -s /tmp/changed-files ]; then
+            echo "Unknown or empty change set; running all tests"
+            emit all false
+          fi
+
+          # `Main Tests` sets SUITE_CHANGED when how it runs this suite changed.
+          if [ "${SUITE_CHANGED:-}" = true ]; then
+            echo "The suite's workflow changed; running all tests"
+            emit all false
+          fi
+
+          if grep -qE '^(rust-toolchain\.toml|\.cargo/.*|\.config/.*)$' /tmp/changed-files; then
+            echo "Toolchain or cargo config change detected; running all tests"
+            emit all false
+          fi
+
+          clippy_config_changed=false
+          if grep -qx 'clippy\.toml' /tmp/changed-files; then
+            clippy_config_changed=true
+          fi
+
+          # The test job compiles queries against live Postgres (SQLX_OFFLINE is unset
+          # there), so `.sqlx` contents cannot change test outcomes. Clippy is the
+          # offline SQLx check (`SQLX_OFFLINE=true`), so a snapshot-only diff must
+          # still compile against the cache rather than skip the check job.
+          if ! grep -qvE '^\.sqlx/' /tmp/changed-files; then
+            echo "Only .sqlx changes detected; clippy all, skip live-Postgres tests"
+            emit all true
+          fi
+
+          ensure_filter_bin
+
+          # cargo metadata takes ~15 s on its first run on this runner and ~1 s after, so its
+          # output is saved per manifest state. The key covers every input of that output; the
+          # filter ignores the file when the change set can alter the graph.
+          metadata_file="$RUNNER_TEMP/cargo-metadata.json"
+          metadata_url=""
+          metadata_restored=false
+          if [ -n "${SCCACHE_WEBDAV_ENDPOINT:-}" ]; then
+            metadata_key="$( { pwd; git ls-files --stage -- Cargo.lock rust-toolchain.toml ':(glob)**/Cargo.toml'; } | sha256sum | cut -c1-16)"
+            metadata_url="$SCCACHE_WEBDAV_ENDPOINT/nextest-filter/metadata-$metadata_key.json.gz"
+            if filter_cache_request "$metadata_url" 2>/dev/null | gunzip > "$metadata_file"; then
+              metadata_restored=true
+              echo "Using saved cargo metadata $metadata_key"
+            else
+              rm -f "$metadata_file"
+            fi
+          fi
+
+          packages="$("$filter_bin" /tmp/changed-files "$(< /tmp/base-revision)" "$metadata_file")"
+
+          # Losing the upload costs the next job about 15 s, not a failure.
+          if [ -n "$metadata_url" ] && [ "$metadata_restored" = false ] && [ -f "$metadata_file" ]; then
+            gzip < "$metadata_file" | filter_cache_request --upload-file - "$metadata_url" \
+              || echo "::warning::Could not save cargo metadata to the remote cache"
+          fi
+
+          # One package list drives both clippy and tests, so a clippy.toml edit can
+          # only skip tests when nothing else selected a package.
+          if [ "$clippy_config_changed" = true ]; then
+            if [ -z "$packages" ] || [ "$packages" = "none" ]; then
+              echo "Only clippy.toml affects Rust; clippy all, skip live-Postgres tests"
+              emit all true
+            fi
+            echo "clippy.toml changed alongside package changes; running all tests"
+            emit all false
+          fi
+
+          if [ -z "$packages" ] || [ "$packages" = "none" ]; then
+            echo "No package-specific Rust changes detected; running no tests"
+            emit none false
+          fi
+
+          echo "rust packages: $packages"
+          emit "$packages" false
+        shell: bash
+        env:
+          FILTER_CACHE_DIR: /home/runner/.cache/macro-nextest-filter
+          SUITE_CHANGED: ${{ steps.filter.outputs.suite_changed }}
+  rust-check:
+    needs:
+      - path-check
+    if: needs.path-check.outputs.should_run == 'true'
+    name: Rust Check
+    runs-on: namespace-profile-linux-large-build;overrides.cache-tag=${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/train/checkpoint') && 'train-static-rust' || 'rust-ci' }}
+    env:
+      CARGO_TARGET_REBUILD_ALL: ${{ needs.path-check.outputs.query_data == 'true' && 'the pull request changes query data' || '' }}
+      RUSTFLAGS: -Dwarnings -Dclippy::disallowed_methods -C link-arg=-fuse-ld=mold
+      RUSTDOCFLAGS: -Dwarnings
+      SQLX_OFFLINE: 'true'
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          clean: 'false'
+          persist-credentials: 'false'
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
+      - name: Mount Namespace cache volume
+        uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
+        with:
+          path: |-
+            /nix
+            ./target
+            /home/runner/.cargo/registry
+            /home/runner/.cargo/git
+            /home/runner/.cargo/.global-cache
+        continue-on-error: true
+      - name: Reuse the kept cargo target
+        run: |
+          node --disable-warning=ExperimentalWarning --input-type=module-typescript <<'NODE_SCRIPT'
+          // Lets cargo reuse the `target` directory a CI job keeps on its cache
+          // volume. Cargo counts a workspace crate as built when none of its
+          // sources is newer than its last build, and a checkout stamps every file with
+          // the current time, so without this every workspace crate rebuilds.
+          //
+          // The volume keeps, next to `target`, the time each tracked path's current
+          // contents were first seen (`RECORD`). A path whose mode and object match the
+          // record keeps that time; a changed or added path, and every directory above a
+          // change (its tree object changes), gets the current time. A build made while
+          // the contents were what they are now is newer than that time and stays fresh.
+          // A build of other contents is older than it: units only an earlier, different
+          // build left behind (other features, other dependencies) rebuild too.
+          //
+          // Some changes cargo can't see:
+          // - sqlx reads `.sqlx` query data without telling rustc. A new query's data
+          //   comes with the query's new source, so only changed data dates every path
+          //   now and rebuilds every workspace crate. Removed data is not: another
+          //   pull request's query, missing from this tree, is the common case. A job
+          //   rebuilds everything when its own pull request changes data (see
+          //   `CARGO_TARGET_REBUILD_ALL` below); data that the base branch removed while
+          //   an unchanged query still needs it fails only a full build.
+          // - rustc lists the file a symlink pointed to when it built, so a symlink that
+          //   changed, appeared or went away dates the files it pointed to, before and
+          //   after, now. A link is resolved by its text alone: one through another
+          //   symlinked directory, or out of the repository, dates nothing.
+          // Migrations need nothing here: `sqlx::migrate!` includes each file and
+          // `macro_db_migrator`'s build script watches the directory. A build that checks
+          // queries against a live database depends on the schema too; Cloud Storage's
+          // test job dates those crates itself.
+          //
+          // A job sets `CARGO_TARGET_REBUILD_ALL` to a reason to rebuild every workspace
+          // crate anyway: Cloud Storage's jobs do when the pull request changes query
+          // data.
+          //
+          // Units dated after now (another clock, or anything else writing `target`)
+          // would look fresh against every change, so `target` starts over then.
+          //
+          // A job that builds into `target` without dating its checkout first (one whose
+          // workflow predates this step, or a re-run of one) leaves units the record
+          // doesn't describe. So the last step of a job that did date it writes `SEAL`,
+          // and a unit newer than the seal rebuilds every workspace crate.
+          //
+          // It runs on a fresh checkout: it dates the index, not the work tree.
+
+          import { execFileSync } from "node:child_process";
+          import {
+          	existsSync,
+          	lutimesSync,
+          	mkdirSync,
+          	readdirSync,
+          	readFileSync,
+          	readlinkSync,
+          	rmSync,
+          	statfsSync,
+          	statSync,
+          	writeFileSync,
+          } from "node:fs";
+          import { dirname, join, posix } from "node:path";
+
+          export const TARGET = "target";
+          export const RECORD = `${TARGET}/.macro-source-times`;
+          // Written by the last step of a job that dated its checkout; a unit newer than
+          // it was built by a job that did not.
+          export const SEAL = `${TARGET}/.macro-sealed`;
+          // Dependency upgrades leave old artifacts in `target`; start over if the volume
+          // is nearly full. Namespace grows a volume as it fills (about 97 GB free at any
+          // use, up to 100 GB used), so this guards a full disk, not the volume's size.
+          const MIN_FREE_BYTES = 20 * 1024 ** 3;
+          const SYMLINK = "120000 ";
+          // Directories under a profile that hold build outputs, not more profiles.
+          const UNIT_OUTPUTS = new Set(["deps", "incremental", "examples", "doc"]);
+
+          /** Path to `<mode> <type> <object>`. */
+          export type Tree = Map<string, string>;
+          /** Path to its signature and the time (seconds) those contents were first seen. */
+          export type SourceTimes = Map<string, { signature: string; time: number }>;
+
+          export type Plan = {
+          	/** What to date each tracked path, and to keep for the next run. */
+          	record: SourceTimes;
+          	changed: number;
+          	/** Why every path is dated now, when it is. */
+          	rebuildAll?: string;
+          };
+
+          /** `git ls-tree -r -t -z` output. */
+          export function parseTree(output: string): Tree {
+          	const tree: Tree = new Map();
+          	for (const entry of output.split("\0")) {
+          		const tab = entry.indexOf("\t");
+          		if (tab > 0) tree.set(entry.slice(tab + 1), entry.slice(0, tab));
+          	}
+          	return tree;
+          }
+
+          export function parseRecord(text: string): SourceTimes {
+          	const record: SourceTimes = new Map();
+          	for (const entry of text.split("\0")) {
+          		const tab = entry.indexOf("\t");
+          		const space = entry.indexOf(" ");
+          		if (tab < 0 || space < 0 || space > tab) continue;
+          		record.set(entry.slice(tab + 1), {
+          			time: Number(entry.slice(0, space)),
+          			signature: entry.slice(space + 1, tab),
+          		});
+          	}
+          	return record;
+          }
+
+          export function formatRecord(record: SourceTimes): string {
+          	return [...record]
+          		.map(([path, { time, signature }]) => `${time} ${signature}\t${path}\0`)
+          		.join("");
+          }
+
+          /** A symlink's signature carries what it points to, which the next run needs. */
+          function signatureOf(mode: string, link: string | undefined): string {
+          	return link === undefined ? mode : `${mode} ${JSON.stringify(link)}`;
+          }
+
+          /** The repository path a symlink at `path` resolves to, when it stays inside. */
+          function linkTarget(path: string, signature: string): string | undefined {
+          	if (!signature.startsWith(SYMLINK)) return;
+          	const quoted = signature.indexOf(' "');
+          	if (quoted < 0) return;
+          	const target = posix.normalize(
+          		posix.join(posix.dirname(path), JSON.parse(signature.slice(quoted + 1))),
+          	);
+          	return target.startsWith("../") || posix.isAbsolute(target)
+          		? undefined
+          		: target;
+          }
+
+          /** `links` holds what each tracked symlink in `tree` points to. */
+          export function plan(
+          	previous: SourceTimes | undefined,
+          	tree: Tree,
+          	links: Map<string, string>,
+          	now: number,
+          	forced?: string,
+          ): Plan {
+          	const record: SourceTimes = new Map();
+          	const linkedTo = new Set<string>();
+          	const linked = (path: string, signature: string) => {
+          		const target = linkTarget(path, signature);
+          		if (target !== undefined) linkedTo.add(target);
+          	};
+          	let changed = 0;
+          	let rebuildAll =
+          		forced || (previous ? undefined : "no record of earlier builds");
+          	for (const [path, mode] of tree) {
+          		const signature = signatureOf(mode, links.get(path));
+          		const before = previous?.get(path);
+          		if (before?.signature === signature) {
+          			record.set(path, before);
+          			continue;
+          		}
+          		changed++;
+          		record.set(path, { signature, time: now });
+          		linked(path, signature);
+          		if (before) linked(path, before.signature);
+          		if (before && /(^|\/)\.sqlx\//.test(path)) {
+          			rebuildAll ??= `${path} (sqlx query data) changed`;
+          		}
+          	}
+          	for (const [path, { signature }] of previous ?? []) {
+          		if (tree.has(path)) continue;
+          		changed++;
+          		linked(path, signature);
+          	}
+          	const targets = [...linkedTo];
+          	for (const [path, { signature, time }] of record) {
+          		const dated =
+          			rebuildAll !== undefined ||
+          			targets.some(
+          				(target) => path === target || path.startsWith(`${target}/`),
+          			);
+          		if (dated && time !== now) record.set(path, { signature, time: now });
+          	}
+          	return { record, changed, rebuildAll };
+          }
+
+          function git(...args: string[]): string {
+          	return execFileSync("git", args, { encoding: "utf8", maxBuffer: 1024 ** 3 });
+          }
+
+          /**
+           * The newest time cargo compares sources against: a unit's fingerprint files
+           * and, for a build script's `rerun-if-changed`, its `output`. Profiles sit in
+           * `target/<profile>`, and deeper under another `CARGO_TARGET_DIR` inside it or
+           * a `--target` triple (`target/cache-wasm/wasm32-unknown-unknown/release`).
+           */
+          function newestUnit(): number {
+          	let newest = 0;
+          	const consider = (path: string) => {
+          		if (existsSync(path)) {
+          			newest = Math.max(newest, statSync(path).mtimeMs / 1000);
+          		}
+          	};
+          	const children = (dir: string) => (existsSync(dir) ? readdirSync(dir) : []);
+          	const subdirectories = (dir: string) =>
+          		existsSync(dir)
+          			? readdirSync(dir, { withFileTypes: true })
+          					.filter((entry) => entry.isDirectory())
+          					.map((entry) => entry.name)
+          			: [];
+          	const walk = (dir: string, depth: number) => {
+          		for (const name of subdirectories(dir)) {
+          			const path = join(dir, name);
+          			if (name === ".fingerprint") {
+          				for (const unit of children(path)) {
+          					for (const file of children(join(path, unit))) {
+          						consider(join(path, unit, file));
+          					}
+          				}
+          			} else if (name === "build") {
+          				for (const unit of children(path)) consider(join(path, unit, "output"));
+          			} else if (depth > 0 && !UNIT_OUTPUTS.has(name)) {
+          				walk(path, depth - 1);
+          			}
+          		}
+          	};
+          	walk(TARGET, 3);
+          	return newest;
+          }
+
+          function emptyTarget(why: string) {
+          	console.log(`Emptying ${TARGET}: ${why}`);
+          	for (const entry of readdirSync(TARGET))
+          		rmSync(join(TARGET, entry), { recursive: true, force: true });
+          }
+
+          export async function main() {
+          	const now = Date.now() / 1000;
+          	mkdirSync(TARGET, { recursive: true });
+          	const sealed = existsSync(SEAL) ? Number(readFileSync(SEAL, "utf8")) : 0;
+          	rmSync(SEAL, { force: true });
+          	const { bavail, bsize } = statfsSync(TARGET);
+          	console.log(
+          		`${Math.round((bavail * bsize) / 1024 ** 3)} GB free on the cache volume`,
+          	);
+          	const newest = newestUnit();
+          	if (bavail * bsize < MIN_FREE_BYTES) {
+          		emptyTarget("the cache volume is running out of space");
+          	} else if (newest > now) {
+          		emptyTarget("a unit in it is dated after now");
+          	}
+
+          	const tree = parseTree(
+          		git("ls-tree", "-r", "-t", "-z", git("write-tree").trim()),
+          	);
+          	const links = new Map<string, string>();
+          	for (const [path, mode] of tree) {
+          		if (mode.startsWith(SYMLINK) && existsSync(dirname(path))) {
+          			links.set(path, readlinkSync(path));
+          		}
+          	}
+          	const previous = existsSync(RECORD)
+          		? parseRecord(readFileSync(RECORD, "utf8"))
+          		: undefined;
+          	const { record, changed, rebuildAll } = plan(
+          		previous,
+          		tree,
+          		links,
+          		now,
+          		process.env.CARGO_TARGET_REBUILD_ALL ||
+          			(previous && !(newest <= sealed)
+          				? "a job built into it without dating its checkout"
+          				: undefined),
+          	);
+          	for (const [path, { time }] of record) {
+          		try {
+          			lutimesSync(path, time, time);
+          		} catch (error) {
+          			// Paths outside a sparse checkout are not in the work tree.
+          			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+          		}
+          	}
+          	writeFileSync(RECORD, formatRecord(record));
+          	console.log(
+          		rebuildAll
+          			? `Every workspace crate rebuilds: ${rebuildAll}`
+          			: `Reusing ${TARGET}: ${changed} paths differ from the last run`,
+          	);
+          }
+
+          /** The last step of a job that ran `main`: every unit it built is older than this. */
+          export async function seal() {
+          	writeFileSync(SEAL, String(Date.now() / 1000));
+          	console.log(`Sealed ${TARGET} for the next run`);
+          }
+
+          await main();
+          NODE_SCRIPT
+      - name: Setup Nix
+        uses: ./.github/actions/setup-nix
+      - name: Setup Nix dev shell
+        uses: ./.github/actions/setup-nix-dev-shell
+        timeout-minutes: 15
+      - name: Configure Namespace remote sccache
+        if: (github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository
+        run: |-
+          set -euo pipefail
+          env_file="$(mktemp "$RUNNER_TEMP/namespace-sccache.XXXXXX")"
+          trap 'rm -f "$env_file"' EXIT
+          if nsc cache sccache setup --cache_name "$NAMESPACE_SCCACHE_NAME" > "$env_file"; then
+            # Register credential values as masked BEFORE exporting: GitHub only
+            # masks `secrets.*`, so without this SCCACHE_WEBDAV_TOKEN — a broad,
+            # ~24h Namespace workspace token (registry + cache write) — printed
+            # verbatim in every subsequent step's env dump. Masking is selective by
+            # key name: masking non-secrets like the endpoint URL or key prefix
+            # would redact those strings everywhere in the logs.
+            while IFS= read -r line; do
+              k="${line%%=*}"
+              v="${line#*=}"
+              [ -n "$v" ] && [ "$k" != "$line" ] || continue
+              case "$k" in
+                *TOKEN*|*SECRET*|*PASSWORD*) echo "::add-mask::$v" ;;
+              esac
+            done < "$env_file"
+            cat "$env_file" >> "$GITHUB_ENV"
+            # This endpoint accepts direct PUTs to nested keys, just like the
+            # code-mode assets. Skip WebDAV's per-directory PROPFIND and MKCOL.
+            echo "SCCACHE_WEBDAV_DISABLE_CREATE_DIR=true" >> "$GITHUB_ENV"
+            # The server checks the WebDAV backend before it reports ready, and the
+            # client's default 10s wait can run out. This limit has no env var.
+            sccache_conf="$RUNNER_TEMP/sccache.toml"
+            echo 'server_startup_timeout_ms = 60000' > "$sccache_conf"
+            echo "SCCACHE_CONF=$sccache_conf" >> "$GITHUB_ENV"
+            # Force the next compiler invocation to start a server with the new remote
+            # backend even if a setup hook happened to launch one already.
+            sccache --stop-server >/dev/null 2>&1 || true
+          else
+            echo "::warning::Namespace remote sccache setup failed; using local cache fallback"
+          fi
+        env:
+          NAMESPACE_SCCACHE_NAME: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/train/checkpoint') && 'main-tests-rust' || 'sccache-ci' }}
+      - name: Build code-mode assets
+        run: |
+          set -euo pipefail
+
+          # Build the code-mode assets once per SDK state, not once per job. Cache volumes
+          # are forks of past jobs, so most jobs miss the store path another job just built.
+          # The key is the store path, which covers every input of the build.
+          assets="$(nix eval --raw .#code-mode-assets.outPath)"
+          echo "CODE_MODE_ASSETS_DIR=$assets" >> "$GITHUB_ENV"
+
+          if nix-store --check-validity "$assets" 2>/dev/null; then
+            echo "Code-mode assets already in the store"
+            exit 0
+          fi
+
+          # Forks have no remote cache credentials. `Main Tests` on `main` sets
+          # CODE_MODE_ASSETS_LOCAL: its verdict takes nothing from a cache pull requests
+          # write, and its own volume keeps the store path.
+          if [ -z "${SCCACHE_WEBDAV_ENDPOINT:-}" ] || [ -n "${CODE_MODE_ASSETS_LOCAL:-}" ]; then
+            nix build --no-link --print-build-logs .#code-mode-assets
+            exit 0
+          fi
+
+          cache_url="$SCCACHE_WEBDAV_ENDPOINT/code-mode-assets/$(basename "$assets").closure.gz"
+
+          # The token goes through a config descriptor so it stays out of curl's arguments.
+          cache_request() {
+            curl --fail --silent --show-error --max-time 30 --retry 2 \
+              -K <(printf 'header = "Authorization: Bearer %s"\n' "$SCCACHE_WEBDAV_TOKEN") "$@"
+          }
+
+          if cache_request "$cache_url" | gunzip | nix-store --import; then
+            echo "Code-mode assets restored from the remote cache"
+            exit 0
+          fi
+
+          # Installing node_modules is most of a build and changes far less often than the SDK,
+          # so it has its own entry.
+          modules="$(nix eval --raw .#macro-js-node-modules.outPath)"
+          modules_url="$SCCACHE_WEBDAV_ENDPOINT/code-mode-assets/$(basename "$modules").zst"
+          save_modules=false
+
+          if ! nix-store --check-validity "$modules" 2>/dev/null; then
+            # No retries: a retry would restart the stream into the same pipe, and past the limit
+            # a rebuild is faster.
+            if cache_request --retry 0 --max-time 60 "$modules_url" | zstd -d | nix-store --import; then
+              echo "node_modules restored from the remote cache"
+            else
+              save_modules=true
+            fi
+          fi
+
+          nix build --no-link --print-build-logs .#code-mode-assets
+
+          if [ "$save_modules" = true ] \
+            && ! nix-store --export "$modules" | zstd -T0 -3 | cache_request --max-time 120 --upload-file - "$modules_url"; then
+            echo "::warning::Could not save node_modules to the remote cache"
+          fi
+
+          # Losing the upload costs the next job a rebuild, not a failure.
+          if nix-store --export "$assets" | gzip | cache_request --upload-file - "$cache_url"; then
+            echo "Code-mode assets saved to the remote cache"
+          else
+            echo "::warning::Could not save code-mode assets to the remote cache"
+          fi
+      - name: fmt
+        run: cargo fmt --check
+      - name: unused dependencies
+        run: cargo shear --format github
+      - name: check internal RPC certificate ownership
+        run: cargo run --locked --manifest-path tooling/xtask/Cargo.toml -- doppler-bins --check-rpc-ownership
+      - name: verify KMS certificates with Rust mTLS
+        if: needs.path-check.outputs.rpc_kms_interop == 'true'
+        run: |
+          set -euo pipefail
+
+          bun install --cwd infra --filter internal-pki-stack --frozen-lockfile
+          rpc_test_output=$(
+            bun infra/stacks/internal-pki/interop-fixture.ts |
+              cargo test --locked -p macro_rpc --lib tls::test::kms_provider_leaf_round_trip -- --exact --ignored --color never
+          ) || {
+            printf '%s\n' "$rpc_test_output"
+            exit 1
+          }
+          printf '%s\n' "$rpc_test_output"
+          if ! grep -Fq 'test result: ok. 1 passed;' <<< "$rpc_test_output"; then
+            echo "Expected the exact KMS mTLS test to run and pass" >&2
+            exit 1
+          fi
+      - name: verify sqlx-core pool num_idle underflow regression
+        if: needs.path-check.outputs.sqlx_core_pool == 'true'
+        run: |
+          set -euo pipefail
+
+          sqlx_pool_test_output=$(
+            cargo test --locked -p readonly_pool --lib \
+              test::pool_release_try_acquire_stress_never_underflows_num_idle \
+              -- --exact --color never
+          ) || {
+            printf '%s\n' "$sqlx_pool_test_output"
+            exit 1
+          }
+          printf '%s\n' "$sqlx_pool_test_output"
+          if ! grep -Fq 'test result: ok. 1 passed;' <<< "$sqlx_pool_test_output"; then
+            echo "Expected the sqlx-core pool underflow regression test to run and pass" >&2
+            exit 1
+          fi
+      - name: clippy
+        run: |
+          set -euo pipefail
+
+          # Mirrors run_tests.sh package selection so clippy only lints the crates this
+          # PR can actually affect. `all` keeps the historical workspace invocation,
+          # including sync_service's special-cased feature set.
+
+          packages="${RUST_PACKAGES:-}"
+
+          clippy_sync_service() {
+            cargo clippy -p sync_service -- \
+              -A clippy::unnecessary_map_or \
+              -A clippy::collapsible_if
+          }
+
+          # Lint the Soup core in its minimal configuration as well as with schema and tools.
+          clippy_soup_core() {
+            cargo clippy -p soup_core --no-default-features
+          }
+
+          if [ -z "$packages" ] || [ "$packages" = "all" ]; then
+            cargo clippy --workspace --all-features --exclude sync_service
+            clippy_sync_service
+            clippy_soup_core
+            exit 0
+          fi
+
+          if [ "$packages" = "none" ]; then
+            echo "No Rust packages to lint"
+            exit 0
+          fi
+
+          sync=false
+          soup=false
+          pkg_args=()
+          for p in $packages; do
+            if [ "$p" = "sync_service" ]; then
+              sync=true
+            else
+              pkg_args+=(-p "$p")
+            fi
+            if [ "$p" = "soup_core" ]; then
+              soup=true
+            fi
+          done
+
+          if [ "${#pkg_args[@]}" -gt 0 ]; then
+            cargo clippy --all-features "${pkg_args[@]}"
+          fi
+
+          if [ "$sync" = true ]; then
+            clippy_sync_service
+          fi
+
+          if [ "$soup" = true ]; then
+            clippy_soup_core
+          fi
+        env:
+          RUST_PACKAGES: ${{ needs.path-check.outputs.rust_packages }}
+      - name: show sccache stats
+        if: always()
+        run: sccache --show-stats || true
+      - name: Teardown Nix
+        if: always()
+        uses: ./.github/actions/teardown-nix
+      - name: Seal the kept cargo target
+        run: |
+          node --disable-warning=ExperimentalWarning --input-type=module-typescript <<'NODE_SCRIPT'
+          // Lets cargo reuse the `target` directory a CI job keeps on its cache
+          // volume. Cargo counts a workspace crate as built when none of its
+          // sources is newer than its last build, and a checkout stamps every file with
+          // the current time, so without this every workspace crate rebuilds.
+          //
+          // The volume keeps, next to `target`, the time each tracked path's current
+          // contents were first seen (`RECORD`). A path whose mode and object match the
+          // record keeps that time; a changed or added path, and every directory above a
+          // change (its tree object changes), gets the current time. A build made while
+          // the contents were what they are now is newer than that time and stays fresh.
+          // A build of other contents is older than it: units only an earlier, different
+          // build left behind (other features, other dependencies) rebuild too.
+          //
+          // Some changes cargo can't see:
+          // - sqlx reads `.sqlx` query data without telling rustc. A new query's data
+          //   comes with the query's new source, so only changed data dates every path
+          //   now and rebuilds every workspace crate. Removed data is not: another
+          //   pull request's query, missing from this tree, is the common case. A job
+          //   rebuilds everything when its own pull request changes data (see
+          //   `CARGO_TARGET_REBUILD_ALL` below); data that the base branch removed while
+          //   an unchanged query still needs it fails only a full build.
+          // - rustc lists the file a symlink pointed to when it built, so a symlink that
+          //   changed, appeared or went away dates the files it pointed to, before and
+          //   after, now. A link is resolved by its text alone: one through another
+          //   symlinked directory, or out of the repository, dates nothing.
+          // Migrations need nothing here: `sqlx::migrate!` includes each file and
+          // `macro_db_migrator`'s build script watches the directory. A build that checks
+          // queries against a live database depends on the schema too; Cloud Storage's
+          // test job dates those crates itself.
+          //
+          // A job sets `CARGO_TARGET_REBUILD_ALL` to a reason to rebuild every workspace
+          // crate anyway: Cloud Storage's jobs do when the pull request changes query
+          // data.
+          //
+          // Units dated after now (another clock, or anything else writing `target`)
+          // would look fresh against every change, so `target` starts over then.
+          //
+          // A job that builds into `target` without dating its checkout first (one whose
+          // workflow predates this step, or a re-run of one) leaves units the record
+          // doesn't describe. So the last step of a job that did date it writes `SEAL`,
+          // and a unit newer than the seal rebuilds every workspace crate.
+          //
+          // It runs on a fresh checkout: it dates the index, not the work tree.
+
+          import { execFileSync } from "node:child_process";
+          import {
+          	existsSync,
+          	lutimesSync,
+          	mkdirSync,
+          	readdirSync,
+          	readFileSync,
+          	readlinkSync,
+          	rmSync,
+          	statfsSync,
+          	statSync,
+          	writeFileSync,
+          } from "node:fs";
+          import { dirname, join, posix } from "node:path";
+
+          export const TARGET = "target";
+          export const RECORD = `${TARGET}/.macro-source-times`;
+          // Written by the last step of a job that dated its checkout; a unit newer than
+          // it was built by a job that did not.
+          export const SEAL = `${TARGET}/.macro-sealed`;
+          // Dependency upgrades leave old artifacts in `target`; start over if the volume
+          // is nearly full. Namespace grows a volume as it fills (about 97 GB free at any
+          // use, up to 100 GB used), so this guards a full disk, not the volume's size.
+          const MIN_FREE_BYTES = 20 * 1024 ** 3;
+          const SYMLINK = "120000 ";
+          // Directories under a profile that hold build outputs, not more profiles.
+          const UNIT_OUTPUTS = new Set(["deps", "incremental", "examples", "doc"]);
+
+          /** Path to `<mode> <type> <object>`. */
+          export type Tree = Map<string, string>;
+          /** Path to its signature and the time (seconds) those contents were first seen. */
+          export type SourceTimes = Map<string, { signature: string; time: number }>;
+
+          export type Plan = {
+          	/** What to date each tracked path, and to keep for the next run. */
+          	record: SourceTimes;
+          	changed: number;
+          	/** Why every path is dated now, when it is. */
+          	rebuildAll?: string;
+          };
+
+          /** `git ls-tree -r -t -z` output. */
+          export function parseTree(output: string): Tree {
+          	const tree: Tree = new Map();
+          	for (const entry of output.split("\0")) {
+          		const tab = entry.indexOf("\t");
+          		if (tab > 0) tree.set(entry.slice(tab + 1), entry.slice(0, tab));
+          	}
+          	return tree;
+          }
+
+          export function parseRecord(text: string): SourceTimes {
+          	const record: SourceTimes = new Map();
+          	for (const entry of text.split("\0")) {
+          		const tab = entry.indexOf("\t");
+          		const space = entry.indexOf(" ");
+          		if (tab < 0 || space < 0 || space > tab) continue;
+          		record.set(entry.slice(tab + 1), {
+          			time: Number(entry.slice(0, space)),
+          			signature: entry.slice(space + 1, tab),
+          		});
+          	}
+          	return record;
+          }
+
+          export function formatRecord(record: SourceTimes): string {
+          	return [...record]
+          		.map(([path, { time, signature }]) => `${time} ${signature}\t${path}\0`)
+          		.join("");
+          }
+
+          /** A symlink's signature carries what it points to, which the next run needs. */
+          function signatureOf(mode: string, link: string | undefined): string {
+          	return link === undefined ? mode : `${mode} ${JSON.stringify(link)}`;
+          }
+
+          /** The repository path a symlink at `path` resolves to, when it stays inside. */
+          function linkTarget(path: string, signature: string): string | undefined {
+          	if (!signature.startsWith(SYMLINK)) return;
+          	const quoted = signature.indexOf(' "');
+          	if (quoted < 0) return;
+          	const target = posix.normalize(
+          		posix.join(posix.dirname(path), JSON.parse(signature.slice(quoted + 1))),
+          	);
+          	return target.startsWith("../") || posix.isAbsolute(target)
+          		? undefined
+          		: target;
+          }
+
+          /** `links` holds what each tracked symlink in `tree` points to. */
+          export function plan(
+          	previous: SourceTimes | undefined,
+          	tree: Tree,
+          	links: Map<string, string>,
+          	now: number,
+          	forced?: string,
+          ): Plan {
+          	const record: SourceTimes = new Map();
+          	const linkedTo = new Set<string>();
+          	const linked = (path: string, signature: string) => {
+          		const target = linkTarget(path, signature);
+          		if (target !== undefined) linkedTo.add(target);
+          	};
+          	let changed = 0;
+          	let rebuildAll =
+          		forced || (previous ? undefined : "no record of earlier builds");
+          	for (const [path, mode] of tree) {
+          		const signature = signatureOf(mode, links.get(path));
+          		const before = previous?.get(path);
+          		if (before?.signature === signature) {
+          			record.set(path, before);
+          			continue;
+          		}
+          		changed++;
+          		record.set(path, { signature, time: now });
+          		linked(path, signature);
+          		if (before) linked(path, before.signature);
+          		if (before && /(^|\/)\.sqlx\//.test(path)) {
+          			rebuildAll ??= `${path} (sqlx query data) changed`;
+          		}
+          	}
+          	for (const [path, { signature }] of previous ?? []) {
+          		if (tree.has(path)) continue;
+          		changed++;
+          		linked(path, signature);
+          	}
+          	const targets = [...linkedTo];
+          	for (const [path, { signature, time }] of record) {
+          		const dated =
+          			rebuildAll !== undefined ||
+          			targets.some(
+          				(target) => path === target || path.startsWith(`${target}/`),
+          			);
+          		if (dated && time !== now) record.set(path, { signature, time: now });
+          	}
+          	return { record, changed, rebuildAll };
+          }
+
+          function git(...args: string[]): string {
+          	return execFileSync("git", args, { encoding: "utf8", maxBuffer: 1024 ** 3 });
+          }
+
+          /**
+           * The newest time cargo compares sources against: a unit's fingerprint files
+           * and, for a build script's `rerun-if-changed`, its `output`. Profiles sit in
+           * `target/<profile>`, and deeper under another `CARGO_TARGET_DIR` inside it or
+           * a `--target` triple (`target/cache-wasm/wasm32-unknown-unknown/release`).
+           */
+          function newestUnit(): number {
+          	let newest = 0;
+          	const consider = (path: string) => {
+          		if (existsSync(path)) {
+          			newest = Math.max(newest, statSync(path).mtimeMs / 1000);
+          		}
+          	};
+          	const children = (dir: string) => (existsSync(dir) ? readdirSync(dir) : []);
+          	const subdirectories = (dir: string) =>
+          		existsSync(dir)
+          			? readdirSync(dir, { withFileTypes: true })
+          					.filter((entry) => entry.isDirectory())
+          					.map((entry) => entry.name)
+          			: [];
+          	const walk = (dir: string, depth: number) => {
+          		for (const name of subdirectories(dir)) {
+          			const path = join(dir, name);
+          			if (name === ".fingerprint") {
+          				for (const unit of children(path)) {
+          					for (const file of children(join(path, unit))) {
+          						consider(join(path, unit, file));
+          					}
+          				}
+          			} else if (name === "build") {
+          				for (const unit of children(path)) consider(join(path, unit, "output"));
+          			} else if (depth > 0 && !UNIT_OUTPUTS.has(name)) {
+          				walk(path, depth - 1);
+          			}
+          		}
+          	};
+          	walk(TARGET, 3);
+          	return newest;
+          }
+
+          function emptyTarget(why: string) {
+          	console.log(`Emptying ${TARGET}: ${why}`);
+          	for (const entry of readdirSync(TARGET))
+          		rmSync(join(TARGET, entry), { recursive: true, force: true });
+          }
+
+          export async function main() {
+          	const now = Date.now() / 1000;
+          	mkdirSync(TARGET, { recursive: true });
+          	const sealed = existsSync(SEAL) ? Number(readFileSync(SEAL, "utf8")) : 0;
+          	rmSync(SEAL, { force: true });
+          	const { bavail, bsize } = statfsSync(TARGET);
+          	console.log(
+          		`${Math.round((bavail * bsize) / 1024 ** 3)} GB free on the cache volume`,
+          	);
+          	const newest = newestUnit();
+          	if (bavail * bsize < MIN_FREE_BYTES) {
+          		emptyTarget("the cache volume is running out of space");
+          	} else if (newest > now) {
+          		emptyTarget("a unit in it is dated after now");
+          	}
+
+          	const tree = parseTree(
+          		git("ls-tree", "-r", "-t", "-z", git("write-tree").trim()),
+          	);
+          	const links = new Map<string, string>();
+          	for (const [path, mode] of tree) {
+          		if (mode.startsWith(SYMLINK) && existsSync(dirname(path))) {
+          			links.set(path, readlinkSync(path));
+          		}
+          	}
+          	const previous = existsSync(RECORD)
+          		? parseRecord(readFileSync(RECORD, "utf8"))
+          		: undefined;
+          	const { record, changed, rebuildAll } = plan(
+          		previous,
+          		tree,
+          		links,
+          		now,
+          		process.env.CARGO_TARGET_REBUILD_ALL ||
+          			(previous && !(newest <= sealed)
+          				? "a job built into it without dating its checkout"
+          				: undefined),
+          	);
+          	for (const [path, { time }] of record) {
+          		try {
+          			lutimesSync(path, time, time);
+          		} catch (error) {
+          			// Paths outside a sparse checkout are not in the work tree.
+          			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+          		}
+          	}
+          	writeFileSync(RECORD, formatRecord(record));
+          	console.log(
+          		rebuildAll
+          			? `Every workspace crate rebuilds: ${rebuildAll}`
+          			: `Reusing ${TARGET}: ${changed} paths differ from the last run`,
+          	);
+          }
+
+          /** The last step of a job that ran `main`: every unit it built is older than this. */
+          export async function seal() {
+          	writeFileSync(SEAL, String(Date.now() / 1000));
+          	console.log(`Sealed ${TARGET} for the next run`);
+          }
+
+          await seal();
+          NODE_SCRIPT
+  graphql-schema-compat:
+    needs:
+      - path-check
+    if: needs.path-check.outputs.should_run == 'true' && needs.path-check.outputs.graphql_schema == 'true'
+    name: GraphQL Schema Compat
+    runs-on: namespace-profile-linux-small
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          clean: 'false'
+          fetch-depth: '0'
+          persist-credentials: 'false'
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
+      - name: Setup Rust
+        uses: ./.github/actions/setup-rust
+        with:
+          sccache: 'false'
+          rust-cache: 'false'
+      - name: Check GraphQL schema compatibility
+        run: cargo run --locked --manifest-path tooling/xtask/Cargo.toml -- graphql-schema-compat --base "${BASE:-HEAD^1}"
+        env:
+          BASE: ${{ inputs.base }}
+  static-filter:
+    name: Filter static checks
+    runs-on: ubuntu-latest
+    outputs:
+      web_static: ${{ (inputs.base == '' || steps.filter.outputs.web_static == 'true') && 'true' || 'false' }}
+      web_codegen: ${{ (inputs.base == '' || steps.filter.outputs.web_codegen == 'true') && 'true' || 'false' }}
+      conventions: ${{ (inputs.base == '' || steps.filter.outputs.conventions == 'true') && 'true' || 'false' }}
+      generated_workflows: ${{ (inputs.base == '' || steps.filter.outputs.generated_workflows == 'true') && 'true' || 'false' }}
+      proto: ${{ (inputs.base == '' || steps.filter.outputs.proto == 'true') && 'true' || 'false' }}
+      cargo_deny: ${{ (inputs.base == '' || steps.filter.outputs.cargo_deny == 'true') && 'true' || 'false' }}
+      workspace_dependencies: ${{ (inputs.base == '' || steps.filter.outputs.workspace_dependencies == 'true') && 'true' || 'false' }}
+      node_modules_nix: ${{ (inputs.base == '' || steps.filter.outputs.node_modules_nix == 'true') && 'true' || 'false' }}
+      deploy_nix_sources: ${{ (inputs.base == '' || steps.filter.outputs.deploy_nix_sources == 'true') && 'true' || 'false' }}
+      tauri_lockfiles: ${{ (inputs.base == '' || steps.filter.outputs.tauri_lockfiles == 'true') && 'true' || 'false' }}
+      teammate_runtime_version: ${{ (inputs.base == '' || steps.filter.outputs.teammate_runtime_version == 'true') && 'true' || 'false' }}
+      sdk: ${{ (inputs.base == '' || steps.filter.outputs.sdk == 'true') && 'true' || 'false' }}
+      infra: ${{ (inputs.base == '' || steps.filter.outputs.infra == 'true') && 'true' || 'false' }}
+      analytics_proxy: ${{ (inputs.base == '' || steps.filter.outputs.analytics_proxy == 'true') && 'true' || 'false' }}
+      transcription: ${{ (inputs.base == '' || steps.filter.outputs.transcription == 'true') && 'true' || 'false' }}
+      observability_aws: ${{ (inputs.base == '' || steps.filter.outputs.observability_aws == 'true') && 'true' || 'false' }}
+      observability_image: ${{ (inputs.base == '' || steps.filter.outputs.observability_image == 'true') && 'true' || 'false' }}
+      observability_cluster: ${{ (inputs.base == '' || steps.filter.outputs.observability_cluster == 'true') && 'true' || 'false' }}
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          clean: 'false'
+          fetch-depth: '0'
+          persist-credentials: 'false'
+          filter: blob:none
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
+      - name: Prepare the blobless checkout
+        run: |
+          if git config extensions.partialclone >/dev/null; then git config --unset extensions.partialclone; fi
+          git config diff.renames false
+      - id: filter
+        name: Filter static check paths
+        if: '!(inputs.base == '''')'
+        uses: dorny/paths-filter@d1c1ffe0248fe513906c8e24db8ea791d46f8590
+        with:
+          filters: |
+            web_static:
+              - 'apps/web/**'
+              - 'packages/**'
+              - 'services/lexical_service/**'
+              - 'services/ai_editing_service/**'
+              - 'services/mcp_chatgpt_service/**'
+              - 'package.json'
+              - 'bun.lock'
+              - 'flake.nix'
+              - 'flake.lock'
+              - 'nix/**'
+              - 'nix-support/**'
+              - '.github/actions/**'
+              - '.github/workflows/train_static.yml'
+            web_codegen:
+              - 'crates/**'
+              - 'services/**'
+              - 'apps/web/src/lib/service-clients/**'
+              - 'apps/web/src/lib/core/database-sql/generated/**'
+              - 'apps/web/src/lib/core/pptx-engine/generated/**'
+              - 'apps/web/src/features/dynamic-ui/generated/**'
+              - 'packages/lexical-core/generated/**'
+              - 'packages/sdk/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'rust-toolchain.toml'
+              - '.github/workflows/train_static.yml'
+            conventions:
+              - 'crates/**'
+              - 'services/**'
+              - 'tooling/**'
+              - 'apps/web/**'
+              - 'packages/**'
+              - 'rules/**'
+              - 'sgconfig.yml'
+              - '.github/actions/teardown-nix/**'
+              - '.github/workflows/code_check_conventions.yml'
+            generated_workflows:
+              - 'tooling/xtask/**'
+              - 'crates/platform/events/macro_event_topics/**'
+              - '.github/workflows/**'
+              - '.github/actions/**'
+              - '.github/actionlint.yaml'
+              - '.github/zizmor.yml'
+              - 'nix/workflow-lint.nix'
+              - 'nix/patches/actionlint-*'
+              - '.github/kafka-cluster-topics.json'
+            proto:
+              - '**/*.proto'
+              - 'buf.yaml'
+              - 'nix/proto-lint.nix'
+              - 'checks/proto_check.py'
+              - 'checks/tests/test_proto_check.py'
+              - '.github/actions/setup-nix/**'
+              - '.github/actions/setup-nix-dev-shell/**'
+              - '.github/actions/teardown-nix/**'
+              - '.github/workflows/code_check_proto.yml'
+            cargo_deny:
+              - 'Cargo.toml'
+              - 'crates/**/Cargo.toml'
+              - 'services/**/Cargo.toml'
+              - 'tooling/xtask/**/Cargo.toml'
+              - 'Cargo.lock'
+              - 'deny.toml'
+              - '.github/workflows/cargo_deny.yml'
+            workspace_dependencies:
+              - 'Cargo.toml'
+              - 'crates/**/Cargo.toml'
+              - 'services/**/Cargo.toml'
+              - 'tooling/xtask/**/Cargo.toml'
+              - 'Cargo.lock'
+              - '.config/hakari.toml'
+              - '.config/layers.toml'
+              - 'crates/workspace_hack/**'
+              - 'tooling/xtask/src/**'
+              - 'tooling/xtask/crates/xtask_deps/**'
+              - 'tooling/xtask/crates/xtask_graph/**'
+              - '.github/workspace-dep-closures.json'
+            node_modules_nix:
+              - 'bun.lock'
+              - 'package.json'
+              - 'apps/**/package.json'
+              - 'packages/**/package.json'
+              - 'services/**/package.json'
+              - 'apps/web/patches/**'
+              - 'nix-support/node_modules.nix'
+              - 'nix-support/node_modules-hashes.json'
+              - 'nix/tauri-desktop.nix'
+              - 'tooling/scripts/update-node-modules-hash.sh'
+              - 'flake.nix'
+              - 'flake.lock'
+              - '.github/workflows/check_node_modules_nix.yml'
+            deploy_nix_sources:
+              - 'vendor/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - '.github/workspace-dep-closures.json'
+              - 'nix/**'
+              - 'nix-support/**'
+              - 'flake.nix'
+              - 'flake.lock'
+              - 'packages/starter-agent/**'
+              - '.github/workflows/check_deploy_nix_sources.yml'
+            tauri_lockfiles:
+              - 'apps/web/tauri/**'
+              - 'crates/**/Cargo.toml'
+              - 'Cargo.toml'
+              - 'nix/tauri-desktop.nix'
+              - 'flake.nix'
+              - 'flake.lock'
+              - '.github/workflows/check_tauri_lockfiles.yml'
+            teammate_runtime_version:
+              - 'packages/teammate/package.json'
+              - 'packages/starter-agent/package.json'
+              - '.github/workflows/check_teammate_runtime_version.yml'
+            sdk:
+              - 'packages/sdk/**'
+              - 'bun.lock'
+              - '.github/workflows/sdk-check.yml'
+            infra:
+              - 'infra/**'
+              - '.github/services-config.json'
+              - 'flake.nix'
+              - 'flake.lock'
+              - '.github/actions/setup-nix-dev-shell/**'
+              - '.github/actions/teardown-nix/**'
+              - '.github/workflows/code_check_infra.yml'
+            analytics_proxy:
+              - 'services/analytics_proxy_service/**'
+              - '.github/workflows/code_check_analytics_proxy.yml'
+            transcription:
+              - 'services/transcription_service/**'
+              - '.github/workflows/code_check_transcription.yml'
+            observability_aws:
+              - 'infra/k8s/observability/aws/**'
+              - '.github/workflows/observability_aws.yml'
+            observability_image:
+              - 'infra/stacks/observability/flake.nix'
+              - 'infra/stacks/observability/flake.lock'
+              - 'infra/stacks/observability/nixos/**'
+              - 'infra/stacks/observability/assets/**'
+              - '.github/workflows/observability_image.yml'
+            observability_cluster:
+              - 'infra/k8s/observability/cluster/**'
+              - 'infra/stacks/observability/nixos/backend-config.nix'
+              - 'infra/stacks/observability/nixos/grafana.nix'
+              - 'infra/stacks/observability/nixos/grafana-provisioning/**'
+              - 'infra/stacks/observability/nixos/ingest.alloy'
+              - '.github/workflows/observability_cluster.yml'
+          base: ${{ inputs.base }}
+          ref: ${{ github.sha }}
+  web-typecheck:
+    needs:
+      - static-filter
+    if: needs.static-filter.outputs.web_static == 'true'
+    name: Typecheck
+    runs-on: namespace-profile-linux-mid;overrides.cache-tag=train-static-web
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Repo # zizmor: ignore[artipacked] check and preview steps run git and scripts from the checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          fetch-depth: '0'
+          filter: blob:none
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
+      - name: Prepare the blobless checkout
+        run: |
+          if git config extensions.partialclone >/dev/null; then git config --unset extensions.partialclone; fi
+          git config diff.renames false
+      - name: Mount Namespace cache volume
+        uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
+        with:
+          cache: nix
+          path: /home/runner/.bun/install/cache
+        continue-on-error: true
+      - name: Setup Nix
+        uses: ./.github/actions/setup-nix
+      - name: Setup Prereqs
+        uses: ./.github/actions/setup-reqs-web
+      - name: Install SDK Documentation Dependencies
+        run: bun install --frozen-lockfile
+        working-directory: packages/sdk
+      - name: Build SDK
+        run: bun run build
+        working-directory: packages/sdk
+      - name: Run checks
+        run: |
+          set -uo pipefail
+          logs="$RUNNER_TEMP/typecheck"
+          mkdir -p "$logs"
+          heavy_names=()
+          heavy_dirs=()
+          heavy_cmds=()
+          heavy_check() {
+            heavy_names+=("$1")
+            heavy_dirs+=("$2")
+            heavy_cmds+=("$3")
+          }
+          heavy_check 'Check Types' 'apps/web' 'bun run type-check'
+          heavy_check 'Check Floating Promises' '.' 'bun run lint:oxlint --quiet'
+          heavy_check 'Check Functional Test Types' 'apps/web' 'bun run type-check:functional'
+          heavy_pid=""
+          if [ "${#heavy_names[@]}" -gt 0 ]; then
+            (
+              export GOMEMLIMIT=16GiB
+              for index in "${!heavy_names[@]}"; do
+                status=0
+                ( cd "${heavy_dirs[$index]}" && eval "${heavy_cmds[$index]}" ) > "$logs/heavy-$index.log" 2>&1 || status=$?
+                printf '%s\n' "$status" > "$logs/heavy-$index.status"
+              done
+            ) &
+            heavy_pid="$!"
+          fi
+          fifo="$logs/slots"
+          rm -f "$fifo"
+          mkfifo "$fifo"
+          exec 3<>"$fifo"
+          rm -f "$fifo"
+          for _ in 1 2 3 4; do
+            printf '\n' >&3
+          done
+          names=()
+          pids=()
+          check() {
+            local name="$1" directory="$2" command="$3"
+            local index="${#names[@]}"
+            names+=("$name")
+            IFS= read -r -u 3 _
+            (
+              trap 'printf "\n" >&3' EXIT
+              status=0
+              ( cd "$directory" && eval "$command" ) 3>&- > "$logs/$index.log" 2>&1 || status=$?
+              exit "$status"
+            ) &
+            pids+=("$!")
+          }
+          check 'Check Teammate' 'packages/teammate' 'bun run check && ../../tooling/scripts/starter-agent-lock.sh --check'
+          check 'Check Starter Agent' 'packages/starter-agent' 'bun run check'
+          check 'Check Agent Runtime' 'packages/muppet' 'bun run typecheck && bun run test'
+          check 'Boot Lexical Service Bundle' 'services/lexical_service' 'bun run smoke:bundle'
+          check 'Check Collaboration Package Types' 'packages/collaboration' 'bun run type-check'
+          check 'Check Observability Package' 'packages/observability' 'bun run type-check && bun run test'
+          check 'Check Agent Portrait Package' 'packages/agent-portrait' 'bun run test'
+          check 'Check Lexical Service Types' 'services/lexical_service' 'bun run check'
+          check 'Test Lexical Service Endpoints' 'services/lexical_service' 'bun test src'
+          check 'Check SDK Documentation' 'packages/sdk-docs' 'bun run type-check && bun run test'
+          check 'Check Editing Worker' 'services/ai_editing_service' 'bun run type-check'
+          check 'Check Code Mode SDK' 'packages/code-mode-sdk' 'bun run type-check && bun run test'
+          check 'Check SDK MCP Tools' 'packages/sdk-mcp' 'bun run type-check && bun run test'
+          check 'Check MCP ChatGPT Worker' 'services/mcp_chatgpt_service' 'bun run type-check && bun run test'
+          failed=0
+          if [ -n "$heavy_pid" ]; then
+            wait "$heavy_pid" || true
+            for index in "${!heavy_names[@]}"; do
+              status=$(cat "$logs/heavy-$index.status" 2>/dev/null || true)
+              status="${status:-1}"
+              echo "::group::${heavy_names[$index]} (exit $status)"
+              cat "$logs/heavy-$index.log" 2>/dev/null || true
+              echo "::endgroup::"
+              if [ "$status" -ne 0 ]; then
+                echo "::error::${heavy_names[$index]} failed with exit code $status"
+                failed=1
+              fi
+            done
+          fi
+          if [ "${#names[@]}" -gt 0 ]; then
+            for index in "${!names[@]}"; do
+              status=0
+              wait "${pids[$index]}" || status=$?
+              echo "::group::${names[$index]} (exit $status)"
+              cat "$logs/$index.log" 2>/dev/null || true
+              echo "::endgroup::"
+              if [ "$status" -ne 0 ]; then
+                echo "::error::${names[$index]} failed with exit code $status"
+                failed=1
+              fi
+            done
+          fi
+          exec 3>&-
+          exit "$failed"
+      - name: CAPTCHA Vision Lab Checks
+        run: |-
+          bun install --frozen-lockfile
+          bun run check:gate
+        working-directory: packages/captcha-vision-lab
+      - name: Teardown Nix
+        if: always()
+        uses: ./.github/actions/teardown-nix
+  web-biome:
+    needs:
+      - static-filter
+    if: needs.static-filter.outputs.web_static == 'true'
+    name: Biome Check
+    runs-on: namespace-profile-linux-small;overrides.cache-tag=train-static-web
+    timeout-minutes: 20
+    steps:
+      - name: Checkout Repo # zizmor: ignore[artipacked] check and preview steps run git and scripts from the checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          fetch-depth: '0'
+          filter: blob:none
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
+      - name: Prepare the blobless checkout
+        run: |
+          if git config extensions.partialclone >/dev/null; then git config --unset extensions.partialclone; fi
+          git config diff.renames false
+      - name: Mount /nix cache volume
+        uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
+        with:
+          cache: nix
+        continue-on-error: true
+      - name: Setup Nix
+        uses: ./.github/actions/setup-nix
+      - name: Setup Nix dev shell
+        uses: ./.github/actions/setup-nix-dev-shell
+      - name: Run Biome
+        run: if [ -n "${BASE:-}" ]; then biome ci --changed --no-errors-on-unmatched --error-on-warnings --since="$BASE"; else biome ci --no-errors-on-unmatched --error-on-warnings; fi
+        env:
+          BASE: ${{ inputs.base }}
+        working-directory: apps/web
+      - name: Run Collaboration Package Biome
+        run: if [ -n "${BASE:-}" ]; then biome ci --changed --no-errors-on-unmatched --error-on-warnings --since="$BASE"; else biome ci --no-errors-on-unmatched --error-on-warnings; fi
+        env:
+          BASE: ${{ inputs.base }}
+        working-directory: packages/collaboration
+      - name: Cycles Import Check
+        run: if [ -n "${BASE:-}" ]; then biome lint --changed --no-errors-on-unmatched --only=suspicious/noImportCycles --since="$BASE"; else biome lint --no-errors-on-unmatched --only=suspicious/noImportCycles; fi
+        env:
+          BASE: ${{ inputs.base }}
+        working-directory: apps/web
+      - name: Collaboration Package Cycles Import Check
+        run: if [ -n "${BASE:-}" ]; then biome lint --changed --no-errors-on-unmatched --only=suspicious/noImportCycles --since="$BASE"; else biome lint --no-errors-on-unmatched --only=suspicious/noImportCycles; fi
+        env:
+          BASE: ${{ inputs.base }}
+        working-directory: packages/collaboration
+      - name: Check Browser Floor and Native Permissions
+        run: bunx --yes @ast-grep/cli@0.44.1 scan --filter '^(tsx?-browser-floor-apis|plist-media-.+)$'
+      - name: Teardown Nix
+        if: always()
+        uses: ./.github/actions/teardown-nix
+  web-generated-code:
+    needs:
+      - static-filter
+    if: needs.static-filter.outputs.web_codegen == 'true'
+    name: Generated Code Check
+    runs-on: namespace-profile-linux-mid;overrides.cache-tag=train-static-codegen
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      RUSTFLAGS: -C link-arg=-fuse-ld=mold
+    timeout-minutes: 25
+    steps:
+      - name: Checkout Repo # zizmor: ignore[artipacked] check and preview steps run git and scripts from the checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
+      - name: Mount Namespace cache volume
+        uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
+        with:
+          cache: nix
+          path: |-
+            /home/runner/.bun/install/cache
+            /home/runner/.cargo/registry
+            /home/runner/.cargo/git
+            ${{ github.workspace }}/target
+        continue-on-error: true
+      - name: Reuse the kept cargo target
+        run: |
+          node --disable-warning=ExperimentalWarning --input-type=module-typescript <<'NODE_SCRIPT'
+          // Lets cargo reuse the `target` directory a CI job keeps on its cache
+          // volume. Cargo counts a workspace crate as built when none of its
+          // sources is newer than its last build, and a checkout stamps every file with
+          // the current time, so without this every workspace crate rebuilds.
+          //
+          // The volume keeps, next to `target`, the time each tracked path's current
+          // contents were first seen (`RECORD`). A path whose mode and object match the
+          // record keeps that time; a changed or added path, and every directory above a
+          // change (its tree object changes), gets the current time. A build made while
+          // the contents were what they are now is newer than that time and stays fresh.
+          // A build of other contents is older than it: units only an earlier, different
+          // build left behind (other features, other dependencies) rebuild too.
+          //
+          // Some changes cargo can't see:
+          // - sqlx reads `.sqlx` query data without telling rustc. A new query's data
+          //   comes with the query's new source, so only changed data dates every path
+          //   now and rebuilds every workspace crate. Removed data is not: another
+          //   pull request's query, missing from this tree, is the common case. A job
+          //   rebuilds everything when its own pull request changes data (see
+          //   `CARGO_TARGET_REBUILD_ALL` below); data that the base branch removed while
+          //   an unchanged query still needs it fails only a full build.
+          // - rustc lists the file a symlink pointed to when it built, so a symlink that
+          //   changed, appeared or went away dates the files it pointed to, before and
+          //   after, now. A link is resolved by its text alone: one through another
+          //   symlinked directory, or out of the repository, dates nothing.
+          // Migrations need nothing here: `sqlx::migrate!` includes each file and
+          // `macro_db_migrator`'s build script watches the directory. A build that checks
+          // queries against a live database depends on the schema too; Cloud Storage's
+          // test job dates those crates itself.
+          //
+          // A job sets `CARGO_TARGET_REBUILD_ALL` to a reason to rebuild every workspace
+          // crate anyway: Cloud Storage's jobs do when the pull request changes query
+          // data.
+          //
+          // Units dated after now (another clock, or anything else writing `target`)
+          // would look fresh against every change, so `target` starts over then.
+          //
+          // A job that builds into `target` without dating its checkout first (one whose
+          // workflow predates this step, or a re-run of one) leaves units the record
+          // doesn't describe. So the last step of a job that did date it writes `SEAL`,
+          // and a unit newer than the seal rebuilds every workspace crate.
+          //
+          // It runs on a fresh checkout: it dates the index, not the work tree.
+
+          import { execFileSync } from "node:child_process";
+          import {
+          	existsSync,
+          	lutimesSync,
+          	mkdirSync,
+          	readdirSync,
+          	readFileSync,
+          	readlinkSync,
+          	rmSync,
+          	statfsSync,
+          	statSync,
+          	writeFileSync,
+          } from "node:fs";
+          import { dirname, join, posix } from "node:path";
+
+          export const TARGET = "target";
+          export const RECORD = `${TARGET}/.macro-source-times`;
+          // Written by the last step of a job that dated its checkout; a unit newer than
+          // it was built by a job that did not.
+          export const SEAL = `${TARGET}/.macro-sealed`;
+          // Dependency upgrades leave old artifacts in `target`; start over if the volume
+          // is nearly full. Namespace grows a volume as it fills (about 97 GB free at any
+          // use, up to 100 GB used), so this guards a full disk, not the volume's size.
+          const MIN_FREE_BYTES = 20 * 1024 ** 3;
+          const SYMLINK = "120000 ";
+          // Directories under a profile that hold build outputs, not more profiles.
+          const UNIT_OUTPUTS = new Set(["deps", "incremental", "examples", "doc"]);
+
+          /** Path to `<mode> <type> <object>`. */
+          export type Tree = Map<string, string>;
+          /** Path to its signature and the time (seconds) those contents were first seen. */
+          export type SourceTimes = Map<string, { signature: string; time: number }>;
+
+          export type Plan = {
+          	/** What to date each tracked path, and to keep for the next run. */
+          	record: SourceTimes;
+          	changed: number;
+          	/** Why every path is dated now, when it is. */
+          	rebuildAll?: string;
+          };
+
+          /** `git ls-tree -r -t -z` output. */
+          export function parseTree(output: string): Tree {
+          	const tree: Tree = new Map();
+          	for (const entry of output.split("\0")) {
+          		const tab = entry.indexOf("\t");
+          		if (tab > 0) tree.set(entry.slice(tab + 1), entry.slice(0, tab));
+          	}
+          	return tree;
+          }
+
+          export function parseRecord(text: string): SourceTimes {
+          	const record: SourceTimes = new Map();
+          	for (const entry of text.split("\0")) {
+          		const tab = entry.indexOf("\t");
+          		const space = entry.indexOf(" ");
+          		if (tab < 0 || space < 0 || space > tab) continue;
+          		record.set(entry.slice(tab + 1), {
+          			time: Number(entry.slice(0, space)),
+          			signature: entry.slice(space + 1, tab),
+          		});
+          	}
+          	return record;
+          }
+
+          export function formatRecord(record: SourceTimes): string {
+          	return [...record]
+          		.map(([path, { time, signature }]) => `${time} ${signature}\t${path}\0`)
+          		.join("");
+          }
+
+          /** A symlink's signature carries what it points to, which the next run needs. */
+          function signatureOf(mode: string, link: string | undefined): string {
+          	return link === undefined ? mode : `${mode} ${JSON.stringify(link)}`;
+          }
+
+          /** The repository path a symlink at `path` resolves to, when it stays inside. */
+          function linkTarget(path: string, signature: string): string | undefined {
+          	if (!signature.startsWith(SYMLINK)) return;
+          	const quoted = signature.indexOf(' "');
+          	if (quoted < 0) return;
+          	const target = posix.normalize(
+          		posix.join(posix.dirname(path), JSON.parse(signature.slice(quoted + 1))),
+          	);
+          	return target.startsWith("../") || posix.isAbsolute(target)
+          		? undefined
+          		: target;
+          }
+
+          /** `links` holds what each tracked symlink in `tree` points to. */
+          export function plan(
+          	previous: SourceTimes | undefined,
+          	tree: Tree,
+          	links: Map<string, string>,
+          	now: number,
+          	forced?: string,
+          ): Plan {
+          	const record: SourceTimes = new Map();
+          	const linkedTo = new Set<string>();
+          	const linked = (path: string, signature: string) => {
+          		const target = linkTarget(path, signature);
+          		if (target !== undefined) linkedTo.add(target);
+          	};
+          	let changed = 0;
+          	let rebuildAll =
+          		forced || (previous ? undefined : "no record of earlier builds");
+          	for (const [path, mode] of tree) {
+          		const signature = signatureOf(mode, links.get(path));
+          		const before = previous?.get(path);
+          		if (before?.signature === signature) {
+          			record.set(path, before);
+          			continue;
+          		}
+          		changed++;
+          		record.set(path, { signature, time: now });
+          		linked(path, signature);
+          		if (before) linked(path, before.signature);
+          		if (before && /(^|\/)\.sqlx\//.test(path)) {
+          			rebuildAll ??= `${path} (sqlx query data) changed`;
+          		}
+          	}
+          	for (const [path, { signature }] of previous ?? []) {
+          		if (tree.has(path)) continue;
+          		changed++;
+          		linked(path, signature);
+          	}
+          	const targets = [...linkedTo];
+          	for (const [path, { signature, time }] of record) {
+          		const dated =
+          			rebuildAll !== undefined ||
+          			targets.some(
+          				(target) => path === target || path.startsWith(`${target}/`),
+          			);
+          		if (dated && time !== now) record.set(path, { signature, time: now });
+          	}
+          	return { record, changed, rebuildAll };
+          }
+
+          function git(...args: string[]): string {
+          	return execFileSync("git", args, { encoding: "utf8", maxBuffer: 1024 ** 3 });
+          }
+
+          /**
+           * The newest time cargo compares sources against: a unit's fingerprint files
+           * and, for a build script's `rerun-if-changed`, its `output`. Profiles sit in
+           * `target/<profile>`, and deeper under another `CARGO_TARGET_DIR` inside it or
+           * a `--target` triple (`target/cache-wasm/wasm32-unknown-unknown/release`).
+           */
+          function newestUnit(): number {
+          	let newest = 0;
+          	const consider = (path: string) => {
+          		if (existsSync(path)) {
+          			newest = Math.max(newest, statSync(path).mtimeMs / 1000);
+          		}
+          	};
+          	const children = (dir: string) => (existsSync(dir) ? readdirSync(dir) : []);
+          	const subdirectories = (dir: string) =>
+          		existsSync(dir)
+          			? readdirSync(dir, { withFileTypes: true })
+          					.filter((entry) => entry.isDirectory())
+          					.map((entry) => entry.name)
+          			: [];
+          	const walk = (dir: string, depth: number) => {
+          		for (const name of subdirectories(dir)) {
+          			const path = join(dir, name);
+          			if (name === ".fingerprint") {
+          				for (const unit of children(path)) {
+          					for (const file of children(join(path, unit))) {
+          						consider(join(path, unit, file));
+          					}
+          				}
+          			} else if (name === "build") {
+          				for (const unit of children(path)) consider(join(path, unit, "output"));
+          			} else if (depth > 0 && !UNIT_OUTPUTS.has(name)) {
+          				walk(path, depth - 1);
+          			}
+          		}
+          	};
+          	walk(TARGET, 3);
+          	return newest;
+          }
+
+          function emptyTarget(why: string) {
+          	console.log(`Emptying ${TARGET}: ${why}`);
+          	for (const entry of readdirSync(TARGET))
+          		rmSync(join(TARGET, entry), { recursive: true, force: true });
+          }
+
+          export async function main() {
+          	const now = Date.now() / 1000;
+          	mkdirSync(TARGET, { recursive: true });
+          	const sealed = existsSync(SEAL) ? Number(readFileSync(SEAL, "utf8")) : 0;
+          	rmSync(SEAL, { force: true });
+          	const { bavail, bsize } = statfsSync(TARGET);
+          	console.log(
+          		`${Math.round((bavail * bsize) / 1024 ** 3)} GB free on the cache volume`,
+          	);
+          	const newest = newestUnit();
+          	if (bavail * bsize < MIN_FREE_BYTES) {
+          		emptyTarget("the cache volume is running out of space");
+          	} else if (newest > now) {
+          		emptyTarget("a unit in it is dated after now");
+          	}
+
+          	const tree = parseTree(
+          		git("ls-tree", "-r", "-t", "-z", git("write-tree").trim()),
+          	);
+          	const links = new Map<string, string>();
+          	for (const [path, mode] of tree) {
+          		if (mode.startsWith(SYMLINK) && existsSync(dirname(path))) {
+          			links.set(path, readlinkSync(path));
+          		}
+          	}
+          	const previous = existsSync(RECORD)
+          		? parseRecord(readFileSync(RECORD, "utf8"))
+          		: undefined;
+          	const { record, changed, rebuildAll } = plan(
+          		previous,
+          		tree,
+          		links,
+          		now,
+          		process.env.CARGO_TARGET_REBUILD_ALL ||
+          			(previous && !(newest <= sealed)
+          				? "a job built into it without dating its checkout"
+          				: undefined),
+          	);
+          	for (const [path, { time }] of record) {
+          		try {
+          			lutimesSync(path, time, time);
+          		} catch (error) {
+          			// Paths outside a sparse checkout are not in the work tree.
+          			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+          		}
+          	}
+          	writeFileSync(RECORD, formatRecord(record));
+          	console.log(
+          		rebuildAll
+          			? `Every workspace crate rebuilds: ${rebuildAll}`
+          			: `Reusing ${TARGET}: ${changed} paths differ from the last run`,
+          	);
+          }
+
+          /** The last step of a job that ran `main`: every unit it built is older than this. */
+          export async function seal() {
+          	writeFileSync(SEAL, String(Date.now() / 1000));
+          	console.log(`Sealed ${TARGET} for the next run`);
+          }
+
+          await main();
+          NODE_SCRIPT
+      - name: Setup Nix
+        uses: ./.github/actions/setup-nix
+      - name: Setup Prereqs
+        uses: ./.github/actions/setup-reqs-web
+        timeout-minutes: 15
+      - name: Configure Namespace remote sccache
+        if: (github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository
+        run: |-
+          set -euo pipefail
+          env_file="$(mktemp "$RUNNER_TEMP/namespace-sccache.XXXXXX")"
+          trap 'rm -f "$env_file"' EXIT
+          if nsc cache sccache setup --cache_name "$NAMESPACE_SCCACHE_NAME" > "$env_file"; then
+            # Register credential values as masked BEFORE exporting: GitHub only
+            # masks `secrets.*`, so without this SCCACHE_WEBDAV_TOKEN — a broad,
+            # ~24h Namespace workspace token (registry + cache write) — printed
+            # verbatim in every subsequent step's env dump. Masking is selective by
+            # key name: masking non-secrets like the endpoint URL or key prefix
+            # would redact those strings everywhere in the logs.
+            while IFS= read -r line; do
+              k="${line%%=*}"
+              v="${line#*=}"
+              [ -n "$v" ] && [ "$k" != "$line" ] || continue
+              case "$k" in
+                *TOKEN*|*SECRET*|*PASSWORD*) echo "::add-mask::$v" ;;
+              esac
+            done < "$env_file"
+            cat "$env_file" >> "$GITHUB_ENV"
+            # This endpoint accepts direct PUTs to nested keys, just like the
+            # code-mode assets. Skip WebDAV's per-directory PROPFIND and MKCOL.
+            echo "SCCACHE_WEBDAV_DISABLE_CREATE_DIR=true" >> "$GITHUB_ENV"
+            # The server checks the WebDAV backend before it reports ready, and the
+            # client's default 10s wait can run out. This limit has no env var.
+            sccache_conf="$RUNNER_TEMP/sccache.toml"
+            echo 'server_startup_timeout_ms = 60000' > "$sccache_conf"
+            echo "SCCACHE_CONF=$sccache_conf" >> "$GITHUB_ENV"
+            # Force the next compiler invocation to start a server with the new remote
+            # backend even if a setup hook happened to launch one already.
+            sccache --stop-server >/dev/null 2>&1 || true
+          else
+            echo "::warning::Namespace remote sccache setup failed; using local cache fallback"
+          fi
+        env:
+          NAMESPACE_SCCACHE_NAME: main-tests-web
+      - name: Build code-mode assets
+        run: |
+          set -euo pipefail
+
+          # Build the code-mode assets once per SDK state, not once per job. Cache volumes
+          # are forks of past jobs, so most jobs miss the store path another job just built.
+          # The key is the store path, which covers every input of the build.
+          assets="$(nix eval --raw .#code-mode-assets.outPath)"
+          echo "CODE_MODE_ASSETS_DIR=$assets" >> "$GITHUB_ENV"
+
+          if nix-store --check-validity "$assets" 2>/dev/null; then
+            echo "Code-mode assets already in the store"
+            exit 0
+          fi
+
+          # Forks have no remote cache credentials. `Main Tests` on `main` sets
+          # CODE_MODE_ASSETS_LOCAL: its verdict takes nothing from a cache pull requests
+          # write, and its own volume keeps the store path.
+          if [ -z "${SCCACHE_WEBDAV_ENDPOINT:-}" ] || [ -n "${CODE_MODE_ASSETS_LOCAL:-}" ]; then
+            nix build --no-link --print-build-logs .#code-mode-assets
+            exit 0
+          fi
+
+          cache_url="$SCCACHE_WEBDAV_ENDPOINT/code-mode-assets/$(basename "$assets").closure.gz"
+
+          # The token goes through a config descriptor so it stays out of curl's arguments.
+          cache_request() {
+            curl --fail --silent --show-error --max-time 30 --retry 2 \
+              -K <(printf 'header = "Authorization: Bearer %s"\n' "$SCCACHE_WEBDAV_TOKEN") "$@"
+          }
+
+          if cache_request "$cache_url" | gunzip | nix-store --import; then
+            echo "Code-mode assets restored from the remote cache"
+            exit 0
+          fi
+
+          # Installing node_modules is most of a build and changes far less often than the SDK,
+          # so it has its own entry.
+          modules="$(nix eval --raw .#macro-js-node-modules.outPath)"
+          modules_url="$SCCACHE_WEBDAV_ENDPOINT/code-mode-assets/$(basename "$modules").zst"
+          save_modules=false
+
+          if ! nix-store --check-validity "$modules" 2>/dev/null; then
+            # No retries: a retry would restart the stream into the same pipe, and past the limit
+            # a rebuild is faster.
+            if cache_request --retry 0 --max-time 60 "$modules_url" | zstd -d | nix-store --import; then
+              echo "node_modules restored from the remote cache"
+            else
+              save_modules=true
+            fi
+          fi
+
+          nix build --no-link --print-build-logs .#code-mode-assets
+
+          if [ "$save_modules" = true ] \
+            && ! nix-store --export "$modules" | zstd -T0 -3 | cache_request --max-time 120 --upload-file - "$modules_url"; then
+            echo "::warning::Could not save node_modules to the remote cache"
+          fi
+
+          # Losing the upload costs the next job a rebuild, not a failure.
+          if nix-store --export "$assets" | gzip | cache_request --upload-file - "$cache_url"; then
+            echo "Code-mode assets saved to the remote cache"
+          else
+            echo "::warning::Could not save code-mode assets to the remote cache"
+          fi
+      - name: Build schema binaries
+        run: |
+          set -euo pipefail
+          read -ra openapi_bins <<< "$(cd apps/web && bun scripts/generate-api-schema.ts --print-cargo-bins)"
+          SQLX_OFFLINE=true cargo build "${openapi_bins[@]}" --bin gen_tool_schemas \
+            --bin agent_fold_types --bin export_review_types
+      - name: Generate API Types
+        run: bun run gen-api -- --check
+        working-directory: apps/web
+      - name: Regenerate SDK code
+        run: |
+          bun install --frozen-lockfile
+          bun run sync-specs
+          bun run generate
+        working-directory: packages/sdk
+      - name: Verify SDK generated code is fresh
+        run: |
+          if [ -n "$(git status --porcelain -- packages/sdk)" ]; then
+            echo "packages/sdk generated code is stale. Run 'just update-generated' in packages/sdk and commit the result."
+            git status --porcelain -- packages/sdk
+            git diff -- packages/sdk | head -200
+            exit 1
+          fi
+      - name: Check Specta Types
+        run: |
+          just gen-agent-fold-types
+          just gen-database-sql-types
+          just gen-dynamic-ui-types
+          just gen-agent-review-types
+          just gen-pptx-engine-types
+          changes=$(git status --porcelain -- src/lib/service-clients/service-agent-fold/generated src/lib/core/database-sql/generated src/features/dynamic-ui/generated ../../packages/lexical-core/generated src/lib/service-clients/service-agent-reviews/generated ../../packages/sdk/generated/agent-reviews src/lib/core/pptx-engine/generated)
+          if [ -n "$changes" ]; then
+            printf '%s\n' "$changes"
+            echo "Generated specta types are stale. Run 'just gen-agent-fold-types', 'just gen-database-sql-types', 'just gen-dynamic-ui-types', 'just gen-agent-review-types' and 'just gen-pptx-engine-types' in apps/web and commit the result."
+            exit 1
+          fi
+        env:
+          SPECTA_BIN_DIR: ${{ github.workspace }}/target/debug
+        working-directory: apps/web
+      - name: show sccache stats
+        if: always()
+        run: sccache --show-stats || true
+      - name: Teardown Nix
+        if: always()
+        uses: ./.github/actions/teardown-nix
+      - name: Seal the kept cargo target
+        run: |
+          node --disable-warning=ExperimentalWarning --input-type=module-typescript <<'NODE_SCRIPT'
+          // Lets cargo reuse the `target` directory a CI job keeps on its cache
+          // volume. Cargo counts a workspace crate as built when none of its
+          // sources is newer than its last build, and a checkout stamps every file with
+          // the current time, so without this every workspace crate rebuilds.
+          //
+          // The volume keeps, next to `target`, the time each tracked path's current
+          // contents were first seen (`RECORD`). A path whose mode and object match the
+          // record keeps that time; a changed or added path, and every directory above a
+          // change (its tree object changes), gets the current time. A build made while
+          // the contents were what they are now is newer than that time and stays fresh.
+          // A build of other contents is older than it: units only an earlier, different
+          // build left behind (other features, other dependencies) rebuild too.
+          //
+          // Some changes cargo can't see:
+          // - sqlx reads `.sqlx` query data without telling rustc. A new query's data
+          //   comes with the query's new source, so only changed data dates every path
+          //   now and rebuilds every workspace crate. Removed data is not: another
+          //   pull request's query, missing from this tree, is the common case. A job
+          //   rebuilds everything when its own pull request changes data (see
+          //   `CARGO_TARGET_REBUILD_ALL` below); data that the base branch removed while
+          //   an unchanged query still needs it fails only a full build.
+          // - rustc lists the file a symlink pointed to when it built, so a symlink that
+          //   changed, appeared or went away dates the files it pointed to, before and
+          //   after, now. A link is resolved by its text alone: one through another
+          //   symlinked directory, or out of the repository, dates nothing.
+          // Migrations need nothing here: `sqlx::migrate!` includes each file and
+          // `macro_db_migrator`'s build script watches the directory. A build that checks
+          // queries against a live database depends on the schema too; Cloud Storage's
+          // test job dates those crates itself.
+          //
+          // A job sets `CARGO_TARGET_REBUILD_ALL` to a reason to rebuild every workspace
+          // crate anyway: Cloud Storage's jobs do when the pull request changes query
+          // data.
+          //
+          // Units dated after now (another clock, or anything else writing `target`)
+          // would look fresh against every change, so `target` starts over then.
+          //
+          // A job that builds into `target` without dating its checkout first (one whose
+          // workflow predates this step, or a re-run of one) leaves units the record
+          // doesn't describe. So the last step of a job that did date it writes `SEAL`,
+          // and a unit newer than the seal rebuilds every workspace crate.
+          //
+          // It runs on a fresh checkout: it dates the index, not the work tree.
+
+          import { execFileSync } from "node:child_process";
+          import {
+          	existsSync,
+          	lutimesSync,
+          	mkdirSync,
+          	readdirSync,
+          	readFileSync,
+          	readlinkSync,
+          	rmSync,
+          	statfsSync,
+          	statSync,
+          	writeFileSync,
+          } from "node:fs";
+          import { dirname, join, posix } from "node:path";
+
+          export const TARGET = "target";
+          export const RECORD = `${TARGET}/.macro-source-times`;
+          // Written by the last step of a job that dated its checkout; a unit newer than
+          // it was built by a job that did not.
+          export const SEAL = `${TARGET}/.macro-sealed`;
+          // Dependency upgrades leave old artifacts in `target`; start over if the volume
+          // is nearly full. Namespace grows a volume as it fills (about 97 GB free at any
+          // use, up to 100 GB used), so this guards a full disk, not the volume's size.
+          const MIN_FREE_BYTES = 20 * 1024 ** 3;
+          const SYMLINK = "120000 ";
+          // Directories under a profile that hold build outputs, not more profiles.
+          const UNIT_OUTPUTS = new Set(["deps", "incremental", "examples", "doc"]);
+
+          /** Path to `<mode> <type> <object>`. */
+          export type Tree = Map<string, string>;
+          /** Path to its signature and the time (seconds) those contents were first seen. */
+          export type SourceTimes = Map<string, { signature: string; time: number }>;
+
+          export type Plan = {
+          	/** What to date each tracked path, and to keep for the next run. */
+          	record: SourceTimes;
+          	changed: number;
+          	/** Why every path is dated now, when it is. */
+          	rebuildAll?: string;
+          };
+
+          /** `git ls-tree -r -t -z` output. */
+          export function parseTree(output: string): Tree {
+          	const tree: Tree = new Map();
+          	for (const entry of output.split("\0")) {
+          		const tab = entry.indexOf("\t");
+          		if (tab > 0) tree.set(entry.slice(tab + 1), entry.slice(0, tab));
+          	}
+          	return tree;
+          }
+
+          export function parseRecord(text: string): SourceTimes {
+          	const record: SourceTimes = new Map();
+          	for (const entry of text.split("\0")) {
+          		const tab = entry.indexOf("\t");
+          		const space = entry.indexOf(" ");
+          		if (tab < 0 || space < 0 || space > tab) continue;
+          		record.set(entry.slice(tab + 1), {
+          			time: Number(entry.slice(0, space)),
+          			signature: entry.slice(space + 1, tab),
+          		});
+          	}
+          	return record;
+          }
+
+          export function formatRecord(record: SourceTimes): string {
+          	return [...record]
+          		.map(([path, { time, signature }]) => `${time} ${signature}\t${path}\0`)
+          		.join("");
+          }
+
+          /** A symlink's signature carries what it points to, which the next run needs. */
+          function signatureOf(mode: string, link: string | undefined): string {
+          	return link === undefined ? mode : `${mode} ${JSON.stringify(link)}`;
+          }
+
+          /** The repository path a symlink at `path` resolves to, when it stays inside. */
+          function linkTarget(path: string, signature: string): string | undefined {
+          	if (!signature.startsWith(SYMLINK)) return;
+          	const quoted = signature.indexOf(' "');
+          	if (quoted < 0) return;
+          	const target = posix.normalize(
+          		posix.join(posix.dirname(path), JSON.parse(signature.slice(quoted + 1))),
+          	);
+          	return target.startsWith("../") || posix.isAbsolute(target)
+          		? undefined
+          		: target;
+          }
+
+          /** `links` holds what each tracked symlink in `tree` points to. */
+          export function plan(
+          	previous: SourceTimes | undefined,
+          	tree: Tree,
+          	links: Map<string, string>,
+          	now: number,
+          	forced?: string,
+          ): Plan {
+          	const record: SourceTimes = new Map();
+          	const linkedTo = new Set<string>();
+          	const linked = (path: string, signature: string) => {
+          		const target = linkTarget(path, signature);
+          		if (target !== undefined) linkedTo.add(target);
+          	};
+          	let changed = 0;
+          	let rebuildAll =
+          		forced || (previous ? undefined : "no record of earlier builds");
+          	for (const [path, mode] of tree) {
+          		const signature = signatureOf(mode, links.get(path));
+          		const before = previous?.get(path);
+          		if (before?.signature === signature) {
+          			record.set(path, before);
+          			continue;
+          		}
+          		changed++;
+          		record.set(path, { signature, time: now });
+          		linked(path, signature);
+          		if (before) linked(path, before.signature);
+          		if (before && /(^|\/)\.sqlx\//.test(path)) {
+          			rebuildAll ??= `${path} (sqlx query data) changed`;
+          		}
+          	}
+          	for (const [path, { signature }] of previous ?? []) {
+          		if (tree.has(path)) continue;
+          		changed++;
+          		linked(path, signature);
+          	}
+          	const targets = [...linkedTo];
+          	for (const [path, { signature, time }] of record) {
+          		const dated =
+          			rebuildAll !== undefined ||
+          			targets.some(
+          				(target) => path === target || path.startsWith(`${target}/`),
+          			);
+          		if (dated && time !== now) record.set(path, { signature, time: now });
+          	}
+          	return { record, changed, rebuildAll };
+          }
+
+          function git(...args: string[]): string {
+          	return execFileSync("git", args, { encoding: "utf8", maxBuffer: 1024 ** 3 });
+          }
+
+          /**
+           * The newest time cargo compares sources against: a unit's fingerprint files
+           * and, for a build script's `rerun-if-changed`, its `output`. Profiles sit in
+           * `target/<profile>`, and deeper under another `CARGO_TARGET_DIR` inside it or
+           * a `--target` triple (`target/cache-wasm/wasm32-unknown-unknown/release`).
+           */
+          function newestUnit(): number {
+          	let newest = 0;
+          	const consider = (path: string) => {
+          		if (existsSync(path)) {
+          			newest = Math.max(newest, statSync(path).mtimeMs / 1000);
+          		}
+          	};
+          	const children = (dir: string) => (existsSync(dir) ? readdirSync(dir) : []);
+          	const subdirectories = (dir: string) =>
+          		existsSync(dir)
+          			? readdirSync(dir, { withFileTypes: true })
+          					.filter((entry) => entry.isDirectory())
+          					.map((entry) => entry.name)
+          			: [];
+          	const walk = (dir: string, depth: number) => {
+          		for (const name of subdirectories(dir)) {
+          			const path = join(dir, name);
+          			if (name === ".fingerprint") {
+          				for (const unit of children(path)) {
+          					for (const file of children(join(path, unit))) {
+          						consider(join(path, unit, file));
+          					}
+          				}
+          			} else if (name === "build") {
+          				for (const unit of children(path)) consider(join(path, unit, "output"));
+          			} else if (depth > 0 && !UNIT_OUTPUTS.has(name)) {
+          				walk(path, depth - 1);
+          			}
+          		}
+          	};
+          	walk(TARGET, 3);
+          	return newest;
+          }
+
+          function emptyTarget(why: string) {
+          	console.log(`Emptying ${TARGET}: ${why}`);
+          	for (const entry of readdirSync(TARGET))
+          		rmSync(join(TARGET, entry), { recursive: true, force: true });
+          }
+
+          export async function main() {
+          	const now = Date.now() / 1000;
+          	mkdirSync(TARGET, { recursive: true });
+          	const sealed = existsSync(SEAL) ? Number(readFileSync(SEAL, "utf8")) : 0;
+          	rmSync(SEAL, { force: true });
+          	const { bavail, bsize } = statfsSync(TARGET);
+          	console.log(
+          		`${Math.round((bavail * bsize) / 1024 ** 3)} GB free on the cache volume`,
+          	);
+          	const newest = newestUnit();
+          	if (bavail * bsize < MIN_FREE_BYTES) {
+          		emptyTarget("the cache volume is running out of space");
+          	} else if (newest > now) {
+          		emptyTarget("a unit in it is dated after now");
+          	}
+
+          	const tree = parseTree(
+          		git("ls-tree", "-r", "-t", "-z", git("write-tree").trim()),
+          	);
+          	const links = new Map<string, string>();
+          	for (const [path, mode] of tree) {
+          		if (mode.startsWith(SYMLINK) && existsSync(dirname(path))) {
+          			links.set(path, readlinkSync(path));
+          		}
+          	}
+          	const previous = existsSync(RECORD)
+          		? parseRecord(readFileSync(RECORD, "utf8"))
+          		: undefined;
+          	const { record, changed, rebuildAll } = plan(
+          		previous,
+          		tree,
+          		links,
+          		now,
+          		process.env.CARGO_TARGET_REBUILD_ALL ||
+          			(previous && !(newest <= sealed)
+          				? "a job built into it without dating its checkout"
+          				: undefined),
+          	);
+          	for (const [path, { time }] of record) {
+          		try {
+          			lutimesSync(path, time, time);
+          		} catch (error) {
+          			// Paths outside a sparse checkout are not in the work tree.
+          			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+          		}
+          	}
+          	writeFileSync(RECORD, formatRecord(record));
+          	console.log(
+          		rebuildAll
+          			? `Every workspace crate rebuilds: ${rebuildAll}`
+          			: `Reusing ${TARGET}: ${changed} paths differ from the last run`,
+          	);
+          }
+
+          /** The last step of a job that ran `main`: every unit it built is older than this. */
+          export async function seal() {
+          	writeFileSync(SEAL, String(Date.now() / 1000));
+          	console.log(`Sealed ${TARGET} for the next run`);
+          }
+
+          await seal();
+          NODE_SCRIPT
+  repository-checks:
+    needs:
+      - static-filter
+    name: Repository checks
+    uses: ./.github/workflows/code_check_repository.yml
+    secrets:
+      DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+  conventions:
+    needs:
+      - static-filter
+    if: needs.static-filter.outputs.conventions == 'true'
+    name: Conventions
+    uses: ./.github/workflows/code_check_conventions.yml
+  generated-workflows:
+    needs:
+      - static-filter
+    if: needs.static-filter.outputs.generated_workflows == 'true'
+    name: Generated workflows
+    uses: ./.github/workflows/check_generated.yml
+  proto:
+    needs:
+      - static-filter
+    if: needs.static-filter.outputs.proto == 'true'
+    name: Proto
+    uses: ./.github/workflows/code_check_proto.yml
+  cargo-deny:
+    needs:
+      - static-filter
+    if: needs.static-filter.outputs.cargo_deny == 'true'
+    name: cargo deny
+    uses: ./.github/workflows/cargo_deny.yml
+  workspace-dependencies:
+    needs:
+      - static-filter
+    if: needs.static-filter.outputs.workspace_dependencies == 'true'
+    name: Workspace dependencies
+    uses: ./.github/workflows/cargo_workspace_dependency_check.yml
+  node-modules-nix:
+    needs:
+      - static-filter
+    if: needs.static-filter.outputs.node_modules_nix == 'true'
+    name: node_modules nix
+    uses: ./.github/workflows/check_node_modules_nix.yml
+  deploy-nix-sources:
+    needs:
+      - static-filter
+    if: needs.static-filter.outputs.deploy_nix_sources == 'true'
+    name: Deploy nix sources
+    uses: ./.github/workflows/check_deploy_nix_sources.yml
+  tauri-lockfiles:
+    needs:
+      - static-filter
+    if: needs.static-filter.outputs.tauri_lockfiles == 'true'
+    name: Tauri lockfiles
+    uses: ./.github/workflows/check_tauri_lockfiles.yml
+  teammate-runtime-version:
+    needs:
+      - static-filter
+    if: needs.static-filter.outputs.teammate_runtime_version == 'true'
+    name: Teammate runtime version
+    uses: ./.github/workflows/check_teammate_runtime_version.yml
+  sdk:
+    needs:
+      - static-filter
+    if: needs.static-filter.outputs.sdk == 'true'
+    name: SDK
+    uses: ./.github/workflows/sdk-check.yml
+  infra:
+    needs:
+      - static-filter
+    if: needs.static-filter.outputs.infra == 'true'
+    name: Infra
+    uses: ./.github/workflows/code_check_infra.yml
+  analytics-proxy:
+    needs:
+      - static-filter
+    if: needs.static-filter.outputs.analytics_proxy == 'true'
+    name: Analytics Proxy
+    uses: ./.github/workflows/code_check_analytics_proxy.yml
+  transcription:
+    needs:
+      - static-filter
+    if: needs.static-filter.outputs.transcription == 'true'
+    name: Transcription agent
+    uses: ./.github/workflows/code_check_transcription.yml
+  observability-aws:
+    needs:
+      - static-filter
+    if: needs.static-filter.outputs.observability_aws == 'true'
+    name: Observability AWS layer
+    uses: ./.github/workflows/observability_aws.yml
+  observability-image:
+    needs:
+      - static-filter
+    if: needs.static-filter.outputs.observability_image == 'true'
+    name: Observability image
+    uses: ./.github/workflows/observability_image.yml
+  observability-cluster:
+    needs:
+      - static-filter
+    if: needs.static-filter.outputs.observability_cluster == 'true'
+    name: Observability cluster
+    uses: ./.github/workflows/observability_cluster.yml
+  report:
+    needs:
+      - path-check
+      - rust-check
+      - graphql-schema-compat
+      - static-filter
+      - web-typecheck
+      - web-biome
+      - web-generated-code
+      - repository-checks
+      - conventions
+      - generated-workflows
+      - proto
+      - cargo-deny
+      - workspace-dependencies
+      - node-modules-nix
+      - deploy-nix-sources
+      - tauri-lockfiles
+      - teammate-runtime-version
+      - sdk
+      - infra
+      - analytics-proxy
+      - transcription
+      - observability-aws
+      - observability-image
+      - observability-cluster
+    if: always() && !cancelled()
+    name: Report lane verdict
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+      statuses: write
+    timeout-minutes: 10
+    steps:
+      - name: Post lane verdict and broadcast failures
+        run: |
+          node --disable-warning=ExperimentalWarning --input-type=module-typescript <<'NODE_SCRIPT'
+          import { spawnSync } from 'node:child_process';
+          import { mkdtempSync, rmSync } from 'node:fs';
+          import { tmpdir } from 'node:os';
+          import { join } from 'node:path';
+          import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+
+          // Shared lane manifest, commit-status helpers, two-tree path matching, and
+          // atomic compare-and-swap ref updates for the post-merge CI train.
+
+
+          export const REPOSITORY = 'macro-inc/macro-internal';
+          export const MAIN_BRANCH = 'main';
+          export const LAST_GREEN_BRANCH = 'last-green';
+          export const CHECKPOINT_BRANCH = 'train/checkpoint';
+          export const ZERO_OID = '0'.repeat(40);
+
+          export type LaneName = 'static' | 'web' | 'rust' | 'e2e';
+
+          export type FeedbackPolicy = {
+            /** Minimum new commits since the lane's last sample before looking ahead. */
+            commits: number;
+            /** Minimum elapsed minutes since the lane's last sample before looking ahead. */
+            minutes: number;
+          };
+
+          export type LaneConfig = {
+            name: LaneName;
+            workflow: string;
+            displayName: string;
+            context: `train/${LaneName}`;
+            gating: boolean;
+            /** Non-null lanes can run fast feedback on main while slower checkpoint lanes finish. */
+            feedback: FeedbackPolicy | null;
+            /**
+             * Complete input globs for this lane. When a two-tree `git diff-tree` between
+             * a verified ancestor and a new checkpoint matches none of these globs, the
+             * lane's inputs are bit-for-bit identical and the pass carries forward without
+             * spinning up a runner.
+             */
+            paths: readonly string[];
+          };
+
+          const SHARED_TOOLCHAIN_PATHS: readonly string[] = [
+            '.github/actions/**',
+            'flake.nix',
+            'flake.lock',
+            'nix/**',
+            'nix-support/**',
+            'tooling/xtask/crates/xtask_workflows/**',
+          ];
+
+          const WEB_INPUT_PATHS: readonly string[] = [
+            ...SHARED_TOOLCHAIN_PATHS,
+            'apps/web/**',
+            'packages/**',
+            'package.json',
+            'bun.lock',
+            'rust-toolchain.toml',
+            'Cargo.toml',
+            'Cargo.lock',
+            'crates/ai/agent_fold/**',
+            'crates/platform/natural_time/**',
+            'crates/engines/**',
+            'crates/local_cache/**',
+            'services/sync_service/**',
+            'crates/types/models/macro_sync_service_jwt/**',
+            'crates/platform/telemetry/worker_rs_otel/**',
+            '.github/workflows/web-app-tests.yml',
+          ];
+
+          const RUST_INPUT_PATHS: readonly string[] = [
+            ...SHARED_TOOLCHAIN_PATHS,
+            'Cargo.toml',
+            'Cargo.lock',
+            'Cross.toml',
+            'clippy.toml',
+            'deny.toml',
+            'rust-toolchain.toml',
+            '.cargo/**',
+            '.config/**',
+            '.sqlx/**',
+            'crates/**',
+            'services/**',
+            'vendor/**',
+            'tooling/xtask/**',
+            'static_assets/**',
+            'infra/stacks/internal-pki/**',
+            'packages/sdk/**',
+            'packages/sdk-docs/**',
+            'packages/code-mode-sdk/**',
+            'bun.lock',
+            '.github/services-config.json',
+            '.github/workflows/cloud_storage_tests.yml',
+          ];
+
+          export const LANES: readonly LaneConfig[] = [
+            {
+              name: 'static',
+              workflow: 'train_static.yml',
+              displayName: 'Main Train · Static',
+              context: 'train/static',
+              gating: true,
+              feedback: { commits: 1, minutes: 2 },
+              paths: [
+                ...SHARED_TOOLCHAIN_PATHS,
+                'apps/**',
+                'packages/**',
+                'crates/**',
+                'services/**',
+                'tooling/**',
+                'infra/**',
+                'checks/**',
+                'rules/**',
+                'static_assets/**',
+                'vendor/**',
+                'Cargo.toml',
+                'Cargo.lock',
+                'Cross.toml',
+                'clippy.toml',
+                'deny.toml',
+                'rust-toolchain.toml',
+                'package.json',
+                'bun.lock',
+                'buf.yaml',
+                'sgconfig.yml',
+                'feature-flags.json',
+                '.cargo/**',
+                '.config/**',
+                '.sqlx/**',
+                '.github/services-config.json',
+                '.github/kafka-cluster-topics.json',
+                '.github/actionlint.yaml',
+                '.github/zizmor.yml',
+                '.github/workflows/**',
+              ],
+            },
+            {
+              name: 'web',
+              workflow: 'train_web.yml',
+              displayName: 'Main Train · Web',
+              context: 'train/web',
+              gating: true,
+              feedback: { commits: 5, minutes: 5 },
+              paths: [...WEB_INPUT_PATHS, '.github/workflows/train_web.yml'],
+            },
+            {
+              name: 'rust',
+              workflow: 'train_rust.yml',
+              displayName: 'Main Train · Rust',
+              context: 'train/rust',
+              gating: true,
+              feedback: null,
+              paths: [...RUST_INPUT_PATHS, '.github/workflows/train_rust.yml'],
+            },
+            {
+              name: 'e2e',
+              workflow: 'train_e2e.yml',
+              displayName: 'Main Train · E2E',
+              context: 'train/e2e',
+              gating: true,
+              feedback: null,
+              paths: [...WEB_INPUT_PATHS, '.github/workflows/train_e2e.yml'],
+            },
+          ];
+
+          export function laneByName(name: string): LaneConfig {
+            const found = LANES.find((lane) => lane.name === name);
+            if (!found) {
+              throw new Error(`Unknown train lane: ${name}`);
+            }
+            return found;
+          }
+
+          export function isFullSha(value: string | undefined | null): value is string {
+            return typeof value === 'string' && /^[0-9a-f]{40}$/.test(value) && value !== ZERO_OID;
+          }
+
+          export function requireSha(value: string | undefined | null, label: string): string {
+            if (!isFullSha(value)) {
+              throw new Error(`Expected 40-char commit SHA for ${label}, got: ${String(value)}`);
+            }
+            return value;
+          }
+
+          export function envRequired(name: string): string {
+            const value = process.env[name];
+            if (!value) {
+              throw new Error(`Missing required environment variable: ${name}`);
+            }
+            return value;
+          }
+
+          export type CommitStatusEntry = {
+            context: string;
+            state: 'pending' | 'success' | 'failure' | 'error';
+            description: string | null;
+            target_url: string | null;
+            updated_at?: string;
+          };
+
+          export type WorkflowRunEntry = {
+            id: number;
+            run_number: number;
+            run_attempt: number;
+            head_sha: string;
+            head_branch: string;
+            event: string;
+            status: string;
+            conclusion: string | null;
+            created_at: string;
+            updated_at: string;
+            html_url: string;
+            path: string;
+          };
+
+          /**
+           * Pure glob matcher mirroring Git pathspec semantics (`**`, `*`, `?`), used for
+           * suspect-commit scoring and unit tests without shelling out to git.
+           */
+          export function globMatchesPath(glob: string, filePath: string): boolean {
+            let regex = '^';
+            for (let i = 0; i < glob.length; i++) {
+              const ch = glob[i];
+              if (ch === '*' && glob[i + 1] === '*') {
+                if (glob[i + 2] === '/') {
+                  regex += '(?:.*/)?';
+                  i += 2;
+                } else {
+                  regex += '.*';
+                  i += 1;
+                }
+              } else if (ch === '*') {
+                regex += '[^/]*';
+              } else if (ch === '?') {
+                regex += '[^/]';
+              } else {
+                regex += ch.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+              }
+            }
+            regex += '$';
+            return new RegExp(regex).test(filePath);
+          }
+
+          export function pathsMatchGlobs(changedFiles: readonly string[], globs: readonly string[]): boolean {
+            return changedFiles.some((file) => globs.some((glob) => globMatchesPath(glob, file)));
+          }
+
+          /**
+           * GitHub REST request with bounded retries on transient 5xx and rate limits.
+           */
+          export async function githubRest<T = unknown>(
+            token: string,
+            method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
+            path: string,
+            body?: unknown,
+            options?: { allow404?: boolean },
+          ): Promise<T | null> {
+            const apiBase = process.env.GITHUB_API_URL ?? 'https://api.github.com';
+            for (let attempt = 1; ; attempt++) {
+              const { response, text } = await fetch(`${apiBase}${path}`, {
+                method,
+                headers: {
+                  accept: 'application/vnd.github+json',
+                  authorization: `Bearer ${token}`,
+                  'x-github-api-version': '2022-11-28',
+                  ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+                },
+                body: body === undefined ? undefined : JSON.stringify(body),
+              })
+                .then(async (res) => ({ response: res, text: await res.text() }))
+                .catch((err: unknown) => ({ response: null, text: String(err) }));
+
+              if (options?.allow404 && response?.status === 404) {
+                return null;
+              }
+
+              if (response?.ok) {
+                if (response.status === 204 || text.trim() === '') {
+                  return null;
+                }
+                return JSON.parse(text) as T;
+              }
+
+              const rateLimited = response?.status === 429 || (response?.status === 403 && /rate limit/i.test(text));
+              const retryable = response === null || response.status >= 500 || rateLimited;
+              if (attempt >= 3 || !retryable) {
+                throw new Error(`${method} ${path}: ${response ? `HTTP ${response.status}` : 'network error'} ${text}`);
+              }
+              const retryAfter = Number(response?.headers.get('retry-after'));
+              const waitSec = retryAfter > 0 && retryAfter <= 60 ? retryAfter : 3 * attempt;
+              await new Promise((resolve) => setTimeout(resolve, waitSec * 1000));
+            }
+          }
+
+          /**
+           * GitHub GraphQL request for atomic ref compare-and-swap mutations.
+           */
+          export async function githubGraphql<T = unknown>(
+            token: string,
+            query: string,
+            variables: Record<string, unknown>,
+          ): Promise<T> {
+            const endpoint = process.env.GITHUB_GRAPHQL_URL ?? 'https://api.github.com/graphql';
+            const response = await fetch(endpoint, {
+              method: 'POST',
+              headers: {
+                accept: 'application/vnd.github+json',
+                authorization: `Bearer ${token}`,
+                'content-type': 'application/json',
+              },
+              body: JSON.stringify({ query, variables }),
+            });
+            const text = await response.text();
+            if (!response.ok) {
+              throw new Error(`GraphQL HTTP ${response.status}: ${text}`);
+            }
+            const parsed = JSON.parse(text) as { data?: T; errors?: { message?: string }[] };
+            if (parsed.errors?.length) {
+              throw new Error(`GraphQL error: ${parsed.errors.map((e) => e.message ?? JSON.stringify(e)).join('; ')}`);
+            }
+            if (!parsed.data) {
+              throw new Error('GraphQL response missing data');
+            }
+            return parsed.data;
+          }
+
+          /**
+           * Atomic compare-and-swap update of `refs/heads/<branch>`. Uses `beforeOid`
+           * (`ZERO_OID` on creation) so concurrent writers can never rewind or clobber a
+           * newer commit.
+           */
+          export async function updateRefCas(
+            token: string,
+            repositoryId: string,
+            branch: string,
+            beforeOid: string | null,
+            afterOid: string,
+            force: boolean,
+          ): Promise<void> {
+            requireSha(afterOid, `${branch} afterOid`);
+            const before = beforeOid ? requireSha(beforeOid, `${branch} beforeOid`) : ZERO_OID;
+            const query = `mutation AdvanceRef($input: UpdateRefsInput!) {
+              updateRefs(input: $input) { clientMutationId }
+            }`;
+            await githubGraphql(token, query, {
+              input: {
+                repositoryId,
+                clientMutationId: `train-${branch}-${afterOid.slice(0, 12)}`,
+                refUpdates: [
+                  {
+                    name: `refs/heads/${branch}`,
+                    beforeOid: before,
+                    afterOid,
+                    force,
+                  },
+                ],
+              },
+            });
+          }
+
+          /**
+           * Exact two-tree comparison via bare blobless `git fetch` + `git diff-tree`.
+           * Unlike GitHub's Compare API (which truncates file lists at 300 entries),
+           * `diff-tree` evaluates every file in arbitrarily large batches without
+           * downloading blobs or checking out code.
+           */
+          export function remoteTreesHaveMatchingChanges(
+            repo: string,
+            token: string,
+            baseSha: string,
+            headSha: string,
+            globs: readonly string[],
+          ): boolean {
+            requireSha(baseSha, 'diff base');
+            requireSha(headSha, 'diff head');
+            if (baseSha === headSha) {
+              return false;
+            }
+            const dir = mkdtempSync(join(tmpdir(), 'train-diff-'));
+            const auth = Buffer.from(`x-access-token:${token}`).toString('base64');
+            const gitEnv = {
+              PATH: process.env.PATH,
+              HOME: dir,
+              GIT_CONFIG_NOSYSTEM: '1',
+              GIT_TERMINAL_PROMPT: '0',
+              GIT_ALLOW_PROTOCOL: 'https',
+            };
+            const runGit = (args: string[], allowExit1 = false) => {
+              const res = spawnSync('git', ['--no-replace-objects', ...args], {
+                cwd: dir,
+                env: gitEnv,
+                encoding: 'utf8',
+                stdio: ['ignore', 'pipe', 'pipe'],
+                timeout: 60_000,
+              });
+              if (res.status === 0 || (allowExit1 && res.status === 1)) {
+                return res.status;
+              }
+              throw new Error(`git ${args[0]} failed (exit ${res.status}): ${res.stderr}`);
+            };
+            try {
+              runGit(['init', '--bare', '--template=']);
+              runGit([
+                '-c',
+                'http.followRedirects=false',
+                '-c',
+                `http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth}`,
+                'fetch',
+                '--no-tags',
+                '--no-recurse-submodules',
+                '--depth=1',
+                '--filter=blob:none',
+                `https://github.com/${repo}.git`,
+                baseSha,
+                headSha,
+              ]);
+              const pathspecs = globs.map((g) => `:(top,glob)${g}`);
+              const status = runGit(
+                ['diff-tree', '-r', '--quiet', '--no-renames', '--no-ext-diff', '--no-textconv', baseSha, headSha, '--', ...pathspecs],
+                true,
+              );
+              return status === 1;
+            } finally {
+              rmSync(dir, { recursive: true, force: true });
+            }
+          }
+
+          // Lane verdict reporter, suspect-commit ranker, and structured failure event
+          // broadcaster for the post-merge CI train.
+          //
+          // Runs at the end of every lane workflow (`train_static`, `train_web`,
+          // `train_rust`, `train_e2e`) and `train_bisect`. Posts the immutable
+          // `train/<lane>` commit status on the tested SHA, extracts exact failing tests
+          // and timeouts, ranks suspect commits by changed-path intersection, and
+          // broadcasts a machine-readable event (`macro.ci.lane_failed.v1` or
+          // `macro.ci.culprit_identified.v1`) to:
+          //   1. GitHub `repository_dispatch` (for GitHub Apps / event-bus bridges)
+          //   2. Optional HTTP webhook `POST_MERGE_EVENT_WEBHOOK_URL` (for repair agents)
+          //   3. Macro Alerts channel (concise human summary, deduplicated by signature)
+
+
+          export type FailedJobInfo = {
+            name: string;
+            step: string | null;
+            conclusion: string;
+          };
+
+          export type FailedTestInfo = {
+            name: string;
+            file: string | null;
+            excerpt: string | null;
+          };
+
+          export type CommitChangeInfo = {
+            sha: string;
+            title: string;
+            author: string;
+            pr: number | null;
+            files: string[];
+          };
+
+          export type RankedSuspect = {
+            sha: string;
+            title: string;
+            author: string;
+            pr: number | null;
+            score: number;
+            matchedPaths: string[];
+          };
+
+          export type LaneFailedEvent = {
+            schema: 'macro.ci.lane_failed.v1';
+            event_id: string;
+            timestamp: string;
+            repository: string;
+            lane: LaneName;
+            mode: string;
+            failing_sha: string;
+            last_pass_sha: string | null;
+            last_green_sha: string | null;
+            run_id: number;
+            run_attempt: number;
+            run_url: string;
+            signature: string;
+            failed_jobs: FailedJobInfo[];
+            failed_tests: FailedTestInfo[];
+            suspect_range: {
+              commit_count: number;
+              compare_url: string | null;
+              top_suspects: RankedSuspect[];
+              commits: Omit<CommitChangeInfo, 'files'>[];
+            };
+            bisect_command: string | null;
+          };
+
+          export type CulpritIdentifiedEvent = {
+            schema: 'macro.ci.culprit_identified.v1';
+            event_id: string;
+            timestamp: string;
+            repository: string;
+            lane: LaneName;
+            good_sha: string;
+            bad_sha: string;
+            culprit_sha: string;
+            culprit_parent_sha: string;
+            culprit_title: string;
+            culprit_author: string;
+            culprit_pr: number | null;
+            test_filter: string;
+            compare_url: string;
+            run_url: string;
+          };
+
+          const RED_CONCLUSIONS = new Set(['failure', 'timed_out', 'cancelled']);
+          const PR_SUFFIX = /\s*\(#(\d+)\)$/;
+          const MAX_EXCERPT_CHARS = 400;
+          const MAX_NAMED_ITEMS = 8;
+
+          type ApiJob = {
+            id: number;
+            name: string;
+            status: string;
+            conclusion: string | null;
+            steps?: { name: string; conclusion: string | null }[];
+          };
+
+          function unescapeXml(text: string): string {
+            return text
+              .replace(/&lt;/g, '<')
+              .replace(/&gt;/g, '>')
+              .replace(/&quot;/g, '"')
+              .replace(/&apos;/g, "'")
+              .replace(/&amp;/g, '&');
+          }
+
+          /**
+           * Parse JUnit XML produced by Vitest, cargo-nextest, or Playwright into exact
+           * test names, source files, and concise failure excerpts.
+           */
+          export function parseJunitXml(xml: string): FailedTestInfo[] {
+            const results: FailedTestInfo[] = [];
+            for (const match of xml.matchAll(/<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/g)) {
+              const body = match[3] ?? '';
+              const failTag = /<(failure|error)\b([^>]*?)(\/>|>([\s\S]*?)<\/\1>)/.exec(body);
+              if (!failTag) {
+                continue;
+              }
+              const attr = (source: string, key: string) => {
+                const found = new RegExp(`\\b${key}="([^"]*)"`).exec(source);
+                return found ? unescapeXml(found[1]) : '';
+              };
+              const classname = attr(match[1], 'classname');
+              const name = attr(match[1], 'name');
+              const file = attr(match[1], 'file') || (classname.includes('/') || classname.endsWith('.ts') || classname.endsWith('.tsx') ? classname : '');
+              const fullName = [classname, name].filter(Boolean).join(' ').trim() || 'unnamed test';
+              const messageAttr = attr(failTag[2], 'message');
+              const innerText = unescapeXml((failTag[4] ?? '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')).trim();
+              const rawExcerpt = (messageAttr || innerText).replace(/\s+/g, ' ').trim();
+              results.push({
+                name: fullName,
+                file: file || null,
+                excerpt: rawExcerpt ? rawExcerpt.slice(0, MAX_EXCERPT_CHARS) : null,
+              });
+            }
+            return results;
+          }
+
+          function collectXmlFiles(dir: string): string[] {
+            if (!existsSync(dir)) {
+              return [];
+            }
+            const files: string[] = [];
+            for (const entry of readdirSync(dir)) {
+              const full = `${dir}/${entry}`;
+              if (statSync(full).isDirectory()) {
+                files.push(...collectXmlFiles(full));
+              } else if (entry.endsWith('.xml')) {
+                files.push(full);
+              }
+            }
+            return files;
+          }
+
+          export function readFailedTestsFromDir(dir: string): FailedTestInfo[] {
+            const seen = new Set<string>();
+            const failed: FailedTestInfo[] = [];
+            for (const file of collectXmlFiles(dir)) {
+              for (const item of parseJunitXml(readFileSync(file, 'utf8'))) {
+                if (!seen.has(item.name)) {
+                  seen.add(item.name);
+                  failed.push(item);
+                }
+              }
+            }
+            return failed;
+          }
+
+          /**
+           * Extract failed or timed-out jobs from the run's job list, excluding the
+           * reporter job itself.
+           */
+          export function extractFailedJobs(jobs: readonly ApiJob[], reporterJobName: string): FailedJobInfo[] {
+            return jobs
+              .filter((job) => job.name !== reporterJobName && job.status === 'completed' && RED_CONCLUSIONS.has(job.conclusion ?? ''))
+              .sort((a, b) => a.id - b.id)
+              .map((job) => ({
+                name: job.name,
+                step: job.steps?.find((s) => RED_CONCLUSIONS.has(s.conclusion ?? ''))?.name ?? null,
+                conclusion: job.conclusion ?? 'failure',
+              }));
+          }
+
+          /**
+           * Derive searchable path/package tokens from failing test names and files
+           * (e.g. `apps/web/src/features/crm/...` -> `features/crm`, `cloud_storage::sync::foo` -> `cloud_storage`, `sync`).
+           */
+          export function extractFailureHints(tests: readonly FailedTestInfo[], jobs: readonly FailedJobInfo[]): string[] {
+            const hints = new Set<string>();
+            for (const test of tests) {
+              if (test.file) {
+                hints.add(test.file);
+                const dir = test.file.split('/').slice(0, -1).join('/');
+                if (dir) {
+                  hints.add(dir);
+                }
+                const featureMatch = /(?:features|components|crates|services|packages)\/[^/]+(?:\/[^/]+)?/.exec(test.file);
+                if (featureMatch) {
+                  hints.add(featureMatch[0]);
+                }
+              }
+              // Rust nextest classname format: `<crate>::<module>` or `<crate> <test>`.
+              const crateMatch = /^([a-z][a-z0-9_]{2,})(?:::|\s|$)/.exec(test.name);
+              if (crateMatch) {
+                hints.add(crateMatch[1]);
+              }
+              const specMatch = /([a-z0-9_-]+)\.(?:spec|test|browser\.e2e)\.tsx?/.exec(test.name);
+              if (specMatch) {
+                hints.add(specMatch[1]);
+              }
+            }
+            for (const job of jobs) {
+              if (/pptx|presentation/i.test(job.name)) {
+                hints.add('pptx');
+              }
+              if (/functional/i.test(job.name)) {
+                hints.add('functional');
+              }
+            }
+            return [...hints];
+          }
+
+          /**
+           * Rank commits in the suspect range by how directly their changed files
+           * intersect the failing tests and the lane's input globs.
+           */
+          export function rankSuspects(
+            commits: readonly CommitChangeInfo[],
+            lane: LaneConfig,
+            failedTests: readonly FailedTestInfo[],
+            failedJobs: readonly FailedJobInfo[],
+          ): RankedSuspect[] {
+            const hints = extractFailureHints(failedTests, failedJobs);
+            const ranked: RankedSuspect[] = [];
+
+            for (const commit of commits) {
+              const matchedPaths = new Set<string>();
+              let score = 0;
+
+              for (const file of commit.files) {
+                const inLane = pathsMatchGlobs([file], lane.paths);
+                if (inLane) {
+                  score += 2;
+                }
+                for (const hint of hints) {
+                  if (file === hint || file.includes(hint)) {
+                    score += 10;
+                    matchedPaths.add(file);
+                  }
+                }
+              }
+
+              if (score === 0) {
+                continue;
+              }
+
+              ranked.push({
+                sha: commit.sha,
+                title: commit.title,
+                author: commit.author,
+                pr: commit.pr,
+                score,
+                matchedPaths: [...matchedPaths].slice(0, 6),
+              });
+            }
+
+            return ranked.sort((a, b) => b.score - a.score);
+          }
+
+          /**
+           * Stable failure signature used to deduplicate alerts across consecutive runs
+           * while immediately alerting on any *new* failing test or job.
+           */
+          export function failureSignature(lane: LaneName, jobs: readonly FailedJobInfo[], tests: readonly FailedTestInfo[]): string {
+            if (tests.length > 0) {
+              const names = [...tests].map((t) => t.name).sort().slice(0, 10);
+              return `${lane}:tests:${names.join('|')}`;
+            }
+            const jobKeys = [...jobs].map((j) => `${j.name}:${j.step ?? ''}:${j.conclusion}`).sort();
+            return `${lane}:jobs:${jobKeys.join('|')}`;
+          }
+
+          export function formatAlertMarkdown(event: LaneFailedEvent): string {
+            const short = (sha: string) => sha.slice(0, 7);
+            const lines: string[] = [
+              `🚨 **Main train \`${event.lane}\` failed** at \`${short(event.failing_sha)}\` (${event.mode})`,
+            ];
+
+            const jobList = event.failed_jobs
+              .slice(0, MAX_NAMED_ITEMS)
+              .map((j) => (j.step ? `${j.name} (${j.conclusion} at "${j.step}")` : `${j.name} (${j.conclusion})`))
+              .join('; ');
+            if (jobList) {
+              lines.push(`Failed jobs: ${jobList}`);
+            }
+
+            if (event.failed_tests.length > 0) {
+              const shown = event.failed_tests
+                .slice(0, MAX_NAMED_ITEMS)
+                .map((t) => `\`${t.name.replace(/`/g, "'")}\``)
+                .join(', ');
+              const more = event.failed_tests.length > MAX_NAMED_ITEMS ? ` and ${event.failed_tests.length - MAX_NAMED_ITEMS} more` : '';
+              lines.push(`Failed tests (${event.failed_tests.length}): ${shown}${more}`);
+            }
+
+            if (event.suspect_range.top_suspects.length > 0) {
+              lines.push('Likely suspect commits:');
+              for (const s of event.suspect_range.top_suspects.slice(0, 5)) {
+                const pr = s.pr ? ` ([#${s.pr}](https://github.com/${event.repository}/pull/${s.pr}))` : '';
+                lines.push(`- \`${short(s.sha)}\` ${s.title}${pr} by ${s.author}`);
+              }
+            } else if (event.suspect_range.commits.length > 0) {
+              lines.push(`Suspect range (${event.suspect_range.commit_count} commits):`);
+              for (const c of event.suspect_range.commits.slice(-5).reverse()) {
+                const pr = c.pr ? ` ([#${c.pr}](https://github.com/${event.repository}/pull/${c.pr}))` : '';
+                lines.push(`- \`${short(c.sha)}\` ${c.title}${pr} by ${c.author}`);
+              }
+            }
+
+            const links = [`[Run](${event.run_url})`];
+            if (event.suspect_range.compare_url) {
+              links.push(`[Compare](${event.suspect_range.compare_url})`);
+            }
+            if (event.bisect_command) {
+              lines.push(`Bisect: \`${event.bisect_command}\``);
+            }
+            lines.push(links.join(' · '));
+            return lines.join('\n');
+          }
+
+          export function formatCulpritMarkdown(event: CulpritIdentifiedEvent): string {
+            const short = (sha: string) => sha.slice(0, 7);
+            const pr = event.culprit_pr ? ` ([#${event.culprit_pr}](https://github.com/${event.repository}/pull/${event.culprit_pr}))` : '';
+            return [
+              `🎯 **Culprit identified for \`${event.lane}\`**: \`${short(event.culprit_sha)}\` ${event.culprit_title}${pr} by ${event.culprit_author}`,
+              `Filter: \`${event.test_filter}\``,
+              `[Diff](${event.compare_url}) · [Bisect run](${event.run_url})`,
+            ].join('\n');
+          }
+
+          async function fetchSuspectCommits(
+            token: string,
+            repo: string,
+            baseSha: string | null,
+            headSha: string,
+          ): Promise<{ total: number; commits: CommitChangeInfo[] }> {
+            if (!baseSha || baseSha === headSha) {
+              const single = await githubRest<{
+                sha: string;
+                commit?: { message?: string; author?: { name?: string } };
+                author?: { login?: string };
+                files?: { filename: string }[];
+              }>(token, 'GET', `/repos/${repo}/commits/${headSha}`);
+              if (!single) {
+                return { total: 0, commits: [] };
+              }
+              const title = String(single.commit?.message ?? '').split('\n')[0];
+              const prMatch = PR_SUFFIX.exec(title);
+              return {
+                total: 1,
+                commits: [
+                  {
+                    sha: single.sha,
+                    title: title.replace(PR_SUFFIX, ''),
+                    author: single.author?.login ?? single.commit?.author?.name ?? 'unknown',
+                    pr: prMatch ? Number(prMatch[1]) : null,
+                    files: (single.files ?? []).map((f) => f.filename),
+                  },
+                ],
+              };
+            }
+
+            const compare = await githubRest<{
+              total_commits?: number;
+              commits?: {
+                sha: string;
+                commit?: { message?: string; author?: { name?: string } };
+                author?: { login?: string };
+              }[];
+            }>(token, 'GET', `/repos/${repo}/compare/${baseSha}...${headSha}?per_page=100`);
+
+            const raw = compare?.commits ?? [];
+            const total = compare?.total_commits ?? raw.length;
+            // Fetch per-commit file lists for the newest 25 commits to score suspects
+            // while keeping API usage bounded under heavy bursts.
+            const sampled = raw.slice(-25);
+            const commits = await Promise.all(
+              sampled.map(async (entry): Promise<CommitChangeInfo> => {
+                const title = String(entry.commit?.message ?? '').split('\n')[0];
+                const prMatch = PR_SUFFIX.exec(title);
+                let files: string[] = [];
+                try {
+                  const detail = await githubRest<{ files?: { filename: string }[] }>(
+                    token,
+                    'GET',
+                    `/repos/${repo}/commits/${entry.sha}`,
+                  );
+                  files = (detail?.files ?? []).map((f) => f.filename);
+                } catch {
+                  // Degrade gracefully if an individual commit lookup fails.
+                }
+                return {
+                  sha: entry.sha,
+                  title: title.replace(PR_SUFFIX, ''),
+                  author: entry.author?.login ?? entry.commit?.author?.name ?? 'unknown',
+                  pr: prMatch ? Number(prMatch[1]) : null,
+                  files,
+                };
+              }),
+            );
+
+            return { total, commits };
+          }
+
+          async function postJsonWebhook(url: string, bearerToken: string | undefined, payload: unknown): Promise<void> {
+            const response = await fetch(url, {
+              method: 'POST',
+              headers: {
+                'content-type': 'application/json',
+                ...(bearerToken ? { authorization: `Bearer ${bearerToken}` } : {}),
+              },
+              body: JSON.stringify(payload),
+            });
+            if (!response.ok) {
+              console.warn(`Event webhook POST ${url} failed: HTTP ${response.status} ${await response.text()}`);
+            }
+          }
+
+          async function postMacroAlert(webhookUrl: string, botToken: string, content: string): Promise<void> {
+            const response = await fetch(webhookUrl, {
+              method: 'POST',
+              headers: {
+                'content-type': 'application/json',
+                'x-macro-channel-bot-token': botToken,
+              },
+              body: JSON.stringify({ content }),
+            });
+            if (!response.ok) {
+              console.warn(`Macro Alerts POST failed: HTTP ${response.status} ${await response.text()}`);
+            }
+          }
+
+          async function broadcastEvent(
+            token: string,
+            repo: string,
+            eventType: 'ci-lane-failed' | 'ci-culprit-identified',
+            payload: LaneFailedEvent | CulpritIdentifiedEvent,
+            markdown: string,
+            sendMacroAlert: boolean,
+          ): Promise<void> {
+            // 1. GitHub repository_dispatch (best-effort: requires contents:write).
+            try {
+              await githubRest(token, 'POST', `/repos/${repo}/dispatches`, {
+                event_type: eventType,
+                client_payload: payload,
+              });
+            } catch (err) {
+              console.warn(`repository_dispatch (${eventType}) skipped/failed: ${String(err)}`);
+            }
+
+            // 2. Configurable agent / event-bus webhook.
+            const eventWebhook = process.env.POST_MERGE_EVENT_WEBHOOK_URL;
+            if (eventWebhook) {
+              await postJsonWebhook(eventWebhook, process.env.POST_MERGE_EVENT_WEBHOOK_TOKEN || undefined, payload);
+            }
+
+            // 3. Macro Alerts human summary channel.
+            const alertsUrl = process.env.MACRO_BUILD_ALERT_WEBHOOK_URL;
+            const alertsToken = process.env.MACRO_BUILD_ALERT_BOT_TOKEN;
+            if (sendMacroAlert && alertsUrl && alertsToken) {
+              await postMacroAlert(alertsUrl, alertsToken, markdown);
+            }
+          }
+
+          async function fetchRunJobs(token: string, repo: string, runId: number, runAttempt: number): Promise<ApiJob[]> {
+            const jobs: ApiJob[] = [];
+            for (let page = 1; ; page++) {
+              const data = await githubRest<{ jobs: ApiJob[] }>(
+                token,
+                'GET',
+                `/repos/${repo}/actions/runs/${runId}/attempts/${runAttempt}/jobs?per_page=100&page=${page}`,
+              );
+              const batch = data?.jobs ?? [];
+              jobs.push(...batch);
+              if (batch.length < 100) {
+                break;
+              }
+            }
+            return jobs;
+          }
+
+          export async function reportLane(): Promise<void> {
+            const repo = envRequired('GITHUB_REPOSITORY');
+            const token = envRequired('GH_TOKEN');
+            const lane = laneByName(envRequired('TRAIN_LANE'));
+            // Always attach the immutable verdict to GITHUB_SHA — the exact commit this
+            // workflow checked out and executed. If a ref moved between dispatch and
+            // checkout (possible for mode=feedback on main), we record truthfully on the
+            // tested SHA rather than lying about an untested PINNED_SHA.
+            const sha = envRequired('GITHUB_SHA');
+            if (isFullSha(process.env.PINNED_SHA) && process.env.PINNED_SHA !== sha) {
+              console.log(
+                `Note: ref advanced from dispatched ${process.env.PINNED_SHA.slice(0, 12)} to checked-out ${sha.slice(0, 12)}; recording verdict on ${sha.slice(0, 12)}.`,
+              );
+            }
+            const baseSha = isFullSha(process.env.LANE_BASE_SHA) ? process.env.LANE_BASE_SHA : null;
+            const mode = process.env.TRAIN_MODE || 'checkpoint';
+            const runId = Number(envRequired('GITHUB_RUN_ID'));
+            const runAttempt = Number(process.env.GITHUB_RUN_ATTEMPT || '1');
+            const reporterJob = process.env.REPORTER_JOB_NAME || 'Report lane verdict';
+            const reportsDir = process.env.LANE_REPORTS_DIR || '';
+            const runUrl = `${process.env.GITHUB_SERVER_URL ?? 'https://github.com'}/${repo}/actions/runs/${runId}/attempts/${runAttempt}`;
+
+            const jobs = await fetchRunJobs(token, repo, runId, runAttempt);
+            const failedJobs = extractFailedJobs(jobs, reporterJob);
+            const failedTests = reportsDir ? readFailedTestsFromDir(reportsDir) : [];
+            const isFailed = failedJobs.length > 0 || failedTests.length > 0;
+
+            if (!isFailed) {
+              await githubRest(token, 'POST', `/repos/${repo}/statuses/${sha}`, {
+                state: 'success',
+                context: lane.context,
+                description: `Passed (${mode}) on ${sha.slice(0, 7)}`,
+                target_url: runUrl,
+              });
+              const summary = `## \`${lane.context}\` passed on \`${sha.slice(0, 12)}\` (${mode})\n`;
+              console.log(summary);
+              if (process.env.GITHUB_STEP_SUMMARY) {
+                appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+              }
+              return;
+            }
+
+            const signature = failureSignature(lane.name, failedJobs, failedTests);
+            const statusDesc = `Failed (${failedTests.length > 0 ? `${failedTests.length} test(s)` : `${failedJobs.length} job(s)`}) [${signature.slice(0, 80)}]`;
+            await githubRest(token, 'POST', `/repos/${repo}/statuses/${sha}`, {
+              state: 'failure',
+              context: lane.context,
+              description: statusDesc.slice(0, 140),
+              target_url: runUrl,
+            });
+
+            // Deduplicate Macro Alerts against the lane's previous completed run so
+            // repeated failures across multi-commit checkpoints don't spam humans, while
+            // any new failing test/job or post-recovery regression alerts immediately.
+            // Structured machine events (repository_dispatch + webhook) always emit.
+            let duplicateAlert = false;
+            try {
+              const recent = await githubRest<{
+                workflow_runs: { id: number; head_sha: string; status: string; conclusion: string | null }[];
+              }>(token, 'GET', `/repos/${repo}/actions/workflows/${lane.workflow}/runs?per_page=10`);
+              const prevRun = (recent?.workflow_runs ?? []).find(
+                (r) =>
+                  r.id !== runId &&
+                  r.status === 'completed' &&
+                  r.conclusion !== 'skipped' &&
+                  r.conclusion !== 'cancelled',
+              );
+              if (prevRun && isFullSha(prevRun.head_sha)) {
+                const prevStatuses =
+                  (await githubRest<CommitStatusEntry[]>(token, 'GET', `/repos/${repo}/commits/${prevRun.head_sha}/statuses?per_page=100`)) ??
+                  [];
+                const prior = prevStatuses.find((s) => s.context === lane.context);
+                if (prior?.state === 'failure' && prior.description?.includes(signature.slice(0, 80))) {
+                  duplicateAlert = true;
+                }
+              }
+            } catch {
+              // Never drop an alert due to dedup lookup error.
+            }
+
+            const lastGreenRef = await githubRest<{ object?: { sha?: string } }>(
+              token,
+              'GET',
+              `/repos/${repo}/git/ref/heads/${LAST_GREEN_BRANCH}`,
+              undefined,
+              { allow404: true },
+            );
+            const lastGreenSha = isFullSha(lastGreenRef?.object?.sha) ? lastGreenRef.object.sha : null;
+            const effectiveBase = baseSha ?? lastGreenSha;
+            const range = await fetchSuspectCommits(token, repo, effectiveBase, sha);
+            const topSuspects = rankSuspects(range.commits, lane, failedTests, failedJobs);
+            const firstTestFilter = failedTests[0]?.file ?? failedTests[0]?.name ?? '';
+            const bisectCommand =
+              effectiveBase && firstTestFilter
+                ? `gh workflow run train_bisect.yml -f lane=${lane.name} -f good_sha=${effectiveBase} -f bad_sha=${sha} -f test_filter=${JSON.stringify(firstTestFilter)}`
+                : null;
+
+            const event: LaneFailedEvent = {
+              schema: 'macro.ci.lane_failed.v1',
+              event_id: `${lane.name}-${runId}-${runAttempt}`,
+              timestamp: new Date().toISOString(),
+              repository: repo,
+              lane: lane.name,
+              mode,
+              failing_sha: sha,
+              last_pass_sha: effectiveBase,
+              last_green_sha: lastGreenSha,
+              run_id: runId,
+              run_attempt: runAttempt,
+              run_url: runUrl,
+              signature,
+              failed_jobs: failedJobs,
+              failed_tests: failedTests.slice(0, 25),
+              suspect_range: {
+                commit_count: range.total,
+                compare_url: effectiveBase ? `https://github.com/${repo}/compare/${effectiveBase}...${sha}` : null,
+                top_suspects: topSuspects.slice(0, 10),
+                commits: range.commits.map(({ sha: cSha, title, author, pr }) => ({ sha: cSha, title, author, pr })),
+              },
+              bisect_command: bisectCommand,
+            };
+
+            const markdown = formatAlertMarkdown(event);
+            await broadcastEvent(token, repo, 'ci-lane-failed', event, markdown, !duplicateAlert);
+
+            const summary = `${markdown}\n\n\`\`\`json\n${JSON.stringify(event, null, 2)}\n\`\`\`\n`;
+            console.log(summary);
+            if (process.env.GITHUB_STEP_SUMMARY) {
+              appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+            }
+            if (failedJobs.length === 0 && failedTests.length > 0) {
+              process.exitCode = 1;
+            }
+          }
+
+          export async function reportBisectResult(): Promise<void> {
+            const repo = envRequired('GITHUB_REPOSITORY');
+            const token = envRequired('GH_TOKEN');
+            const lane = laneByName(envRequired('TRAIN_LANE'));
+            const goodSha = envRequired('BISECT_GOOD_SHA');
+            const badSha = envRequired('BISECT_BAD_SHA');
+            const culpritSha = envRequired('BISECT_CULPRIT_SHA');
+            const parentSha = envRequired('BISECT_PARENT_SHA');
+            const testFilter = envRequired('BISECT_TEST_FILTER');
+            const runId = Number(envRequired('GITHUB_RUN_ID'));
+            const runUrl = `${process.env.GITHUB_SERVER_URL ?? 'https://github.com'}/${repo}/actions/runs/${runId}`;
+
+            const commit = await githubRest<{
+              commit?: { message?: string; author?: { name?: string } };
+              author?: { login?: string };
+            }>(token, 'GET', `/repos/${repo}/commits/${culpritSha}`);
+            const rawTitle = String(commit?.commit?.message ?? '').split('\n')[0];
+            const prMatch = PR_SUFFIX.exec(rawTitle);
+
+            const event: CulpritIdentifiedEvent = {
+              schema: 'macro.ci.culprit_identified.v1',
+              event_id: `bisect-${lane.name}-${runId}`,
+              timestamp: new Date().toISOString(),
+              repository: repo,
+              lane: lane.name,
+              good_sha: goodSha,
+              bad_sha: badSha,
+              culprit_sha: culpritSha,
+              culprit_parent_sha: parentSha,
+              culprit_title: rawTitle.replace(PR_SUFFIX, ''),
+              culprit_author: commit?.author?.login ?? commit?.commit?.author?.name ?? 'unknown',
+              culprit_pr: prMatch ? Number(prMatch[1]) : null,
+              test_filter: testFilter,
+              compare_url: `https://github.com/${repo}/compare/${parentSha}...${culpritSha}`,
+              run_url: runUrl,
+            };
+
+            const markdown = formatCulpritMarkdown(event);
+            await broadcastEvent(token, repo, 'ci-culprit-identified', event, markdown, true);
+
+            const summary = `${markdown}\n\n\`\`\`json\n${JSON.stringify(event, null, 2)}\n\`\`\`\n`;
+            console.log(summary);
+            if (process.env.GITHUB_STEP_SUMMARY) {
+              appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+            }
+            if (failedJobs.length === 0 && failedTests.length > 0) {
+              process.exitCode = 1;
+            }
+          }
+
+          export async function main(): Promise<void> {
+            if (process.env.REPORT_MODE === 'bisect') {
+              await reportBisectResult();
+            } else {
+              await reportLane();
+            }
+          }
+
+          await main();
+          NODE_SCRIPT
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRAIN_LANE: static
+          PINNED_SHA: ${{ inputs.sha }}
+          LANE_BASE_SHA: ${{ inputs.base }}
+          TRAIN_MODE: ${{ inputs.mode }}
+          REPORTER_JOB_NAME: Report lane verdict
+          POST_MERGE_EVENT_WEBHOOK_URL: ${{ vars.POST_MERGE_EVENT_WEBHOOK_URL }}
+          POST_MERGE_EVENT_WEBHOOK_TOKEN: ${{ secrets.POST_MERGE_EVENT_WEBHOOK_TOKEN }}
+          MACRO_BUILD_ALERT_WEBHOOK_URL: ${{ vars.MACRO_BUILD_ALERT_WEBHOOK_URL }}
+          MACRO_BUILD_ALERT_BOT_TOKEN: ${{ secrets.MACRO_BUILD_ALERT_BOT_TOKEN }}
+concurrency:
+  group: train-static-${{ (inputs.mode == 'checkpoint' || inputs.mode == 'feedback') && inputs.mode || github.run_id }}
+  cancel-in-progress: false

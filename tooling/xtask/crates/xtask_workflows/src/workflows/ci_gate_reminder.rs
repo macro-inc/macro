@@ -6,7 +6,7 @@
 use gh_workflow::expr::typed::{Str, github};
 use gh_workflow::{Event, Job, Level, Permissions, PullRequest, PullRequestType, Workflow};
 
-use crate::workflows::pr_ci;
+use crate::workflows::{pr_ci, vars};
 
 /// Build the workflow.
 pub fn ci_gate_reminder() -> Workflow {
@@ -42,6 +42,7 @@ fn remind() -> Job {
             pr_ci::gate_step("Mark the commit as not run", "remind")
                 .add_env(("PR_NUMBER", github().event::<Str>("pull_request.number")))
                 .add_env(("HEAD_SHA", github().event::<Str>("pull_request.head.sha")))
-                .add_env(("CI_GATE_DOCS_URL", pr_ci::GATE_DOCS_URL)),
+                .add_env(("CI_GATE_DOCS_URL", pr_ci::GATE_DOCS_URL))
+                .add_env(("POST_MERGE_TRAIN", vars::POST_MERGE_TRAIN)),
         )
 }

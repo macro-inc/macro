@@ -9,6 +9,16 @@ on:
         required: false
         type: string
         default: ''
+      units_only:
+        description: Run only the Vitest unit shards
+        required: false
+        type: boolean
+        default: false
+      e2e_only:
+        description: Run only functional, browser, and presentation E2E suites
+        required: false
+        type: boolean
+        default: false
       main_caches:
         description: 'true when the caller runs on main itself: use main''s caches'
         required: false
@@ -168,6 +178,8 @@ jobs:
               - 'rust-toolchain.toml'
             suite_changed:
               - '.github/workflows/main_tests.yml'
+              - '.github/workflows/train_web.yml'
+              - '.github/workflows/train_e2e.yml'
               - '.github/workflows/web-app-tests.yml'
               - '.github/actions/**'
               - 'tooling/xtask/crates/xtask_workflows/**'
@@ -176,7 +188,7 @@ jobs:
   test:
     needs:
       - path-check
-    if: needs.path-check.outputs.should_run == 'true'
+    if: needs.path-check.outputs.should_run == 'true' && !inputs.e2e_only
     name: Test (${{ matrix.shard }}/3)
     runs-on: namespace-profile-linux-mid;overrides.cache-tag=${{ inputs.main_caches == 'true' && 'main-tests-web' || 'web-ci' }}
     timeout-minutes: 30
@@ -297,9 +309,11 @@ jobs:
   functional:
     needs:
       - path-check
-    if: needs.path-check.outputs.should_run == 'true'
+    if: needs.path-check.outputs.should_run == 'true' && !inputs.units_only
     name: Functional Tests
-    runs-on: namespace-profile-linux-mid;overrides.cache-tag=${{ inputs.main_caches == 'true' && 'main-tests-web' || 'web-ci' }}
+    runs-on: namespace-profile-linux-mid;overrides.cache-tag=${{ inputs.main_caches == 'true' && (inputs.e2e_only && 'train-e2e' || 'main-tests-web') || 'web-ci' }}
+    env:
+      PLAYWRIGHT_JUNIT_DIR: /tmp/main-tests-reports
     timeout-minutes: 15
     steps:
       - name: Checkout Repo # zizmor: ignore[artipacked] check and preview steps run git and scripts from the checkout
@@ -381,6 +395,14 @@ jobs:
         env:
           FUNCTIONAL_TEST_WORKERS: '8'
         working-directory: apps/web
+      - name: Upload main-tests-report-functional artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          path: /tmp/main-tests-reports
+          name: main-tests-report-functional
+          if-no-files-found: ignore
+          retention-days: '7'
       - name: show sccache stats
         if: always()
         run: sccache --show-stats || true
@@ -390,9 +412,11 @@ jobs:
   browser:
     needs:
       - path-check
-    if: needs.path-check.outputs.should_run == 'true'
+    if: needs.path-check.outputs.should_run == 'true' && !inputs.units_only
     name: Browser Tests
-    runs-on: namespace-profile-linux-mid;overrides.cache-tag=${{ inputs.main_caches == 'true' && 'main-tests-web' || 'web-ci' }}
+    runs-on: namespace-profile-linux-mid;overrides.cache-tag=${{ inputs.main_caches == 'true' && (inputs.e2e_only && 'train-e2e' || 'main-tests-web') || 'web-ci' }}
+    env:
+      PLAYWRIGHT_JUNIT_DIR: /tmp/main-tests-reports
     timeout-minutes: 20
     steps:
       - name: Checkout Repo # zizmor: ignore[artipacked] check and preview steps run git and scripts from the checkout
@@ -491,16 +515,32 @@ jobs:
           bunx playwright install-deps chromium
           just test-local-runtime-browser
         working-directory: apps/web
+      - name: Upload main-tests-report-browser artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          path: /tmp/main-tests-reports
+          name: main-tests-report-browser
+          if-no-files-found: ignore
+          retention-days: '7'
       - name: Teardown Nix
         if: always()
         uses: ./.github/actions/teardown-nix
   pptx-browser:
     needs:
       - path-check
-    if: needs.path-check.outputs.pptx_changed == 'true'
-    name: Presentation Browser Tests
-    runs-on: namespace-profile-linux-mid;overrides.cache-tag=${{ inputs.main_caches == 'true' && 'main-tests-web' || 'web-ci' }}
-    timeout-minutes: 30
+    if: needs.path-check.outputs.pptx_changed == 'true' && !inputs.units_only
+    name: Presentation Browser Tests (${{ matrix.shard }}/2)
+    runs-on: namespace-profile-linux-mid;overrides.cache-tag=${{ inputs.main_caches == 'true' && (inputs.e2e_only && 'train-e2e' || 'main-tests-web') || 'web-ci' }}
+    env:
+      PLAYWRIGHT_JUNIT_DIR: /tmp/main-tests-reports
+    timeout-minutes: 25
+    strategy:
+      matrix:
+        shard:
+          - 1
+          - 2
+      fail-fast: false
     steps:
       - name: Checkout Repo # zizmor: ignore[artipacked] check and preview steps run git and scripts from the checkout
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
@@ -576,14 +616,25 @@ jobs:
       - name: Presentation Browser Tests
         run: |-
           bunx playwright install-deps chromium
-          just test-pptx-browser
+          just test-pptx-browser --shard="${SHARD}/${SHARDS}"
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: '2'
         working-directory: apps/web
-      - name: Upload pptx-browser-test-results artifact
+      - name: Upload pptx-browser-test-results-${{ matrix.shard }} artifact
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           path: apps/web/tests/engines/pptx/test-results
-          name: pptx-browser-test-results
+          name: pptx-browser-test-results-${{ matrix.shard }}
+          if-no-files-found: ignore
+          retention-days: '7'
+      - name: Upload main-tests-report-pptx-${{ matrix.shard }} artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          path: /tmp/main-tests-reports
+          name: main-tests-report-pptx-${{ matrix.shard }}
           if-no-files-found: ignore
           retention-days: '7'
       - name: show sccache stats

@@ -15,6 +15,7 @@ import {
   isOpenRequest,
   KEPT_PASS,
   PR_CI_PATH,
+  remindOutcome,
   repeatOfPass,
   START_JOB,
 } from './ci_gate.ts';
@@ -260,5 +261,23 @@ describe('repeatOfPass', () => {
   test('the request after a kept pass runs, so adding the label twice forces a run', () => {
     const kept = { state: 'success', description: `Passed on 0123456; ${KEPT_PASS}` };
     assert.equal(repeatOfPass(kept, HEAD, 'wolf/feature', '1'), false);
+  });
+});
+
+describe('remindOutcome', () => {
+  test('stays pending when post-merge train is unset, off, or shadow', () => {
+    for (const mode of [undefined, '', 'off', 'shadow']) {
+      const outcome = remindOutcome(mode, 'macro-inc/macro-internal', '42', 'run-ci');
+      assert.equal(outcome.state, 'pending');
+      assert.ok(outcome.description.includes('Not run on this commit'));
+    }
+  });
+
+  test('auto-clears same-repo PRs in active post-merge train mode while keeping run-ci optional', () => {
+    const outcome = remindOutcome('active', 'macro-inc/macro-internal', '42', 'run-ci');
+    assert.equal(outcome.state, 'success');
+    assert.ok(outcome.description.includes('post-merge'));
+    // Must not match repeatOfPass so adding run-ci explicitly still runs PR CI.
+    assert.equal(repeatOfPass(outcome, HEAD, 'wolf/feature', '1'), false);
   });
 });

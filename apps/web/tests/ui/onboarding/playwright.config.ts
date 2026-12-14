@@ -12,7 +12,18 @@ export default defineConfig({
   timeout: 60_000,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  reporter: process.env.CI ? [['list'], ['github']] : 'line',
+  reporter: process.env.PLAYWRIGHT_JUNIT_DIR
+    ? [
+        ['list'],
+        ['github'],
+        [
+          'junit',
+          { outputFile: `${process.env.PLAYWRIGHT_JUNIT_DIR}/onboarding.xml` },
+        ],
+      ]
+    : process.env.CI
+      ? [['list'], ['github']]
+      : 'line',
   use: {
     baseURL: `http://127.0.0.1:${port}`,
     trace: 'retain-on-failure',

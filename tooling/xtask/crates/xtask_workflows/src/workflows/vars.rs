@@ -28,6 +28,7 @@ secret!(DD_APP_KEY);
 secret!(DOPPLER_TOKEN);
 secret!(GITHUB_TOKEN);
 secret!(IOS_RELEASE_DOPPLER_TOKEN);
+secret!(LAST_GREEN_TOKEN);
 secret!(MACOS_DEVELOPER_ID_CERTIFICATE_BASE64);
 secret!(MACOS_DEVELOPER_ID_CERTIFICATE_PASSWORD);
 secret!(MACOS_DEVELOPER_ID_PROVISIONING_PROFILE_BASE64);
@@ -35,6 +36,7 @@ secret!(MACOS_RELEASE_DOPPLER_TOKEN);
 secret!(MACRO_BUILD_ALERT_BOT_TOKEN);
 secret!(NIX_CACHE_SIGNING_KEY);
 secret!(POSTHOG_API_KEY);
+secret!(POST_MERGE_EVENT_WEBHOOK_TOKEN);
 secret!(PUBLIC_RELEASES_TOKEN);
 secret!(PULUMI_ACCESS_TOKEN);
 secret!(SEGMENT_WRITE_KEY);
@@ -287,3 +289,43 @@ pub const RELEASES_BUCKET: &str = "macro-releases-prod";
 pub const RELEASES_BASE_URL: &str = "https://releases.macro.com";
 pub const RELEASES_REGION: &str = "us-east-1";
 pub const RELEASES_REPOSITORY: &str = "macro-inc/macro-internal";
+
+/// Post-merge CI train mode, a repo *variable*:
+/// - unset or `off`: legacy behavior (`PR CI` + `Main Tests` + dev deploys from `main`).
+/// - `shadow`: run the four independent train lanes on `main`, cut `last-green`,
+///   and broadcast failure events while dev still deploys from `main`.
+/// - `active`: dev deploys exclusively from `last-green`, `PR CI` auto-clears
+///   same-repo PRs so merges and direct pushes to `main` are unblocked.
+pub const POST_MERGE_TRAIN: Var = Var("POST_MERGE_TRAIN");
+
+/// Set to `true` to freeze `last-green` advancement during an incident while
+/// lanes keep running and reporting failures.
+pub const POST_MERGE_TRAIN_HOLD: Var = Var("POST_MERGE_TRAIN_HOLD");
+
+/// Optional HTTP endpoint that receives structured JSON events
+/// (`macro.ci.lane_failed.v1`, `macro.ci.culprit_identified.v1`) for agent
+/// routers and event buses. Authenticated with [`POST_MERGE_EVENT_WEBHOOK_TOKEN`].
+pub const POST_MERGE_EVENT_WEBHOOK_URL: Var = Var("POST_MERGE_EVENT_WEBHOOK_URL");
+
+/// Protected forward-only ref tracking the newest `main` commit verified by
+/// every gating train lane.
+pub const LAST_GREEN_BRANCH: &str = "last-green";
+
+/// Coordinator-managed working ref pinned to the exact commit a checkpoint run
+/// is verifying so every lane tests the same tree without moving under it.
+pub const TRAIN_CHECKPOINT_BRANCH: &str = "train/checkpoint";
+
+/// Dedicated Namespace cache tag for the E2E lane so Playwright/WASM builds
+/// never clobber the web unit-test cache volume.
+pub const TRAIN_E2E_CACHE_TAG: &str = "train-e2e";
+
+/// Dedicated Namespace cache tag for the main static Rust check job so its
+/// kept `target` is isolated from test binaries and PR builds.
+pub const TRAIN_STATIC_RUST_CACHE_TAG: &str = "train-static-rust";
+
+/// Dedicated Namespace cache tag for the main static Web check jobs.
+pub const TRAIN_STATIC_WEB_CACHE_TAG: &str = "train-static-web";
+
+/// Dedicated Namespace cache tag for the main static Generated Code Check job
+/// so its kept `target` directory is never shared with PR runs.
+pub const TRAIN_STATIC_CODEGEN_CACHE_TAG: &str = "train-static-codegen";

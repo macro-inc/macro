@@ -44,6 +44,9 @@ elif [ "${NEXTEST_RUN_OPENSEARCH_TESTS:-}" = "true" ]; then
   )
 else
   common+=(--test-threads "$NEXTEST_TEST_THREADS")
+  if [ -n "${NEXTEST_PARTITION:-}" ]; then
+    common+=(--partition "$NEXTEST_PARTITION")
+  fi
 fi
 
 # A full run builds every test target with `test = true`. `--tests` drops a

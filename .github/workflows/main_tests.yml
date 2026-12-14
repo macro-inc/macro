@@ -10,6 +10,7 @@ on:
       - packages/**
       - crates/**
       - services/**
+      - vendor/**
       - tooling/**
       - infra/stacks/internal-pki/**
       - static_assets/**
@@ -40,6 +41,7 @@ permissions:
   contents: read
 jobs:
   base:
+    if: '!(vars.POST_MERGE_TRAIN == ''shadow'' || vars.POST_MERGE_TRAIN == ''active'')'
     name: Find the last pass
     runs-on: namespace-profile-linux-tiny-no-cache
     permissions:
@@ -128,7 +130,7 @@ jobs:
       - base
       - web-app
       - cloud-storage
-    if: '!cancelled() && github.ref == ''refs/heads/main'' && (github.event_name == ''push'' || github.event_name == ''schedule'')'
+    if: '!cancelled() && github.ref == ''refs/heads/main'' && (github.event_name == ''push'' || github.event_name == ''schedule'') && !(vars.POST_MERGE_TRAIN == ''shadow'' || vars.POST_MERGE_TRAIN == ''active'')'
     name: Tell Macro Alerts
     runs-on: namespace-profile-linux-small
     permissions:

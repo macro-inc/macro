@@ -75,7 +75,7 @@ check	ci-gate-reminder.yml	remind	CI not run yet
 check	cla.yml	cla	CLA
 check	cleanup_preview.yml	cleanup	cleanup
 check	cloud_storage_tests.yml	path-check	path-check
-check	cloud_storage_tests.yml	test	test
+check	cloud_storage_tests.yml	test	test (${{ matrix.shard }}/3)
 check	code_check_analytics_proxy.yml	test	Test
 check	code_check_cloud_storage.yml	path-check	path-check
 check	code_check_cloud_storage.yml	check	check
@@ -182,9 +182,9 @@ check	main_tests.yml	web-app/path-check	Web App / path-check
 check	main_tests.yml	web-app/test	Web App / Test (${{ matrix.shard }}/3)
 check	main_tests.yml	web-app/functional	Web App / Functional Tests
 check	main_tests.yml	web-app/browser	Web App / Browser Tests
-check	main_tests.yml	web-app/pptx-browser	Web App / Presentation Browser Tests
+check	main_tests.yml	web-app/pptx-browser	Web App / Presentation Browser Tests (${{ matrix.shard }}/2)
 check	main_tests.yml	cloud-storage/path-check	Cloud Storage / path-check
-check	main_tests.yml	cloud-storage/test	Cloud Storage / test
+check	main_tests.yml	cloud-storage/test	Cloud Storage / test (${{ matrix.shard }}/3)
 check	main_tests.yml	email-e2e-alert	Tell Macro Alerts
 check	migrate-macro-db.yml	migrate-db	Run Database Migrations (${{ inputs.environment }})
 check	native-check-label.yml	rerun	Re-run the native check
@@ -276,6 +276,55 @@ check	test_macro_box_vm.yml	vm-tests	macro box VM tests
 check	test_macrod_update.yml	linux	macrod update (linux)
 check	test_macrod_update.yml	macos	macrod update (macos)
 check	test_macrod_update.yml	windows	macrod update (windows)
+check	train_bisect.yml	bisect-rust	Bisect Rust lane
+check	train_bisect.yml	bisect-web-static	Bisect Web / E2E / Static lane
+check	train_bisect.yml	broadcast	Broadcast culprit event
+check	train_coordinator.yml	reconcile	Reconcile post-merge train
+check	train_e2e.yml	e2e-tests/path-check	Browser & Functional E2E / path-check
+check	train_e2e.yml	e2e-tests/test	Browser & Functional E2E / Test (${{ matrix.shard }}/3)
+check	train_e2e.yml	e2e-tests/functional	Browser & Functional E2E / Functional Tests
+check	train_e2e.yml	e2e-tests/browser	Browser & Functional E2E / Browser Tests
+check	train_e2e.yml	e2e-tests/pptx-browser	Browser & Functional E2E / Presentation Browser Tests (${{ matrix.shard }}/2)
+check	train_e2e.yml	report	Report lane verdict
+check	train_rust.yml	rust-tests/path-check	Rust Tests / path-check
+check	train_rust.yml	rust-tests/test	Rust Tests / test (${{ matrix.shard }}/3)
+check	train_rust.yml	report	Report lane verdict
+check	train_static.yml	path-check	path-check
+check	train_static.yml	rust-check	Rust Check
+check	train_static.yml	graphql-schema-compat	GraphQL Schema Compat
+check	train_static.yml	static-filter	Filter static checks
+check	train_static.yml	web-typecheck	Typecheck
+check	train_static.yml	web-biome	Biome Check
+check	train_static.yml	web-generated-code	Generated Code Check
+check	train_static.yml	repository-checks/checks	Repository checks / Python checks
+check	train_static.yml	conventions/ast-grep	Conventions / ast-grep Conventions
+check	train_static.yml	generated-workflows/check-workflows	Generated workflows / check-workflows
+check	train_static.yml	generated-workflows/lint-workflows	Generated workflows / lint-workflows
+check	train_static.yml	proto/proto	Proto / Proto format, lint & schema
+check	train_static.yml	cargo-deny/cargo-deny	cargo deny / cargo-deny
+check	train_static.yml	workspace-dependencies/dependency-check	Workspace dependencies / dependency-check
+check	train_static.yml	workspace-dependencies/hakari-and-dep-closures	Workspace dependencies / hakari-and-dep-closures
+check	train_static.yml	node-modules-nix/check-linux-node-modules-nix	node_modules nix / check Linux node_modules nix
+check	train_static.yml	node-modules-nix/check-darwin-node-modules-nix	node_modules nix / check Darwin node_modules nix
+check	train_static.yml	deploy-nix-sources/check-deploy-nix-sources	Deploy nix sources / check deploy nix sources
+check	train_static.yml	tauri-lockfiles/check-tauri-lockfiles	Tauri lockfiles / check Tauri lockfiles
+check	train_static.yml	tauri-lockfiles/check-tauri-vendoring	Tauri lockfiles / check Tauri vendoring
+check	train_static.yml	teammate-runtime-version/check-teammate-runtime-version	Teammate runtime version / teammate runtime version
+check	train_static.yml	sdk/check-package	SDK / SDK Package Check
+check	train_static.yml	infra/biome-check	Infra / Biome Check
+check	train_static.yml	infra/check	Infra / check
+check	train_static.yml	analytics-proxy/test	Analytics Proxy / Test
+check	train_static.yml	transcription/test	Transcription agent / Test
+check	train_static.yml	observability-aws/validate	Observability AWS layer / Render and validate
+check	train_static.yml	observability-image/build-image	Observability image / Build observability image
+check	train_static.yml	observability-cluster/check-manifests	Observability cluster / Check rendered manifests
+check	train_static.yml	report	Report lane verdict
+check	train_web.yml	web-units/path-check	Web Unit Tests / path-check
+check	train_web.yml	web-units/test	Web Unit Tests / Test (${{ matrix.shard }}/3)
+check	train_web.yml	web-units/functional	Web Unit Tests / Functional Tests
+check	train_web.yml	web-units/browser	Web Unit Tests / Browser Tests
+check	train_web.yml	web-units/pptx-browser	Web Unit Tests / Presentation Browser Tests (${{ matrix.shard }}/2)
+check	train_web.yml	report	Report lane verdict
 check	web-app-check-main.yml	path-check	path-check
 check	web-app-check-main.yml	android-native-check	Android Native Check
 check	web-app-check-main.yml	typescript	Typecheck
@@ -287,5 +336,5 @@ check	web-app-tests.yml	path-check	path-check
 check	web-app-tests.yml	test	Test (${{ matrix.shard }}/3)
 check	web-app-tests.yml	functional	Functional Tests
 check	web-app-tests.yml	browser	Browser Tests
-check	web-app-tests.yml	pptx-browser	Presentation Browser Tests
+check	web-app-tests.yml	pptx-browser	Presentation Browser Tests (${{ matrix.shard }}/2)
 check	web_preview.yml	build	Web Preview

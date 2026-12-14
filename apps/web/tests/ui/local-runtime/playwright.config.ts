@@ -12,7 +12,20 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   // A cold dev server can reload once while it optimizes dependencies.
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? [['list'], ['github']] : 'line',
+  reporter: process.env.PLAYWRIGHT_JUNIT_DIR
+    ? [
+        ['list'],
+        ['github'],
+        [
+          'junit',
+          {
+            outputFile: `${process.env.PLAYWRIGHT_JUNIT_DIR}/local-runtime.xml`,
+          },
+        ],
+      ]
+    : process.env.CI
+      ? [['list'], ['github']]
+      : 'line',
   use: {
     baseURL: `http://localhost:${port}`,
     headless: true,

@@ -14,6 +14,8 @@ self-hosted-runner:
     - namespace-profile-linux-mid;overrides.cache-tag=nix-checks
     - namespace-profile-linux-mid;overrides.cache-tag=observability-image
     - namespace-profile-linux-mid;overrides.cache-tag=observability-image;job.priority=10
+    - namespace-profile-linux-mid;overrides.cache-tag=train-static-codegen
+    - namespace-profile-linux-mid;overrides.cache-tag=train-static-web
     - namespace-profile-linux-mid;overrides.cache-tag=web-ci
     - namespace-profile-linux-mid;overrides.cache-tag=web-ci;job.priority=10
     - namespace-profile-linux-mid;overrides.cache-tag=web-codegen
@@ -26,6 +28,7 @@ self-hosted-runner:
     - namespace-profile-linux-small;job.priority=50
     - namespace-profile-linux-small;overrides.cache-tag=nix-checks
     - namespace-profile-linux-small;overrides.cache-tag=rust-ci
+    - namespace-profile-linux-small;overrides.cache-tag=train-static-web
     - namespace-profile-linux-small;overrides.cache-tag=web-ci
     - namespace-profile-linux-tiny-no-cache
     - namespace-profile-linux-tiny-no-cache;job.priority=10

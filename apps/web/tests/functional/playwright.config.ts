@@ -15,7 +15,15 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   workers: Number(process.env.FUNCTIONAL_TEST_WORKERS ?? 1),
   forbidOnly: !!process.env.CI,
-  reporter: 'list',
+  reporter: process.env.PLAYWRIGHT_JUNIT_DIR
+    ? [
+        ['list'],
+        [
+          'junit',
+          { outputFile: `${process.env.PLAYWRIGHT_JUNIT_DIR}/functional.xml` },
+        ],
+      ]
+    : 'list',
   use: {
     baseURL: `http://127.0.0.1:${port}`,
     headless: true,

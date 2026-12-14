@@ -26,8 +26,10 @@ on:
   push:
     branches:
       - main
+      - last-green
 jobs:
   deploy-cloud-storage:
+    if: (github.ref == 'refs/heads/last-green' && vars.POST_MERGE_TRAIN == 'active') || (github.ref == 'refs/heads/main' && !(vars.POST_MERGE_TRAIN == 'active'))
     name: Deploy Cloud Storage Services
     uses: ./.github/workflows/deploy_all_services.yml
     with:
@@ -58,6 +60,7 @@ jobs:
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
   build-web-app:
+    if: (github.ref == 'refs/heads/last-green' && vars.POST_MERGE_TRAIN == 'active') || (github.ref == 'refs/heads/main' && !(vars.POST_MERGE_TRAIN == 'active'))
     name: Build Web App
     uses: ./.github/workflows/build_web_app.yml
     with:
@@ -85,5 +88,5 @@ jobs:
       SEGMENT_WRITE_KEY: ${{ secrets.SEGMENT_WRITE_KEY_PRODUCTION }}
       POSTHOG_API_KEY: ${{ secrets.POSTHOG_API_KEY }}
 concurrency:
-  group: ${{ github.workflow }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false

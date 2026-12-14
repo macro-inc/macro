@@ -40,10 +40,9 @@ derived from them (`checks.lock`, `.github/actionlint.yaml`, the typed bindings 
   `TEAMMATES_OPERATOR_KEY` from agent-harness-service's Doppler `dev`/`prd`; prod needs
   `main` and a repository admin or maintainer. `scripts/build_rollout_cli.sh` builds `CLI_BIN` of `CLI_PACKAGE`
   (with `CLI_FEATURE`, and no default features when `CLI_DEFAULT_FEATURES=false`).
-- `main_tests.rs` runs after pushes to `main`: `web_app_tests.rs` and
-  `cloud_storage_tests.rs` reuse the jobs of the PR checks `web_app_check_main.rs` and
-  `code_check_cloud_storage.rs` over the changes since `main` last passed
-  (`scripts/main_tests_base.sh`).
+- `main_tests.rs` runs on `main` while `POST_MERGE_TRAIN` is unset/`off`; when `shadow`/`active`,
+  `post_merge_train.rs` (coordinator + 4 lanes) replaces it, `train_bisect.rs` bisects warm-cache,
+  and `active` moves `deploy_on_push.rs` onto `last-green`.
 - `teammate_runtime_release.rs` builds with `scripts/agent_runtime_pack.sh` (shared with
   `xtask_local/teammate_runtime.rs`: no CI-only state) and `agent_runtime_bundle.sh`;
   `teammates_admin --env prod runtime publish` versions and writes the release.

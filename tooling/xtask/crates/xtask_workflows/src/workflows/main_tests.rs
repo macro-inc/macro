@@ -25,7 +25,7 @@ use gh_workflow::{
 use xtask_paths::RepoGlob;
 
 use crate::workflows::actions::{CallCloudStorageTests, CallWebAppTests};
-use crate::workflows::{email_e2e, email_e2e_alert, runners};
+use crate::workflows::{email_e2e, email_e2e_alert, post_merge_train, runners};
 
 #[cfg(test)]
 mod test;
@@ -40,6 +40,7 @@ pub(crate) const MAIN_PATHS: &[RepoGlob<'static>] = &[
     xtask_paths::repo_glob!("packages/**"),
     xtask_paths::repo_glob!("crates/**"),
     xtask_paths::repo_glob!("services/**"),
+    xtask_paths::repo_glob!("vendor/**"),
     xtask_paths::repo_glob!("tooling/**"),
     xtask_paths::repo_glob!("infra/stacks/internal-pki/**"),
     xtask_paths::repo_glob!("static_assets/**"),
@@ -160,7 +161,8 @@ pub fn main_tests() -> Workflow {
                 REPORTS,
                 WHAT_TO_DO,
                 BASE.outputs.last_green.read(),
-            ),
+            )
+            .cond(email_e2e_alert::posts().and(!post_merge_train::train_enabled())),
         )
 }
 
@@ -168,6 +170,7 @@ pub fn main_tests() -> Workflow {
 fn base() -> Job {
     Job::default()
         .name("Find the last pass")
+        .cond(!post_merge_train::train_enabled())
         .timeout_minutes(5u32)
         .runs_on(runners::Runner::TinyNoCache.to_string())
         .permissions(Permissions {

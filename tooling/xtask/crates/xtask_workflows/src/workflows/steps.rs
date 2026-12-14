@@ -479,6 +479,20 @@ pub fn mount_web_codegen_cache_volume() -> Step<Use> {
     })
 }
 
+/// [`mount_web_codegen_cache_volume`] without the PR-writable `node_modules`
+/// volume, for `train_static`'s isolated main codegen check.
+pub fn mount_web_codegen_cache_volume_main() -> Step<Use> {
+    let paths = [
+        vars::BUN_CACHE_VOLUME_DIR.to_string(),
+        "/home/runner/.cargo/registry".to_string(),
+        "/home/runner/.cargo/git".to_string(),
+        vars::cargo_target_volume_dir(),
+    ];
+    nscloud_cache_action("Mount Namespace cache volume", |cache| {
+        cache.cache("nix").path(paths.join("\n"))
+    })
+}
+
 /// Date the checkout's files by when their contents first appeared, so cargo
 /// rebuilds only the workspace crates whose sources differ from the builds the
 /// kept `target` directory holds (`scripts/cargo_target_reuse.ts`).

@@ -19,8 +19,15 @@ mod test;
 /// The input naming the commit `main` last passed at; empty runs every suite.
 pub(crate) const BASE_INPUT: &str = "base";
 
-/// `Web App Tests`: the web test suites, for `main_tests`, over the changes
-/// since [`BASE_INPUT`], or all of them when it is empty.
+/// Run only the Vitest unit/component shards (used by `train_web`).
+pub(crate) const UNITS_ONLY: &str = "units_only";
+
+/// Run only the browser/functional/presentation E2E suites (used by `train_e2e`).
+pub(crate) const E2E_ONLY: &str = "e2e_only";
+
+/// `Web App Tests`: the web test suites, for `main_tests` and the `web`/`e2e`
+/// train lanes, over the changes since [`BASE_INPUT`], or all of them when it
+/// is empty.
 pub fn web_app_tests() -> Workflow {
     Workflow::new("Web App Tests")
         .on(Event::default().workflow_call(
@@ -31,6 +38,20 @@ pub fn web_app_tests() -> Workflow {
                         .description("The commit main last passed at; empty runs every suite")
                         .required(false)
                         .default(""),
+                )
+                .add_input(
+                    UNITS_ONLY,
+                    WorkflowInput::boolean()
+                        .description("Run only the Vitest unit shards")
+                        .required(false)
+                        .default(false),
+                )
+                .add_input(
+                    E2E_ONLY,
+                    WorkflowInput::boolean()
+                        .description("Run only functional, browser, and presentation E2E suites")
+                        .required(false)
+                        .default(false),
                 )
                 .add_input(vars::MAIN_CACHES_INPUT, vars::main_caches_input()),
         ))

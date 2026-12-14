@@ -102,6 +102,7 @@ mod observability_aws;
 mod observability_cluster;
 mod observability_image;
 mod path_validation;
+mod post_merge_train;
 mod posthog_flag_drift;
 mod pr_ci;
 mod pr_privacy_check;
@@ -123,6 +124,7 @@ mod sync_public_releases;
 mod teammate_runtime_release;
 mod test_macro_box_vm;
 mod test_macrod_update;
+mod train_bisect;
 mod vars;
 mod web_app_check_main;
 mod web_app_tests;
@@ -365,6 +367,36 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "cleanup_preview",
         file_name: "cleanup_preview.yml",
         render_yaml: || render_gh_workflow(cleanup_preview::cleanup_preview)(),
+    },
+    WorkflowFile {
+        slug: "post_merge_train",
+        file_name: post_merge_train::COORDINATOR_FILE,
+        render_yaml: || render_gh_workflow(post_merge_train::train_coordinator)(),
+    },
+    WorkflowFile {
+        slug: "post_merge_train",
+        file_name: post_merge_train::WEB_FILE,
+        render_yaml: || render_gh_workflow(post_merge_train::train_web)(),
+    },
+    WorkflowFile {
+        slug: "post_merge_train",
+        file_name: post_merge_train::RUST_FILE,
+        render_yaml: || render_gh_workflow(post_merge_train::train_rust)(),
+    },
+    WorkflowFile {
+        slug: "post_merge_train",
+        file_name: post_merge_train::E2E_FILE,
+        render_yaml: || render_gh_workflow(post_merge_train::train_e2e)(),
+    },
+    WorkflowFile {
+        slug: "train_bisect",
+        file_name: train_bisect::FILE,
+        render_yaml: || render_gh_workflow(train_bisect::train_bisect)(),
+    },
+    WorkflowFile {
+        slug: "post_merge_train",
+        file_name: post_merge_train::STATIC_FILE,
+        render_yaml: || render_gh_workflow(post_merge_train::train_static)(),
     },
     WorkflowFile {
         slug: "code_check_cloud_storage",

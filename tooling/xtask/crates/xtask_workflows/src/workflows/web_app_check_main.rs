@@ -8,7 +8,7 @@
 
 use gh_workflow::expr::typed::{
     Bool, Expr, Flag, JobHandle, JobOutput, Num, StepHandle, StepOutput, Str, always, cancelled,
-    failure, github, matrix,
+    failure, github, input, matrix,
 };
 use gh_workflow::{
     Event, Job, Run, Step, Strategy, Use, Workflow, WorkflowCall, WorkflowCallSecret, ZizmorRule,
@@ -51,6 +51,20 @@ pub(crate) fn main_web_runner() -> runners::RunnerLabel {
         vars::MAIN_TESTS_WEB_CACHE_TAG,
         vars::WEB_CI_CACHE_TAG,
     ))
+}
+
+/// [`main_web_runner`] for the E2E suites (`functional`, `browser`,
+/// `pptx-browser`): isolates the E2E train lane onto its own Namespace cache
+/// volume (`train-e2e`) so Playwright and WASM builds never clobber the web
+/// unit-test volume.
+pub(crate) fn main_e2e_runner() -> runners::RunnerLabel {
+    let main_tag = input::<Bool>(super::web_app_tests::E2E_ONLY)
+        .then_else(vars::TRAIN_E2E_CACHE_TAG, vars::MAIN_TESTS_WEB_CACHE_TAG);
+    let tag = input::<Str>(vars::MAIN_CACHES_INPUT)
+        .eq("true")
+        .then_else(main_tag, vars::WEB_CI_CACHE_TAG)
+        .to_string();
+    runners::Runner::Mid.with_cache_tag(&tag)
 }
 
 /// The remote sccache of the suites `Main Tests` runs: on `main`, one no
@@ -142,12 +156,12 @@ pub(crate) const FILTER: StepHandle<FilterOutputs> = StepHandle::new(
     },
 );
 
-struct CodegenOutputs {
+pub(crate) struct CodegenOutputs {
     /// [`detect_schema_changes`]'s verdict.
-    codegen_changed: StepOutput<Flag>,
+    pub(crate) codegen_changed: StepOutput<Flag>,
 }
 
-const CODEGEN: StepHandle<CodegenOutputs> = StepHandle::new(
+pub(crate) const CODEGEN: StepHandle<CodegenOutputs> = StepHandle::new(
     "codegen",
     CodegenOutputs {
         codegen_changed: StepOutput::new("codegen", "codegen_changed"),
@@ -177,9 +191,17 @@ pub fn web_app_check_main() -> Workflow {
 /// time limit with half the runner start-ups.
 pub(crate) const TEST_SHARDS: u8 = 3;
 
+/// Presentation browser test shards. Running all wild corpus decks serially on
+/// one runner hit the 30-minute timeout; two shards cut wall time in half.
+pub(crate) const PPTX_TEST_SHARDS: u8 = 2;
+
 /// Where each Vitest shard writes its JUnit report.
 const VITEST_JUNIT: xtask_paths::RuntimePath<'static> =
     xtask_paths::runtime_path!("/tmp/main-tests-reports/vitest.xml");
+
+/// Directory where Playwright suites write per-suite JUnit XML reports.
+const PLAYWRIGHT_JUNIT_DIR: xtask_paths::RuntimePath<'static> =
+    xtask_paths::runtime_path!("/tmp/main-tests-reports");
 
 /// Always runs, on frontend- and backend-only PRs too, so `CI gate` sees the
 /// native check pass rather than skip.
@@ -212,17 +234,36 @@ fn path_check() -> Job {
 /// is fresh is [`generated_code`]'s job, so a Rust-only change does not start
 /// this one.
 fn typescript() -> Job {
-    Job::default()
+    typecheck_job(false)
         .add_needs(PATH_CHECK)
         .cond(PATH_CHECK.outputs.static_should_run.read().is_set())
+}
+
+/// Shared Typecheck job: `main` uses the isolated static-web cache volume and
+/// skips PR-writable Nix seeds.
+pub(crate) fn typecheck_job(main: bool) -> Job {
+    let profile = if main {
+        runners::Runner::Mid.with_cache_tag(vars::TRAIN_STATIC_WEB_CACHE_TAG)
+    } else {
+        mid_web_runner()
+    };
+    Job::default()
         .name("Typecheck")
         .timeout_minutes(15u32)
-        .runs_on(mid_web_runner())
+        .runs_on(profile)
         // Entity icon permanence checks compare every committed name list.
         .add_step(checkout("Checkout Repo", true))
         .add_step(steps::prepare_blobless_checkout())
-        .add_step(steps::mount_web_check_cache_volume(false))
-        .add_step(steps::setup_nix_with_seed())
+        .add_step(if main {
+            steps::mount_web_cache_volume(false)
+        } else {
+            steps::mount_web_check_cache_volume(false)
+        })
+        .add_step(if main {
+            steps::setup_nix()
+        } else {
+            steps::setup_nix_with_seed()
+        })
         .add_step(steps::setup_reqs_web("Setup Prereqs", false))
         .add_step(
             Step::new("Install SDK Documentation Dependencies")
@@ -470,15 +511,17 @@ fn typecheck_script(
 /// three jobs in three workflows, each compiling the workspace again; one job
 /// on one target dir builds the binaries once. The SDK regeneration reuses the
 /// specs `gen-api` just wrote rather than rerunning it.
-fn generated_code() -> Job {
+pub(crate) fn generated_code_job(main: bool) -> Job {
     Job::default()
-        .add_needs(PATH_CHECK)
-        .cond(PATH_CHECK.outputs.codegen_changed.read().is_set())
         .name("Generated Code Check")
         .timeout_minutes(25u32)
         // Its own volume, so the `target` directory it keeps is the one its
         // last build left: the last job to finish on a tag replaces the volume.
-        .runs_on(runners::Runner::Mid.with_cache_tag(vars::WEB_CODEGEN_CACHE_TAG))
+        .runs_on(runners::Runner::Mid.with_cache_tag(if main {
+            vars::TRAIN_STATIC_CODEGEN_CACHE_TAG
+        } else {
+            vars::WEB_CODEGEN_CACHE_TAG
+        }))
         // The generators run once and are thrown away, so debug info is pure
         // cost: it made the 15 binaries 12.7 GB instead of 466 MB. Job-level,
         // so every cargo call here (the build step, gen-api, the docs and DCS
@@ -490,14 +533,26 @@ fn generated_code() -> Job {
         // the same reason: RUSTFLAGS is part of every unit's fingerprint.
         .add_env(("RUSTFLAGS", "-C link-arg=-fuse-ld=mold"))
         .add_step(checkout("Checkout Repo", false))
-        .add_step(steps::mount_web_codegen_cache_volume())
+        .add_step(if main {
+            steps::mount_web_codegen_cache_volume_main()
+        } else {
+            steps::mount_web_codegen_cache_volume()
+        })
         .add_step(steps::reuse_cargo_target())
-        .add_step(steps::setup_nix_with_seed())
+        .add_step(if main {
+            steps::setup_nix()
+        } else {
+            steps::setup_nix_with_seed()
+        })
         .add_step(
             steps::setup_reqs_web("Setup Prereqs", false)
                 .timeout_minutes(vars::DEV_SHELL_TIMEOUT_MINUTES),
         )
-        .add_step(steps::configure_namespace_sccache(vars::WEB_SCCACHE_NAME))
+        .add_step(if main {
+            steps::configure_namespace_sccache_named(vars::MAIN_TESTS_WEB_CACHE_TAG.to_string())
+        } else {
+            steps::configure_namespace_sccache(vars::WEB_SCCACHE_NAME)
+        })
         .add_step(steps::code_mode_assets())
         .add_step(build_schema_binaries())
         .add_step(generate_api_types())
@@ -515,27 +570,88 @@ fn generated_code() -> Job {
         .add_step(steps::seal_cargo_target())
 }
 
+fn generated_code() -> Job {
+    generated_code_job(false)
+        .add_needs(PATH_CHECK)
+        .cond(PATH_CHECK.outputs.codegen_changed.read().is_set())
+}
+
 /// Also runs the import cycle lint, which was a job of its own: it is one more
 /// `biome lint` over the same changed files.
 fn biome_check() -> Job {
-    gated_web_job("Biome Check")
-        .cond(PATH_CHECK.outputs.static_should_run.read().is_set())
-        .timeout_minutes(20u32)
+    biome_check_against(None)
+}
+
+/// [`biome_check`] comparing against `base` when called on `main` (without
+/// `--since`, `biome --changed` diffs against `origin/main` which is empty on
+/// `main` itself).
+pub(crate) fn biome_check_against(base: Option<Expr<Str>>) -> Job {
+    let main = base.is_some();
+    let run_with_since = |name: &str, cmd: &str, dir: xtask_paths::RepoDir<'static>| {
+        let step = match &base {
+            Some(base) => {
+                let full_cmd = cmd.replace(" --changed", "");
+                Step::new(name)
+                    .run(format!(
+                        r#"if [ -n "${{BASE:-}}" ]; then {cmd} --since="$BASE"; else {full_cmd}; fi"#
+                    ))
+                    .add_env(("BASE", base.clone()))
+            }
+            None => Step::new(name).run(cmd),
+        };
+        step.working_directory(dir)
+    };
+    let job = if main {
+        Job::default()
+            .name("Biome Check")
+            .runs_on(runners::Runner::Small.with_cache_tag(vars::TRAIN_STATIC_WEB_CACHE_TAG))
+    } else {
+        gated_web_job("Biome Check").cond(PATH_CHECK.outputs.static_should_run.read().is_set())
+    };
+    job.timeout_minutes(20u32)
         .add_step(checkout("Checkout Repo", true))
         .add_step(steps::prepare_blobless_checkout())
         .add_step(steps::mount_nix_cache_volume())
-        .add_step(steps::setup_nix_with_seed())
+        .add_step(if main {
+            steps::setup_nix()
+        } else {
+            steps::setup_nix_with_seed()
+        })
         .add_step(steps::setup_dev_shell())
-        .add_step(run_biome())
-        .add_step(run_collaboration_biome())
-        .add_step(cycles_import_check())
-        .add_step(collaboration_cycles_import_check())
+        .add_step(run_with_since(
+            "Run Biome",
+            "biome ci --changed --no-errors-on-unmatched --error-on-warnings",
+            xtask_paths::repo_dir!("apps/web"),
+        ))
+        .add_step(run_with_since(
+            "Run Collaboration Package Biome",
+            "biome ci --changed --no-errors-on-unmatched --error-on-warnings",
+            xtask_paths::repo_dir!("packages/collaboration"),
+        ))
+        .add_step(run_with_since(
+            "Cycles Import Check",
+            "biome lint --changed --no-errors-on-unmatched --only=suspicious/noImportCycles",
+            xtask_paths::repo_dir!("apps/web"),
+        ))
+        .add_step(run_with_since(
+            "Collaboration Package Cycles Import Check",
+            "biome lint --changed --no-errors-on-unmatched --only=suspicious/noImportCycles",
+            xtask_paths::repo_dir!("packages/collaboration"),
+        ))
         .add_step(check_platform_rules())
         .add_step(steps::teardown_nix())
 }
 
 pub(crate) fn test() -> Job {
-    gated_web_job(&format!("Test ({}/{TEST_SHARDS})", matrix::<Num>("shard")))
+    web_job(&format!("Test ({}/{TEST_SHARDS})", matrix::<Num>("shard")))
+        .cond(
+            PATH_CHECK
+                .outputs
+                .should_run
+                .read()
+                .is_set()
+                .and(!input::<Bool>(super::web_app_tests::E2E_ONLY)),
+        )
         .timeout_minutes(30u32)
         .runs_on(main_web_runner())
         .strategy(
@@ -653,9 +769,10 @@ fn run_changed_tests() -> Step<Run> {
 /// The functional suite bundles fixtures that import every wasm package, so this
 /// job restores or builds them; unchanged packages come from its volume.
 pub(crate) fn functional() -> Job {
-    gated_web_job("Functional Tests")
+    browser_job("Functional Tests", PATH_CHECK.outputs.should_run)
         .timeout_minutes(15u32)
-        .runs_on(main_web_runner())
+        .runs_on(main_e2e_runner())
+        .add_env(("PLAYWRIGHT_JUNIT_DIR", PLAYWRIGHT_JUNIT_DIR.as_str()))
         .add_step(checkout("Checkout Repo", false))
         .add_step(steps::mount_web_build_check_cache_volume(true))
         .add_step(steps::setup_nix())
@@ -664,6 +781,12 @@ pub(crate) fn functional() -> Job {
         .add_step(steps::start_sccache_server())
         .add_step(build_wasm_for_functional_tests())
         .add_step(run_functional_tests())
+        .add_step(
+            steps::upload_artifact("main-tests-report-functional", PLAYWRIGHT_JUNIT_DIR)
+                .add_with(("if-no-files-found", "ignore"))
+                .add_with(("retention-days", 7))
+                .if_condition(always()),
+        )
         .add_step(steps::show_sccache_stats())
         .add_step(steps::teardown_nix())
 }
@@ -672,9 +795,10 @@ pub(crate) fn functional() -> Job {
 /// run only when their paths change. Apart from vitest and the app build so
 /// neither waits for them.
 pub(crate) fn browser() -> Job {
-    gated_web_job("Browser Tests")
+    browser_job("Browser Tests", PATH_CHECK.outputs.should_run)
         .timeout_minutes(20u32)
-        .runs_on(main_web_runner())
+        .runs_on(main_e2e_runner())
+        .add_env(("PLAYWRIGHT_JUNIT_DIR", PLAYWRIGHT_JUNIT_DIR.as_str()))
         .add_step(checkout("Checkout Repo", false))
         .add_step(steps::mount_web_test_cache_volume())
         .add_step(steps::setup_nix())
@@ -686,39 +810,73 @@ pub(crate) fn browser() -> Job {
         .add_step(run_database_browser_tests())
         .add_step(run_comments_browser_tests())
         .add_step(run_local_runtime_browser_tests())
+        .add_step(
+            steps::upload_artifact("main-tests-report-browser", PLAYWRIGHT_JUNIT_DIR)
+                .add_with(("if-no-files-found", "ignore"))
+                .add_with(("retention-days", 7))
+                .if_condition(always()),
+        )
         .add_step(steps::teardown_nix())
 }
 
 /// The presentation editor suite: the real pptx engine wasm over the corpus
-/// decks, and collaboration over the sync Worker in Miniflare. Its own job, gated
-/// on [`PPTX_PATHS`] rather than `should_run` (which leaves the engine crate
-/// out), so a cold engine or Worker build never eats Browser Tests' budget.
-/// Both builds reuse unchanged packages from the volume.
+/// decks, and collaboration over the sync Worker in Miniflare. Sharded across
+/// [`PPTX_TEST_SHARDS`] machines so the corpus stays well inside its timeout.
 pub(crate) fn pptx_browser() -> Job {
-    Job::default()
-        .add_needs(PATH_CHECK)
-        .cond(PATH_CHECK.outputs.pptx_changed.read().is_set())
-        .name("Presentation Browser Tests")
-        .timeout_minutes(30u32)
-        .runs_on(main_web_runner())
-        .add_step(checkout("Checkout Repo", false))
-        .add_step(steps::mount_web_build_check_cache_volume(true))
-        .add_step(steps::setup_nix())
-        .add_step(steps::setup_reqs_web("Setup", true))
-        .add_step(main_web_sccache())
-        .add_step(steps::start_sccache_server())
-        .add_step(build_pptx_browser_test_packages())
-        .add_step(fetch_pptx_corpus_decks())
-        .add_step(run_pptx_browser_tests())
-        .add_step(upload_pptx_browser_results())
-        .add_step(steps::show_sccache_stats())
-        .add_step(steps::teardown_nix())
+    browser_job(
+        &format!(
+            "Presentation Browser Tests ({}/{PPTX_TEST_SHARDS})",
+            matrix::<Num>("shard")
+        ),
+        PATH_CHECK.outputs.pptx_changed,
+    )
+    .timeout_minutes(25u32)
+    .runs_on(main_e2e_runner())
+    .strategy(
+        Strategy::default()
+            .fail_fast(false)
+            .matrix(serde_json::json!({ "shard": (1..=PPTX_TEST_SHARDS).collect::<Vec<_>>() })),
+    )
+    .add_env(("PLAYWRIGHT_JUNIT_DIR", PLAYWRIGHT_JUNIT_DIR.as_str()))
+    .add_step(checkout("Checkout Repo", false))
+    .add_step(steps::mount_web_build_check_cache_volume(true))
+    .add_step(steps::setup_nix())
+    .add_step(steps::setup_reqs_web("Setup", true))
+    .add_step(main_web_sccache())
+    .add_step(steps::start_sccache_server())
+    .add_step(build_pptx_browser_test_packages())
+    .add_step(fetch_pptx_corpus_decks())
+    .add_step(run_pptx_browser_tests())
+    .add_step(upload_pptx_browser_results())
+    .add_step(
+        steps::upload_artifact(
+            &format!("main-tests-report-pptx-{}", matrix::<Num>("shard")),
+            PLAYWRIGHT_JUNIT_DIR,
+        )
+        .add_with(("if-no-files-found", "ignore"))
+        .add_with(("retention-days", 7))
+        .if_condition(always()),
+    )
+    .add_step(steps::show_sccache_stats())
+    .add_step(steps::teardown_nix())
+}
+
+fn browser_job(name: &str, changed: JobOutput<Flag>) -> Job {
+    web_job(name).cond(
+        changed
+            .read()
+            .is_set()
+            .and(!input::<Bool>(super::web_app_tests::UNITS_ONLY)),
+    )
 }
 
 fn gated_web_job(name: &str) -> Job {
+    web_job(name).cond(PATH_CHECK.outputs.should_run.read().is_set())
+}
+
+fn web_job(name: &str) -> Job {
     Job::default()
         .add_needs(PATH_CHECK)
-        .cond(PATH_CHECK.outputs.should_run.read().is_set())
         .name(name)
         .runs_on(web_runner())
 }
@@ -760,11 +918,19 @@ fn path_check_checkout() -> Step<Use> {
 /// `main` (a span where the job blocked every merge, so any schema change shipped
 /// with its generated output): this skips 44% of them and missed none of the 378
 /// that changed generated output. A schema crate's version change still counts.
-fn detect_schema_changes() -> Step<Run> {
-    Step::new("Detect schema changes")
+pub(crate) fn detect_schema_changes_against(base: Option<Expr<Str>>) -> Step<Run> {
+    let step = Step::new("Detect schema changes")
         .run(DETECT_SCHEMA_CHANGES)
         .id(CODEGEN.id())
-        .add_env(("CODEGEN_INPUTS", FILTER.outputs.codegen_inputs.read()))
+        .add_env(("CODEGEN_INPUTS", FILTER.outputs.codegen_inputs.read()));
+    match base {
+        Some(base) => step.add_env(("SCHEMA_BASE", base)),
+        None => step,
+    }
+}
+
+fn detect_schema_changes() -> Step<Run> {
+    detect_schema_changes_against(None)
 }
 
 /// The checkout is blobless, so `git diff` and `git show` fetch blobs as they
@@ -779,9 +945,9 @@ const DETECT_SCHEMA_CHANGES: &str = indoc::indoc! {r#"
       exit 0
     }
     [ "$CODEGEN_INPUTS" = true ] && result "A generator input changed." true
-    # The merge commit's first parent is the main this merge result was
-    # built on; a fresh fetch of main could be newer.
-    base=$(git cat-file -p HEAD | sed -n 's/^parent //p' | sed -n 1p)
+    # On a PR merge commit the first parent is the base branch; on a main batch
+    # SCHEMA_BASE supplies the lane's last passing commit.
+    base="${SCHEMA_BASE:-$(git cat-file -p HEAD | sed -n 's/^parent //p' | sed -n 1p)}"
     [ -n "$base" ] || result "No base commit to compare with." true
     git fetch -q --depth=1 origin "$base"
     names='utoipa|ToSchema|IntoParams|specta|schemars|JsonSchema'
@@ -860,9 +1026,9 @@ pub(crate) fn paths_filter_against(base: Option<Expr<Str>>) -> Step<Use> {
 /// builds and loads.
 const PPTX_PATHS: &str = "pptx_changed:\n  - 'apps/web/tests/engines/pptx/**'\n  - 'apps/web/scripts/sandboxed-frame-bundle.ts'\n  - 'apps/web/src/features/block-pptx/**'\n  - 'apps/web/src/lib/core/pptx-engine/**'\n  - 'apps/web/src/lib/service-clients/service-sync/**'\n  - 'crates/engines/pptx/pptx_engine/**'\n  - 'crates/engines/pptx/pptx_engine_wasm/**'\n  - 'crates/engines/font_db/**'\n  - 'services/sync_service/**'\n  - 'crates/types/models/macro_sync_service_jwt/**'\n  - 'crates/platform/telemetry/worker_rs_otel/**'\n  - 'packages/collaboration/**'\n  - 'apps/web/justfile'\n  - 'apps/web/scripts/cached-wasm-build.sh'\n  - 'apps/web/scripts/wasm-cache-key.ts'\n  - 'package.json'\n  - 'bun.lock'\n  - 'Cargo.toml'\n  - 'Cargo.lock'\n  - 'rust-toolchain.toml'\n";
 
-/// The `suite_changed` filter: the files that decide how `Main Tests` runs
-/// the web suites.
-const SUITE_PATHS: &str = "suite_changed:\n  - '.github/workflows/main_tests.yml'\n  - '.github/workflows/web-app-tests.yml'\n  - '.github/actions/**'\n  - 'tooling/xtask/crates/xtask_workflows/**'\n";
+/// The `suite_changed` filter: the files that decide how `Main Tests` or the
+/// web/e2e train lanes run the web suites.
+const SUITE_PATHS: &str = "suite_changed:\n  - '.github/workflows/main_tests.yml'\n  - '.github/workflows/train_web.yml'\n  - '.github/workflows/train_e2e.yml'\n  - '.github/workflows/web-app-tests.yml'\n  - '.github/actions/**'\n  - 'tooling/xtask/crates/xtask_workflows/**'\n";
 
 /// Build every schema binary the later steps run in one cargo invocation:
 /// the OpenAPI bins (`gen-api` owns the list) and `gen_tool_schemas`, which
@@ -939,24 +1105,12 @@ fi
     ))
 }
 
-fn run_biome() -> Step<Run> {
-    Step::new("Run Biome")
-        .run("biome ci --changed --no-errors-on-unmatched --error-on-warnings")
-        .working_directory(xtask_paths::repo_dir!("apps/web"))
-}
-
 /// Runs the browser-floor and native media permission ast-grep rules here
 /// because Conventions, which runs every ast-grep rule, is not a required check.
 fn check_platform_rules() -> Step<Run> {
     Step::new("Check Browser Floor and Native Permissions").run(
         "bunx --yes @ast-grep/cli@0.44.1 scan --filter '^(tsx?-browser-floor-apis|plist-media-.+)$'",
     )
-}
-
-fn run_collaboration_biome() -> Step<Run> {
-    Step::new("Run Collaboration Package Biome")
-        .run("biome ci --changed --no-errors-on-unmatched --error-on-warnings")
-        .working_directory(xtask_paths::repo_dir!("packages/collaboration"))
 }
 
 // Keep cold Rust/WASM compilation outside Vitest’s five-minute setup hook.
@@ -1165,7 +1319,9 @@ fn fetch_pptx_corpus_decks() -> Step<Run> {
 /// The presentation editor's rendering, editing and collaboration in Chromium.
 fn run_pptx_browser_tests() -> Step<Run> {
     Step::new("Presentation Browser Tests")
-        .run("bunx playwright install-deps chromium\njust test-pptx-browser")
+        .run("bunx playwright install-deps chromium\njust test-pptx-browser --shard=\"${SHARD}/${SHARDS}\"")
+        .add_env(("SHARD", matrix::<Num>("shard")))
+        .add_env(("SHARDS", PPTX_TEST_SHARDS.to_string()))
         .working_directory(xtask_paths::repo_dir!("apps/web"))
 }
 
@@ -1174,7 +1330,7 @@ fn run_pptx_browser_tests() -> Step<Run> {
 /// local run usually doesn't.
 fn upload_pptx_browser_results() -> Step<Use> {
     steps::upload_artifact(
-        "pptx-browser-test-results",
+        &format!("pptx-browser-test-results-{}", matrix::<Num>("shard")),
         xtask_paths::runtime_path!("apps/web/tests/engines/pptx/test-results"),
     )
     .add_with(("if-no-files-found", "ignore"))
@@ -1195,18 +1351,6 @@ fn run_captcha_vision_lab_gate() -> Step<Run> {
     Step::new("CAPTCHA Vision Lab Checks")
         .run(CAPTCHA_LAB_GATE.trim_end())
         .working_directory(xtask_paths::repo_dir!("packages/captcha-vision-lab"))
-}
-
-fn cycles_import_check() -> Step<Run> {
-    Step::new("Cycles Import Check")
-        .run("biome lint --changed --no-errors-on-unmatched --only=suspicious/noImportCycles")
-        .working_directory(xtask_paths::repo_dir!("apps/web"))
-}
-
-fn collaboration_cycles_import_check() -> Step<Run> {
-    Step::new("Collaboration Package Cycles Import Check")
-        .run("biome lint --changed --no-errors-on-unmatched --only=suspicious/noImportCycles")
-        .working_directory(xtask_paths::repo_dir!("packages/collaboration"))
 }
 
 /// Whole-program LTO costs the fig, psd and ai engines about 40 s each and only

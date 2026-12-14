@@ -5215,6 +5215,20 @@ impl CallWebAppTests {
         self.with("base", value)
     }
 
+    /// Run only the Vitest unit shards
+    ///
+    /// Default: `false`.
+    pub fn units_only(self, value: impl Into<Value>) -> Self {
+        self.with("units_only", value)
+    }
+
+    /// Run only functional, browser, and presentation E2E suites
+    ///
+    /// Default: `false`.
+    pub fn e2e_only(self, value: impl Into<Value>) -> Self {
+        self.with("e2e_only", value)
+    }
+
     /// true when the caller runs on main itself: use main's caches
     ///
     /// Default: `false`.

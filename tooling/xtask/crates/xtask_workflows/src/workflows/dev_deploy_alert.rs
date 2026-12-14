@@ -25,7 +25,9 @@ use gh_workflow::{
 };
 
 use crate::workflows::email_e2e_alert::MACRO_ALERTS;
-use crate::workflows::{cancel_stuck_cloud_storage_deploys, deploy_on_push, runners, steps};
+use crate::workflows::{
+    cancel_stuck_cloud_storage_deploys, deploy_on_push, post_merge_train, runners, steps, vars,
+};
 
 #[cfg(test)]
 mod test;
@@ -67,7 +69,8 @@ pub fn dev_deploy_alert() -> Workflow {
                 WorkflowRun::default()
                     .add_workflow(deploy_on_push::NAME)
                     .add_type(WorkflowRunType::Completed)
-                    .add_branch("main"),
+                    .add_branch("main")
+                    .add_branch(vars::LAST_GREEN_BRANCH),
             )
             .add_schedule(Schedule::new(SCHEDULE))
             .workflow_dispatch(WorkflowDispatch::default()))
@@ -132,6 +135,10 @@ fn decide() -> Step<Run> {
         .shell("bash")
         .add_env(("GH_TOKEN", github().token()))
         .add_env(("DEV_DEPLOY_WORKFLOW", deploy_on_push::FILE))
+        .add_env((
+            "DEV_DEPLOY_BRANCH",
+            post_merge_train::train_active().then_else(vars::LAST_GREEN_BRANCH, "main"),
+        ))
         .add_env((
             "DEV_DEPLOY_CANCEL_STUCK_MINUTES",
             cancel_stuck_cloud_storage_deploys::MAX_AGE_MINUTES,

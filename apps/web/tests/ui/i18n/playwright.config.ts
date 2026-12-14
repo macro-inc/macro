@@ -9,7 +9,18 @@ export default defineConfig({
   workers: 1,
   timeout: 180_000,
   forbidOnly: !!process.env.CI,
-  reporter: process.env.CI ? [['list'], ['github']] : 'line',
+  reporter: process.env.PLAYWRIGHT_JUNIT_DIR
+    ? [
+        ['list'],
+        ['github'],
+        [
+          'junit',
+          { outputFile: `${process.env.PLAYWRIGHT_JUNIT_DIR}/i18n.xml` },
+        ],
+      ]
+    : process.env.CI
+      ? [['list'], ['github']]
+      : 'line',
   use: {
     baseURL: `http://localhost:${port}`,
     headless: true,

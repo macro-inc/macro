@@ -116,6 +116,7 @@ jobs:
               - '**/.sqlx/**'
             suite_changed:
               - '.github/workflows/main_tests.yml'
+              - '.github/workflows/train_rust.yml'
               - '.github/workflows/cloud_storage_tests.yml'
               - '.github/actions/**'
               - 'tooling/xtask/crates/xtask_workflows/**'
@@ -356,6 +357,7 @@ jobs:
     needs:
       - path-check
     if: needs.path-check.outputs.should_run == 'true' && needs.path-check.outputs.rust_packages != 'none' && needs.path-check.outputs.skip_tests != 'true'
+    name: test (${{ matrix.shard }}/3)
     runs-on: namespace-profile-linux-large-build;overrides.cache-tag=${{ inputs.main_caches == 'true' && 'main-tests-rust' || 'rust-ci' }}
     env:
       CARGO_TARGET_REBUILD_ALL: ${{ needs.path-check.outputs.query_data == 'true' && 'the pull request changes query data' || '' }}
@@ -367,7 +369,7 @@ jobs:
       CARGO_PROFILE_TEST_DEBUG: '0'
       RUSTFLAGS: -Dwarnings -C link-arg=-fuse-ld=mold
       SCCACHE_IDLE_TIMEOUT: '0'
-    timeout-minutes: 45
+    timeout-minutes: 35
     services:
       postgres:
         image: pgvector/pgvector:pg14
@@ -383,6 +385,13 @@ jobs:
         ports:
           - '6379:6379'
         options: --health-cmd "redis-cli ping" --health-interval 1s --health-start-period 30s --health-timeout 5s --health-retries 5
+    strategy:
+      matrix:
+        shard:
+          - 1
+          - 2
+          - 3
+      fail-fast: false
     steps:
       - name: Checkout
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
@@ -393,7 +402,7 @@ jobs:
           GIT_HTTP_LOW_SPEED_LIMIT: '10000'
           GIT_HTTP_LOW_SPEED_TIME: '60'
       - name: start opensearch
-        if: env.RUST_PACKAGES == 'all' || contains(env.RUST_PACKAGES, 'opensearch_client')
+        if: matrix.shard == 1 && (env.RUST_PACKAGES == 'all' || contains(env.RUST_PACKAGES, 'opensearch_client'))
         run: |
           set -euo pipefail
 
@@ -865,12 +874,12 @@ jobs:
         run: |-
           just setup_test_envs
           dated=0
-          for env in $(find crates services -name .env -not -path '*/node_modules/*'); do
+          while IFS= read -r -d '' env; do
             if grep -q '^DATABASE_URL=' "$env"; then
               git ls-files -z -- "$(dirname "$env")" | xargs -0 -r touch -c -h
               dated=$((dated + 1))
             fi
-          done
+          done < <(find crates services -name .env -not -path '*/node_modules/*' -print0)
           echo "Rebuilding the $dated crates that check queries against the test database"
           [ "$dated" -gt 0 ]
           just initialize_dbs
@@ -924,6 +933,9 @@ jobs:
             )
           else
             common+=(--test-threads "$NEXTEST_TEST_THREADS")
+            if [ -n "${NEXTEST_PARTITION:-}" ]; then
+              common+=(--partition "$NEXTEST_PARTITION")
+            fi
           fi
 
           # A full run builds every test target with `test = true`. `--tests` drops a
@@ -950,6 +962,8 @@ jobs:
           fi
 
           cargo nextest run "${common[@]}" "${pkg_args[@]}"
+        env:
+          NEXTEST_PARTITION: count:${{ matrix.shard }}/3
       - name: Keep the nextest JUnit report
         if: always() && steps.nextest.outcome != 'skipped'
         run: |
@@ -963,7 +977,7 @@ jobs:
           REPORT: nextest
       - id: deno_setup
         name: Set up code execution runtime
-        if: '!cancelled() && steps.nextest.outcome != ''skipped'' && (env.RUST_PACKAGES == ''all'' || contains(env.RUST_PACKAGES, ''code_execution'') || contains(env.RUST_PACKAGES, ''agent_code_mode'') || contains(env.RUST_PACKAGES, ''agent_harness_service'') || contains(env.RUST_PACKAGES, ''backend_integration_tests''))'
+        if: '!cancelled() && steps.nextest.outcome != ''skipped'' && (matrix.shard == 1 && (env.RUST_PACKAGES == ''all'' || contains(env.RUST_PACKAGES, ''code_execution'') || contains(env.RUST_PACKAGES, ''agent_code_mode'') || contains(env.RUST_PACKAGES, ''agent_harness_service'') || contains(env.RUST_PACKAGES, ''backend_integration_tests'')))'
         uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
         with:
           deno-version: '2.9.6'
@@ -1017,6 +1031,9 @@ jobs:
             )
           else
             common+=(--test-threads "$NEXTEST_TEST_THREADS")
+            if [ -n "${NEXTEST_PARTITION:-}" ]; then
+              common+=(--partition "$NEXTEST_PARTITION")
+            fi
           fi
 
           # A full run builds every test target with `test = true`. `--tests` drops a
@@ -1058,7 +1075,7 @@ jobs:
           REPORT: deno
       - id: opensearch_setup
         name: create the search indices
-        if: '!cancelled() && steps.nextest.outcome != ''skipped'' && (env.RUST_PACKAGES == ''all'' || contains(env.RUST_PACKAGES, ''opensearch_client''))'
+        if: '!cancelled() && steps.nextest.outcome != ''skipped'' && (matrix.shard == 1 && (env.RUST_PACKAGES == ''all'' || contains(env.RUST_PACKAGES, ''opensearch_client'')))'
         run: |
           set -euo pipefail
 
@@ -1132,6 +1149,9 @@ jobs:
             )
           else
             common+=(--test-threads "$NEXTEST_TEST_THREADS")
+            if [ -n "${NEXTEST_PARTITION:-}" ]; then
+              common+=(--partition "$NEXTEST_PARTITION")
+            fi
           fi
 
           # A full run builds every test target with `test = true`. `--tests` drops a
@@ -1172,12 +1192,12 @@ jobs:
           NEXTEST_JUNIT: target/nextest/ci/junit.xml
           NEXTEST_REPORTS: /tmp/main-tests-reports/nextest
           REPORT: opensearch
-      - name: Upload main-tests-report-cloud-storage artifact
+      - name: Upload main-tests-report-cloud-storage-${{ matrix.shard }} artifact
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           path: /tmp/main-tests-reports/nextest
-          name: main-tests-report-cloud-storage
+          name: main-tests-report-cloud-storage-${{ matrix.shard }}
           if-no-files-found: ignore
           retention-days: '7'
       - name: show sccache stats

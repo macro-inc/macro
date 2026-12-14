@@ -131,6 +131,7 @@ import 'tooling/just/xtask.just'
 import 'tooling/just/check.just'
 import 'tooling/just/checks.just'
 import 'tooling/just/rust.just'
+import 'tooling/just/train.just'
 import 'tooling/just/pptx.just'
 import 'tooling/just/qualifier.just'
 

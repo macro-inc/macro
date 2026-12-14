@@ -64,8 +64,13 @@ export const RUNNER_WAIT_MINUTES = 60;
 /** How long after it was pushed a commit on `main` must run on Dev. */
 export const UNDEPLOYED_MINUTES = 180;
 
-/** The branch whose pushes deploy Dev. */
+/** The default branch (`main`), where `Dev Deploy Alert` itself runs. */
 export const BRANCH = 'main';
+
+/** The active branch whose pushes deploy Dev (`last-green` when post-merge train is active, else `main`). */
+function activeDeployBranch(): string {
+  return process.env.DEV_DEPLOY_BRANCH || BRANCH;
+}
 
 /** How many deploy runs a page lists, the most it holds. */
 const LISTED = 100;
@@ -548,7 +553,7 @@ export function failureMessage(health: Health, context: Context): string {
       : 'No run of the last ones listed deployed Dev.',
   );
   lines.push(
-    `No message follows when Dev deploys again: [the deploy runs on ${BRANCH}](${context.repoUrl}/actions/workflows/${context.workflow}?query=${encodeURIComponent(`branch:${BRANCH}`)}) show the current status.`,
+    `No message follows when Dev deploys again: [the deploy runs on ${activeDeployBranch()}](${context.repoUrl}/actions/workflows/${context.workflow}?query=${encodeURIComponent(`branch:${activeDeployBranch()}`)}) show the current status.`,
   );
   const run = runOf(first);
   lines.push(
@@ -625,7 +630,7 @@ async function jobsOf(repo: string, run: number): Promise<Job[]> {
  * none, the oldest commit since `deployed` by its date.
  */
 async function findUndeployed(repo: string, runs: Run[], deployed: Run | null): Promise<Undeployed | null> {
-  const head = (await github(`/repos/${repo}/branches/${BRANCH}`)).commit;
+  const head = (await github(`/repos/${repo}/branches/${encodeURIComponent(activeDeployBranch())}`)).commit;
   if (deployed?.head_sha === head.sha) {
     return null;
   }
@@ -667,10 +672,11 @@ export async function main() {
     cancelStuckMinutes: Number(env('DEV_DEPLOY_CANCEL_STUCK_MINUTES')),
     now: Date.now(),
   };
+  const deployBranch = activeDeployBranch();
   const runsOf = async (query: Record<string, string>) =>
     (
       await github(
-        `/repos/${repo}/actions/workflows/${workflow}/runs?${new URLSearchParams({ branch: BRANCH, event: 'push', ...query })}`,
+        `/repos/${repo}/actions/workflows/${workflow}/runs?${new URLSearchParams({ branch: deployBranch, event: 'push', ...query })}`,
       )
     ).workflow_runs as Run[];
 

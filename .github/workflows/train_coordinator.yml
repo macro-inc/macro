@@ -1,0 +1,999 @@
+# DO NOT EDIT — regenerate with `cargo x workflows` (from the repository root).
+# Source: tooling/xtask/crates/xtask_workflows/src/workflows/post_merge_train.rs
+name: Main Train · Coordinator
+on:
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: '*/5 * * * *'
+    - cron: 3 3 * * *
+  workflow_dispatch:
+    inputs:
+      force_full:
+        description: Force every lane to run without carry-forward (full sweep)
+        type: boolean
+        default: false
+  workflow_run:
+    types:
+      - completed
+    workflows:
+      - Main Train · Static
+      - Main Train · Web
+      - Main Train · Rust
+      - Main Train · E2E
+    branches:
+      - main
+      - train/checkpoint
+permissions: {}
+jobs:
+  reconcile:
+    if: (vars.POST_MERGE_TRAIN == 'shadow' || vars.POST_MERGE_TRAIN == 'active') && github.repository == 'macro-inc/macro-internal' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_run')
+    name: Reconcile post-merge train
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: write
+      statuses: write
+    timeout-minutes: 5
+    steps:
+      - name: Reconcile checkpoint, lanes, and last-green
+        run: |
+          node --disable-warning=ExperimentalWarning --input-type=module-typescript <<'NODE_SCRIPT'
+          import { spawnSync } from 'node:child_process';
+          import { mkdtempSync, rmSync } from 'node:fs';
+          import { tmpdir } from 'node:os';
+          import { join } from 'node:path';
+          import { appendFileSync } from 'node:fs';
+
+          // Shared lane manifest, commit-status helpers, two-tree path matching, and
+          // atomic compare-and-swap ref updates for the post-merge CI train.
+
+
+          export const REPOSITORY = 'macro-inc/macro-internal';
+          export const MAIN_BRANCH = 'main';
+          export const LAST_GREEN_BRANCH = 'last-green';
+          export const CHECKPOINT_BRANCH = 'train/checkpoint';
+          export const ZERO_OID = '0'.repeat(40);
+
+          export type LaneName = 'static' | 'web' | 'rust' | 'e2e';
+
+          export type FeedbackPolicy = {
+            /** Minimum new commits since the lane's last sample before looking ahead. */
+            commits: number;
+            /** Minimum elapsed minutes since the lane's last sample before looking ahead. */
+            minutes: number;
+          };
+
+          export type LaneConfig = {
+            name: LaneName;
+            workflow: string;
+            displayName: string;
+            context: `train/${LaneName}`;
+            gating: boolean;
+            /** Non-null lanes can run fast feedback on main while slower checkpoint lanes finish. */
+            feedback: FeedbackPolicy | null;
+            /**
+             * Complete input globs for this lane. When a two-tree `git diff-tree` between
+             * a verified ancestor and a new checkpoint matches none of these globs, the
+             * lane's inputs are bit-for-bit identical and the pass carries forward without
+             * spinning up a runner.
+             */
+            paths: readonly string[];
+          };
+
+          const SHARED_TOOLCHAIN_PATHS: readonly string[] = [
+            '.github/actions/**',
+            'flake.nix',
+            'flake.lock',
+            'nix/**',
+            'nix-support/**',
+            'tooling/xtask/crates/xtask_workflows/**',
+          ];
+
+          const WEB_INPUT_PATHS: readonly string[] = [
+            ...SHARED_TOOLCHAIN_PATHS,
+            'apps/web/**',
+            'packages/**',
+            'package.json',
+            'bun.lock',
+            'rust-toolchain.toml',
+            'Cargo.toml',
+            'Cargo.lock',
+            'crates/ai/agent_fold/**',
+            'crates/platform/natural_time/**',
+            'crates/engines/**',
+            'crates/local_cache/**',
+            'services/sync_service/**',
+            'crates/types/models/macro_sync_service_jwt/**',
+            'crates/platform/telemetry/worker_rs_otel/**',
+            '.github/workflows/web-app-tests.yml',
+          ];
+
+          const RUST_INPUT_PATHS: readonly string[] = [
+            ...SHARED_TOOLCHAIN_PATHS,
+            'Cargo.toml',
+            'Cargo.lock',
+            'Cross.toml',
+            'clippy.toml',
+            'deny.toml',
+            'rust-toolchain.toml',
+            '.cargo/**',
+            '.config/**',
+            '.sqlx/**',
+            'crates/**',
+            'services/**',
+            'vendor/**',
+            'tooling/xtask/**',
+            'static_assets/**',
+            'infra/stacks/internal-pki/**',
+            'packages/sdk/**',
+            'packages/sdk-docs/**',
+            'packages/code-mode-sdk/**',
+            'bun.lock',
+            '.github/services-config.json',
+            '.github/workflows/cloud_storage_tests.yml',
+          ];
+
+          export const LANES: readonly LaneConfig[] = [
+            {
+              name: 'static',
+              workflow: 'train_static.yml',
+              displayName: 'Main Train · Static',
+              context: 'train/static',
+              gating: true,
+              feedback: { commits: 1, minutes: 2 },
+              paths: [
+                ...SHARED_TOOLCHAIN_PATHS,
+                'apps/**',
+                'packages/**',
+                'crates/**',
+                'services/**',
+                'tooling/**',
+                'infra/**',
+                'checks/**',
+                'rules/**',
+                'static_assets/**',
+                'vendor/**',
+                'Cargo.toml',
+                'Cargo.lock',
+                'Cross.toml',
+                'clippy.toml',
+                'deny.toml',
+                'rust-toolchain.toml',
+                'package.json',
+                'bun.lock',
+                'buf.yaml',
+                'sgconfig.yml',
+                'feature-flags.json',
+                '.cargo/**',
+                '.config/**',
+                '.sqlx/**',
+                '.github/services-config.json',
+                '.github/kafka-cluster-topics.json',
+                '.github/actionlint.yaml',
+                '.github/zizmor.yml',
+                '.github/workflows/**',
+              ],
+            },
+            {
+              name: 'web',
+              workflow: 'train_web.yml',
+              displayName: 'Main Train · Web',
+              context: 'train/web',
+              gating: true,
+              feedback: { commits: 5, minutes: 5 },
+              paths: [...WEB_INPUT_PATHS, '.github/workflows/train_web.yml'],
+            },
+            {
+              name: 'rust',
+              workflow: 'train_rust.yml',
+              displayName: 'Main Train · Rust',
+              context: 'train/rust',
+              gating: true,
+              feedback: null,
+              paths: [...RUST_INPUT_PATHS, '.github/workflows/train_rust.yml'],
+            },
+            {
+              name: 'e2e',
+              workflow: 'train_e2e.yml',
+              displayName: 'Main Train · E2E',
+              context: 'train/e2e',
+              gating: true,
+              feedback: null,
+              paths: [...WEB_INPUT_PATHS, '.github/workflows/train_e2e.yml'],
+            },
+          ];
+
+          export function laneByName(name: string): LaneConfig {
+            const found = LANES.find((lane) => lane.name === name);
+            if (!found) {
+              throw new Error(`Unknown train lane: ${name}`);
+            }
+            return found;
+          }
+
+          export function isFullSha(value: string | undefined | null): value is string {
+            return typeof value === 'string' && /^[0-9a-f]{40}$/.test(value) && value !== ZERO_OID;
+          }
+
+          export function requireSha(value: string | undefined | null, label: string): string {
+            if (!isFullSha(value)) {
+              throw new Error(`Expected 40-char commit SHA for ${label}, got: ${String(value)}`);
+            }
+            return value;
+          }
+
+          export function envRequired(name: string): string {
+            const value = process.env[name];
+            if (!value) {
+              throw new Error(`Missing required environment variable: ${name}`);
+            }
+            return value;
+          }
+
+          export type CommitStatusEntry = {
+            context: string;
+            state: 'pending' | 'success' | 'failure' | 'error';
+            description: string | null;
+            target_url: string | null;
+            updated_at?: string;
+          };
+
+          export type WorkflowRunEntry = {
+            id: number;
+            run_number: number;
+            run_attempt: number;
+            head_sha: string;
+            head_branch: string;
+            event: string;
+            status: string;
+            conclusion: string | null;
+            created_at: string;
+            updated_at: string;
+            html_url: string;
+            path: string;
+          };
+
+          /**
+           * Pure glob matcher mirroring Git pathspec semantics (`**`, `*`, `?`), used for
+           * suspect-commit scoring and unit tests without shelling out to git.
+           */
+          export function globMatchesPath(glob: string, filePath: string): boolean {
+            let regex = '^';
+            for (let i = 0; i < glob.length; i++) {
+              const ch = glob[i];
+              if (ch === '*' && glob[i + 1] === '*') {
+                if (glob[i + 2] === '/') {
+                  regex += '(?:.*/)?';
+                  i += 2;
+                } else {
+                  regex += '.*';
+                  i += 1;
+                }
+              } else if (ch === '*') {
+                regex += '[^/]*';
+              } else if (ch === '?') {
+                regex += '[^/]';
+              } else {
+                regex += ch.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+              }
+            }
+            regex += '$';
+            return new RegExp(regex).test(filePath);
+          }
+
+          export function pathsMatchGlobs(changedFiles: readonly string[], globs: readonly string[]): boolean {
+            return changedFiles.some((file) => globs.some((glob) => globMatchesPath(glob, file)));
+          }
+
+          /**
+           * GitHub REST request with bounded retries on transient 5xx and rate limits.
+           */
+          export async function githubRest<T = unknown>(
+            token: string,
+            method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
+            path: string,
+            body?: unknown,
+            options?: { allow404?: boolean },
+          ): Promise<T | null> {
+            const apiBase = process.env.GITHUB_API_URL ?? 'https://api.github.com';
+            for (let attempt = 1; ; attempt++) {
+              const { response, text } = await fetch(`${apiBase}${path}`, {
+                method,
+                headers: {
+                  accept: 'application/vnd.github+json',
+                  authorization: `Bearer ${token}`,
+                  'x-github-api-version': '2022-11-28',
+                  ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+                },
+                body: body === undefined ? undefined : JSON.stringify(body),
+              })
+                .then(async (res) => ({ response: res, text: await res.text() }))
+                .catch((err: unknown) => ({ response: null, text: String(err) }));
+
+              if (options?.allow404 && response?.status === 404) {
+                return null;
+              }
+
+              if (response?.ok) {
+                if (response.status === 204 || text.trim() === '') {
+                  return null;
+                }
+                return JSON.parse(text) as T;
+              }
+
+              const rateLimited = response?.status === 429 || (response?.status === 403 && /rate limit/i.test(text));
+              const retryable = response === null || response.status >= 500 || rateLimited;
+              if (attempt >= 3 || !retryable) {
+                throw new Error(`${method} ${path}: ${response ? `HTTP ${response.status}` : 'network error'} ${text}`);
+              }
+              const retryAfter = Number(response?.headers.get('retry-after'));
+              const waitSec = retryAfter > 0 && retryAfter <= 60 ? retryAfter : 3 * attempt;
+              await new Promise((resolve) => setTimeout(resolve, waitSec * 1000));
+            }
+          }
+
+          /**
+           * GitHub GraphQL request for atomic ref compare-and-swap mutations.
+           */
+          export async function githubGraphql<T = unknown>(
+            token: string,
+            query: string,
+            variables: Record<string, unknown>,
+          ): Promise<T> {
+            const endpoint = process.env.GITHUB_GRAPHQL_URL ?? 'https://api.github.com/graphql';
+            const response = await fetch(endpoint, {
+              method: 'POST',
+              headers: {
+                accept: 'application/vnd.github+json',
+                authorization: `Bearer ${token}`,
+                'content-type': 'application/json',
+              },
+              body: JSON.stringify({ query, variables }),
+            });
+            const text = await response.text();
+            if (!response.ok) {
+              throw new Error(`GraphQL HTTP ${response.status}: ${text}`);
+            }
+            const parsed = JSON.parse(text) as { data?: T; errors?: { message?: string }[] };
+            if (parsed.errors?.length) {
+              throw new Error(`GraphQL error: ${parsed.errors.map((e) => e.message ?? JSON.stringify(e)).join('; ')}`);
+            }
+            if (!parsed.data) {
+              throw new Error('GraphQL response missing data');
+            }
+            return parsed.data;
+          }
+
+          /**
+           * Atomic compare-and-swap update of `refs/heads/<branch>`. Uses `beforeOid`
+           * (`ZERO_OID` on creation) so concurrent writers can never rewind or clobber a
+           * newer commit.
+           */
+          export async function updateRefCas(
+            token: string,
+            repositoryId: string,
+            branch: string,
+            beforeOid: string | null,
+            afterOid: string,
+            force: boolean,
+          ): Promise<void> {
+            requireSha(afterOid, `${branch} afterOid`);
+            const before = beforeOid ? requireSha(beforeOid, `${branch} beforeOid`) : ZERO_OID;
+            const query = `mutation AdvanceRef($input: UpdateRefsInput!) {
+              updateRefs(input: $input) { clientMutationId }
+            }`;
+            await githubGraphql(token, query, {
+              input: {
+                repositoryId,
+                clientMutationId: `train-${branch}-${afterOid.slice(0, 12)}`,
+                refUpdates: [
+                  {
+                    name: `refs/heads/${branch}`,
+                    beforeOid: before,
+                    afterOid,
+                    force,
+                  },
+                ],
+              },
+            });
+          }
+
+          /**
+           * Exact two-tree comparison via bare blobless `git fetch` + `git diff-tree`.
+           * Unlike GitHub's Compare API (which truncates file lists at 300 entries),
+           * `diff-tree` evaluates every file in arbitrarily large batches without
+           * downloading blobs or checking out code.
+           */
+          export function remoteTreesHaveMatchingChanges(
+            repo: string,
+            token: string,
+            baseSha: string,
+            headSha: string,
+            globs: readonly string[],
+          ): boolean {
+            requireSha(baseSha, 'diff base');
+            requireSha(headSha, 'diff head');
+            if (baseSha === headSha) {
+              return false;
+            }
+            const dir = mkdtempSync(join(tmpdir(), 'train-diff-'));
+            const auth = Buffer.from(`x-access-token:${token}`).toString('base64');
+            const gitEnv = {
+              PATH: process.env.PATH,
+              HOME: dir,
+              GIT_CONFIG_NOSYSTEM: '1',
+              GIT_TERMINAL_PROMPT: '0',
+              GIT_ALLOW_PROTOCOL: 'https',
+            };
+            const runGit = (args: string[], allowExit1 = false) => {
+              const res = spawnSync('git', ['--no-replace-objects', ...args], {
+                cwd: dir,
+                env: gitEnv,
+                encoding: 'utf8',
+                stdio: ['ignore', 'pipe', 'pipe'],
+                timeout: 60_000,
+              });
+              if (res.status === 0 || (allowExit1 && res.status === 1)) {
+                return res.status;
+              }
+              throw new Error(`git ${args[0]} failed (exit ${res.status}): ${res.stderr}`);
+            };
+            try {
+              runGit(['init', '--bare', '--template=']);
+              runGit([
+                '-c',
+                'http.followRedirects=false',
+                '-c',
+                `http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth}`,
+                'fetch',
+                '--no-tags',
+                '--no-recurse-submodules',
+                '--depth=1',
+                '--filter=blob:none',
+                `https://github.com/${repo}.git`,
+                baseSha,
+                headSha,
+              ]);
+              const pathspecs = globs.map((g) => `:(top,glob)${g}`);
+              const status = runGit(
+                ['diff-tree', '-r', '--quiet', '--no-renames', '--no-ext-diff', '--no-textconv', baseSha, headSha, '--', ...pathspecs],
+                true,
+              );
+              return status === 1;
+            } finally {
+              rmSync(dir, { recursive: true, force: true });
+            }
+          }
+
+          // Stateless, level-triggered coordinator for the post-merge CI train.
+          //
+          // Invariants:
+          // 1. `refs/heads/train/checkpoint` stays pinned at one commit SHA `P` until
+          //    every gating lane has a terminal verdict (`success` or `failure`) on `P`.
+          // 2. Lane verdicts are stored immutably as commit statuses (`train/<lane>`) on
+          //    the tested SHA. Fast-feedback passes on `main` are reused automatically
+          //    when `train/checkpoint` advances to that SHA.
+          // 3. When a two-tree `git diff-tree` between a verified ancestor and `P` has
+          //    zero files matching a lane's input globs, the pass carries forward to `P`
+          //    with zero runner spend.
+          // 4. When all gating lanes are green on `P` and `hold` is false, `last-green`
+          //    advances monotonically via atomic GraphQL CAS (`beforeOid`, `force: false`).
+          //    No `.github/workflows` whole-tree pin exists, so routine workflow edits
+          //    never freeze `last-green`.
+
+
+          export type AncestryResult = {
+            status: 'ahead' | 'identical' | 'behind' | 'diverged';
+            aheadBy: number;
+          };
+
+          export type CoordinatorApi = {
+            getRepoNodeId(): Promise<string>;
+            getBranchSha(branch: string): Promise<string | null>;
+            getFirstParentHistory(tipSha: string, count: number): Promise<string[]>;
+            compareAncestry(baseSha: string, headSha: string): Promise<AncestryResult>;
+            getCommitStatuses(sha: string): Promise<CommitStatusEntry[]>;
+            postCommitStatus(sha: string, context: string, state: 'pending' | 'success' | 'failure', description: string, targetUrl?: string): Promise<void>;
+            listLaneRuns(workflow: string, opts?: { headSha?: string; branch?: string; perPage?: number }): Promise<WorkflowRunEntry[]>;
+            hasMatchingChanges(baseSha: string, headSha: string, globs: readonly string[]): Promise<boolean>;
+            dispatchLane(workflow: string, ref: string, inputs: { sha: string; base: string; mode: 'checkpoint' | 'feedback' }): Promise<void>;
+            advanceCheckpointRef(beforeSha: string | null, afterSha: string): Promise<void>;
+            advanceLastGreenRef(beforeSha: string | null, afterSha: string): Promise<void>;
+          };
+
+          export type CoordinatorConfig = {
+            nowMs: number;
+            holdLastGreen: boolean;
+            /** Force every lane to run without carry-forward (nightly defense-in-depth sweep). */
+            forceFull: boolean;
+            /** How many first-parent commits to inspect when locating the newest ancestor pass per lane. */
+            historyWindow: number;
+          };
+
+          export type LaneAction =
+            | { lane: LaneName; action: 'already-passed' }
+            | { lane: LaneName; action: 'already-failed' }
+            | { lane: LaneName; action: 'in-progress'; runId: number }
+            | { lane: LaneName; action: 'healed-failure'; runId: number }
+            | { lane: LaneName; action: 'carried-forward'; fromSha: string }
+            | { lane: LaneName; action: 'dispatched-checkpoint'; baseSha: string }
+            | { lane: LaneName; action: 'dispatched-feedback'; sha: string; reason: 'volume' | 'age' };
+
+          export type ReconcileResult = {
+            mainSha: string;
+            checkpointSha: string;
+            lastGreenBefore: string | null;
+            lastGreenAfter: string | null;
+            checkpointState: 'running' | 'passed' | 'failed';
+            promoted: boolean;
+            rolledToMain: boolean;
+            actions: LaneAction[];
+          };
+
+          const TERMINAL_FAILED_CONCLUSIONS = new Set(['failure', 'timed_out', 'cancelled', 'startup_failure', 'action_required']);
+          const ACTIVE_STATUSES = new Set(['queued', 'in_progress', 'waiting', 'pending', 'requested']);
+
+          function latestStatusByContext(statuses: readonly CommitStatusEntry[]): Map<string, CommitStatusEntry> {
+            // GitHub returns commit statuses newest-first.
+            const map = new Map<string, CommitStatusEntry>();
+            for (const entry of statuses) {
+              if (!map.has(entry.context)) {
+                map.set(entry.context, entry);
+              }
+            }
+            return map;
+          }
+
+          /**
+           * Find the newest strict ancestor of `targetSha` in `history` (newest-first)
+           * whose `lane.context` status is `success`.
+           */
+          async function findNewestAncestorPass(
+            api: CoordinatorApi,
+            lane: LaneConfig,
+            targetSha: string,
+            history: readonly string[],
+            fallbackAncestorSha: string | null,
+            statusCache: Map<string, Map<string, CommitStatusEntry>>,
+          ): Promise<string | null> {
+            const targetIndex = history.indexOf(targetSha);
+            const candidates = targetIndex >= 0 ? [...history.slice(targetIndex + 1)] : [];
+            if (fallbackAncestorSha && fallbackAncestorSha !== targetSha && !candidates.includes(fallbackAncestorSha)) {
+              const rel = await api.compareAncestry(fallbackAncestorSha, targetSha);
+              if (rel.status === 'ahead') {
+                candidates.push(fallbackAncestorSha);
+              }
+            }
+            for (const sha of candidates) {
+              let byContext = statusCache.get(sha);
+              if (!byContext) {
+                byContext = latestStatusByContext(await api.getCommitStatuses(sha));
+                statusCache.set(sha, byContext);
+              }
+              if (byContext.get(lane.context)?.state === 'success') {
+                return sha;
+              }
+            }
+            return null;
+          }
+
+          /**
+           * Reconcile a single pinned checkpoint SHA: heal crashed runs, carry forward
+           * unaffected lanes, or dispatch missing lanes.
+           */
+          async function reconcilePinnedCheckpoint(
+            api: CoordinatorApi,
+            checkpointSha: string,
+            history: readonly string[],
+            lastGreenSha: string | null,
+            statusCache: Map<string, Map<string, CommitStatusEntry>>,
+            forceFull: boolean,
+          ): Promise<{
+            state: 'running' | 'passed' | 'failed';
+            laneStates: Map<LaneName, 'passed' | 'failed' | 'running'>;
+            actions: LaneAction[];
+          }> {
+            const statuses = latestStatusByContext(await api.getCommitStatuses(checkpointSha));
+            statusCache.set(checkpointSha, statuses);
+
+            const actions: LaneAction[] = [];
+            const laneStates = new Map<LaneName, 'passed' | 'failed' | 'running'>();
+
+            for (const lane of LANES) {
+              const existing = statuses.get(lane.context);
+              if (existing?.state === 'success' && !forceFull) {
+                laneStates.set(lane.name, 'passed');
+                actions.push({ lane: lane.name, action: 'already-passed' });
+                continue;
+              }
+              if (existing?.state === 'failure' || existing?.state === 'error') {
+                if (!forceFull) {
+                  laneStates.set(lane.name, 'failed');
+                  actions.push({ lane: lane.name, action: 'already-failed' });
+                  continue;
+                }
+              }
+
+              const runs = await api.listLaneRuns(lane.workflow, { headSha: checkpointSha, perPage: 10 });
+              const active = runs.find((run) => ACTIVE_STATUSES.has(run.status));
+              if (active) {
+                laneStates.set(lane.name, 'running');
+                actions.push({ lane: lane.name, action: 'in-progress', runId: active.id });
+                continue;
+              }
+
+              // If a checkpoint run already finished badly without posting a status (e.g.
+              // runner killed or startup failure), self-heal by recording failure so the
+              // checkpoint cannot wedge indefinitely.
+              const latestRun = runs[0];
+              if (!forceFull && latestRun && latestRun.status === 'completed' && TERMINAL_FAILED_CONCLUSIONS.has(latestRun.conclusion ?? '')) {
+                await api.postCommitStatus(
+                  checkpointSha,
+                  lane.context,
+                  'failure',
+                  `Lane run #${latestRun.run_number} ended ${latestRun.conclusion}`,
+                  latestRun.html_url,
+                );
+                laneStates.set(lane.name, 'failed');
+                actions.push({ lane: lane.name, action: 'healed-failure', runId: latestRun.id });
+                continue;
+              }
+
+              const ancestorPass = await findNewestAncestorPass(api, lane, checkpointSha, history, lastGreenSha, statusCache);
+              if (!forceFull && ancestorPass) {
+                const changed = await api.hasMatchingChanges(ancestorPass, checkpointSha, lane.paths);
+                if (!changed) {
+                  await api.postCommitStatus(
+                    checkpointSha,
+                    lane.context,
+                    'success',
+                    `Carry-forward from ${ancestorPass.slice(0, 7)}: no ${lane.name} inputs changed`,
+                  );
+                  laneStates.set(lane.name, 'passed');
+                  actions.push({ lane: lane.name, action: 'carried-forward', fromSha: ancestorPass });
+                  continue;
+                }
+              }
+
+              const baseSha = forceFull ? '' : (ancestorPass ?? '');
+              await api.dispatchLane(lane.workflow, CHECKPOINT_BRANCH, {
+                sha: checkpointSha,
+                base: baseSha,
+                mode: 'checkpoint',
+              });
+              laneStates.set(lane.name, 'running');
+              actions.push({ lane: lane.name, action: 'dispatched-checkpoint', baseSha });
+            }
+
+            const gatingStates = LANES.filter((lane) => lane.gating).map((lane) => laneStates.get(lane.name));
+            const state: 'running' | 'passed' | 'failed' = gatingStates.some((s) => s === 'running')
+              ? 'running'
+              : gatingStates.every((s) => s === 'passed')
+                ? 'passed'
+                : 'failed';
+
+            return { state, laneStates, actions };
+          }
+
+          /**
+           * While slower checkpoint lanes are still running on `checkpointSha`, allow
+           * fast lanes that already finished their checkpoint work to look ahead on
+           * `main`. Their passes post commit statuses on `mainSha` and are automatically
+           * reused when the next checkpoint pins `mainSha`.
+           */
+          async function maybeDispatchFastFeedback(
+            api: CoordinatorApi,
+            mainSha: string,
+            checkpointSha: string,
+            lastGreenSha: string | null,
+            laneStates: Map<LaneName, 'passed' | 'failed' | 'running'>,
+            history: readonly string[],
+            statusCache: Map<string, Map<string, CommitStatusEntry>>,
+            nowMs: number,
+          ): Promise<LaneAction[]> {
+            if (mainSha === checkpointSha) {
+              return [];
+            }
+            const mainStatuses = latestStatusByContext(await api.getCommitStatuses(mainSha));
+            statusCache.set(mainSha, mainStatuses);
+            const actions: LaneAction[] = [];
+
+            for (const lane of LANES) {
+              if (!lane.feedback) {
+                continue;
+              }
+              if (laneStates.get(lane.name) === 'running') {
+                continue;
+              }
+              if (mainStatuses.has(lane.context)) {
+                continue;
+              }
+
+              const runs = await api.listLaneRuns(lane.workflow, { branch: MAIN_BRANCH, perPage: 10 });
+              if (runs.some((run) => ACTIVE_STATUSES.has(run.status))) {
+                continue;
+              }
+              const lastSample = runs.find(
+                (run) => run.status === 'completed' && run.conclusion !== 'skipped' && run.conclusion !== 'cancelled',
+              );
+              const sampleSha = lastSample?.head_sha ?? checkpointSha;
+              if (sampleSha === mainSha) {
+                continue;
+              }
+
+              const ancestry = await api.compareAncestry(sampleSha, mainSha);
+              if (ancestry.status !== 'ahead') {
+                continue;
+              }
+              const ageMs = lastSample ? Math.max(0, nowMs - Date.parse(lastSample.created_at)) : Number.POSITIVE_INFINITY;
+              const byVolume = ancestry.aheadBy >= lane.feedback.commits;
+              const byAge = ageMs >= lane.feedback.minutes * 60_000;
+              if (!byVolume && !byAge) {
+                continue;
+              }
+
+              const changed = await api.hasMatchingChanges(sampleSha, mainSha, lane.paths);
+              if (!changed) {
+                continue;
+              }
+
+              const ancestorPass = await findNewestAncestorPass(api, lane, mainSha, history, lastGreenSha, statusCache);
+              await api.dispatchLane(lane.workflow, MAIN_BRANCH, {
+                sha: mainSha,
+                base: ancestorPass ?? '',
+                mode: 'feedback',
+              });
+              actions.push({
+                lane: lane.name,
+                action: 'dispatched-feedback',
+                sha: mainSha,
+                reason: byVolume ? 'volume' : 'age',
+              });
+            }
+
+            return actions;
+          }
+
+          /**
+           * Full level-triggered reconciliation pass. Safe to call on every push, lane
+           * completion, and 5-minute recovery timer.
+           */
+          export async function reconcile(api: CoordinatorApi, config: CoordinatorConfig): Promise<ReconcileResult> {
+            const mainSha = await api.getBranchSha(MAIN_BRANCH);
+            if (!mainSha) {
+              throw new Error(`Missing ${MAIN_BRANCH} branch`);
+            }
+            const lastGreenBefore = await api.getBranchSha(LAST_GREEN_BRANCH);
+            let checkpointSha = await api.getBranchSha(CHECKPOINT_BRANCH);
+            const history = await api.getFirstParentHistory(mainSha, config.historyWindow);
+            const statusCache = new Map<string, Map<string, CommitStatusEntry>>();
+
+            // Bootstrap or recover if the checkpoint ref is missing or not on main's history.
+            if (!checkpointSha) {
+              await api.advanceCheckpointRef(null, mainSha);
+              checkpointSha = mainSha;
+            } else if (checkpointSha !== mainSha) {
+              const rel = await api.compareAncestry(checkpointSha, mainSha);
+              if (rel.status !== 'ahead') {
+                await api.advanceCheckpointRef(checkpointSha, mainSha);
+                checkpointSha = mainSha;
+              }
+            }
+
+            const actions: LaneAction[] = [];
+            let lastGreenAfter = lastGreenBefore;
+            let promoted = false;
+            let rolledToMain = false;
+
+            const tryPromote = async (sha: string) => {
+              if (config.holdLastGreen) {
+                return;
+              }
+              let canAdvance = false;
+              if (!lastGreenAfter) {
+                canAdvance = true;
+              } else if (lastGreenAfter !== sha) {
+                const rel = await api.compareAncestry(lastGreenAfter, sha);
+                canAdvance = rel.status === 'ahead';
+              }
+              if (canAdvance) {
+                await api.advanceLastGreenRef(lastGreenAfter, sha);
+                lastGreenAfter = sha;
+                promoted = true;
+              }
+            };
+
+            let pass = await reconcilePinnedCheckpoint(api, checkpointSha, history, lastGreenAfter, statusCache, config.forceFull);
+            actions.push(...pass.actions);
+            if (pass.state === 'passed') {
+              await tryPromote(checkpointSha);
+            }
+
+            // Once the pinned checkpoint reaches a terminal verdict (passed OR failed),
+            // immediately roll `train/checkpoint` forward to `main` if new commits landed.
+            // If every lane on `main` immediately carries forward or reuses fast-feedback
+            // passes, promote `last-green` in the same tick without waiting for a timer.
+            if (pass.state !== 'running' && checkpointSha !== mainSha) {
+              await api.advanceCheckpointRef(checkpointSha, mainSha);
+              checkpointSha = mainSha;
+              rolledToMain = true;
+              pass = await reconcilePinnedCheckpoint(api, mainSha, history, lastGreenAfter, statusCache, false);
+              actions.push(...pass.actions);
+              if (pass.state === 'passed') {
+                await tryPromote(mainSha);
+              }
+            } else if (pass.state === 'running') {
+              const feedback = await maybeDispatchFastFeedback(
+                api,
+                mainSha,
+                checkpointSha,
+                lastGreenAfter,
+                pass.laneStates,
+                history,
+                statusCache,
+                config.nowMs,
+              );
+              actions.push(...feedback);
+            }
+
+            return {
+              mainSha,
+              checkpointSha,
+              lastGreenBefore,
+              lastGreenAfter,
+              checkpointState: pass.state,
+              promoted,
+              rolledToMain,
+              actions,
+            };
+          }
+
+          /**
+           * Live GitHub Actions adapter for `reconcile`.
+           * `readToken` (`GITHUB_TOKEN`) handles reads, statuses, and dispatches.
+           * `refToken` (`LAST_GREEN_TOKEN`, falling back to `readToken` only for the
+           * working `train/checkpoint` ref) advances `last-green` so pushes on
+           * `last-green` trigger `Deploy on Push`.
+           */
+          export function liveCoordinatorApi(repo: string, readToken: string, refToken: string): CoordinatorApi {
+            let cachedRepoId: string | null = null;
+            const getRepoNodeId = async () => {
+              if (!cachedRepoId) {
+                const info = await githubRest<{ node_id: string }>(readToken, 'GET', `/repos/${repo}`);
+                if (!info?.node_id) {
+                  throw new Error(`Could not resolve node_id for ${repo}`);
+                }
+                cachedRepoId = info.node_id;
+              }
+              return cachedRepoId;
+            };
+
+            return {
+              getRepoNodeId,
+              async getBranchSha(branch) {
+                const ref = await githubRest<{ object?: { sha?: string } }>(
+                  readToken,
+                  'GET',
+                  `/repos/${repo}/git/ref/heads/${encodeURIComponent(branch)}`,
+                  undefined,
+                  { allow404: true },
+                );
+                return isFullSha(ref?.object?.sha) ? ref.object.sha : null;
+              },
+              async getFirstParentHistory(tipSha, count) {
+                const commits =
+                  (await githubRest<{ sha: string }[]>(
+                    readToken,
+                    'GET',
+                    `/repos/${repo}/commits?sha=${tipSha}&per_page=${Math.min(100, count)}`,
+                  )) ?? [];
+                return commits.map((c) => c.sha).filter(isFullSha);
+              },
+              async compareAncestry(baseSha, headSha) {
+                if (baseSha === headSha) {
+                  return { status: 'identical', aheadBy: 0 };
+                }
+                const data = await githubRest<{ status: AncestryResult['status']; ahead_by: number }>(
+                  readToken,
+                  'GET',
+                  `/repos/${repo}/compare/${baseSha}...${headSha}?per_page=1`,
+                );
+                if (!data) {
+                  throw new Error(`Empty compare response for ${baseSha}...${headSha}`);
+                }
+                return { status: data.status, aheadBy: data.ahead_by ?? 0 };
+              },
+              async getCommitStatuses(sha) {
+                return (await githubRest<CommitStatusEntry[]>(readToken, 'GET', `/repos/${repo}/commits/${sha}/statuses?per_page=100`)) ?? [];
+              },
+              async postCommitStatus(sha, context, state, description, targetUrl) {
+                await githubRest(readToken, 'POST', `/repos/${repo}/statuses/${sha}`, {
+                  state,
+                  context,
+                  description: description.slice(0, 140),
+                  ...(targetUrl ? { target_url: targetUrl } : {}),
+                });
+              },
+              async listLaneRuns(workflow, opts) {
+                const params = new URLSearchParams({ per_page: String(opts?.perPage ?? 10) });
+                if (opts?.headSha) {
+                  params.set('head_sha', opts.headSha);
+                }
+                if (opts?.branch) {
+                  params.set('branch', opts.branch);
+                }
+                const data = await githubRest<{ workflow_runs: WorkflowRunEntry[] }>(
+                  readToken,
+                  'GET',
+                  `/repos/${repo}/actions/workflows/${workflow}/runs?${params}`,
+                );
+                return data?.workflow_runs ?? [];
+              },
+              async hasMatchingChanges(baseSha, headSha, globs) {
+                return remoteTreesHaveMatchingChanges(repo, readToken, baseSha, headSha, globs);
+              },
+              async dispatchLane(workflow, ref, inputs) {
+                await githubRest(readToken, 'POST', `/repos/${repo}/actions/workflows/${workflow}/dispatches`, {
+                  ref,
+                  inputs,
+                });
+              },
+              async advanceCheckpointRef(beforeSha, afterSha) {
+                const repoId = await getRepoNodeId();
+                await updateRefCas(readToken, repoId, CHECKPOINT_BRANCH, beforeSha, afterSha, true);
+              },
+              async advanceLastGreenRef(beforeSha, afterSha) {
+                const repoId = await getRepoNodeId();
+                // Always non-force CAS so last-green can only advance monotonically.
+                await updateRefCas(refToken, repoId, LAST_GREEN_BRANCH, beforeSha, afterSha, false);
+              },
+            };
+          }
+
+          export async function main() {
+            const repo = envRequired('GITHUB_REPOSITORY');
+            const readToken = envRequired('GH_TOKEN');
+            // LAST_GREEN_TOKEN (dedicated PAT/GitHub App token) triggers Deploy on Push
+            // when last-green advances. Fall back to GH_TOKEN only if unset in shadow tests.
+            const refToken = process.env.LAST_GREEN_TOKEN || readToken;
+            const holdLastGreen = process.env.POST_MERGE_TRAIN_HOLD === 'true';
+            const forceFull = process.env.TRAIN_FORCE_FULL === 'true';
+
+            const result = await reconcile(liveCoordinatorApi(repo, readToken, refToken), {
+              nowMs: Date.now(),
+              holdLastGreen,
+              forceFull,
+              historyWindow: 100,
+            });
+
+            const lines = [
+              '## Post-Merge CI Train',
+              '',
+              `- \`main\`: \`${result.mainSha.slice(0, 12)}\``,
+              `- \`train/checkpoint\`: \`${result.checkpointSha.slice(0, 12)}\` (${result.checkpointState})`,
+              `- \`last-green\`: \`${result.lastGreenAfter?.slice(0, 12) ?? 'not established'}\`${result.promoted ? ' (advanced)' : ''}`,
+              ...(holdLastGreen ? ['- **Hold active** (`POST_MERGE_TRAIN_HOLD=true`): `last-green` frozen.'] : []),
+              '',
+              '### Actions',
+              ...result.actions.map((a) => `- \`${a.lane}\`: ${JSON.stringify(a)}`),
+            ];
+            const summary = `${lines.join('\n')}\n`;
+            console.log(summary);
+            if (process.env.GITHUB_STEP_SUMMARY) {
+              appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+            }
+          }
+
+          await main();
+          NODE_SCRIPT
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LAST_GREEN_TOKEN: ${{ secrets.LAST_GREEN_TOKEN }}
+          POST_MERGE_TRAIN_HOLD: ${{ vars.POST_MERGE_TRAIN_HOLD }}
+          TRAIN_FORCE_FULL: ${{ ((github.event_name == 'schedule' && github.event.schedule == '3 3 * * *') || inputs.force_full == true) && 'true' || 'false' }}
+concurrency:
+  group: train-coordinator
+  cancel-in-progress: false

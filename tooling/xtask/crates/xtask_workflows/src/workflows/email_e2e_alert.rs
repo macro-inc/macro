@@ -54,7 +54,7 @@ pub(crate) const MACRO_ALERTS: Channel = Channel {
 };
 
 /// The runs that can post: a push to `main` and the sweep, unless cancelled.
-fn posts() -> Expr<Bool> {
+pub(crate) fn posts() -> Expr<Bool> {
     (!cancelled())
         .and(github().git_ref().eq("refs/heads/main"))
         .and(

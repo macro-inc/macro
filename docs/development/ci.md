@@ -124,6 +124,102 @@ each failed job's first failed step and the first eight failed tests.
 
 `CI gate`, and so merging, does not wait for `Main Tests`.
 
+## Post-merge CI train
+
+When the repository variable `POST_MERGE_TRAIN` is set (`shadow` or `active`),
+the post-merge CI train replaces monolithic `Main Tests` with one stateless
+coordinator (`train_coordinator.yml`) and four independent CI lanes running on
+`main`:
+
+| Lane | Workflow | Commit status | What it runs | Lookahead feedback |
+| --- | --- | --- | --- | --- |
+| `static` | `train_static.yml` | `train/static` | Rust check/clippy/fmt/shear, GraphQL compat, Web typecheck/Biome/codegen, Python repo checks, ast-grep, generated workflows, proto, cargo-deny, Nix/SDK/infra checks | Yes (1+ commit / 2m) |
+| `web` | `train_web.yml` | `train/web` | Sharded Vitest unit suite (`web-app-tests.yml` with `units_only=true`) | Yes (5+ commits / 5m) |
+| `rust` | `train_rust.yml` | `train/rust` | 3-way sharded workspace `cargo-nextest` + Deno + OpenSearch (`cloud_storage_tests.yml`) | Checkpoint only |
+| `e2e` | `train_e2e.yml` | `train/e2e` | Functional Playwright, UI browser suites, and 2-way sharded PPTX browser suite (`web-app-tests.yml` with `e2e_only=true`) | Checkpoint only |
+
+### How checkpoints, carry-forward, and `last-green` work
+
+1. **Pinned checkpoint (`refs/heads/train/checkpoint`)**: the coordinator pins
+   `train/checkpoint` to one commit `P` until every gating lane records an
+   immutable `train/<lane>` commit status on `P`. All four lanes test the same
+   exact tree without moving under each other.
+2. **Zero-runner carry-forward**: when `train/checkpoint` advances to a new
+   commit `P`, the coordinator runs a blobless two-tree `git diff-tree` against
+   each lane's newest verified ancestor. If zero files matching that lane's
+   inputs changed (e.g. a web-only fix-forward while `rust` already passed), the
+   pass carries forward immediately with zero runner spend.
+3. **Reusable fast feedback**: while `rust` or `e2e` finish a checkpoint, fast
+   lanes (`static`, `web`) look ahead on `main` (`mode=feedback`) in separate
+   concurrency groups. Their passes attach `train/<lane>` statuses directly to
+   the tested `GITHUB_SHA` and are reused automatically when `train/checkpoint`
+   rolls forward to that commit.
+4. **Monotonic `last-green` & automatic dev deploys**: once all four lanes pass
+   on `P`, the coordinator advances `refs/heads/last-green` via non-force
+   GraphQL compare-and-swap (using `LAST_GREEN_TOKEN` so the ref update fires
+   `Deploy on Push`). Set repo variable `POST_MERGE_TRAIN_HOLD=true` to freeze
+   `last-green` during an incident while lanes keep running and alerting.
+5. **Nightly full sweep**: at 03:03 UTC (and via `gh workflow run
+   train_coordinator.yml -f force_full=true`), the coordinator dispatches all
+   four lanes with `base=""` and carry-forward disabled to catch any path-filter
+   blind spot.
+
+### Structured failure events and warm cloud bisection
+
+Every lane's closing job (`Report lane verdict`) parses JUnit XML artifacts from
+Vitest, `cargo-nextest`, and Playwright (functional, UI, and PPTX), detects
+failed or timed-out jobs, ranks suspect commits by changed-path intersection,
+and broadcasts a machine-readable JSON event (`macro.ci.lane_failed.v1`) to:
+
+1. GitHub `repository_dispatch` (`event_type: ci-lane-failed`)
+2. Optional HTTP webhook `POST_MERGE_EVENT_WEBHOOK_URL` (with Bearer secret
+   `POST_MERGE_EVENT_WEBHOOK_TOKEN`) for automated repair agents
+3. Macro Alerts (concise human summary, deduplicated against the lane's prior
+   completed run so repeated checkpoints don't spam while any new failure alerts
+   immediately)
+
+To pinpoint the exact breaking commit in a multi-commit batch on the same warm
+Namespace cache volumes and service containers:
+
+```bash
+just train-status                    # human summary (--json for agents)
+just train-triage                    # failing lanes, jobs, and suspect commits
+just train-bisect <lane> <good> <bad> <filter>
+```
+
+When `train_bisect.yml` confirms a transition boundary twice (rejecting flaky
+tests), it broadcasts `macro.ci.culprit_identified.v1` (`ci-culprit-identified`)
+to the same three channels.
+
+### Landing directly on `main`
+
+Once `POST_MERGE_TRAIN=active` and the repository ruleset on `main` allows
+direct pushes:
+
+- Engineers and agents can merge same-repo PRs immediately (`CI Gate Reminder`
+  auto-clears `CI gate` while keeping the `run-ci` label available for
+  on-demand pre-merge checks; fork PRs still require maintainer `run-ci`).
+- Or push directly from a clean branch with `just land` (runs `just check`,
+  rebases onto `origin/main`, and fast-forward pushes with automatic retry on
+  push races — no lock wait).
+
+### Rollout and instant rollback
+
+1. **Prerequisites**: configure repository secret `LAST_GREEN_TOKEN` (fine-grained
+   PAT or GitHub App token with `contents: write` on `last-green`), optionally
+   `POST_MERGE_EVENT_WEBHOOK_URL` + `POST_MERGE_EVENT_WEBHOOK_TOKEN`, and
+   protect `last-green` against force-push and deletion.
+2. **Shadow mode**: set repo variable `POST_MERGE_TRAIN=shadow`. The four lanes
+   replace `Main Tests`, cut `last-green`, and emit failure events while Dev
+   still deploys from `main` and `PR CI` still gates PRs.
+3. **Active cutover**: set `POST_MERGE_TRAIN=active`. `Deploy on Push` and
+   `Dev Deploy Alert` switch cleanly to `last-green`, and same-repo PRs no
+   longer block on `CI gate`. Optionally update `main`'s branch ruleset to allow
+   direct fast-forward pushes for maintainers/agents.
+4. **Instant rollback**: set `POST_MERGE_TRAIN=off` (or delete the variable) to
+   revert immediately to `main` dev deploys, `Main Tests`, and required `PR CI`,
+   or set `POST_MERGE_TRAIN_HOLD=true` to freeze `last-green` alone.
+
 ## Email end-to-end suites
 
 `PR CI` does not run the email end-to-end suites, and `CI gate` does not

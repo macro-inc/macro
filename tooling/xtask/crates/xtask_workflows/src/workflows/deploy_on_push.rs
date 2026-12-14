@@ -33,14 +33,14 @@
 //! The called workflows' groups are still what serialize these push deploys
 //! against manual dispatches of the individual pipelines.
 
-use gh_workflow::expr::typed::{JobHandle, github};
+use gh_workflow::expr::typed::{Bool, Expr, JobHandle, github};
 use gh_workflow::{CallJob, Concurrency, Event, Push, Workflow};
 
 use crate::workflows::actions::{
     CallBuildWebApp, CallDeployAllServices, CallDeployMcpChatgptWorker, CallDeploySyncService,
     CallDeployWebApp,
 };
-use crate::workflows::vars;
+use crate::workflows::{post_merge_train, vars};
 
 #[cfg(test)]
 mod test;
@@ -84,15 +84,37 @@ pub const NOTICE: &str = indoc::indoc! {"
     #
 "};
 
+/// Deploy `last-green` when `POST_MERGE_TRAIN == 'active'`; otherwise deploy
+/// `main`. Applied only to the two root jobs (`deploy-cloud-storage` and
+/// `build-web-app`) so downstream stages still skip cleanly via `needs` and
+/// `deploy-web-app` keeps its implicit `success()` gate on sync-service.
+fn should_deploy_this_ref() -> Expr<Bool> {
+    github()
+        .git_ref()
+        .eq(format!("refs/heads/{}", vars::LAST_GREEN_BRANCH))
+        .and(post_merge_train::train_active())
+        .or(github()
+            .git_ref()
+            .eq("refs/heads/main")
+            .and(!post_merge_train::train_active()))
+}
+
 /// Build the workflow.
 pub fn deploy_on_push() -> Workflow {
     Workflow::new(NAME)
-        .on(Event::default().push(Push::default().add_branch("main")))
+        .on(Event::default().push(
+            Push::default()
+                .add_branch("main")
+                .add_branch(vars::LAST_GREEN_BRANCH),
+        ))
         .concurrency(
+            // Ref-scoped concurrency: skipped pushes on `main` in active mode
+            // must never cancel or replace queued deploys on `last-green`.
             // Never cancel an in-progress deployment — that could leave a
-            // stack half-applied. Queued pushes coalesce to the newest, which
-            // is only lossless because no stage is path-gated (see module docs).
-            Concurrency::new(github().workflow().to_string()).cancel_in_progress(false),
+            // stack half-applied. Queued pushes on the same ref coalesce to the
+            // newest, which is lossless because no stage is path-gated.
+            Concurrency::new(format!("{}-{}", github().workflow(), github().git_ref()))
+                .cancel_in_progress(false),
         )
         .add_job(DEPLOY_CLOUD_STORAGE, deploy_cloud_storage())
         .add_job(DEPLOY_SYNC_SERVICE, deploy_sync_service())
@@ -111,6 +133,7 @@ fn deploy_cloud_storage() -> CallJob {
         .secret_nix_cache_signing_key(vars::NIX_CACHE_SIGNING_KEY)
         .job()
         .name("Deploy Cloud Storage Services")
+        .cond(should_deploy_this_ref())
 }
 
 /// The worker calls DSS/SPS, so don't ship it ahead of them — same ordering as
@@ -143,6 +166,7 @@ fn build_web_app() -> CallJob {
         .secret_posthog_api_key(vars::POSTHOG_API_KEY)
         .job()
         .name("Build Web App")
+        .cond(should_deploy_this_ref())
 }
 
 /// Publish only after the worker supports the frontend's sync protocol. The

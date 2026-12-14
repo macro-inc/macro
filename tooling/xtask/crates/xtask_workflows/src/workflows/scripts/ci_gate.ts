@@ -297,6 +297,24 @@ async function labelCheck() {
   await setStatus(head, 'failure', problem, env('CI_GATE_DOCS_URL'));
 }
 
+export function remindOutcome(
+  postMergeTrain: string | undefined,
+  repository: string,
+  pr: string,
+  labelName: string,
+): { state: State; description: string } {
+  if (postMergeTrain === 'active') {
+    return {
+      state: 'success',
+      description: `Verified post-merge on main (${labelName} is optional)`,
+    };
+  }
+  return {
+    state: 'pending',
+    description: `Not run on this commit. Run: ${runCommand(repository, pr, labelName)}`,
+  };
+}
+
 async function remind() {
   const head = env('HEAD_SHA');
   const pr = env('PR_NUMBER');
@@ -307,12 +325,8 @@ async function remind() {
     return;
   }
 
-  await setStatus(
-    head,
-    'pending',
-    `Not run on this commit. Run: ${runCommand(repo(), pr, label())}`,
-    env('CI_GATE_DOCS_URL'),
-  );
+  const outcome = remindOutcome(process.env.POST_MERGE_TRAIN, repo(), pr, label());
+  await setStatus(head, outcome.state, outcome.description, env('CI_GATE_DOCS_URL'));
 }
 
 async function start() {
