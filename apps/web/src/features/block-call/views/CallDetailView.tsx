@@ -49,8 +49,9 @@ import { CallSidePanelSections } from '../component/sidepanel/CallSidePanelSecti
 import type { CallTranscriptTarget } from '../constants';
 import { createRecordingDownload } from '../primitives/recording-download';
 import { recordingName } from '../primitives/recording-identity';
-
+import { createTranscriptExport } from '../primitives/transcript-export';
 import { CallDetailMobileHeader } from './CallDetailMobileHeader';
+import { transcriptFileOperations } from './shared/transcript-operations';
 
 export type CallDetailData = { record: CallRecord; name: string };
 
@@ -75,6 +76,10 @@ function CallDetailMoreMenu(props: { data: CallDetailData }) {
     () => props.data.name,
     partPosition
   );
+  const transcript = createTranscriptExport(
+    () => props.data.record,
+    () => props.data.name
+  );
   const openShare = useShareModal(() => ({
     id: props.data.record.callId,
     blockAlias: 'call',
@@ -88,9 +93,11 @@ function CallDetailMoreMenu(props: { data: CallDetailData }) {
   const operations = (): ComponentProps<typeof SplitFileMenu>['ops'] => {
     const rename = { op: 'rename' as const };
     const remove = { op: 'delete' as const };
-    if (!download.available()) return [rename, remove];
+    const transcriptOps = transcriptFileOperations(transcript);
+    if (!download.available()) return [rename, ...transcriptOps, remove];
     return [
       rename,
+      ...transcriptOps,
       {
         group: 'file',
         label: download.label(),

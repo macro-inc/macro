@@ -17,6 +17,8 @@ import DownloadSimple from '@icon/system/regular/download-simple.svg';
 import type { CallRecord } from '@service-call/client';
 import { useRecordingPartPosition } from '../../component/CallRecording/CallRecordingRoot';
 import { createRecordingDownload } from '../../primitives/recording-download';
+import { createTranscriptExport } from '../../primitives/transcript-export';
+import { transcriptFileOperations } from './transcript-operations';
 
 /**
  * The call recording block's title menu operations, its entity for the
@@ -40,8 +42,10 @@ export function useCallRecordingHeaderTools(record: () => CallRecord) {
     callName,
     partPosition
   );
+  const transcript = createTranscriptExport(record, callName);
   const ops = (): FileOperation[] => [
     { op: 'rename' },
+    ...transcriptFileOperations(transcript),
     ...(recordingDownload.available()
       ? [
           {
