@@ -1,5 +1,8 @@
 /** Short labels keyed to heading IDs, or step text when the ID is generated. */
 export const pageOutlineLabels: Record<string, string> = {
+  'sdk-uses-title': 'Read and write data',
+  'sdk-events-title': 'Real-time events',
+  'sdk-setup-title': 'Your first script',
   'email-accounts-title': 'Unified Inbox',
   'auto-tags-title': 'Email tags',
   'email-routines-title': 'Email routines',

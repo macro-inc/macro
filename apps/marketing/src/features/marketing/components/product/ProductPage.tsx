@@ -7,6 +7,7 @@ import LinkIcon from '@icon/system/regular/calendar-check.svg';
 import ChatIcon from '@icon/system/regular/chats-circle.svg';
 import FormIcon from '@icon/system/regular/clipboard-text.svg';
 import RoutineIcon from '@icon/system/regular/clock-clockwise.svg';
+import CodeIcon from '@icon/system/regular/code.svg';
 import DatabaseIcon from '@icon/system/regular/database.svg';
 import EmailIcon from '@icon/system/regular/envelope.svg';
 import DocsIcon from '@icon/system/regular/file.svg';
@@ -63,6 +64,7 @@ const productIcons = {
   Drive: DriveIcon,
   Routines: RoutineIcon,
   Skills: SkillIcon,
+  SDK: CodeIcon,
   'Company graph': MentionIcon,
   'AI tagging': TagIcon,
   'Automatic permissions': GraphIcon,

@@ -85,6 +85,7 @@ const STATIC_ROUTES = [
   '/drive',
   '/routines',
   '/skills',
+  '/sdk',
 
   '/pricing',
   '/download',
@@ -126,6 +127,7 @@ const ROUTE_MODULES: Array<[RegExp, string]> = [
   [/^\/crm$/, 'src/app/routes/RouteCrm.tsx'],
   [/^\/agents$/, 'src/features/marketing/views/ProductAgentsPage.tsx'],
   [/^\/github$/, 'src/features/marketing/views/ProductReviewsPage.tsx'],
+  [/^\/sdk$/, 'src/features/marketing/views/SdkPage.tsx'],
   [/^\/pricing$/, 'src/app/routes/RoutePricing.tsx'],
   [/^\/download$/, 'src/app/routes/RouteDownload.tsx'],
   [/^\/tour$/, 'src/features/marketing/views/SalesPage.tsx'],
@@ -198,6 +200,7 @@ const ROUTE_LABELS: Record<string, string> = {
   '/crm': 'CRM',
   '/agents': 'Agents',
   '/github': 'GitHub',
+  '/sdk': 'Macro SDK',
   '/pricing': 'Pricing',
   '/download': 'Download',
   '/tour': 'Macro tour',

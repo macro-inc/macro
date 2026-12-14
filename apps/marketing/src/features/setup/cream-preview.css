@@ -861,3 +861,13 @@ html[data-palette='cream'] .tutorial-video-dialog :is(.tutorial-video-play, .tut
     border-color: var(--light-control-edge-hover);
   }
 }
+
+/* SDK page: code windows stay dark on cream, with the cream page's softer shadow. */
+html[data-palette='cream'] .sdk-page {
+  --sdk-code-surface: #1d1c1aeb;
+  --sdk-code-shadow: 0 24px 60px #403a302b, 0 3px 12px #403a3014;
+  --sdk-card-fill: linear-gradient(160deg, #ffffff99, #ffffff40 70%);
+  --sdk-install-fill: #ffffff8c;
+  --sdk-card-edge: var(--color-edge);
+  --sdk-install-edge: var(--color-edge);
+}

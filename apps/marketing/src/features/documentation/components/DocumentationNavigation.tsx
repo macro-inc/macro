@@ -295,6 +295,18 @@ export function DocumentationNavigation(props: { currentPath: string }) {
                 </a>
               </Show>
               <Entries items={entry.pages} />
+              <Show when={entry.group === 'Agent setup'}>
+                <a
+                  href="/sdk"
+                  aria-current={
+                    props.currentPath.replace(/\/$/, '') === '/sdk'
+                      ? 'page'
+                      : undefined
+                  }
+                >
+                  <NavigationLabel href="/sdk" title="Macro SDK" />
+                </a>
+              </Show>
             </section>
           );
         }}

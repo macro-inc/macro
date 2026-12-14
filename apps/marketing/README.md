@@ -161,6 +161,8 @@ rather than changing font size. Phone copy remains free to wrap.
 
 The Email hero uses side-by-side Google and Microsoft signup links, matching the onboarding provider buttons and retaining the shared signup journey and CTA tracking. On phones, shorten the visible labels to provider names while keeping full accessible labels. Omit the separate provider compatibility caption and duplicated provider illustration section.
 
+`/sdk` introduces the TypeScript SDK (`@macro-inc/sdk` on npm): what it is, what people build with it, and three setup steps, linking to npm for the rest. It is not an API reference. It is listed under Agent setup in the sidebar. Its code windows stay dark on both palettes through the `--sdk-code-*` tokens in `sdk-page.css`.
+
 Email is the visual reference for product pages. Tasks, Channels, Documents,
 Agents, Calls, and Reviews use `ProductPage` on top of `FeaturePage`: centered
 Slab heroes, a 920px outer feature measure with 24px inset, left-aligned

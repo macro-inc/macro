@@ -1,0 +1,197 @@
+/* The SDK page: product-page hero and sections, plus code windows. Code stays
+   on a dark surface in both palettes; its colors are these local tokens. */
+.sdk-page {
+  --sdk-code-surface: rgb(18 18 20 / 86%);
+  --sdk-code-bar: rgb(255 255 255 / 3%);
+  --sdk-code-edge: rgb(255 255 255 / 10%);
+  --sdk-code-ink: #e4e4e2;
+  --sdk-code-muted: #8d8d8a;
+  --sdk-code-comment: #8a8f98;
+  --sdk-code-string: #b5d99c;
+  --sdk-code-keyword: #c3a6ff;
+  --sdk-code-call: #82c8ff;
+  --sdk-code-type: #f2c27b;
+  --sdk-code-shadow: 0 24px 60px rgb(0 0 0 / 45%), 0 2px 8px rgb(0 0 0 / 30%);
+  --sdk-card-edge: color-mix(in srgb, var(--color-ink) 8%, transparent);
+  --sdk-card-fill: linear-gradient(160deg, color-mix(in srgb, var(--color-ink) 4%, transparent), transparent 70%);
+  --sdk-install-fill: color-mix(in srgb, var(--color-ink) 5%, transparent);
+  --sdk-install-edge: color-mix(in srgb, var(--color-ink) 10%, transparent);
+}
+
+.sdk-page code { font-family: var(--font-mono, ui-monospace, monospace); }
+
+/* Let the hero flow directly into the first section. */
+.sdk-page .email-page-hero + .feature-page-section::before { content: none; }
+.feature-page .sdk-page .email-page-hero { padding-bottom: 24px; }
+.feature-page .sdk-page .email-page-hero > .email-page-hero-description {
+  text-wrap: balance;
+}
+.sdk-hero-actions { gap: 14px; }
+.feature-page .sdk-page .sdk-npm-cta { width: auto; padding-inline: 22px 18px; gap: 10px; }
+.sdk-npm-cta svg { width: 16px; height: 16px; }
+
+.sdk-install {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 0 6px 0 16px;
+  border: 1px solid var(--sdk-install-edge);
+  border-radius: 999px;
+  background: var(--sdk-install-fill);
+  color: var(--color-ink);
+  font-size: 13px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.sdk-install code { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; }
+.sdk-install-prompt { color: var(--color-ink-subtle); font-family: var(--font-mono, ui-monospace, monospace); user-select: none; }
+
+.sdk-copy {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-ink-subtle);
+  cursor: pointer;
+  transition: background 150ms, color 150ms;
+}
+.sdk-copy svg { width: 15px; height: 15px; }
+.sdk-copy:hover { background: color-mix(in srgb, currentColor 12%, transparent); color: var(--color-ink); }
+.sdk-copy[data-copied=true] { color: var(--color-success); }
+
+.sdk-code {
+  overflow: hidden;
+  border: 1px solid var(--sdk-code-edge);
+  border-radius: 12px;
+  background: var(--sdk-code-surface);
+  box-shadow: var(--sdk-code-shadow);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  color: var(--sdk-code-ink);
+  text-align: left;
+}
+.sdk-code-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 40px;
+  padding: 0 6px 0 14px;
+  border-bottom: 1px solid var(--sdk-code-edge);
+  background: var(--sdk-code-bar);
+}
+.sdk-code-dots { display: flex; gap: 6px; }
+.sdk-code-dots i { width: 10px; height: 10px; border-radius: 50%; background: rgb(255 255 255 / 14%); }
+.sdk-code-file { flex: 1; min-width: 0; color: var(--sdk-code-muted); font: 400 12px/1 var(--font-mono, ui-monospace, monospace); }
+.sdk-code .sdk-copy { color: var(--sdk-code-muted); }
+.sdk-code .sdk-copy:hover { color: var(--sdk-code-ink); }
+.sdk-code-body {
+  margin: 0;
+  padding: 20px 22px 22px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  font: 400 13px/1.75 var(--font-mono, ui-monospace, monospace);
+  tab-size: 2;
+  user-select: text;
+}
+.sdk-tok-comment { color: var(--sdk-code-comment); font-style: italic; }
+.sdk-tok-string { color: var(--sdk-code-string); }
+.sdk-tok-keyword { color: var(--sdk-code-keyword); }
+.sdk-tok-call { color: var(--sdk-code-call); }
+.sdk-tok-type { color: var(--sdk-code-type); }
+
+/* Setup: numbered steps joined by a faint rail. */
+.sdk-steps {
+  width: var(--product-feature-intro-width);
+  margin: 8px auto 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: sdk-step;
+}
+.sdk-step {
+  position: relative;
+  padding: 0 0 44px 56px;
+  counter-increment: sdk-step;
+}
+.sdk-step::before {
+  content: counter(sdk-step);
+  position: absolute;
+  top: -2px;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--sdk-card-edge);
+  border-radius: 50%;
+  background: var(--sdk-install-fill);
+  color: var(--color-ink);
+  font: 500 13px/1 'Inter Variable', Inter, sans-serif;
+}
+.sdk-step:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 38px;
+  bottom: 8px;
+  left: 16px;
+  width: 1px;
+  background: linear-gradient(var(--sdk-card-edge), transparent);
+}
+.sdk-step h3 { margin: 0 0 8px; font: 500 18px/1.5 'Inter Variable', Inter, sans-serif; letter-spacing: -.015em; }
+.sdk-step p { margin-bottom: 18px; color: var(--feature-copy-color, var(--color-ink-muted)); font: 370 15px/1.75 'Inter Variable', Inter, sans-serif; }
+.sdk-step .sdk-run { margin-top: 18px; }
+.sdk-step p strong { color: var(--color-ink); font-weight: 500; }
+.sdk-step p code { padding: 2px 6px; border-radius: 5px; background: var(--sdk-install-fill); color: var(--color-ink); font-size: .88em; }
+.sdk-step a, .sdk-page .feature-page-faq__answer a { color: inherit; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); }
+.sdk-step .sdk-install { border-radius: 10px; }
+
+/* The npm hand-off below the steps. */
+.sdk-next {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  width: var(--product-feature-intro-width);
+  margin: 4px auto 0;
+  padding: 24px 26px;
+  border: 1px solid var(--sdk-card-edge);
+  border-radius: 16px;
+  background: var(--sdk-card-fill);
+}
+.sdk-next h3 { margin: 0 0 4px; font: 500 16px/1.4 'Inter Variable', Inter, sans-serif; }
+.sdk-next p { color: var(--feature-copy-color, var(--color-ink-muted)); font-size: 14px; line-height: 1.6; }
+.sdk-next-link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.sdk-next-link svg { width: 16px; height: 16px; }
+.sdk-next-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+@media (max-width: 699px) {
+  .sdk-hero-actions { flex-direction: column; gap: 12px; }
+  .sdk-code-body { padding: 16px; font-size: 12px; line-height: 1.7; }
+  .sdk-step { padding-left: 44px; padding-bottom: 36px; }
+  .sdk-step::before { width: 28px; height: 28px; font-size: 12px; }
+  .sdk-step:not(:last-child)::after { left: 14px; top: 34px; bottom: 76px; }
+  .sdk-step h3 { font-size: 17px; }
+  .sdk-step p { font-size: 14px; }
+  .sdk-step .sdk-install { display: flex; margin-left: -44px; max-width: none; padding-left: 10px; gap: 6px; font-size: 12px; }
+  .sdk-step .sdk-code { margin-left: -44px; }
+  .sdk-step .sdk-install code { flex: 1; }
+  .sdk-next { flex-direction: column; align-items: flex-start; gap: 16px; padding: 20px; }
+}

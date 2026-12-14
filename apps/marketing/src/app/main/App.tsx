@@ -130,6 +130,10 @@ const RouteGithub = lazy(() =>
     })
   )
 );
+const RouteSdk = lazy(async () => {
+  const module = await import('../../features/marketing/views/SdkPage');
+  return { default: module.RouteSdk };
+});
 const RouteForms = lazy(
   () => import('../../features/marketing/views/ProductFormsPage')
 );
@@ -161,6 +165,7 @@ export function preloadProductRoute(pathname: string) {
     ['/drive', RouteWorkspaceFeature],
     ['/routines', RouteWorkspaceFeature],
     ['/skills', RouteWorkspaceFeature],
+    ['/sdk', RouteSdk],
   ]);
   return routes.get(pathname.replace(/\/$/, ''))?.preload();
 }
@@ -366,6 +371,7 @@ export const App: Component<{
       />
       <Route path="/routines" component={RouteWorkspaceFeature} />
       <Route path="/skills" component={RouteWorkspaceFeature} />
+      <Route path="/sdk" component={RouteSdk} />
 
       <Route path="/pricing" component={RoutePricing} />
       <Route path="/download" component={RouteDownload} />

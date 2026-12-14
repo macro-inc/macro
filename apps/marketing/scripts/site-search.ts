@@ -128,6 +128,7 @@ const otherPages = [
     'Website',
     'features/marketing/views/SalesPage.tsx',
   ],
+  ['/sdk', 'Macro SDK', 'Agent setup', 'features/marketing/views/SdkPage.tsx'],
   ['/jobs', 'Jobs', 'Company', 'app/routes/RouteJobs.tsx'],
   [
     '/wall-of-love',
