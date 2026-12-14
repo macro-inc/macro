@@ -1,6 +1,11 @@
 import type { MessageListItem } from '@service-storage/messages';
 import { describe, expect, it } from 'vitest';
-import { anchoredBlockIds, threadsOnRemovedBlocks } from './blockComments';
+import {
+  anchoredBlockIds,
+  openBlockThreads,
+  threadsOnRemovedBlocks,
+} from './blockComments';
+import type { Mark } from './commentType';
 
 type Discussion = Pick<MessageListItem, 'id' | 'state'>;
 
@@ -50,5 +55,44 @@ describe('whole-block discussions', () => {
       threadsOnRemovedBlocks(threads, ['image01']).map((thread) => thread.id)
     ).toEqual(['open']);
     expect(threadsOnRemovedBlocks(threads, [])).toEqual([]);
+  });
+
+  it('counts posted, open discussions on one block', () => {
+    const mark = (
+      id: string,
+      blockId: string | undefined,
+      fields: Partial<Mark> = {},
+      isResolved = false
+    ): Mark => ({
+      id,
+      markNodes: {},
+      owner: 'macro|reader@example.com',
+      existsOnServer: true,
+      isDraft: false,
+      block: blockId ? { blockId, rootId: id } : undefined,
+      thread: {
+        threadId: id,
+        rootId: id,
+        anchorId: id,
+        comments: [],
+        isResolved,
+      },
+      ...fields,
+    });
+    const marks = {
+      open: mark('open', 'image01'),
+      resolved: mark('resolved', 'image01', {}, true),
+      draft: mark('draft', 'image01', {
+        existsOnServer: false,
+        isDraft: true,
+        thread: undefined,
+      }),
+      other: mark('other', 'para002'),
+      text: mark('text', undefined),
+    };
+    expect(
+      openBlockThreads(marks, 'image01').map((thread) => thread.threadId)
+    ).toEqual(['open']);
+    expect(openBlockThreads(marks, 'missing')).toEqual([]);
   });
 });

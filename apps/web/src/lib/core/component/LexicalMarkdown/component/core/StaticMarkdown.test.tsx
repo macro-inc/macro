@@ -682,8 +682,7 @@ describe('GitHub images in static markdown', () => {
       </StaticMarkdownContext>
     ));
     const boxes = [...rendered.container.querySelectorAll('img')].map(
-      (image) =>
-        image.closest('[data-image-frame]')?.parentElement?.className ?? ''
+      (image) => image.closest('[data-lexical-interactive]')?.className ?? ''
     );
     expect(boxes.map((box) => box.includes('inline-grid'))).toEqual([
       true,

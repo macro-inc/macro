@@ -351,7 +351,7 @@ export function MarkdownImage(
   });
 
   // Without edit rights the image takes focus itself: Tab moves into its
-  // toolbar (Comment, React, View larger) and Enter or Space opens it larger.
+  // toolbar (Comment, View larger) and Enter or Space opens it larger.
   const onFrameKeyDown = (e: KeyboardEvent) => {
     if (canEdit() || props.linked || e.target !== clipRef) return;
     if (e.key === 'Tab' && !e.shiftKey) {
@@ -732,168 +732,172 @@ export function MarkdownImage(
         hides while its anchor is clipped, and a zero-height anchor on a
         clipping edge counts as clipped. */}
         <div ref={setAnchor} class="sticky top-0 -mb-px h-px w-full" />
-        <div
-          ref={clipRef}
-          data-image-frame
-          tabindex={framesFocus() ? 0 : undefined}
-          role={framesFocus() ? 'group' : undefined}
-          aria-label={
-            framesFocus()
-              ? props.alt || t('markdownImage.toolbarLabel')
-              : undefined
-          }
-          on:keydown={onFrameKeyDown}
-          class={cn(
-            'relative grid w-full place-items-center overflow-hidden rounded-[8px]',
-            'hover:outline-1 hover:outline-offset-2 hover:outline-edge-focus',
-            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
-            isSelectedAsNode() &&
-              'outline-2 outline-offset-2 outline-accent hover:outline-2 hover:outline-accent',
-            props.openOnClick &&
-              !props.linked &&
-              state() === 'ok' &&
-              'cursor-zoom-in',
-            state() === 'error' &&
-              'pattern-edge-muted pattern-diagonal-8 ring-1 ring-inset ring-edge-muted',
-            state() === 'error' && !effectiveDims()[0] && 'min-h-44'
-          )}
-          style={{
-            'aspect-ratio':
-              visibleWidth() && visibleHeight()
-                ? `${visibleWidth() / visibleHeight()}`
-                : 'auto',
-          }}
-          onClick={(e: MouseEvent) => {
-            // The enclosing link handles the click.
-            if (props.linked) return;
-            e.preventDefault();
-            if (cropDraft()) return;
-            if (props.openOnClick) {
-              viewFull();
-              return;
+        {/* The picture's own box: the grips and the comment count sit on its
+        corners. */}
+        <div class="relative">
+          <div
+            ref={clipRef}
+            data-image-frame
+            tabindex={framesFocus() ? 0 : undefined}
+            role={framesFocus() ? 'group' : undefined}
+            aria-label={
+              framesFocus()
+                ? props.alt || t('markdownImage.toolbarLabel')
+                : undefined
             }
-            clickImageHandler();
-          }}
-          onDblClick={(e: MouseEvent) => {
-            if (props.linked) return;
-            e.preventDefault();
-            if (cropDraft()) return;
-            viewFull();
-          }}
-        >
-          <img
-            crossorigin={crossOrigin()}
-            // Uploaded pictures have no alt text, and an empty alt would mark
-            // them decorative, hidden from screen readers.
-            alt={props.alt || undefined}
+            on:keydown={onFrameKeyDown}
             class={cn(
-              'h-full object-contain',
-              effectiveDims()[0] > 0 && 'absolute inset-0 size-full',
-              effectiveDims()[0] > 0 &&
-                props.crop &&
-                !cropDraft() &&
-                'max-w-none',
-              (state() === 'loading' || state() === 'error') && 'invisible',
-              state() === 'loading' &&
-                !effectiveDims()[0] &&
-                'absolute inset-0 size-0'
+              'relative grid w-full place-items-center overflow-hidden rounded-[8px]',
+              'hover:outline-1 hover:outline-offset-2 hover:outline-edge-focus',
+              'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+              isSelectedAsNode() &&
+                'outline-2 outline-offset-2 outline-accent hover:outline-2 hover:outline-accent',
+              props.openOnClick &&
+                !props.linked &&
+                state() === 'ok' &&
+                'cursor-zoom-in',
+              state() === 'error' &&
+                'pattern-edge-muted pattern-diagonal-8 ring-1 ring-inset ring-edge-muted',
+              state() === 'error' && !effectiveDims()[0] && 'min-h-44'
             )}
-            draggable={!cropDraft()}
-            use:internalDrag={true}
-            onDragStart={(e) => {
-              // Dropped in this editor the image moves; anywhere else it is
-              // copied from its URL.
-              if (interactable() && editor()?.isEditable())
-                e.dataTransfer?.setData(DRAG_DATA_FORMAT, props.key);
-              // A native app shows a blob URL that dies with this image; carry
-              // the image's own URL out instead.
-              if (shownUrl().startsWith('blob:') && props.srcType === 'url') {
-                e.dataTransfer?.setData('text/uri-list', props.url);
-                e.dataTransfer?.setData('text/plain', props.url);
-              }
+            style={{
+              'aspect-ratio':
+                visibleWidth() && visibleHeight()
+                  ? `${visibleWidth() / visibleHeight()}`
+                  : 'auto',
             }}
-            ref={imageRef}
-            src={shownUrl()}
-            style={
-              effectiveDims()[0] > 0 && props.crop && !cropDraft()
-                ? croppedImageStyle(props.crop)
-                : { width: effectiveDims()[0] ? '100%' : 'auto' }
-            }
-          />
+            onClick={(e: MouseEvent) => {
+              // The enclosing link handles the click.
+              if (props.linked) return;
+              e.preventDefault();
+              if (cropDraft()) return;
+              if (props.openOnClick) {
+                viewFull();
+                return;
+              }
+              clickImageHandler();
+            }}
+            onDblClick={(e: MouseEvent) => {
+              if (props.linked) return;
+              e.preventDefault();
+              if (cropDraft()) return;
+              viewFull();
+            }}
+          >
+            <img
+              crossorigin={crossOrigin()}
+              // Uploaded pictures have no alt text, and an empty alt would mark
+              // them decorative, hidden from screen readers.
+              alt={props.alt || undefined}
+              class={cn(
+                'h-full object-contain',
+                effectiveDims()[0] > 0 && 'absolute inset-0 size-full',
+                effectiveDims()[0] > 0 &&
+                  props.crop &&
+                  !cropDraft() &&
+                  'max-w-none',
+                (state() === 'loading' || state() === 'error') && 'invisible',
+                state() === 'loading' &&
+                  !effectiveDims()[0] &&
+                  'absolute inset-0 size-0'
+              )}
+              draggable={!cropDraft()}
+              use:internalDrag={true}
+              onDragStart={(e) => {
+                // Dropped in this editor the image moves; anywhere else it is
+                // copied from its URL.
+                if (interactable() && editor()?.isEditable())
+                  e.dataTransfer?.setData(DRAG_DATA_FORMAT, props.key);
+                // A native app shows a blob URL that dies with this image; carry
+                // the image's own URL out instead.
+                if (shownUrl().startsWith('blob:') && props.srcType === 'url') {
+                  e.dataTransfer?.setData('text/uri-list', props.url);
+                  e.dataTransfer?.setData('text/plain', props.url);
+                }
+              }}
+              ref={imageRef}
+              src={shownUrl()}
+              style={
+                effectiveDims()[0] > 0 && props.crop && !cropDraft()
+                  ? croppedImageStyle(props.crop)
+                  : { width: effectiveDims()[0] ? '100%' : 'auto' }
+              }
+            />
 
-          <Show when={selectedAs() === 'range'}>
-            <div class="pointer-events-none absolute inset-0 bg-accent/20" />
-          </Show>
+            <Show when={selectedAs() === 'range'}>
+              <div class="pointer-events-none absolute inset-0 bg-accent/20" />
+            </Show>
 
-          <Show when={cropDraft()}>
-            {(draft) => (
-              <ImageCropOverlay crop={draft()} onChange={setCropDraft} />
-            )}
-          </Show>
+            <Show when={cropDraft()}>
+              {(draft) => (
+                <ImageCropOverlay crop={draft()} onChange={setCropDraft} />
+              )}
+            </Show>
 
-          <Show when={state() === 'error'}>
-            {/* A small frame shows only the icon; the message stays its name. */}
-            <div
-              role="img"
-              aria-label={imageErrorMessage(imageError() ?? 'FALLBACK')}
-              class="@container-size absolute top-0 left-0 size-full"
-            >
-              <div class="flex size-full flex-col items-center justify-center gap-2 p-4 text-center text-sm text-ink-muted [@container(max-height:5rem)]:p-0">
-                <ImageIcon class="size-5 shrink-0 text-ink-extra-muted" />
-                <div
-                  aria-hidden="true"
-                  class="@max-[10rem]:hidden [@container(max-height:8rem)]:hidden"
-                >
-                  {imageErrorMessage(imageError() ?? 'FALLBACK')}
+            <Show when={state() === 'error'}>
+              {/* A small frame shows only the icon; the message stays its name. */}
+              <div
+                role="img"
+                aria-label={imageErrorMessage(imageError() ?? 'FALLBACK')}
+                class="@container-size absolute top-0 left-0 size-full"
+              >
+                <div class="flex size-full flex-col items-center justify-center gap-2 p-4 text-center text-sm text-ink-muted [@container(max-height:5rem)]:p-0">
+                  <ImageIcon class="size-5 shrink-0 text-ink-extra-muted" />
+                  <div
+                    aria-hidden="true"
+                    class="@max-[10rem]:hidden [@container(max-height:8rem)]:hidden"
+                  >
+                    {imageErrorMessage(imageError() ?? 'FALLBACK')}
+                  </div>
                 </div>
               </div>
-            </div>
-          </Show>
-
-          <Show when={state() === 'loading'}>
-            <Show
-              when={effectiveDims()[0] > 0}
-              fallback={
-                <MediaLoadingPlaceholder kind="image" label={props.alt} />
-              }
-            >
-              <Skeleton.Root
-                label={t('documentLoading.image')}
-                class="absolute top-0 left-0 size-full"
-              >
-                <Skeleton.Box class="size-full" />
-              </Skeleton.Root>
             </Show>
-          </Show>
 
-          <Show when={uploading() && state() !== 'error'}>
-            <div class="menu-surface absolute top-2 left-2 flex items-center gap-1.5 px-2 py-1 text-xs text-ink-muted">
-              <Spinner size="sm" decorative />
-              {t('markdownImage.uploading')}
-            </div>
-          </Show>
-        </div>
+            <Show when={state() === 'loading'}>
+              <Show
+                when={effectiveDims()[0] > 0}
+                fallback={
+                  <MediaLoadingPlaceholder kind="image" label={props.alt} />
+                }
+              >
+                <Skeleton.Root
+                  label={t('documentLoading.image')}
+                  class="absolute top-0 left-0 size-full"
+                >
+                  <Skeleton.Box class="size-full" />
+                </Skeleton.Root>
+              </Show>
+            </Show>
 
-        <Show
-          when={
-            canEdit() &&
-            isSelectedAsNode() &&
-            state() === 'ok' &&
-            !cropDraft() &&
-            !isMobile()
-          }
-        >
-          <ImageResizeGrips
-            box={clipRef}
-            placement={placement()}
-            croppedWidth={croppedWidth()}
-            columnWidth={columnWidth}
-            onScale={setScale}
-            onResizingChange={setResizing}
-          />
-        </Show>
-        <div class="absolute top-2 right-2 z-1">
-          <ImageCommentCount nodeKey={props.key} canEdit={canEdit()} />
+            <Show when={uploading() && state() !== 'error'}>
+              <div class="menu-surface absolute top-2 left-2 flex items-center gap-1.5 px-2 py-1 text-xs text-ink-muted">
+                <Spinner size="sm" decorative />
+                {t('markdownImage.uploading')}
+              </div>
+            </Show>
+          </div>
+
+          <Show
+            when={
+              canEdit() &&
+              isSelectedAsNode() &&
+              state() === 'ok' &&
+              !cropDraft() &&
+              !isMobile()
+            }
+          >
+            <ImageResizeGrips
+              box={clipRef}
+              placement={placement()}
+              croppedWidth={croppedWidth()}
+              columnWidth={columnWidth}
+              onScale={setScale}
+              onResizingChange={setResizing}
+            />
+          </Show>
+          <div class="absolute top-2 right-2 z-1">
+            <ImageCommentCount nodeKey={props.key} canEdit={canEdit()} />
+          </div>
         </div>
       </div>
 

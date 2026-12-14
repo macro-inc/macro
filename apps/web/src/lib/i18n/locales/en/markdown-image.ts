@@ -37,4 +37,10 @@ export default {
   errorMissing: "This image doesn't exist",
   errorGone: 'This image was deleted',
   errorFallback: "This image couldn't be loaded",
+  // Comments on an image.
+  comment: 'Comment',
+  commentCount: {
+    one: '{{count}} comment',
+    other: '{{count}} comments',
+  },
 };

@@ -870,6 +870,30 @@ mark {
   border-radius: 2px;
 }
 
+/* An image's discussion marks the picture itself, not its whole block. Only an image block's own anchor (its decorator) qualifies, not a
+   paragraph holding an inline image. md-comment-hovered is set while the
+   discussion's margin card is hovered. Selecting the image (the accent outline)
+   and keyboard focus keep their own outlines. */
+[data-lexical-decorator].md-comment-block-selected:has([data-image-frame]),
+[data-lexical-editor] [data-lexical-decorator].md-comment-hovered:has([data-image-frame]) {
+  background-image: none;
+  box-shadow: none;
+  outline: none;
+}
+
+[data-lexical-decorator].md-comment-block-selected
+  [data-image-frame]:not(.outline-accent, :focus-visible) {
+  outline: 1px solid oklch(from var(--color-yellow) l c h / 0.5);
+  outline-offset: 4px;
+}
+
+[data-lexical-editor]
+  [data-lexical-decorator].md-comment-hovered:not(.md-comment-block-selected)
+  [data-image-frame]:not(.outline-accent, :focus-visible) {
+  outline: 1px solid oklch(from var(--color-yellow) l c h / 0.3);
+  outline-offset: 4px;
+}
+
 .md-no-comments {
   .md-mark.comment {
     background: unset !important;

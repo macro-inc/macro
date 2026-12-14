@@ -1,5 +1,5 @@
 import type { MessageListItem } from '@service-storage/messages';
-import type { Mark, MarkId } from './commentType';
+import type { Mark, MarkId, MarkStore, ThreadPayload } from './commentType';
 
 /** Outlines a block while a discussion on it is selected (see styles.css). */
 export const COMMENT_BLOCK_SELECTED_CLASS = 'md-comment-block-selected';
@@ -62,4 +62,19 @@ export function isBlockMark(
   mark: Mark | undefined
 ): mark is Mark & { block: NonNullable<Mark['block']> } {
   return mark?.block !== undefined;
+}
+
+/** Posted, unresolved discussions on a block, in mark store order. */
+export function openBlockThreads(
+  marks: MarkStore,
+  blockId: string
+): ThreadPayload[] {
+  const threads: ThreadPayload[] = [];
+  for (const mark of Object.values(marks)) {
+    if (!isBlockMark(mark) || mark.block.blockId !== blockId) continue;
+    if (!mark.existsOnServer || !mark.thread || mark.thread.isResolved)
+      continue;
+    threads.push(mark.thread);
+  }
+  return threads;
 }

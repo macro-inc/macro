@@ -3465,6 +3465,14 @@ agents a description such as “a comment on the image block”. Creating the
 thread stores the anchor on the thread row and leaves the document content
 untouched.
 
+In the editor (with `ENABLE_MARKDOWN_COMMENTS` on), a selected image's toolbar
+starts with a `Comment` icon button for anyone who can comment; it opens a
+block discussion on the image. An image with open discussions shows a count
+pill in the picture's top right corner that opens the first one. An open or
+hovered image discussion outlines the picture itself in comment yellow; a
+selected image's accent outline and keyboard focus take precedence. A whole-block discussion on a
+paragraph that holds an inline image highlights the paragraph, not the image.
+
 Below the editor, expand `Discussion` to see messages without a text anchor.
 Its `Add to the discussion…` composer is the channel composer: the `+` (`Add`) menu,
 formatting, mentions, and `Send message` (Enter also submits). Confirm

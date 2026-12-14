@@ -227,7 +227,12 @@ export const MessageCommentsProvider: VoidComponent<{
       else setMarks(mark.id, undefined);
     }
     const removed: string[] = [];
-    for (const blockId of untrack(anchoredBlocks)) {
+    const tracked = untrack(anchoredBlocks);
+    // Let go of blocks nothing points at any more.
+    for (const blockId of Object.keys(blockElements)) {
+      if (!tracked.includes(blockId)) setBlockElements(blockId, undefined);
+    }
+    for (const blockId of tracked) {
       const element = blockElement(blockId);
       const previous = blockElements[blockId];
       if (previous === element) continue;

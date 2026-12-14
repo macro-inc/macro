@@ -185,7 +185,8 @@ describe('markdown images among text and in links', () => {
 
   // The box sized in the line, around the image's clipping frame.
   function sizedBox(container: HTMLElement, width: number, height: number) {
-    return loaded(container, width, height).parentElement!;
+    loaded(container, width, height);
+    return container.querySelector<HTMLElement>('[data-lexical-interactive]')!;
   }
 
   function loaded(container: HTMLElement, width: number, height: number) {
