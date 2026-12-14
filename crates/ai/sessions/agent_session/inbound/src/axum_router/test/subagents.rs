@@ -159,7 +159,6 @@ impl SubagentRuns for RecordingSubagentRuns {
                 tool_count: 1,
                 current_tool: Some("Inspecting files".to_owned()),
                 recent_steps: vec!["Inspecting files".to_owned()],
-                pending_approvals: Vec::new(),
                 artifacts: Vec::new(),
                 result_preview: None,
                 pending_approvals: Vec::new(),

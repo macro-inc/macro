@@ -191,7 +191,6 @@ fn upsert_args(message: &Message) -> anyhow::Result<UpsertEmailArgs> {
             vec![IndexedProperty {
                 definition_id: TAG_DEFINITION.to_string(),
                 values: vec![TAG_OPTION.to_string()],
-                status_categories: Vec::new(),
                 number_value: None,
                 date_value: None,
                 status_categories: Vec::new(),
