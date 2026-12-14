@@ -54,6 +54,8 @@ import type {
   DatabaseRecordsActions,
   DatabaseRecordsViewProps,
 } from '../../database/views/database-records-view';
+import { useDatabaseEditor } from '../../database-v2/primitives/database-editor';
+import { DatabaseRecordsV2 } from '../../database-v2/views/database-records-v2';
 import {
   DatabaseLinkValue,
   DatabaseMentionPicker,
@@ -122,22 +124,25 @@ export type DatabaseGridProps = {
 
 /** Production composition. A table switch owns a new query/controller lifetime. */
 export function DatabaseGrid(props: DatabaseGridProps) {
+  const editor = useDatabaseEditor();
+  const skeleton = () =>
+    props.tablePreview ? (
+      <DatabaseGridSkeleton />
+    ) : (
+      <RecordsSkeleton
+        layout={props.view.layout.kind}
+        toolbar={!!props.renderToolbar}
+        contentClass={props.contentClass}
+      />
+    );
   return (
-    <Suspense
-      fallback={
-        props.tablePreview ? (
-          <DatabaseGridSkeleton />
-        ) : (
-          <RecordsSkeleton
-            layout={props.view.layout.kind}
-            toolbar={!!props.renderToolbar}
-            contentClass={props.contentClass}
-          />
-        )
-      }
-    >
-      <Show when={props.table.table.id} keyed>
-        {(tableId) => <TableAdapter {...props} tableId={tableId} />}
+    <Suspense fallback={skeleton()}>
+      <Show when={editor() !== 'loading'} fallback={skeleton()}>
+        <Show when={props.table.table.id} keyed>
+          {(tableId) => (
+            <TableAdapter {...props} tableId={tableId} v2={editor() === 'v2'} />
+          )}
+        </Show>
       </Show>
     </Suspense>
   );
@@ -197,7 +202,9 @@ function RelatedDatabaseSync(props: {
   return null;
 }
 
-function TableAdapter(props: DatabaseGridProps & { tableId: string }) {
+function TableAdapter(
+  props: DatabaseGridProps & { tableId: string; v2: boolean }
+) {
   const canEdit = createMemo(() => props.canEdit);
 
   const queryClient = useQueryClient();
@@ -389,60 +396,72 @@ function TableAdapter(props: DatabaseGridProps & { tableId: string }) {
               data={{ table: () => editorTable(table()), rows: source }}
               inferNewColumns
             >
-              <DatabaseRecords
-                tablePreview={props.tablePreview}
-                entityPropertyHost={APP_ENTITY_PROPERTY_HOST}
-                contentClass={
-                  props.contentClass ??
-                  'mx-4 mb-4 mt-1 rounded-xl border border-edge-muted'
+              <Show
+                when={!props.v2}
+                fallback={
+                  <DatabaseRecordsV2 contentClass={props.contentClass} />
                 }
-                view={props.view}
-                stored={props.stored}
-                preparingView={props.preparingView}
-                onViewChange={props.onViewChange}
-                onClearConstraints={props.onClearConstraints}
-                boardPositions={boardPositions}
-                onCellFocus={setFocusedCell}
-                remoteUsers={remoteUsers()}
-                renderTextEditor={renderTextEditor}
-                renderTextValue={renderTextValue}
-                renderLinkValue={renderLinkValue}
-                renderMentionPicker={renderMentionPicker}
-                renderMentionValue={renderMentionValue}
-                onOpenDocumentMention={openDocumentMention}
-                onOpenProjectMention={openProjectMention}
-                onOpenDatabaseRowMention={openDatabaseRowMention}
-                onCopyRecordLink={copyRecordLink}
-                onShareRecord={props.onShareDatabase}
-                onProjectReferencesChanged={refreshReferencedProjects}
-                onOpenRecord={props.onOpenRecord}
-                renderRelationCell={(cell) => (
-                  <DatabaseRelationCell
-                    {...cell}
-                    source={relations(cell.column.relation.tableId)}
-                    onOpen={(rowId) =>
-                      props.onOpenRelated?.({ ...cell.column.relation, rowId })
-                    }
-                  />
-                )}
-                relationTables={relationTables()}
-                columnCasts={columnCasts}
-                onConvertColumn={(columnId, conversion) =>
-                  convertDatabaseColumn({
-                    databaseId,
-                    tableId: props.tableId,
-                    columnId,
-                    to: conversion.to,
-                    name: convertedColumnName(
-                      conversion.columnName,
-                      conversion.label,
-                      table().columns.map((column) => toViewColumn(column).name)
-                    ),
-                  })
-                }
-                actionsRef={props.actionsRef}
-                renderToolbar={props.renderToolbar}
-              />
+              >
+                <DatabaseRecords
+                  tablePreview={props.tablePreview}
+                  entityPropertyHost={APP_ENTITY_PROPERTY_HOST}
+                  contentClass={
+                    props.contentClass ??
+                    'mx-4 mb-4 mt-1 rounded-xl border border-edge-muted'
+                  }
+                  view={props.view}
+                  stored={props.stored}
+                  preparingView={props.preparingView}
+                  onViewChange={props.onViewChange}
+                  onClearConstraints={props.onClearConstraints}
+                  boardPositions={boardPositions}
+                  onCellFocus={setFocusedCell}
+                  remoteUsers={remoteUsers()}
+                  renderTextEditor={renderTextEditor}
+                  renderTextValue={renderTextValue}
+                  renderLinkValue={renderLinkValue}
+                  renderMentionPicker={renderMentionPicker}
+                  renderMentionValue={renderMentionValue}
+                  onOpenDocumentMention={openDocumentMention}
+                  onOpenProjectMention={openProjectMention}
+                  onOpenDatabaseRowMention={openDatabaseRowMention}
+                  onCopyRecordLink={copyRecordLink}
+                  onShareRecord={props.onShareDatabase}
+                  onProjectReferencesChanged={refreshReferencedProjects}
+                  onOpenRecord={props.onOpenRecord}
+                  renderRelationCell={(cell) => (
+                    <DatabaseRelationCell
+                      {...cell}
+                      source={relations(cell.column.relation.tableId)}
+                      onOpen={(rowId) =>
+                        props.onOpenRelated?.({
+                          ...cell.column.relation,
+                          rowId,
+                        })
+                      }
+                    />
+                  )}
+                  relationTables={relationTables()}
+                  columnCasts={columnCasts}
+                  onConvertColumn={(columnId, conversion) =>
+                    convertDatabaseColumn({
+                      databaseId,
+                      tableId: props.tableId,
+                      columnId,
+                      to: conversion.to,
+                      name: convertedColumnName(
+                        conversion.columnName,
+                        conversion.label,
+                        table().columns.map(
+                          (column) => toViewColumn(column).name
+                        )
+                      ),
+                    })
+                  }
+                  actionsRef={props.actionsRef}
+                  renderToolbar={props.renderToolbar}
+                />
+              </Show>
             </DatabaseProvider>
           </OptionEditingContext.Provider>
         </ColumnUsageContext.Provider>

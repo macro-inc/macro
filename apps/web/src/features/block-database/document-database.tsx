@@ -51,6 +51,7 @@ import { allRecordsView } from '../database/core/views';
 import { databaseEntityMessage } from '../database/core/write-failure';
 import { createDatabaseUndo } from '../database/primitives/undo-controller';
 import type { DatabaseRecordsActions } from '../database/views/database-records-view';
+import { useDatabaseEditor } from '../database-v2/primitives/database-editor';
 import { DatabaseGridSkeleton } from './component/DatabaseCardSkeleton';
 import {
   DatabaseDraftTitle,
@@ -84,6 +85,7 @@ export function DocumentDatabase(props: {
   useDatabaseTableChangedSync(() => databaseId);
   const detail = useDatabaseDetailQuery(() => databaseId);
   usePending('database.embed.detail', () => detail.isLoading);
+  const databaseEditor = useDatabaseEditor();
   const user = useOptionalUserContext();
   const requestTarget = () => {
     if (!user?.isAuthenticated() || !detail.isError) return;
@@ -442,8 +444,13 @@ export function DocumentDatabase(props: {
                       'h-96': currentView().layout.kind !== 'table',
                     }}
                   >
+                    {/* The v2 editor brings its own header actions. */}
                     <Show
-                      when={canEdit() && currentView().layout.kind !== 'table'}
+                      when={
+                        databaseEditor() === 'old' &&
+                        canEdit() &&
+                        currentView().layout.kind !== 'table'
+                      }
                     >
                       <div class="flex justify-end">
                         <CreateRecordButton

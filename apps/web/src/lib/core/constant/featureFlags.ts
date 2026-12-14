@@ -189,6 +189,12 @@ export const enableEntityPropertyColumns = defineFlag({
   default: DEV_MODE_ENV || LOCAL_ONLY,
 });
 
+/**
+ * The redesigned database editor (`features/database-v2`). Read it through
+ * `useDatabaseEditor`, which keeps the old editor hidden while it loads.
+ */
+export const enableDatabaseV2 = defineFlag({ key: 'enable-database-v2' });
+
 /** Controls appearance editing only; saved icons and colors remain visible. */
 export const enableEntityAppearance = defineFlag({
   key: 'enable-entity-appearance',
