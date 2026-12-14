@@ -11,16 +11,27 @@ import {
   connectionsOutage,
   type OpenSettings,
   previousAppsToReconnect,
-  REPLACED_DISMISSAL_KEY,
 } from './outage-banner';
+import type { PromptDismissals } from './previous-apps-dismissal';
 
 const openSettings = vi.fn<OpenSettings>();
 
-/** The banner, opening a fake Settings. */
+/** The user's dismissed prompts, as the server would keep them. */
+const [dismissedPrompts, setDismissedPrompts] = createSignal<readonly string[]>(
+  []
+);
+const dismissals: PromptDismissals = {
+  isDismissed: (id) => dismissedPrompts().includes(id),
+  dismiss: (id) => setDismissedPrompts((ids) => [...ids, id]),
+};
+
+/** The banner, opening a fake Settings, over fake dismissals. */
 function ConnectorsOutageBanner(
-  props: Omit<Parameters<typeof Banner>[0], 'openSettings'>
+  props: Omit<Parameters<typeof Banner>[0], 'openSettings' | 'dismissals'>
 ) {
-  return <Banner {...props} openSettings={openSettings} />;
+  return (
+    <Banner {...props} openSettings={openSettings} dismissals={dismissals} />
+  );
 }
 
 const [list, setList] = createSignal<readonly Connector[]>([]);
@@ -80,6 +91,7 @@ beforeEach(() => {
   setList([]);
   setReady(true);
   setPrevious([]);
+  setDismissedPrompts([]);
   openSettings.mockReset();
 });
 afterEach(cleanup);
@@ -151,9 +163,31 @@ describe('ConnectorsOutageBanner', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Dismiss' })[0]);
 
     expect(screen.queryByRole('status')).toBeNull();
-    expect(localStorage.getItem(REPLACED_DISMISSAL_KEY)).not.toBeNull();
     cleanup();
     render(() => <ConnectorsOutageBanner dismissible />);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('keeps the reconnect notice dismissed after visiting Integrations', () => {
+    setPrevious(TO_RECONNECT);
+    render(() => <ConnectorsOutageBanner dismissible />);
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    cleanup();
+
+    render(() => <ConnectorsOutageBanner previousApps={false} />);
+    cleanup();
+
+    render(() => <ConnectorsOutageBanner dismissible />);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('keeps the reconnect notice dismissed as its apps are reconnected', () => {
+    setPrevious(TO_RECONNECT);
+    render(() => <ConnectorsOutageBanner dismissible />);
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+
+    setPrevious(TO_RECONNECT.slice(1));
+
     expect(screen.queryByRole('status')).toBeNull();
   });
 

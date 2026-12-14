@@ -12,7 +12,7 @@ export type OutageFlag = {
   payload: unknown;
 };
 
-const DEFAULT_STORAGE_KEY = 'macro:integrations-outage:dismissed';
+const STORAGE_KEY = 'macro:integrations-outage:dismissed';
 /** Dispatched on window when this tab saves; other tabs see a storage event. */
 const SAVED_EVENT = 'macro:integrations-outage-dismissed';
 
@@ -27,16 +27,15 @@ const SAVED_EVENT = 'macro:integrations-outage-dismissed';
  */
 export function useOutageDismissal(
   flag: Accessor<OutageFlag>,
-  fallbackId: string,
-  storageKey = DEFAULT_STORAGE_KEY
+  fallbackId: string
 ): { visible: () => boolean; dismiss: () => void } {
-  const storage = dismissedIdStorage(storageKey);
+  const storage = dismissedIdStorage(STORAGE_KEY);
   const [saves, setSaves] = createSignal(0);
   const saved = () => setSaves((count) => count + 1);
   makeEventListener(window, SAVED_EVENT, saved);
   makeEventListener(window, 'storage', (event) => {
     // A null key means another tab cleared storage.
-    if (event.key === null || event.key === storageKey) saved();
+    if (event.key === null || event.key === STORAGE_KEY) saved();
   });
   const dismissedId = () => {
     saves();

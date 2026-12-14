@@ -18,11 +18,14 @@ import { cn } from '@ui/utils/classname';
 import { Show } from 'solid-js';
 import { useOutageDismissal } from './outage-dismissal';
 import { PREVIOUS_APPS_TARGET } from './previous-apps';
+import {
+  dismissPreviousApps,
+  type PromptDismissals,
+  previousAppsNoticeShown,
+  usePromptDismissals,
+} from './previous-apps-dismissal';
 
-/** Where a dismissal of the reconnect notice is remembered. */
-export const REPLACED_DISMISSAL_KEY = 'macro:connections-reconnect:dismissed';
 const OUTAGE_NOTICE_ID = 'connections-outage';
-const REPLACED_NOTICE_ID = 'connections-reconnect';
 
 /**
  * The outage the server reports on the user's connections: the first
@@ -83,7 +86,8 @@ export function openPreviousApps(openSettings: OpenSettings): void {
  *
  * Apps from the user's previous setup that can be connected again are named
  * in a notice pointing to the card on Settings → Integrations, until the user
- * dismisses it (anywhere, which hides it everywhere, until the apps change).
+ * dismisses it: that hides it on every surface and device until an app it
+ * never named needs reconnecting (`previous-apps-dismissal.ts`).
  * Integrations itself shows the card instead (`previousApps={false}`).
  * Nothing shows until the list loads.
  *
@@ -97,6 +101,8 @@ export function ConnectorsOutageBanner(props: {
   previousApps?: boolean;
   /** Opens Settings; defaults to the app's settings (tests inject one). */
   openSettings?: OpenSettings;
+  /** The user's dismissed prompts; defaults to the server's (tests inject one). */
+  dismissals?: PromptDismissals;
 }) {
   const onIntegrations = props.previousApps === false;
   const openSettings = onIntegrations
@@ -107,9 +113,7 @@ export function ConnectorsOutageBanner(props: {
   const outage = () =>
     connectors.ready() ? connectionsOutage(connectors.list()) : undefined;
   const reconnect = () =>
-    props.previousApps !== false && previous.isSuccess
-      ? previousAppsToReconnect(previous.data)
-      : [];
+    previous.isSuccess ? previousAppsToReconnect(previous.data) : [];
   return (
     <>
       <OutageBanner
@@ -119,12 +123,14 @@ export function ConnectorsOutageBanner(props: {
         outage={outage()}
         onOpen={openSettings && (() => openIntegrations(openSettings))}
       />
-      <ReplacedNotice
-        class={props.class}
-        loading={!previous.isSuccess}
-        apps={reconnect()}
-        onOpen={openSettings && (() => openPreviousApps(openSettings))}
-      />
+      <Show when={!onIntegrations}>
+        <ReplacedNotice
+          class={props.class}
+          apps={reconnect()}
+          dismissals={props.dismissals}
+          onOpen={openSettings && (() => openPreviousApps(openSettings))}
+        />
+      </Show>
     </>
   );
 }
@@ -160,25 +166,19 @@ function OutageBanner(props: {
 
 function ReplacedNotice(props: {
   class?: string;
-  loading: boolean;
   apps: readonly Pick<PreviousApp, 'name' | 'slug'>[];
+  dismissals?: PromptDismissals;
   onOpen?: () => void;
 }) {
-  const dismissal = useOutageDismissal(
-    () => ({
-      enabled: props.apps.length > 0,
-      loading: props.loading,
-      payload: `${REPLACED_NOTICE_ID}:${props.apps.map((app) => app.slug).join(',')}`,
-    }),
-    REPLACED_NOTICE_ID,
-    REPLACED_DISMISSAL_KEY
-  );
+  const dismissals = props.dismissals ?? usePromptDismissals();
+  const visible = () =>
+    previousAppsNoticeShown(props.apps, dismissals.isDismissed) === true;
   return (
-    <Show when={dismissal.visible()}>
+    <Show when={visible()}>
       <ReplacedConnectionsNotice
         apps={props.apps}
         class={props.class}
-        onDismiss={dismissal.dismiss}
+        onDismiss={() => dismissPreviousApps(props.apps, dismissals.dismiss)}
         onOpen={props.onOpen}
       />
     </Show>
