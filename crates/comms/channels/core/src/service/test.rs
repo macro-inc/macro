@@ -6,8 +6,8 @@ use crate::{
     models::{
         Activity, ActivityType, ChannelAttachment, ChannelAttachmentType, ChannelInfo,
         ChannelMetadata, ChannelParticipant, ChannelType, CreateChannelRequest, CreateChannelType,
-        CreateEntityMentionOptions, CreatedChannel, EntityMention, GetOrCreateDmRequest,
-        ParticipantRole, PatchChannelRequest, ReferencedShareItem, Sender,
+        CreateEntityMentionOptions, CreatedChannel, EntityMention, EntityMentionInsert,
+        GetOrCreateDmRequest, ParticipantRole, PatchChannelRequest, ReferencedShareItem, Sender,
     },
     ports::{
         ChannelEventDispatcher, ChannelReferenceSharePermissions, ChannelRepo, CommentParentAccess,
@@ -25,6 +25,7 @@ use std::{
 
 mod auto_join;
 mod deletion;
+mod entity_mentions;
 
 fn empty_repo() -> MockChannelRepo {
     let mut repo = MockChannelRepo::new();
@@ -63,6 +64,8 @@ struct FakeMutationRepoState {
     channel_patches: Vec<(PatchChannelRequest, Option<Uuid>)>,
     /// The team roster an auto-join adds to the channel.
     team_members: Vec<String>,
+    /// Recorded entity mentions.
+    mentions: Vec<EntityMention>,
 }
 
 impl FakeMutationRepo {
@@ -108,6 +111,7 @@ impl FakeMutationRepo {
                 removed_participants: vec![],
                 channel_patches: vec![],
                 team_members: vec![],
+                mentions: vec![],
             })),
         }
     }
@@ -453,9 +457,24 @@ impl ChannelRepo for FakeMutationRepo {
 
     async fn create_entity_mention(
         &self,
-        _options: CreateEntityMentionOptions,
-    ) -> Result<EntityMention, Self::Err> {
-        anyhow::bail!("not implemented in test repo")
+        options: CreateEntityMentionOptions,
+    ) -> Result<EntityMentionInsert, Self::Err> {
+        let mut state = self.state.lock().unwrap();
+        let id = options.id.unwrap_or_else(Uuid::now_v7);
+        if let Some(existing) = state.mentions.iter().find(|mention| mention.id == id) {
+            return Ok(EntityMentionInsert::Existing(existing.clone()));
+        }
+        let mention = EntityMention {
+            id,
+            source_entity_type: options.source_entity_type,
+            source_entity_id: options.source_entity_id,
+            entity_type: options.entity_type,
+            entity_id: options.entity_id,
+            user_id: options.user_id,
+            created_at: Utc::now(),
+        };
+        state.mentions.push(mention.clone());
+        Ok(EntityMentionInsert::Created(mention))
     }
 
     async fn get_entity_mention_by_id(

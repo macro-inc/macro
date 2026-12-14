@@ -171,7 +171,6 @@ describe('mentionsPlugin', () => {
     expect(created.length - removed.length).toBe(1);
     discrete(editor, () => $getRoot().clear());
     expect(untrackMention).toHaveBeenCalledExactlyOnceWith(
-      'doc-1',
       'reference-1',
       'database'
     );

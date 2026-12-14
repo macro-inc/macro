@@ -3,8 +3,8 @@ import type { InitiativeEntity } from '@entity';
 import type { LexicalEditor } from 'lexical';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { trackMention } = vi.hoisted(() => ({ trackMention: vi.fn() }));
-vi.mock('@core/signal/mention', () => ({ trackMention }));
+const { recordMention } = vi.hoisted(() => ({ recordMention: vi.fn() }));
+vi.mock('@core/signal/mention', () => ({ recordMention }));
 // The block table loads every block module; entities here never need it.
 vi.mock('@core/constant/allBlocks', () => ({ fileTypeToBlockName: vi.fn() }));
 vi.mock('../../../../plugins', () => ({
@@ -39,11 +39,11 @@ const item: EntityItem<InitiativeEntity> = {
 
 describe('task project menu selection', () => {
   beforeEach(() => {
-    trackMention.mockReset();
+    recordMention.mockReset();
   });
 
   it('inserts an initiative block mention tracked against the project', async () => {
-    trackMention.mockResolvedValue('mention-uuid');
+    recordMention.mockReturnValue('mention-uuid');
     const dispatchCommand = vi.fn();
     const onDocumentMention = vi.fn();
     const handler = createItemHandler({
@@ -53,7 +53,7 @@ describe('task project menu selection', () => {
       onDocumentMention,
     });
     await handler(item);
-    expect(trackMention).toHaveBeenCalledWith(
+    expect(recordMention).toHaveBeenCalledWith(
       'doc-1',
       'initiative',
       'initiative-1'

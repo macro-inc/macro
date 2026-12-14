@@ -1349,9 +1349,21 @@ pub struct EntityMention {
     pub created_at: DateTime<Utc>,
 }
 
+/// What recording an entity mention did.
+#[derive(Debug, Clone)]
+pub enum EntityMentionInsert {
+    /// A new mention was written.
+    Created(EntityMention),
+    /// The id was already taken; this is the mention stored under it.
+    Existing(EntityMention),
+}
+
 /// Options for creating an entity mention.
 #[derive(Debug, Clone)]
 pub struct CreateEntityMentionOptions {
+    /// Id chosen by the caller, so it can use the mention before the write
+    /// lands and retry the write safely. `None` generates one.
+    pub id: Option<Uuid>,
     /// Type of the entity that owns the mention.
     pub source_entity_type: String,
     /// Id of the entity that owns the mention.
@@ -1368,6 +1380,13 @@ pub struct CreateEntityMentionOptions {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub struct CreateEntityMentionRequest {
+    /// Mention id chosen by the client (a UUID v7), so an editor can insert
+    /// the mention before this request completes. The same caller sending
+    /// the same id again for the same source and target gets the recorded
+    /// mention back; an id already used for any other mention is refused. Omit it to have the
+    /// server choose one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<Uuid>,
     /// Type of the entity that owns the mention.
     pub source_entity_type: String,
     /// Id of the entity that owns the mention.

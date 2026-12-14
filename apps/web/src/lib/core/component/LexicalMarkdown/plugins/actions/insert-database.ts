@@ -1,5 +1,5 @@
 import { toast } from '@core/component/Toast/Toast';
-import { trackMention, untrackMention } from '@core/signal/mention';
+import { recordMention, untrackMention } from '@core/signal/mention';
 import { isFocusUnclaimed } from '@core/util/unclaimedFocus';
 import {
   $convertMentionToCard,
@@ -46,18 +46,18 @@ function $isSelectionAttached(selection: RangeSelection) {
 }
 
 /** Records the embed as a mention of the hosting document, where it has one. */
-function trackDatabaseMention(
+function recordDatabaseMention(
   context: ActionContext | undefined,
   databaseId: string
-): Promise<string | undefined> {
+): string | undefined {
   if (
     !context?.sourceDocumentId ||
     context.disableMentionTracking ||
     context.sourceBlockName === 'channel' ||
     context.sourceBlockName === 'chat'
   )
-    return Promise.resolve(undefined);
-  return trackMention(context.sourceDocumentId, 'database', databaseId);
+    return undefined;
+  return recordMention(context.sourceDocumentId, 'database', databaseId);
 }
 
 /**
@@ -81,10 +81,7 @@ export async function embedDatabase(
 ): Promise<NodeKey | undefined> {
   const isWanted = params.isWanted ?? (() => true);
   if (!isWanted()) return;
-  const mentionUuid = await trackDatabaseMention(
-    params.context,
-    params.databaseId
-  );
+  const mentionUuid = recordDatabaseMention(params.context, params.databaseId);
   let cardKey: NodeKey | undefined;
   // Someone who moved focus while this ran keeps it, and their caret with it.
   const claimed = !isFocusUnclaimed(undefined);
@@ -139,7 +136,7 @@ export async function embedDatabase(
     { discrete: true }
   );
   if (!cardKey && mentionUuid && params.context?.sourceDocumentId)
-    await untrackMention(params.context.sourceDocumentId, mentionUuid);
+    await untrackMention(mentionUuid);
   return cardKey;
 }
 
@@ -187,7 +184,7 @@ export async function insertNewDatabase(
       placeholderKey ? $isAwaitNode($getNodeByKey(placeholderKey)) : false
     );
     if (!present || !editor.isEditable()) return;
-    mentionUuid = await trackDatabaseMention(context, created.value);
+    mentionUuid = recordDatabaseMention(context, created.value);
 
     editor.update(() => {
       const placeholder = placeholderKey ? $getNodeByKey(placeholderKey) : null;
@@ -218,7 +215,7 @@ export async function insertNewDatabase(
         if (placeholderKey) $getNodeByKey(placeholderKey)?.remove();
       });
       if (mentionUuid && context?.sourceDocumentId)
-        await untrackMention(context.sourceDocumentId, mentionUuid);
+        await untrackMention(mentionUuid);
     }
   }
 }

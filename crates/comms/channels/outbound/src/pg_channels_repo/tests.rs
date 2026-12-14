@@ -3,8 +3,8 @@ use channels_core::ThreadId;
 use channels_core::models::{
     AttachmentEntityReference, BotId, BotSenderProfile, ChannelPreviewRow, ChannelType,
     ChannelWithParticipants, CreateChannelRequest, CreateChannelType, CreateEntityMentionOptions,
-    GetChannelsParams, GetChannelsRequest, GetThreadReplyRowsRequest, ParticipantRole,
-    PatchChannelRequest,
+    EntityMention, EntityMentionInsert, GetChannelsParams, GetChannelsRequest,
+    GetThreadReplyRowsRequest, ParticipantRole, PatchChannelRequest,
 };
 use channels_core::ports::{ChannelListRepo, ChannelRepo};
 use chrono::{DateTime, Utc};
@@ -2779,6 +2779,7 @@ fn mention_opts(
     user_id: Option<&str>,
 ) -> CreateEntityMentionOptions {
     CreateEntityMentionOptions {
+        id: None,
         source_entity_type: "document".to_string(),
         source_entity_id: source_id.to_string(),
         entity_type: entity_type.to_string(),
@@ -2787,12 +2788,22 @@ fn mention_opts(
     }
 }
 
+fn created(insert: EntityMentionInsert) -> EntityMention {
+    match insert {
+        EntityMentionInsert::Created(mention) => mention,
+        EntityMentionInsert::Existing(mention) => {
+            panic!("expected a new mention, found {}", mention.id)
+        }
+    }
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn create_entity_mention_persists_row(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let repo = repo(pool);
-    let mention = repo
-        .create_entity_mention(mention_opts("doc-1", "user", "user-x", Some(USER_A)))
-        .await?;
+    let mention = created(
+        repo.create_entity_mention(mention_opts("doc-1", "user", "user-x", Some(USER_A)))
+            .await?,
+    );
 
     assert_eq!(mention.source_entity_type, "document");
     assert_eq!(mention.source_entity_id, "doc-1");
@@ -2814,8 +2825,8 @@ async fn create_entity_mention_allows_duplicates(pool: Pool<Postgres>) -> anyhow
     let repo = repo(pool);
     let opts = mention_opts("doc-2", "user", "user-y", None);
 
-    let first = repo.create_entity_mention(opts.clone()).await?;
-    let second = repo.create_entity_mention(opts).await?;
+    let first = created(repo.create_entity_mention(opts.clone()).await?);
+    let second = created(repo.create_entity_mention(opts).await?);
     assert_ne!(first.id, second.id);
 
     let count = sqlx::query_scalar!(
@@ -2830,6 +2841,43 @@ async fn create_entity_mention_allows_duplicates(pool: Pool<Postgres>) -> anyhow
     .fetch_one(&repo.pool)
     .await?;
     assert_eq!(count, 2);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn create_entity_mention_keeps_a_caller_chosen_id(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let repo = repo(pool);
+    let id = Uuid::now_v7();
+    let opts = CreateEntityMentionOptions {
+        id: Some(id),
+        ..mention_opts("doc-4", "user", "user-v", Some(USER_A))
+    };
+
+    let mention = created(repo.create_entity_mention(opts.clone()).await?);
+    assert_eq!(mention.id, id);
+
+    // Sending the same id again writes nothing and returns the stored row.
+    let retried = repo
+        .create_entity_mention(CreateEntityMentionOptions {
+            entity_id: "user-other".to_string(),
+            ..opts
+        })
+        .await?;
+    let EntityMentionInsert::Existing(existing) = retried else {
+        panic!("a taken id must not write a second mention");
+    };
+    assert_eq!(existing.id, id);
+    assert_eq!(existing.entity_id, "user-v");
+
+    let count = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "count!" FROM comms_entity_mentions WHERE source_entity_id = $1"#,
+        "doc-4",
+    )
+    .fetch_one(&repo.pool)
+    .await?;
+    assert_eq!(count, 1);
     Ok(())
 }
 
@@ -2851,12 +2899,14 @@ async fn delete_entity_mention_by_id_removes_only_targeted_row(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
     let repo = repo(pool);
-    let target = repo
-        .create_entity_mention(mention_opts("doc-3", "user", "user-z", None))
-        .await?;
-    let other = repo
-        .create_entity_mention(mention_opts("doc-3", "user", "user-w", None))
-        .await?;
+    let target = created(
+        repo.create_entity_mention(mention_opts("doc-3", "user", "user-z", None))
+            .await?,
+    );
+    let other = created(
+        repo.create_entity_mention(mention_opts("doc-3", "user", "user-w", None))
+            .await?,
+    );
 
     let deleted = repo
         .delete_entity_mention_by_id(target.id)

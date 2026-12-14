@@ -24,8 +24,8 @@ use channels_core::{
         ChannelAttachment, ChannelAttachmentType, ChannelInfo, ChannelListItem, ChannelMessage,
         ChannelMetadata, ChannelParticipant, ChannelPreviewRow, ChannelWithParticipants,
         CountedReaction, CreateChannelRequest, CreateEntityMentionOptions, CreatedChannel,
-        EntityMention, GetChannelsParams, GetThreadReplyRowsParams, LatestMessage,
-        MessageAttachment, NameLookup, PatchChannelRequest, RecentChannelMessage,
+        EntityMention, EntityMentionInsert, GetChannelsParams, GetThreadReplyRowsParams,
+        LatestMessage, MessageAttachment, NameLookup, PatchChannelRequest, RecentChannelMessage,
         ReferencedShareItemType, ThreadData, ThreadInfo, ThreadReply, ThreadReplyRow,
         TopLevelMessageRow, UserName, fallback_user_name,
     },
@@ -3383,13 +3383,14 @@ impl ChannelRepo for PgChannelsRepo {
     async fn create_entity_mention(
         &self,
         options: CreateEntityMentionOptions,
-    ) -> Result<EntityMention, Self::Err> {
-        let id = macro_uuid::generate_uuid_v7();
-        let mention = sqlx::query_as!(
+    ) -> Result<EntityMentionInsert, Self::Err> {
+        let id = options.id.unwrap_or_else(macro_uuid::generate_uuid_v7);
+        let created = sqlx::query_as!(
             EntityMention,
             r#"
             INSERT INTO comms_entity_mentions (id, source_entity_type, source_entity_id, entity_type, entity_id, user_id)
             VALUES ($1, $2, $3, $4, $5, $6)
+            ON CONFLICT (id) DO NOTHING
             RETURNING id, source_entity_type, source_entity_id, entity_type, entity_id, user_id, created_at
             "#,
             id,
@@ -3399,10 +3400,18 @@ impl ChannelRepo for PgChannelsRepo {
             options.entity_id,
             options.user_id,
         )
-        .fetch_one(&self.pool)
+        .fetch_optional(&self.pool)
         .await
         .context("failed to create entity mention")?;
-        Ok(mention)
+        if let Some(mention) = created {
+            return Ok(EntityMentionInsert::Created(mention));
+        }
+        // The id is taken: a retried write, or a different mention.
+        let existing = self
+            .get_entity_mention_by_id(id)
+            .await?
+            .context("entity mention id was taken but its mention is gone")?;
+        Ok(EntityMentionInsert::Existing(existing))
     }
 
     async fn get_entity_mention_by_id(&self, id: Uuid) -> Result<Option<EntityMention>, Self::Err> {

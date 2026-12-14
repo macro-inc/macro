@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            INSERT INTO comms_entity_mentions (id, source_entity_type, source_entity_id, entity_type, entity_id, user_id)\n            VALUES ($1, $2, $3, $4, $5, $6)\n            RETURNING id, source_entity_type, source_entity_id, entity_type, entity_id, user_id, created_at\n            ",
+  "query": "\n            INSERT INTO comms_entity_mentions (id, source_entity_type, source_entity_id, entity_type, entity_id, user_id)\n            VALUES ($1, $2, $3, $4, $5, $6)\n            ON CONFLICT (id) DO NOTHING\n            RETURNING id, source_entity_type, source_entity_id, entity_type, entity_id, user_id, created_at\n            ",
   "describe": {
     "columns": [
       {
@@ -59,5 +59,5 @@
       false
     ]
   },
-  "hash": "8ed522f5a19f1f7d136ed0fc5c4c57f4af547d21eb2f6c78c9e2335f4fcd64c2"
+  "hash": "814483425736ce9d3707f22a8e1ea539d5a9b9d0a7155fed3105dcd0a99714dc"
 }

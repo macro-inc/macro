@@ -2,7 +2,7 @@ import type { EntityAppearance } from '@app/features/entity-appearance/core/appe
 import type { BlockAlias, BlockName } from '@core/block';
 import { fileTypeToBlockName } from '@core/constant/allBlocks';
 import type { EntityItem, QuickAccessItem } from '@core/context/quickAccess';
-import { trackMention } from '@core/signal/mention';
+import { recordMention } from '@core/signal/mention';
 import type { ChannelWithParticipants, IUser } from '@core/user';
 import type { ParsedDate } from '@core/util/dateParser';
 import type { DateOption } from '@core/util/dateSearch/useDateSearch';
@@ -173,7 +173,7 @@ export async function handleUserMention(
       onUserMention(record);
     }
     if (blockId && !disableMentionTracking) {
-      mentionId = await trackMention(blockId, 'user', user.id);
+      mentionId = recordMention(blockId, 'user', user.id);
     }
   }
 
@@ -229,7 +229,7 @@ async function _handleEmailMention(
     parentBlockName !== 'chat' &&
     !disableMentionTracking
   ) {
-    mentionId = await trackMention(blockId, 'document', email.id);
+    mentionId = recordMention(blockId, 'document', email.id);
   }
   const itemName = email.name ?? 'No Subject';
 
@@ -300,7 +300,7 @@ export async function handleBasicMention(
     parentBlockName !== 'chat' &&
     !disableMentionTracking
   ) {
-    mentionId = await trackMention(blockId, 'document', item.id);
+    mentionId = recordMention(blockId, 'document', item.id);
   }
   const itemEntity = entityMapper('item')(item);
   const itemBlock = getCombinedEntityBlockName(itemEntity);
@@ -337,7 +337,7 @@ async function _handleChannelMention(
     parentBlockName !== 'chat' &&
     !disableMentionTracking
   ) {
-    mentionId = await trackMention(blockId, 'channel', channel.id);
+    mentionId = recordMention(blockId, 'channel', channel.id);
   }
   const channelEntity = entityMapper('channel')(channel);
   const itemBlock = getCombinedEntityBlockName(channelEntity);

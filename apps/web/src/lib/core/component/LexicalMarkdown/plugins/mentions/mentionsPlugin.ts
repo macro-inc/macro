@@ -355,11 +355,7 @@ function $deleteSelectedMentions(sourceDocumentId?: string) {
         const mentionUuid = node.getMentionUuid();
         if (mentionUuid && sourceDocumentId) {
           fireAndForget(
-            untrackMention(
-              sourceDocumentId,
-              mentionUuid,
-              $mentionItemFromNode(node).itemType
-            ),
+            untrackMention(mentionUuid, $mentionItemFromNode(node).itemType),
             'mention-tracking'
           );
         }
@@ -533,7 +529,7 @@ function registerMentionsPlugin(
               !databaseReferenceRemains(uuid)
             )
               fireAndForget(
-                untrackMention(sourceDocumentId, uuid, 'database'),
+                untrackMention(uuid, 'database'),
                 'mention-tracking'
               );
             onRemoveMention?.({ itemType: card.itemType, itemId: card.itemId });
@@ -704,7 +700,7 @@ function registerMentionsPlugin(
             const mentionUuid = node.getMentionUuid();
             if (mentionUuid && sourceDocumentId) {
               fireAndForget(
-                untrackMention(sourceDocumentId, mentionUuid, 'agent_session'),
+                untrackMention(mentionUuid, 'agent_session'),
                 'mention-tracking'
               );
             }
@@ -983,7 +979,7 @@ function registerMentionsPlugin(
                 !databaseReferenceRemains(mentionUuid))
             ) {
               fireAndForget(
-                untrackMention(sourceDocumentId, mentionUuid, itemType),
+                untrackMention(mentionUuid, itemType),
                 'mention-tracking'
               );
             }
@@ -1024,7 +1020,7 @@ function registerMentionsPlugin(
               const mentionUuid = node.getMentionUuid();
               if (mentionUuid && sourceDocumentId) {
                 fireAndForget(
-                  untrackMention(sourceDocumentId, mentionUuid, 'user'),
+                  untrackMention(mentionUuid, 'user'),
                   'mention-tracking'
                 );
               }
@@ -1065,7 +1061,7 @@ function registerMentionsPlugin(
               const mentionUuid = node.getMentionUuid();
               if (mentionUuid && sourceDocumentId) {
                 fireAndForget(
-                  untrackMention(sourceDocumentId, mentionUuid, 'contact'),
+                  untrackMention(mentionUuid, 'contact'),
                   'mention-tracking'
                 );
               }
@@ -1103,7 +1099,7 @@ function registerMentionsPlugin(
               const mentionUuid = node.getMentionUuid();
               if (mentionUuid && sourceDocumentId) {
                 fireAndForget(
-                  untrackMention(sourceDocumentId, mentionUuid, 'date'),
+                  untrackMention(mentionUuid, 'date'),
                   'mention-tracking'
                 );
               }
@@ -1171,7 +1167,7 @@ function registerMentionsPlugin(
             const mentionUuid = node.getMentionUuid();
             if (mentionUuid && sourceDocumentId) {
               fireAndForget(
-                untrackMention(sourceDocumentId, mentionUuid, 'foreign'),
+                untrackMention(mentionUuid, 'foreign'),
                 'mention-tracking'
               );
             }

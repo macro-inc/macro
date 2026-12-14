@@ -29,13 +29,13 @@ import {
 
 const mocks = vi.hoisted(() => ({
   create: vi.fn(),
-  track: vi.fn(),
+  record: vi.fn(),
   untrack: vi.fn(),
   failure: vi.fn(),
 }));
 vi.mock('@queries/storage/databases', () => ({ createDatabase: mocks.create }));
 vi.mock('@core/signal/mention', () => ({
-  trackMention: mocks.track,
+  recordMention: mocks.record,
   untrackMention: mocks.untrack,
 }));
 vi.mock('@core/component/Toast/Toast', () => ({
@@ -66,7 +66,7 @@ describe('creating a database in a document', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.create.mockResolvedValue(ok('db-1'));
-    mocks.track.mockResolvedValue('mention-1');
+    mocks.record.mockReturnValue('mention-1');
   });
 
   it('creates once and anchors an expanded editor between the surrounding text', async () => {
@@ -79,7 +79,7 @@ describe('creating a database in a document', () => {
       name: 'Untitled database',
       source: 'slash-menu',
     });
-    expect(mocks.track).toHaveBeenCalledWith('doc-1', 'database', 'db-1');
+    expect(mocks.record).toHaveBeenCalledWith('doc-1', 'database', 'db-1');
     editor.read(() => {
       const children = $getRoot().getChildren();
       expect(children.map((node) => node.getType())).toEqual([
@@ -176,18 +176,7 @@ describe('creating a database in a document', () => {
     finish(ok('db-1'));
     await creating;
     expect(editor.read(() => $getRoot().getTextContent())).toBe('Replacement');
-    expect(mocks.track).not.toHaveBeenCalled();
-  });
-
-  it('cleans up tracking when the placeholder is removed while tracking runs', async () => {
-    const editor = documentEditor();
-    mocks.track.mockImplementation(async () => {
-      editor.update(() => $getRoot().clear(), { discrete: true });
-      return 'mention-1';
-    });
-    await insertNewDatabase(editor, { sourceDocumentId: 'doc-1' });
-    expect(mocks.untrack).toHaveBeenCalledExactlyOnceWith('doc-1', 'mention-1');
-    expect(editor.read(() => $getRoot().getChildrenSize())).toBe(0);
+    expect(mocks.record).not.toHaveBeenCalled();
   });
 
   it('removes the placeholder and reports a failed create without retrying', async () => {
@@ -199,7 +188,7 @@ describe('creating a database in a document', () => {
     expect(editor.read(() => $getRoot().getTextContent())).toBe(
       'Before. After.'
     );
-    expect(mocks.track).not.toHaveBeenCalled();
+    expect(mocks.record).not.toHaveBeenCalled();
   });
 
   it('does not create from a read-only editor', async () => {
@@ -209,50 +198,40 @@ describe('creating a database in a document', () => {
     expect(mocks.create).not.toHaveBeenCalled();
   });
 
-  it.each(['create', 'track'] as const)(
-    'removes the placeholder when %s rejects and lets the action report the failure',
-    async (boundary) => {
-      const editor = documentEditor();
-      const failure = new Error('Service unavailable');
-      mocks[boundary].mockRejectedValueOnce(failure);
-      await expect(
-        insertNewDatabase(editor, { sourceDocumentId: 'doc-1' })
-      ).rejects.toBe(failure);
-      expect(editor.read(() => $getRoot().getTextContent())).toBe(
-        'Before. After.'
-      );
-      expect(editor.getEditorState().toJSON().root.children).not.toEqual(
-        expect.arrayContaining([expect.objectContaining({ type: 'await' })])
-      );
-    }
-  );
+  it('removes the placeholder when create rejects and lets the action report the failure', async () => {
+    const editor = documentEditor();
+    const failure = new Error('Service unavailable');
+    mocks.create.mockRejectedValueOnce(failure);
+    await expect(
+      insertNewDatabase(editor, { sourceDocumentId: 'doc-1' })
+    ).rejects.toBe(failure);
+    expect(editor.read(() => $getRoot().getTextContent())).toBe(
+      'Before. After.'
+    );
+    expect(editor.getEditorState().toJSON().root.children).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ type: 'await' })])
+    );
+  });
 
-  it.each(['create', 'track'] as const)(
-    'cleans up when the document becomes read-only during %s',
-    async (boundary) => {
-      const editor = documentEditor();
-      mocks[boundary].mockImplementationOnce(async () => {
-        editor.setEditable(false);
-        return boundary === 'create' ? ok('db-1') : 'mention-1';
-      });
-      await insertNewDatabase(editor, { sourceDocumentId: 'doc-1' });
-      expect(editor.read(() => $getRoot().getTextContent())).toBe(
-        'Before. After.'
-      );
-      expect(editor.isEditable()).toBe(false);
-      if (boundary === 'track')
-        expect(mocks.untrack).toHaveBeenCalledExactlyOnceWith(
-          'doc-1',
-          'mention-1'
-        );
-    }
-  );
+  it('cleans up when the document becomes read-only during create', async () => {
+    const editor = documentEditor();
+    mocks.create.mockImplementationOnce(async () => {
+      editor.setEditable(false);
+      return ok('db-1');
+    });
+    await insertNewDatabase(editor, { sourceDocumentId: 'doc-1' });
+    expect(editor.read(() => $getRoot().getTextContent())).toBe(
+      'Before. After.'
+    );
+    expect(editor.isEditable()).toBe(false);
+    expect(mocks.record).not.toHaveBeenCalled();
+  });
 });
 
 describe('embedding a chosen database at a pending embed', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.track.mockResolvedValue('mention-1');
+    mocks.record.mockReturnValue('mention-1');
   });
 
   function anchored() {
@@ -276,7 +255,7 @@ describe('embedding a chosen database at a pending embed', () => {
       context: { sourceDocumentId: 'doc-1', sourceBlockName: 'md' },
     });
     expect(mocks.create).not.toHaveBeenCalled();
-    expect(mocks.track).toHaveBeenCalledWith('doc-1', 'database', 'existing');
+    expect(mocks.record).toHaveBeenCalledWith('doc-1', 'database', 'existing');
     editor.read(() => {
       const children = $getRoot().getChildren();
       expect(children.map((node) => node.getTextContent())).toEqual([
@@ -492,7 +471,7 @@ describe('embedding a chosen database at a pending embed', () => {
     expect(editor.read(() => $getRoot().getTextContent())).toBe(
       'Before. After.'
     );
-    expect(mocks.track).not.toHaveBeenCalled();
+    expect(mocks.record).not.toHaveBeenCalled();
   });
 
   it('writes nothing and releases the mention once the block is gone', async () => {
@@ -512,6 +491,6 @@ describe('embedding a chosen database at a pending embed', () => {
     });
     expect(key).toBeUndefined();
     expect(editor.read(() => $getRoot().getTextContent())).toBe('Other');
-    expect(mocks.untrack).toHaveBeenCalledExactlyOnceWith('doc-1', 'mention-1');
+    expect(mocks.untrack).toHaveBeenCalledExactlyOnceWith('mention-1');
   });
 });

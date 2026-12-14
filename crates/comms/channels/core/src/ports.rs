@@ -6,9 +6,9 @@ use crate::models::{
     BotSenderProfile, ChannelAttachment, ChannelAttachmentType, ChannelInfo,
     ChannelJoinCodeResponse, ChannelMetadata, ChannelParticipant, ChannelPreview,
     ChannelPreviewRow, CreateChannelRequest, CreateChannelResponse, CreateEntityMentionOptions,
-    CreatedChannel, EntityMention, GetOrCreateChannelResponse, GetOrCreateDmRequest,
-    GetOrCreatePrivateRequest, PatchChannelRequest, ReferenceShareResult, ReferencedShareItem,
-    RemoveParticipantsRequest, Sender,
+    CreatedChannel, EntityMention, EntityMentionInsert, GetOrCreateChannelResponse,
+    GetOrCreateDmRequest, GetOrCreatePrivateRequest, PatchChannelRequest, ReferenceShareResult,
+    ReferencedShareItem, RemoveParticipantsRequest, Sender,
 };
 #[cfg(feature = "list")]
 use crate::models::{
@@ -410,11 +410,12 @@ pub trait ChannelRepo: Send + Sync + 'static {
         user: MacroUserIdStr<'static>,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
-    /// Create a single entity mention.
+    /// Create a single entity mention. When `options.id` already names a
+    /// mention, writes nothing and returns the stored one.
     fn create_entity_mention(
         &self,
         options: CreateEntityMentionOptions,
-    ) -> impl Future<Output = Result<EntityMention, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<EntityMentionInsert, Self::Err>> + Send;
 
     /// Fetch an entity mention by id.
     fn get_entity_mention_by_id(

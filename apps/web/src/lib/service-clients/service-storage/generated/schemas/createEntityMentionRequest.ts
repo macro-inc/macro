@@ -13,6 +13,15 @@ export interface CreateEntityMentionRequest {
   entity_id: string;
   /** Type of the mentioned entity. */
   entity_type: string;
+  /**
+   * Mention id chosen by the client (a UUID v7), so an editor can insert
+   * the mention before this request completes. The same caller sending
+   * the same id again for the same source and target gets the recorded
+   * mention back; an id already used for any other mention is refused. Omit it to have the
+   * server choose one.
+   * @nullable
+   */
+  id?: string | null;
   /** Id of the entity that owns the mention. */
   source_entity_id: string;
   /** Type of the entity that owns the mention. */

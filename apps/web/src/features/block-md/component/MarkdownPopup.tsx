@@ -50,7 +50,7 @@ import {
   readNativePasteboardText,
   setNativeEditMenuSuppressed,
 } from '@core/mobile/nativeEditMenu';
-import { trackMention, untrackMention } from '@core/signal/mention';
+import { recordMention, untrackMention } from '@core/signal/mention';
 import { debouncedDependent } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { getScrollParentElement } from '@core/util/scrollParent';
@@ -66,7 +66,6 @@ import {
   type NodeIdMappings,
 } from '@macro-inc/lexical-core';
 import { $getId } from '@macro-inc/lexical-core/plugins/nodeIdPlugin';
-import { Telemetry } from '@macro-inc/observability';
 import { makeResizeObserver } from '@solid-primitives/resize-observer';
 import { Button, SendButton, Spinner, Toolbar } from '@ui';
 import {
@@ -531,17 +530,12 @@ export function MarkdownPopup(props: {
   const shouldShowEditWithAiButton = () => canEdit();
 
   /** Resolves to the point after the inserted mention, or null if it failed. */
-  const insertTaskMention = async (
+  const insertTaskMention = (
     point: SavedPoint,
     task: { documentId: string; title: string }
-  ): Promise<SavedPoint | null> => {
-    // Tracking only records the backlink; the mention still links without it.
-    let mentionUuid: string | undefined;
-    try {
-      mentionUuid = await trackMention(blockId, 'document', task.documentId);
-    } catch (error) {
-      Telemetry.error(error, { surface: 'markdown-create-task' });
-    }
+  ): SavedPoint | null => {
+    // Recording only adds the backlink, in the background.
+    const mentionUuid = recordMention(blockId, 'document', task.documentId);
     let next: SavedPoint | null = null;
     editor.update(
       () => {
@@ -562,7 +556,7 @@ export function MarkdownPopup(props: {
     toast.failure('Could not link the task in this document');
     if (mentionUuid) {
       fireAndForget(
-        untrackMention(blockId, mentionUuid, 'document'),
+        untrackMention(mentionUuid, 'document'),
         'markdown-create-task'
       );
     }
@@ -599,7 +593,7 @@ export function MarkdownPopup(props: {
       const previous = linking;
       linking = (async () => {
         const point = await previous;
-        return (await insertTaskMention(point, task)) ?? point;
+        return insertTaskMention(point, task) ?? point;
       })();
       fireAndForget(linking, 'markdown-create-task');
     };

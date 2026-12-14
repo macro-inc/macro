@@ -1,8 +1,8 @@
 import { createEditor } from 'lexical';
 import { describe, expect, it, vi } from 'vitest';
 
-const { trackMention } = vi.hoisted(() => ({ trackMention: vi.fn() }));
-vi.mock('@core/signal/mention', () => ({ trackMention }));
+const { recordMention } = vi.hoisted(() => ({ recordMention: vi.fn() }));
+vi.mock('@core/signal/mention', () => ({ recordMention }));
 vi.mock('@core/constant/allBlocks', () => ({ fileTypeToBlockName: vi.fn() }));
 vi.mock('../../../../plugins', () => ({
   REMOVE_INLINE_SEARCH_COMMAND: 'remove-search',

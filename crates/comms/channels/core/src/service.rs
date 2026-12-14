@@ -5,10 +5,10 @@ use crate::{
         Activity, ActivityType, AddParticipantsRequest, AttachmentEntityReference,
         ChannelAttachmentType, ChannelJoinCodeResponse, ChannelMetadata, ChannelParticipant,
         ChannelPreview, ChannelPreviewData, ChannelType, CreateChannelType,
-        CreateEntityMentionOptions, EntityMention, GetOrCreateAction, GetOrCreateChannelResponse,
-        GetOrCreateDmRequest, GetOrCreatePrivateRequest, ParticipantRole, PatchChannelRequest,
-        ReferenceShareResult, ReferencedShareItem, RemoveParticipantsRequest, Sender,
-        WithChannelId,
+        CreateEntityMentionOptions, EntityMention, EntityMentionInsert, GetOrCreateAction,
+        GetOrCreateChannelResponse, GetOrCreateDmRequest, GetOrCreatePrivateRequest,
+        ParticipantRole, PatchChannelRequest, ReferenceShareResult, ReferencedShareItem,
+        RemoveParticipantsRequest, Sender, WithChannelId,
     },
     ports::{
         ChannelAttachmentsPage, ChannelEventDispatcher, ChannelMessagesErr, ChannelMutationErr,
@@ -154,6 +154,15 @@ impl<R, E, P, F> ChannelServiceImpl<R, E, P, F> {
             comment_parent_access: self.comment_parent_access,
         }
     }
+}
+
+/// Whether a stored mention is the one `options` asks to record.
+fn mention_matches(mention: &EntityMention, options: &CreateEntityMentionOptions) -> bool {
+    mention.source_entity_type == options.source_entity_type
+        && mention.source_entity_id == options.source_entity_id
+        && mention.entity_type == options.entity_type
+        && mention.entity_id == options.entity_id
+        && mention.user_id == options.user_id
 }
 
 fn require_user_actor(actor: &Sender) -> Result<MacroUserIdStr<'static>, ChannelMutationErr> {
@@ -1501,16 +1510,28 @@ where
         &self,
         options: CreateEntityMentionOptions,
     ) -> Result<EntityMention, ChannelMutationErr> {
-        let mention = self
+        let requested = options.clone();
+        let inserted = self
             .repo
             .create_entity_mention(options)
             .await
             .map_err(anyhow::Error::from)
             .map_err(ChannelMutationErr::Repo)?;
-        self.events.dispatch(ChannelEvent::EntityMentionCreated {
-            mention: mention.clone(),
-        });
-        Ok(mention)
+        match inserted {
+            EntityMentionInsert::Created(mention) => {
+                self.events.dispatch(ChannelEvent::EntityMentionCreated {
+                    mention: mention.clone(),
+                });
+                Ok(mention)
+            }
+            // A retried write: the mention is already recorded and announced.
+            EntityMentionInsert::Existing(mention) if mention_matches(&mention, &requested) => {
+                Ok(mention)
+            }
+            EntityMentionInsert::Existing(_) => Err(ChannelMutationErr::BadRequest(
+                "mention id is already used by another mention".to_string(),
+            )),
+        }
     }
 
     #[tracing::instrument(err, skip(self))]

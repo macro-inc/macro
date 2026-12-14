@@ -1,8 +1,8 @@
 import type { LexicalEditor } from 'lexical';
 import { expect, it, vi } from 'vitest';
 
-const { trackMention } = vi.hoisted(() => ({ trackMention: vi.fn() }));
-vi.mock('@core/signal/mention', () => ({ trackMention }));
+const { recordMention } = vi.hoisted(() => ({ recordMention: vi.fn() }));
+vi.mock('@core/signal/mention', () => ({ recordMention }));
 // The block table loads every block module; events here never need it.
 vi.mock('@core/constant/allBlocks', () => ({ fileTypeToBlockName: vi.fn() }));
 vi.mock('../../../../plugins', () => ({
@@ -46,6 +46,6 @@ it('inserts a picked event as the calendar mention Copy event pastes', async () 
     blockName: 'calendar',
     blockParams: { occurrenceKey: '2026-10-26T13:00:00+00:00' },
   });
-  expect(trackMention).not.toHaveBeenCalled();
+  expect(recordMention).not.toHaveBeenCalled();
   expect(onDocumentMention).not.toHaveBeenCalled();
 });

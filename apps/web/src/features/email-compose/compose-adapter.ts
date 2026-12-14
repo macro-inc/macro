@@ -6,7 +6,7 @@ import { ENABLE_EMAIL_SCHEDULED_SEND } from '@core/constant/featureFlags';
 import { useEmail, useUserId } from '@core/context/user';
 import { noteAppReviewMoment } from '@core/mobile/appReview';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { trackMention } from '@core/signal/mention';
+import { recordMention } from '@core/signal/mention';
 import { getDisplayName, tryMacroId } from '@core/user';
 import { deviceLooksOffline } from '@core/util/connectivity';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -196,7 +196,7 @@ export function createEmailComposeContext(): EmailComposeContext {
     operations: createMessageOperationSource,
     recipientName: (id) => getDisplayName(tryMacroId(id)),
     recordMention: (sourceId, targetId) => {
-      void trackMention(sourceId, 'document', targetId).catch(reportError);
+      recordMention(sourceId, 'document', targetId);
     },
     accounts: {
       ...inboxSource,

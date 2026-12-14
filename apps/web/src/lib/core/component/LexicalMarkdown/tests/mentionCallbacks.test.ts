@@ -398,7 +398,6 @@ describe('mentionsPlugin callbacks', () => {
       })
     );
     expect(untrackMention).toHaveBeenCalledWith(
-      'doc-1',
       'uuid-session',
       'agent_session'
     );
@@ -449,11 +448,7 @@ describe('mentionsPlugin callbacks', () => {
         itemId: 'row-42',
       })
     );
-    expect(untrackMention).toHaveBeenCalledWith(
-      'doc-1',
-      'uuid-row',
-      'database_row'
-    );
+    expect(untrackMention).toHaveBeenCalledWith('uuid-row', 'database_row');
 
     cleanup();
   });

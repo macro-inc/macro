@@ -7,7 +7,7 @@
 import { URL_PARAMS as CHANNEL_PARAMS } from '@block-channel/constants';
 import type { BlockName } from '@core/block';
 import { itemToBlockName } from '@core/constant/allBlocks';
-import { trackMention } from '@core/signal/mention';
+import { recordMention } from '@core/signal/mention';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { type EntityDragEvent, isEntityDragEvent } from '@entity';
 import { throttle } from '@solid-primitives/scheduled';
@@ -94,7 +94,7 @@ export function useEditorEntityDrop(props: {
     if (!dragInsertPosition) return;
 
     const mentionId = props.source.trackMentions
-      ? await trackMention(
+      ? recordMention(
           props.source.id,
           res.item.type === 'agent_session' ? 'agent_session' : 'document',
           res.id

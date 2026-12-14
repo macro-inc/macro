@@ -3,7 +3,7 @@ import { t } from '@app/lib/i18n';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { toast } from '@core/component/Toast/Toast';
 import { TOKENS } from '@core/hotkey/tokens';
-import { trackMention } from '@core/signal/mention';
+import { recordMention } from '@core/signal/mention';
 import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
 import CaretRight from '@icon/system/regular/caret-right.svg';
 import CheckSquare from '@icon/system/regular/check-square.svg';
@@ -77,7 +77,7 @@ import { TRY_INSERT_TABLE_PICKER_COMMAND } from '../tables';
 import { TRY_INSERT_DATABASE_PICKER_COMMAND } from './database-picker';
 import { type Action, ActionCategory, type ActionContext } from './types';
 
-async function trackSlashCreatedMention(
+function recordSlashCreatedMention(
   context: ActionContext | undefined,
   documentId: string
 ) {
@@ -90,7 +90,7 @@ async function trackSlashCreatedMention(
     return undefined;
   }
 
-  return await trackMention(context.sourceDocumentId, 'document', documentId);
+  return recordMention(context.sourceDocumentId, 'document', documentId);
 }
 
 function openCreationComposer(
@@ -119,8 +119,8 @@ function openCreationComposer(
           editor.dispatchCommand(REPLACE_AWAIT_NODE_COMMAND, { awaitId });
           placeholderInserted = false;
         },
-        onSuccess: async (result: ComposeTaskSuccess) => {
-          const mentionUuid = await trackSlashCreatedMention(
+        onSuccess: (result: ComposeTaskSuccess) => {
+          const mentionUuid = recordSlashCreatedMention(
             context,
             result.documentId
           );

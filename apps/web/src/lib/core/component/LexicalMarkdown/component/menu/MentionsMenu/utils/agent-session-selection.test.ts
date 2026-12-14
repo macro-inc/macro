@@ -1,8 +1,8 @@
 import type { LexicalEditor } from 'lexical';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { trackMention } = vi.hoisted(() => ({ trackMention: vi.fn() }));
-vi.mock('@core/signal/mention', () => ({ trackMention }));
+const { recordMention } = vi.hoisted(() => ({ recordMention: vi.fn() }));
+vi.mock('@core/signal/mention', () => ({ recordMention }));
 vi.mock('./entityUtils', () => ({ getBlockNameFromEntity: vi.fn(() => 'md') }));
 vi.mock('../../../../plugins', () => ({
   REMOVE_INLINE_SEARCH_COMMAND: 'remove-search',
@@ -43,7 +43,7 @@ const item: AgentSessionMentionItem = {
 
 describe('agent session menu selection', () => {
   beforeEach(() => {
-    trackMention.mockReset();
+    recordMention.mockReset();
   });
 
   it('inserts its own node without invoking user/document attachment callbacks', async () => {
@@ -67,11 +67,11 @@ describe('agent session menu selection', () => {
     });
     expect(onDocumentMention).not.toHaveBeenCalled();
     expect(onUserMention).not.toHaveBeenCalled();
-    expect(trackMention).not.toHaveBeenCalled();
+    expect(recordMention).not.toHaveBeenCalled();
   });
 
   it('records a document reference so the session lists the doc under References', async () => {
-    trackMention.mockResolvedValue('mention-uuid');
+    recordMention.mockReturnValue('mention-uuid');
     const dispatchCommand = vi.fn();
     const handler = createItemHandler({
       editor: { dispatchCommand } as unknown as LexicalEditor,
@@ -79,7 +79,7 @@ describe('agent session menu selection', () => {
       blockName: 'write',
     });
     await handler(item);
-    expect(trackMention).toHaveBeenCalledWith(
+    expect(recordMention).toHaveBeenCalledWith(
       'doc-1',
       'agent_session',
       'session'
@@ -100,7 +100,7 @@ describe('agent session menu selection', () => {
         blockName,
       });
       await handler(item);
-      expect(trackMention).not.toHaveBeenCalled();
+      expect(recordMention).not.toHaveBeenCalled();
       expect(dispatchCommand).toHaveBeenNthCalledWith(2, 'insert-session', {
         id: 'session',
         label: 'Fix mentions',
