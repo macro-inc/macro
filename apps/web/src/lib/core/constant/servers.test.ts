@@ -123,3 +123,37 @@ it.each([
     expect(usesLocalStackProxy()).toBe(expected);
   }
 );
+
+// Behind the single-origin proxy the app is served from the proxy, so logout
+// must land back on that origin, not the fixed direct-port address.
+it.each([
+  {
+    name: 'a configured proxy origin',
+    backend: 'https://localhost:27709',
+    page: 'https://localhost:3003',
+    expected: 'https://localhost:27709',
+  },
+  {
+    name: 'a same-origin proxy',
+    backend: 'same-origin',
+    page: 'https://tunnel.example.com',
+    expected: 'https://tunnel.example.com',
+  },
+  {
+    name: 'direct local ports',
+    backend: undefined,
+    page: 'https://localhost:3003',
+    expected: 'http://localhost:3000',
+  },
+])(
+  'resolves the logout target for $name',
+  async ({ backend, page, expected }) => {
+    vi.stubEnv('MODE', 'development');
+    vi.stubEnv('VITE_LOCAL_SERVERS', 'ALL');
+    vi.stubEnv('VITE_LOCAL_BACKEND_ORIGIN', backend);
+    vi.stubGlobal('location', new URL(page));
+    vi.resetModules();
+    const { SERVER_HOSTS } = await import('./servers');
+    expect(SERVER_HOSTS['auth-logout']).toBe(expected);
+  }
+);

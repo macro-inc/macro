@@ -123,7 +123,10 @@ function proxyServers(): Servers | undefined {
   if (!proxyOrigin || !wsProxyOrigin) return undefined;
   return {
     'auth-service': `${proxyOrigin}/auth`,
-    'auth-logout': serverHostLocal['auth-logout'],
+    // The stack's proxy does not route its identity provider, and signing out
+    // already ends the provider's sessions through auth-service, so logout
+    // returns to the app on the proxy origin (not the fixed direct-port URL).
+    'auth-logout': proxyOrigin,
     'pdf-service': serverHostLocal['pdf-service'], // no local container
     'document-storage-service': `${proxyOrigin}/dss`,
     'websocket-service': `${wsProxyOrigin}/websocket`,
