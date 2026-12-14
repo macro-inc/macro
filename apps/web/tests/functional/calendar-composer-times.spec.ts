@@ -461,6 +461,9 @@ for (const phone of [false, true]) {
         page.getByRole('button', { name: 'Change due date' })
       ).toHaveCount(0);
       await expect(
+        page.getByRole('button', { name: 'Dec 11, 2026', exact: true })
+      ).toHaveAttribute('aria-disabled', 'true');
+      await expect(
         page.getByRole('button', { name: 'Plan time', exact: true })
       ).toHaveCount(0);
       await expect(
@@ -493,6 +496,10 @@ for (const phone of [false, true]) {
         if (key === 'tap') {
           await remove.tap();
         } else {
+          await page.keyboard.press('Tab');
+          await expect(
+            card.getByRole('button', { name: 'Dec 11, 2026', exact: true })
+          ).toBeFocused();
           await page.keyboard.press('Tab');
           await expect(remove).toBeFocused();
           await page.keyboard.press(key);

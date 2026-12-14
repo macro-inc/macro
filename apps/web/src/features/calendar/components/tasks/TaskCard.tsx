@@ -19,7 +19,7 @@ export function TaskCardHeader(props: {
   return (
     <div class="flex min-w-0 flex-col gap-2">
       <div class="flex items-center justify-between gap-2">
-        <span class="text-xs text-ink-subtle">{props.heading}</span>
+        <span class="text-xs font-medium text-ink-muted">{props.heading}</span>
         <Show when={props.onClose}>
           <Button
             variant="ghost"
@@ -72,9 +72,9 @@ export function TaskCardHeader(props: {
 
 export function TaskCardField(props: ParentProps<{ label: string }>) {
   return (
-    <div class="grid min-h-10 grid-cols-[4.25rem_minmax(0,1fr)] items-center gap-2 touch:min-h-13">
-      <span class="text-xs text-ink-subtle">{props.label}</span>
-      <div class="flex min-w-0 flex-wrap items-center gap-2 text-sm touch:text-base">
+    <div class="grid min-h-7 grid-cols-[4.25rem_minmax(0,1fr)] items-center gap-x-3">
+      <span class="text-xs text-ink-muted">{props.label}</span>
+      <div class="flex min-w-0 flex-wrap items-center gap-2 text-xs">
         {props.children}
       </div>
     </div>

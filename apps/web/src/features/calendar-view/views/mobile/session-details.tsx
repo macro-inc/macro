@@ -132,7 +132,7 @@ function MobileSessionDetailsBody(
         when={canEditTime()}
         fallback={<SessionReadOnlySchedule {...props} />}
       >
-        <div class="flex flex-col">
+        <div class="flex flex-col gap-1">
           <TaskCardField label={t('calendar.sessionDayLabel')}>
             <Button
               ref={(element) => props.onTriggerRef('day', element)}

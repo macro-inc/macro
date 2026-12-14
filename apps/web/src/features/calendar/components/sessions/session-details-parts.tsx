@@ -123,7 +123,7 @@ export function sessionHeading(props: SessionDetailsProps): string {
 
 export function SessionReadOnlySchedule(props: SessionDetailsProps) {
   return (
-    <div class="flex flex-col">
+    <div class="flex flex-col gap-1">
       <TaskCardField label={t('calendar.sessionDayLabel')}>
         {whenDateLabel(sessionLocalDate(props.block.start), formatLocale())}
       </TaskCardField>

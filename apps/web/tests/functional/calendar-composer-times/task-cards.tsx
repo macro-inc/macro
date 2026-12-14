@@ -8,6 +8,7 @@ import { SessionDetailsPopover } from '@app/features/calendar-view/views/session
 import { TaskDueCard } from '@app/features/calendar-view/views/shared/task-due-card';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { createSignal, Show } from 'solid-js';
 
 const EVENT: CalendarEvent = {
@@ -68,7 +69,28 @@ export function CalendarTaskCardsFixture() {
       type: 'document',
       fileType: 'md',
       subType: { type: 'task' },
-      properties: [],
+      properties: [
+        {
+          id: SYSTEM_PROPERTY_IDS.DUE_DATE,
+          definition: {
+            id: SYSTEM_PROPERTY_IDS.DUE_DATE,
+            display_name: 'Due Date',
+            data_type: 'DATE',
+            is_metadata: false,
+            is_multi_select: false,
+            is_system: true,
+            owner: { scope: 'system' },
+            specific_entity_type: null,
+            created_at: '1970-01-01T00:00:00.000Z',
+            updated_at: '1970-01-01T00:00:00.000Z',
+          },
+          value: {
+            type: 'Date',
+            value: '2026-12-11T12:00:00Z',
+            has_time: false,
+          },
+        },
+      ],
     },
   });
   const [dueVisible, setDueVisible] = createSignal(true);

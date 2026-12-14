@@ -4,7 +4,7 @@ import {
 } from '@app/features/calendar/components/tasks/TaskCard';
 import type { CalendarTaskItem } from '@app/features/calendar/utils/calendar-task-entity';
 import { taskPropertyOf } from '@app/features/calendar/utils/calendar-task-entity';
-import { formatLocale, t } from '@app/lib/i18n';
+import { t } from '@app/lib/i18n';
 import {
   buildDueDateDefaultProperty,
   buildStartDateDefaultProperty,
@@ -17,7 +17,7 @@ import type { PropertySaveFn } from '@property/core/context';
 import { StartDueDateEditor } from '@property/editors/popover/StartDueEditor';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { hasValue, isDateProperty } from '@property/utils';
-import { Button, buttonClasses, Skeleton } from '@ui';
+import { Button, Skeleton } from '@ui';
 import { Show, Suspense } from 'solid-js';
 
 /** Deadline content; the owner supplies access and writes, and each picker owns rollback. */
@@ -54,17 +54,7 @@ export function TaskDueCard(props: {
     if (!props.canEdit) return t('calendar.viewOnlyDueDate');
     return t('calendar.dueDateTitle');
   };
-  const dateText = () =>
-    props.task.due
-      ? new Intl.DateTimeFormat(formatLocale(), {
-          weekday: 'short',
-          month: 'short',
-          day: 'numeric',
-          ...(props.task.timed
-            ? ({ hour: 'numeric', minute: '2-digit' } as const)
-            : {}),
-        }).format(props.task.due)
-      : t('calendar.noDueDate');
+  const editable = () => props.canEdit && !props.task.completed;
   return (
     <div class="flex min-w-0 flex-col gap-4">
       <TaskCardHeader
@@ -75,27 +65,29 @@ export function TaskDueCard(props: {
         onOpen={props.onOpen}
         onClose={props.onClose}
       />
-      <div class="flex flex-col">
+      <div class="flex flex-col gap-1">
         <TaskCardField label={t('calendar.dueLabel')}>
-          <Show
-            when={props.canEdit && !props.task.completed}
-            fallback={<span>{dateText()}</span>}
+          <Property.Root
+            property={due()}
+            canEdit={editable()}
+            onSave={props.onSave}
           >
-            <Property.Root
-              property={due()}
-              canEdit={props.canEdit}
-              onSave={props.onSave}
-            >
-              {(shown) => (
-                <>
-                  <Property.EditTrigger
-                    class={buttonClasses({ variant: 'value', size: 'md' })}
-                    aria-label={t('calendar.changeDueDate')}
-                  >
-                    <FlagIcon class="size-3.5 shrink-0" />
-                    <Property.Text property={shown()} />
-                    <Property.Caret />
-                  </Property.EditTrigger>
+            {(shown) => (
+              <>
+                <Property.Pill
+                  class="w-fit"
+                  aria-label={
+                    editable() ? t('calendar.changeDueDate') : undefined
+                  }
+                >
+                  <FlagIcon class="size-3 shrink-0" />
+                  <Property.Text
+                    property={shown()}
+                    fallback={t('calendar.noDueDate')}
+                  />
+                  <Property.Caret />
+                </Property.Pill>
+                <Show when={editable()}>
                   <StartDueDateEditor
                     field="due"
                     other={start}
@@ -103,10 +95,10 @@ export function TaskDueCard(props: {
                       props.onSave(property, value)
                     }
                   />
-                </>
-              )}
-            </Property.Root>
-          </Show>
+                </Show>
+              </>
+            )}
+          </Property.Root>
         </TaskCardField>
         <Show when={props.overdue && !props.task.completed}>
           <TaskCardField label="">
@@ -120,7 +112,18 @@ export function TaskDueCard(props: {
             <Show when={hasValue(property())}>
               <TaskCardField label={t('calendar.taskProjectLabel')}>
                 <Suspense fallback={<Skeleton.Line class="w-24" />}>
-                  <Property.Text property={property()} resolveSingleEntity />
+                  <Property.Root property={property()}>
+                    {(shown) => (
+                      <Property.Tooltip property={shown()}>
+                        <Property.Pill class="w-fit">
+                          <Property.Text
+                            property={shown()}
+                            resolveSingleEntity
+                          />
+                        </Property.Pill>
+                      </Property.Tooltip>
+                    )}
+                  </Property.Root>
                 </Suspense>
               </TaskCardField>
             </Show>
@@ -131,7 +134,18 @@ export function TaskDueCard(props: {
             <Show when={hasValue(property())}>
               <TaskCardField label={t('calendar.taskAssigneeLabel')}>
                 <Suspense fallback={<Skeleton.Line class="w-24" />}>
-                  <Property.Text property={property()} />
+                  <Property.Root property={property()}>
+                    {(shown) => (
+                      <Property.Tooltip property={shown()}>
+                        <Property.Pill class="w-fit">
+                          <Property.UserStack property={shown()} maxUsers={3} />
+                          <span class="min-w-0 truncate">
+                            <Property.Text property={shown()} />
+                          </span>
+                        </Property.Pill>
+                      </Property.Tooltip>
+                    )}
+                  </Property.Root>
                 </Suspense>
               </TaskCardField>
             </Show>
