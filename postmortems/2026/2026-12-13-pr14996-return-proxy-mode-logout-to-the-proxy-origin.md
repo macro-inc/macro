@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14996
 title: "fix(web): return proxy-mode logout to the proxy origin"
 date: 2026-12-13
 area: "web"
@@ -14,7 +14,7 @@ source: written
 
 # fix(web): return proxy-mode logout to the proxy origin
 
-[#0](https://github.com/macro-inc/macro/pull/0).
+[#14996](https://github.com/macro-inc/macro/pull/14996).
 
 ## Symptom
 
