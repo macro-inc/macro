@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   columnLeftOf,
   createIdleReveal,
+  createPageJump,
   nextScrollTrend,
   overflows,
-  pageJumpDirection,
   type ScrollTrend,
 } from './page-jump';
 
@@ -24,11 +24,14 @@ describe('overflows', () => {
 });
 
 describe('nextScrollTrend', () => {
-  function follow(positions: number[]) {
-    let trend: ScrollTrend | undefined;
+  // A page 2000px tall in a 600px viewport: the bottom is at 1400.
+  const page = { scrollHeight: 2000, clientHeight: 600 };
+
+  function follow(positions: number[], start?: ScrollTrend) {
+    let trend = start;
     const directions: string[] = [];
     for (const position of positions) {
-      trend = nextScrollTrend(trend, position);
+      trend = nextScrollTrend(trend, { ...page, scrollTop: position });
       directions.push(trend.direction);
     }
     return directions;
@@ -67,31 +70,16 @@ describe('nextScrollTrend', () => {
       'down',
     ]);
   });
-});
 
-describe('pageJumpDirection', () => {
-  const page = { scrollHeight: 2000, clientHeight: 600 };
-
-  it('follows the trend between the ends', () => {
+  it('points down at the top and up at the bottom, and keeps that leaving them', () => {
+    expect(follow([0, 5, 10], { direction: 'up', turn: 20 })).toEqual([
+      'down',
+      'down',
+      'down',
+    ]);
     expect(
-      pageJumpDirection(
-        { direction: 'up', turn: 700 },
-        { ...page, scrollTop: 700 }
-      )
-    ).toBe('up');
-  });
-
-  it('never points the way that would do nothing', () => {
-    // After a jump up lands at the top, and after a jump down lands at the bottom.
-    expect(
-      pageJumpDirection({ direction: 'up', turn: 0 }, { ...page, scrollTop: 0 })
-    ).toBe('down');
-    expect(
-      pageJumpDirection(
-        { direction: 'down', turn: 1400 },
-        { ...page, scrollTop: 1400 }
-      )
-    ).toBe('up');
+      follow([1400, 1395, 1390], { direction: 'down', turn: 900 })
+    ).toEqual(['up', 'up', 'up']);
   });
 });
 
@@ -184,5 +172,191 @@ describe('createIdleReveal', () => {
       expect(reveal.shown()).toBe(false);
       dispose();
     });
+  });
+});
+
+describe('createPageJump', () => {
+  let resizeCallbacks: (() => void)[] = [];
+
+  // A page 2000px tall in a 600px viewport: the bottom is at 1400.
+  function mountPage() {
+    const element = document.createElement('div');
+    let top = 0;
+    let height = 2000;
+    Object.defineProperties(element, {
+      scrollHeight: { get: () => height },
+      clientHeight: { value: 600 },
+      scrollTop: {
+        get: () => top,
+        set: (value: number) => {
+          top = value;
+        },
+      },
+    });
+    element.scrollTo = vi.fn();
+    document.body.append(element);
+
+    const { jump, dispose } = createRoot((dispose) => ({
+      jump: createPageJump({ scroller: () => element, hideDelayMs: 3000 }),
+      dispose,
+    }));
+
+    /** Moves through each position as one scroll event, noting the arrow after each. */
+    function scrollThrough(positions: number[]) {
+      return positions.map((position) => {
+        top = position;
+        element.dispatchEvent(new Event('scroll'));
+        return jump.direction();
+      });
+    }
+    function wheel() {
+      element.dispatchEvent(new Event('wheel'));
+    }
+    /** Content grows or shrinks to `next` px without scrolling. */
+    function resizeTo(next: number) {
+      height = next;
+      for (const callback of resizeCallbacks) callback();
+    }
+
+    return { element, jump, scrollThrough, wheel, resizeTo, dispose };
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    resizeCallbacks = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resizeCallbacks.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      }
+    );
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    document.body.replaceChildren();
+  });
+
+  it('keeps pointing up through its own jump from the bottom to the top', () => {
+    const page = mountPage();
+    page.wheel();
+    expect(page.scrollThrough([400, 900, 1400])).toEqual([
+      'down',
+      'down',
+      'up',
+    ]);
+
+    page.jump.jump();
+    expect(page.element.scrollTo).toHaveBeenCalledWith(
+      expect.objectContaining({ top: 0 })
+    );
+    // The glide: up all the way, even when content above shifts it back down
+    // 20px, then down once it has landed at the top.
+    expect(page.scrollThrough([1396, 1390, 1380, 1000, 1020, 300, 0])).toEqual([
+      'up',
+      'up',
+      'up',
+      'up',
+      'up',
+      'up',
+      'down',
+    ]);
+    page.dispose();
+  });
+
+  it('keeps the arrow it had at an edge as the reader scrolls away from it', () => {
+    const page = mountPage();
+    page.wheel();
+    page.scrollThrough([400, 1400]);
+    // Away from the bottom: still up.
+    expect(page.scrollThrough([1395, 1388, 1300])).toEqual(['up', 'up', 'up']);
+    // Up to the top, then away from it: still down.
+    page.scrollThrough([600, 0]);
+    expect(page.scrollThrough([5, 12, 100])).toEqual(['down', 'down', 'down']);
+    page.dispose();
+  });
+
+  it('appears pointing the way the reader starts scrolling', () => {
+    const page = mountPage();
+    page.wheel();
+    page.scrollThrough([400, 800]);
+    vi.advanceTimersByTime(3000);
+    expect(page.jump.visible()).toBe(false);
+
+    // A fresh scroll up shows the button with the up arrow from its first move.
+    page.wheel();
+    expect(page.scrollThrough([795, 780, 700])).toEqual(['up', 'up', 'up']);
+    // While it shows, a small move back still leaves the arrow alone.
+    expect(page.scrollThrough([706])).toEqual(['up']);
+
+    // A slow trackpad's half-pixel steps add up to the first move.
+    vi.advanceTimersByTime(3000);
+    page.wheel();
+    expect(page.scrollThrough([706.5, 707, 707.5])).toEqual([
+      'up',
+      'up',
+      'down',
+    ]);
+    page.dispose();
+  });
+
+  it('sets the arrow from the first move of a scroll key that brings it back', () => {
+    const page = mountPage();
+    page.wheel();
+    page.scrollThrough([400, 800]);
+    vi.advanceTimersByTime(3000);
+
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'PageUp', bubbles: true })
+    );
+    expect(page.scrollThrough([795])).toEqual(['up']);
+    expect(page.jump.visible()).toBe(true);
+    page.dispose();
+  });
+
+  it('aims a jump down again as content grows, and points up once it lands', () => {
+    const page = mountPage();
+    page.wheel();
+    page.scrollThrough([400]);
+
+    page.jump.jump();
+    expect(page.scrollThrough([600, 900])).toEqual(['down', 'down']);
+    page.resizeTo(2600);
+    expect(page.element.scrollTo).toHaveBeenLastCalledWith(
+      expect.objectContaining({ top: 2600 })
+    );
+    // Content shrinking above clamps the glide back a little: still down.
+    expect(page.scrollThrough([1500, 1470, 2000])).toEqual([
+      'down',
+      'down',
+      'up',
+    ]);
+
+    // More loads after it has landed: the arrow stays up and nothing re-aims.
+    page.resizeTo(3000);
+    expect(page.jump.direction()).toBe('up');
+    expect(page.element.scrollTo).toHaveBeenCalledTimes(2);
+    page.dispose();
+  });
+
+  it('lets go of a jump that stops short of the end', () => {
+    const page = mountPage();
+    page.wheel();
+    page.scrollThrough([400]);
+
+    page.jump.jump();
+    page.scrollThrough([600]);
+    // Something else scrolled the page and the glide ended mid-way.
+    page.element.dispatchEvent(new Event('scrollend'));
+    page.resizeTo(2600);
+    expect(page.element.scrollTo).toHaveBeenCalledTimes(1);
+    expect(page.scrollThrough([580])).toEqual(['up']);
+    page.dispose();
   });
 });

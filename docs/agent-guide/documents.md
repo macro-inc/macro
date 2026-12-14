@@ -415,12 +415,15 @@ of those; it stays while the pointer is over it or it has keyboard focus. The
 arrow follows the way the reader scrolls: scrolling down shows a down arrow
 ("Scroll to bottom") that smooth-scrolls to the latest message and the
 composer; scrolling up shows an up arrow ("Scroll to top"). A move back of
-12px or less doesn't turn it, and at the very top it points down and at the
-very bottom up, so it never offers a jump that does nothing. A jump down keeps
-aiming at the bottom while content above it grows, until the reader scrolls or
-types. Clicking it leaves focus where it was. Each split has its own. On phones
-it is the same round button with the chrome island finish, at the left, 8px
-above the floating composer and the bottom chrome. While faded it stays in the
+12px or less doesn't turn it. At the very top it points down and at the very
+bottom up, so it never offers a jump that does nothing, and it keeps that
+arrow as the reader scrolls away from the edge. A scroll that brings the faded
+button back sets its arrow from the first move. During its own jump the arrow
+holds until the jump lands or stops short, and a jump down keeps aiming at the
+bottom while content above it grows, until the reader scrolls or types.
+Clicking it leaves focus where it was. Each split has its own. On phones it is
+the same round button with the chrome island finish, at the left, 8px above
+the floating composer and the bottom chrome. While faded it stays in the
 Tab order, and focusing it with the keyboard shows it.
 
 On a local HTTPS stack, document and image downloads use `/local-storage/`
