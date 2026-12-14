@@ -64,13 +64,16 @@ describe('recordChoiceProblem', () => {
         { kind: 'new-company', name: ' ', domain: 'acme.com' },
         []
       )
-    ).toBe('Enter a company name');
+    ).toEqual({ field: 'name', message: 'Enter a company name' });
     expect(
       recordChoiceProblem(
         { kind: 'new-company', name: 'Acme', domain: 'https://acme' },
         []
       )
-    ).toBe('Enter a valid domain like acme.com');
+    ).toEqual({
+      field: 'domain',
+      message: 'Enter a valid domain like acme.com',
+    });
     expect(
       recordChoiceProblem(
         { kind: 'new-company', name: 'Acme', domain: 'acme.com' },
@@ -85,25 +88,34 @@ describe('recordChoiceProblem', () => {
         { kind: 'new-contact', name: '', email: 'jane@acme.com' },
         companies
       )
-    ).toBe('Enter a name');
+    ).toEqual({ field: 'name', message: 'Enter a name' });
     expect(
       recordChoiceProblem(
         { kind: 'new-contact', name: 'Jane', email: 'jane' },
         companies
       )
-    ).toBe('Enter an email like jane@acme.com');
+    ).toEqual({
+      field: 'email',
+      message: 'Enter an email like jane@example.com',
+    });
     expect(
       recordChoiceProblem(
         { kind: 'new-contact', name: 'Jane', email: 'jane@Other.com' },
         companies
       )
-    ).toBe('Choose a company for this contact');
+    ).toEqual({
+      field: 'company',
+      message: 'Choose a company for this contact',
+    });
     expect(
       recordChoiceProblem(
         { kind: 'new-contact', name: 'Jane', email: 'jane@acme.com' },
         companies
       )
-    ).toBe('Choose a company for this contact');
+    ).toEqual({
+      field: 'company',
+      message: 'Choose a company for this contact',
+    });
   });
 });
 
@@ -150,7 +162,10 @@ it('accepts name-only companies and explicit cross-domain contact links', () => 
       },
       [{ id: 'acme' }]
     )
-  ).toBe('Choose a company for this contact');
+  ).toEqual({
+    field: 'company',
+    message: 'Choose a company for this contact',
+  });
 });
 
 describe('includeCurrentUser', () => {

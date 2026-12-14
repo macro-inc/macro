@@ -17,7 +17,8 @@ import { themeCssVars } from '../../../src/features/theme/utils/themeCssVars';
 // the production picker and visibility menu in New contact's properties row,
 // without starting an app stack or backend. With `?view=dialog` it renders the
 // picker and visibility menu inside the production dialog (a drawer on a
-// phone) beside a field.
+// phone) beside a field. A third row is a picker a form refused, as Add
+// contact marks one with no company.
 const long: CompanyOption = {
   id: '10000000-0000-4000-8000-000000000010',
   name: 'Northwind Regional Logistics and Freight Holdings',
@@ -50,6 +51,26 @@ function PropertiesRow(props: { label: string; value: CompanyOption }) {
           onChange={() => {}}
         />
       </EntityComposer.Properties>
+    </section>
+  );
+}
+
+function RefusedRow() {
+  return (
+    <section aria-label="Refused company" class="flex flex-col gap-1">
+      <EntityComposer.Properties class="px-2">
+        <CompanySelect
+          companies={companies}
+          value={undefined}
+          onChange={() => {}}
+          loading={false}
+          aria-invalid
+          aria-describedby="refused-company-message"
+        />
+      </EntityComposer.Properties>
+      <p id="refused-company-message" class="px-2 text-xs text-failure">
+        Choose a company for this contact
+      </p>
     </section>
   );
 }
@@ -117,6 +138,7 @@ render(
           <>
             <PropertiesRow label="Long company" value={long} />
             <PropertiesRow label="Short company" value={short} />
+            <RefusedRow />
           </>
         )}
       </main>

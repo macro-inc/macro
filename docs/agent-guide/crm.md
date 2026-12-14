@@ -1178,8 +1178,16 @@ the detail beside the name takes only the room the name leaves, so a short name
 stays whole and a long one is cut only once its detail is gone. Choosing a
 record, or **Use suggested company**, moves keyboard focus on to the first
 field (Shift-Tab reaches **Change company**); **Change company** and **Choose
-an existing company** return it to the search, and a refused submit leaves it on **Add deal**. Phones leave
-focus alone. Choosing **Add company “…”** creates the
+an existing company** return it to the search. A refused submit marks the
+field it is about (`aria-invalid`, or for a pipeline field a labelled group
+described by the message), scrolls it into view and focuses it. A new
+record's name, email, domain or company shows its message under the record's
+box, and a deleted option under its field. Missing stage fields are listed
+above the buttons, outside the scrolling fields, and the list and marks
+follow the values until the next Add. A required field the form doesn't
+show and a refused save are named there too, with focus on **Add deal**. An
+edit clears only a refusal it can fix. Phones leave focus alone and only
+scroll. Choosing **Add company “…”** creates the
 company with the row: a searched domain fills the domain and the name. **Add contact “…”**
 works the same way. A new company may omit its domain. A new contact accepts a
 full email address and an explicit company choice, including a name-only company.
@@ -1202,8 +1210,8 @@ a referenced field's type or deleting options from a required field. Existing
 deals stay in place when a rule is added;
 entering that stage or editing its required fields validates the final values.
 
-The Add deal form marks the selected stage's required fields **Required** and
-names missing fields on submit. Empty text and empty selections are missing;
+The Add deal form marks the selected stage's required fields **Required** and,
+on submit, marks each missing one and names them above the buttons. Empty text and empty selections are missing;
 zero and an unchecked checkbox are valid values. The record and field edits stay
 in the form after a refusal. An open form follows stage renames by identity; if
 its selected stage is deleted, it asks for another value while keeping other edits.

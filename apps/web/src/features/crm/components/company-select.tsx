@@ -127,6 +127,9 @@ export function CompanySelect(props: {
   disabled?: boolean;
   /** Mount the menu here, e.g. a modal dialog's content, which hides body portals. */
   mount?: HTMLElement;
+  /** Marks the choice as one a form refused; `aria-describedby` names what it says. */
+  'aria-invalid'?: boolean;
+  'aria-describedby'?: string;
 }) {
   const [search, setSearch] = createSignal('');
   // A row's id comes from its company, so rows rebuilt under the same
@@ -241,10 +244,13 @@ export function CompanySelect(props: {
               ? t('crm.companyValue', { name: props.value.name })
               : t('crm.chooseCompany')
           }
+          aria-invalid={props['aria-invalid'] || undefined}
+          aria-describedby={props['aria-describedby']}
           class={badgeTriggerClasses({
             variant: 'outline',
             size: 'sm',
-            class: 'max-w-full min-w-0 text-left',
+            class:
+              'max-w-full min-w-0 text-left aria-invalid:border-failure aria-invalid:ring-2 aria-invalid:ring-failure/20',
           })}
         >
           <CrmRecordIcon

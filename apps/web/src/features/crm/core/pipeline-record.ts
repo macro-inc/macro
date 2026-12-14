@@ -56,25 +56,36 @@ export function contactCompany(
     : undefined;
 }
 
+/** The part of a new record a problem is about. */
+export type RecordField = 'name' | 'domain' | 'email' | 'company';
+
+/** What stops a record from being saved, and the field that shows it. */
+export type RecordChoiceProblem = { field: RecordField; message: string };
+
 /** Why the record cannot be saved as entered, or nothing when it can. */
 export function recordChoiceProblem(
   choice: RecordChoice,
   companies: readonly DomainCompany[]
-): string | undefined {
+): RecordChoiceProblem | undefined {
   if (choice.kind === 'existing') return undefined;
   if (!choice.name.trim())
-    return choice.kind === 'new-company'
-      ? 'Enter a company name'
-      : 'Enter a name';
+    return {
+      field: 'name',
+      message:
+        choice.kind === 'new-company' ? 'Enter a company name' : 'Enter a name',
+    };
   if (choice.kind === 'new-company')
     return !choice.domain.trim() || companyDomainOf(choice.domain)
       ? undefined
-      : COMPANY_DOMAIN_HINT;
+      : { field: 'domain', message: COMPANY_DOMAIN_HINT };
   const email = choice.email.trim();
   const domain = EMAIL_PATTERN.exec(email)?.[1];
-  if (!domain) return 'Enter an email like jane@acme.com';
+  if (!domain)
+    return { field: 'email', message: 'Enter an email like jane@example.com' };
   const company = choice.companyId
     ? companies.find((company) => company.id === choice.companyId)
     : undefined;
-  return company ? undefined : 'Choose a company for this contact';
+  return company
+    ? undefined
+    : { field: 'company', message: 'Choose a company for this contact' };
 }

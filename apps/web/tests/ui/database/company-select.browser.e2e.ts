@@ -143,6 +143,46 @@ for (const phone of [true, false]) {
     }
   });
 
+  test(`a refused company is marked and described, and New contact's are not, on ${device}`, async ({
+    browser,
+  }) => {
+    const { context, page } = await openFixture(browser, phone);
+    try {
+      const refused = page
+        .getByRole('region', { name: 'Refused company', exact: true })
+        .getByRole('button', { name: 'Choose a company' });
+      await expect(refused).toBeVisible({ timeout: 60_000 });
+      await expect(refused).toHaveAttribute('aria-invalid', 'true');
+      await expect(refused).toHaveAccessibleDescription(
+        'Choose a company for this contact'
+      );
+      const valid = page.getByRole('button', {
+        name: `Company: ${LONG.name}`,
+      });
+      await expect(valid).not.toHaveAttribute('aria-invalid');
+      await expect(valid).not.toHaveAttribute('aria-describedby');
+      const colors = await page.evaluate(() => {
+        const border = (element: Element | null) =>
+          element ? getComputedStyle(element).borderTopColor : '';
+        return {
+          refused: border(
+            document.querySelector('button[aria-invalid="true"]')
+          ),
+          valid: border(
+            document.querySelector('button:not([aria-invalid])[aria-label]')
+          ),
+          failure: getComputedStyle(
+            document.getElementById('refused-company-message')!
+          ).color,
+        };
+      });
+      expect(colors.refused).toBe(colors.failure);
+      expect(colors.valid).not.toBe(colors.failure);
+    } finally {
+      await context.close();
+    }
+  });
+
   test(`the company list keeps a short name whole on ${device}`, async ({
     browser,
   }) => {
