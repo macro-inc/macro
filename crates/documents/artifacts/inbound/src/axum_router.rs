@@ -2,13 +2,18 @@
 //!
 //! Access is the artifact document's: each route loads the document, refuses
 //! anything that is not an artifact, and mints the receipt its use case
-//! takes with the document access extractor.
+//! takes with the document access extractor. A missing or non-artifact
+//! document answers a caller who can't open it like a private artifact, so
+//! the routes don't reveal which ids exist.
+
+#[cfg(test)]
+mod test;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use artifacts_core::ports::ArtifactDocumentContext;
-use axum::extract::{DefaultBodyLimit, FromRef, Path, Request, State};
+use axum::extract::{DefaultBodyLimit, FromRef, FromRequestParts, Path, Request, State};
 use axum::http::StatusCode;
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -18,7 +23,7 @@ use base64::Engine;
 use chrono::{DateTime, Utc};
 use entity_access_core::ports::EntityAccessService;
 use entity_access_inbound::axum_extractors::{
-    DocumentAccessExtractor, ProjectBodyAccessLevelExtractorV2,
+    DocumentAccessExtractor, MissingDocument, ProjectBodyAccessLevelExtractorV2, missing_document,
 };
 use entity_registry_core::creation_principal::NonUserOwners;
 use entity_registry_inbound::CreationPrincipalExtractor;
@@ -435,30 +440,55 @@ struct VersionPath {
     number: VersionNumber,
 }
 
-/// Load the artifact document the path names for the access extractor;
-/// anything that is not an artifact is not found here.
+/// Load the artifact document the path names for the access extractor.
+///
+/// This runs before the handler authenticates, so it never answers "not
+/// found" on its own: a missing document answers each caller as an existing
+/// one they can't open would ([`missing_document`]), and a document that is
+/// not an artifact is reported as such only to a caller who can open it.
+/// Otherwise anyone could probe which ids exist.
 async fn load_artifact_document<T, D, Svc, Auth>(
     State(state): State<ArtifactsRouterState<T, D, Svc, Auth>>,
     Path(params): Path<BTreeMap<String, String>>,
-    mut request: Request,
+    request: Request,
     next: Next,
 ) -> Response
 where
     T: ArtifactsApi,
     D: ArtifactDocumentContext,
-    Svc: Send + Sync + 'static,
-    Auth: Send + Sync + 'static,
+    Svc: EntityAccessService,
+    Auth: MacroAuthorizationService,
 {
     let Some(document_id) = params.get("document_id") else {
         return ArtifactHttpError(ArtifactError::NotFound).into_response();
     };
-    match state.documents.load(document_id).await {
-        Ok(Some(document)) if document.file_type.as_deref() == Some("artifact") => {
-            request.extensions_mut().insert(document);
-            next.run(request).await
+    let document = match state.documents.load(document_id).await {
+        Ok(document) => document,
+        Err(error) => return ArtifactHttpError(error).into_response(),
+    };
+    let (mut parts, body) = request.into_parts();
+    match document {
+        Some(document) if document.file_type.as_deref() == Some("artifact") => {
+            parts.extensions.insert(document);
+            next.run(Request::from_parts(parts, body)).await
         }
-        Ok(_) => ArtifactHttpError(ArtifactError::NotFound).into_response(),
-        Err(error) => ArtifactHttpError(error).into_response(),
+        Some(document) => {
+            parts.extensions.insert(document);
+            match DocumentAccessExtractor::<ViewAccessLevel, Svc, Auth>::from_request_parts(
+                &mut parts, &state,
+            )
+            .await
+            {
+                Ok(_) => ArtifactHttpError(ArtifactError::NotFound).into_response(),
+                Err(rejection) => rejection.into_response(),
+            }
+        }
+        None => match missing_document::<_, Svc, Auth>(&mut parts, &state, document_id).await {
+            MissingDocument::RevealToInternal => {
+                ArtifactHttpError(ArtifactError::NotFound).into_response()
+            }
+            MissingDocument::Reject(rejection) => rejection.into_response(),
+        },
     }
 }
 
@@ -626,8 +656,8 @@ where
 #[tracing::instrument(skip_all)]
 async fn get_version_handler<T, D, Svc, Auth>(
     State(state): State<ArtifactsRouterState<T, D, Svc, Auth>>,
-    Path(path): Path<VersionPath>,
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
+    Path(path): Path<VersionPath>,
 ) -> Result<Json<ArtifactVersionResponse>, ArtifactHttpError>
 where
     T: ArtifactsApi,
@@ -661,8 +691,8 @@ where
 #[tracing::instrument(skip_all)]
 async fn get_files_handler<T, D, Svc, Auth>(
     State(state): State<ArtifactsRouterState<T, D, Svc, Auth>>,
-    Path(path): Path<VersionPath>,
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
+    Path(path): Path<VersionPath>,
 ) -> Result<Json<ArtifactFilesResponse>, ArtifactHttpError>
 where
     T: ArtifactsApi,
@@ -701,8 +731,8 @@ where
 #[tracing::instrument(skip_all)]
 async fn restore_version_handler<T, D, Svc, Auth>(
     State(state): State<ArtifactsRouterState<T, D, Svc, Auth>>,
-    Path(path): Path<VersionPath>,
     access: DocumentAccessExtractor<EditAccessLevel, Svc, Auth>,
+    Path(path): Path<VersionPath>,
     Json(request): Json<RestoreArtifactVersionRequest>,
 ) -> Result<(StatusCode, Json<ArtifactVersionResponse>), ArtifactHttpError>
 where

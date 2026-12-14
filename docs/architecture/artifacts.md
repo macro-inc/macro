@@ -81,8 +81,11 @@ the whole prefix.
 ## API
 
 Mounted at `/artifacts` on DSS (utoipa tag `artifacts`, camelCase JSON). Each
-route loads the document, answers 404 for anything that is not an artifact,
-and takes the receipt from the document access extractor.
+route loads the document and takes the receipt from the document access
+extractor. A missing id or a document that is not an artifact answers 404
+only to internal callers and to callers who can open that document; anyone
+else gets the rejection a private artifact gives, so the routes don't reveal
+which ids exist.
 
 | Route | Access | Does |
 | --- | --- | --- |

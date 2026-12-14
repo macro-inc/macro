@@ -24,6 +24,12 @@ tracing = { workspace = true }
 utoipa = { workspace = true }
 
 [dev-dependencies]
+document_sub_type = { workspace = true }
+entity_basic_types = { workspace = true }
+macro_user_id = { workspace = true }
 model_owner = { workspace = true }
+model_user = { workspace = true }
+rootcause = { workspace = true }
+tower = { workspace = true }
 bytes = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync"] }
