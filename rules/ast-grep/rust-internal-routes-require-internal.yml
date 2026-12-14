@@ -8,8 +8,16 @@ note: |-
   open, and route middleware (an entity loader) runs before it and answers
   differently for ids that exist. `macro_authorization_inbound::require_internal`,
   as the last `.layer` on the nested router, refuses every caller but an
-  internal service before any route runs. A tree that admits other callers by
-  design says so with `// ast-grep-ignore: rust-internal-routes-require-internal`.
+  internal service before any route runs.
+
+  This covers `/internal` and every path under it. A router nested at
+  `/internal/<name>` ends the same way; a route declared alone, whose prefix
+  other routers share, ends its method router with
+  `.layer(require_internal(..))`. Mounting a router as a service hides its
+  routes from the request span, so `nest_service` and `route_service` are
+  refused here, as is the path in a constant the rule can't follow. A tree
+  that admits other callers by design says so with
+  `// ast-grep-ignore: rust-internal-routes-require-internal`.
 files:
   - crates/**
   - services/**
@@ -17,6 +25,7 @@ ignores:
   - '**/test.rs'
   - '**/tests.rs'
   - '**/tests/**'
+  - '**/test/**'
 utils:
   # An argument, counting past comments between arguments.
   not-comment:
@@ -24,33 +33,56 @@ utils:
       any:
         - kind: line_comment
         - kind: block_comment
-rule:
-  # `$R.nest("/internal", $INNER)`, matched by kind so comments between the
+  internal-path:
+    kind: string_literal
+    regex: ^"/internal(/[^"]*)?"$
+  # `$R.<method>("/internal…", ..)`, matched by kind so comments between the
   # arguments don't hide it.
-  kind: call_expression
-  all:
-    - has:
-        field: function
-        kind: field_expression
-        has:
-          field: field
-          regex: ^nest$
-    - has:
-        field: arguments
-        has:
-          nthChild:
-            position: 1
-            ofRule:
-              matches: not-comment
-          regex: ^"/internal"$
-    # The nested router's last call is `.layer(require_internal(..))`, the
-    # function named bare or by path.
-    - not:
-        has:
-          field: arguments
-          has:
-            nthChild:
-              position: 2
-              ofRule:
-                matches: not-comment
-            regex: '\.layer\(\s*(\w+::)*require_internal\([^()]*(\([^()]*\)[^()]*)*\)\s*,?\s*\)$'
+  internal-call:
+    kind: call_expression
+    has:
+      field: arguments
+      has:
+        nthChild:
+          position: 1
+          ofRule:
+            matches: not-comment
+        matches: internal-path
+  # The second argument's last call is `.layer(require_internal(..))`, the
+  # function named bare or by path.
+  guarded:
+    has:
+      field: arguments
+      has:
+        nthChild:
+          position: 2
+          ofRule:
+            matches: not-comment
+        regex: '\.layer\(\s*(\w+::)*require_internal\([^()]*(\([^()]*\)[^()]*)*\)\s*,?\s*\)$'
+rule:
+  any:
+    - all:
+        - matches: internal-call
+        - has:
+            field: function
+            kind: field_expression
+            has:
+              field: field
+              regex: ^(nest|route)$
+        - not:
+            matches: guarded
+    - all:
+        - matches: internal-call
+        - has:
+            field: function
+            kind: field_expression
+            has:
+              field: field
+              regex: ^(nest_service|route_service)$
+    - all:
+        - any:
+            - kind: const_item
+            - kind: static_item
+        - has:
+            field: value
+            matches: internal-path

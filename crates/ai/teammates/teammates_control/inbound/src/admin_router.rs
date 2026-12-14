@@ -20,7 +20,11 @@ use teammates_control_core::{Actor, AdminCommand, AdminCommands, AdminError, Adm
 mod test;
 
 /// The route's path.
-pub const ADMIN_PATH: &str = "/internal/admin";
+///
+/// Not behind `require_internal`: operators and the deploy workflows call it
+/// with the operator key, which no service holds, and the internal key is
+/// refused here.
+pub const ADMIN_PATH: &str = "/internal/admin"; // ast-grep-ignore: rust-internal-routes-require-internal
 
 /// The control plane's OpenAPI description.
 #[derive(utoipa::OpenApi)]

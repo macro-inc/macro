@@ -687,6 +687,45 @@ async fn a_persons_account_is_not_closed_at_once() {
     assert!(harness.removed.lock().unwrap().is_empty());
 }
 
+/// The guard answers before the account id is parsed or the method matched.
+#[tokio::test]
+async fn account_removal_refuses_outside_callers_before_routing() {
+    let harness = harness(&FakeConnectors::new());
+    for (method, uri, internal_answer) in [
+        (
+            "GET",
+            "/internal/connectors/user/macro%7Cowner%40example.com",
+            StatusCode::METHOD_NOT_ALLOWED,
+        ),
+        (
+            "DELETE",
+            "/internal/connectors/user/not-a-user",
+            StatusCode::BAD_REQUEST,
+        ),
+    ] {
+        for (key, expected) in [
+            (None, StatusCode::UNAUTHORIZED),
+            (Some("wrong"), StatusCode::UNAUTHORIZED),
+            (Some(INTERNAL_KEY), internal_answer),
+        ] {
+            let mut request = Request::builder().method(method).uri(uri);
+            if let Some(key) = key {
+                request = request.header(macro_authorization_inbound::INTERNAL_API_KEY_HEADER, key);
+            }
+            let response = harness
+                .router
+                .clone()
+                .oneshot(request.body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), expected, "{method} {uri} {key:?}");
+        }
+        let (as_user, _) = harness.send(method, uri, "owner", None).await;
+        assert_eq!(as_user, StatusCode::FORBIDDEN, "{method} {uri}");
+    }
+    assert!(harness.removed.lock().unwrap().is_empty());
+}
+
 #[tokio::test]
 async fn the_catalog_lists_apps_by_key() {
     let harness = harness(&FakeConnectors::new().with_catalog_app("linear"));

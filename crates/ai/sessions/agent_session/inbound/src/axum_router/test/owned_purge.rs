@@ -92,6 +92,15 @@ impl AgentSessionNotificationRecipient for OwnedSessions {
 }
 
 async fn purge(recipient: &Arc<OwnedSessions>, uri: &str, headers: &[(&str, &str)]) -> StatusCode {
+    send(recipient, "DELETE", uri, headers).await
+}
+
+async fn send(
+    recipient: &Arc<OwnedSessions>,
+    method: &str,
+    uri: &str,
+    headers: &[(&str, &str)],
+) -> StatusCode {
     let auth = MacroAuthorizationServiceImpl::new(
         FakeJwtValidator,
         InternalAuthConfig {
@@ -107,7 +116,7 @@ async fn purge(recipient: &Arc<OwnedSessions>, uri: &str, headers: &[(&str, &str
         Arc::new(entity_access_core::ports::NoOpEntityAccessService),
         MacroAuthorizationState::new(Arc::new(auth)),
     ));
-    let mut request = Request::builder().method("DELETE").uri(uri);
+    let mut request = Request::builder().method(method).uri(uri);
     for (key, value) in headers {
         request = request.header(*key, *value);
     }
@@ -209,6 +218,59 @@ async fn a_malformed_purge_is_refused_before_the_recipient() {
             StatusCode::BAD_REQUEST,
             "{uri}"
         );
+    }
+    assert!(recipient.calls().is_empty());
+}
+
+/// The guard answers before the path is parsed or the method is matched, so
+/// no one but our services learns which sessions, users or methods exist.
+#[tokio::test]
+async fn the_internal_and_account_routes_refuse_other_callers_before_routing() {
+    let recipient = OwnedSessions::answering(Some(OwnedPurgeOutcome::Purged));
+    let bearer = format!("Bearer {OWNER}");
+    let session = format!("/internal/{SESSION}?owner={TEAM_ID}");
+    let account = "/user/macro%7Cowner%40example.com";
+    let requests = [
+        ("DELETE", "/internal/not-a-session", StatusCode::BAD_REQUEST),
+        ("GET", session.as_str(), StatusCode::METHOD_NOT_ALLOWED),
+        ("GET", account, StatusCode::METHOD_NOT_ALLOWED),
+    ];
+    for (method, uri, internal_answer) in requests {
+        for (headers, expected) in [
+            (vec![], StatusCode::UNAUTHORIZED),
+            (
+                vec![(
+                    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+                    "bad-key",
+                )],
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                vec![("authorization", bearer.as_str())],
+                StatusCode::FORBIDDEN,
+            ),
+            (
+                vec![(BOT_TOKEN_HEADER, BOT_TOKEN), (BOT_SCOPE_HEADER, "user")],
+                StatusCode::FORBIDDEN,
+            ),
+            (
+                vec![(HARNESS_TOKEN_HEADER, HARNESS_TOKEN)],
+                StatusCode::FORBIDDEN,
+            ),
+            (
+                vec![(
+                    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+                    INTERNAL_KEY,
+                )],
+                internal_answer,
+            ),
+        ] {
+            assert_eq!(
+                send(&recipient, method, uri, &headers).await,
+                expected,
+                "{method} {uri} {headers:?}"
+            );
+        }
     }
     assert!(recipient.calls().is_empty());
 }

@@ -268,13 +268,20 @@ where
             "/{session_id}",
             delete(delete_agent_session_handler::<R, Access, Auth>),
         )
+        // Only our services delete an account's sessions or purge one;
+        // `require_internal` refuses everyone else, on any method, before the
+        // path is parsed. Account deletion's path predates `/internal`.
         .route(
             "/user/{user_id}",
-            delete(delete_user_sessions_handler::<R, Access, Auth>),
+            delete(delete_user_sessions_handler::<R, Access, Auth>).layer(
+                macro_authorization_inbound::require_internal(state.authorization_state.clone()),
+            ),
         )
         .route(
             "/internal/{session_id}",
-            delete(owned_purge::purge_owned_session_handler::<R, Access, Auth>),
+            delete(owned_purge::purge_owned_session_handler::<R, Access, Auth>).layer(
+                macro_authorization_inbound::require_internal(state.authorization_state.clone()),
+            ),
         )
         .route(
             "/{session_id}/control",

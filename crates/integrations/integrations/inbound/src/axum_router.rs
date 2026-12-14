@@ -37,6 +37,7 @@ use {
     macro_authorization_inbound::MacroAuthorizationExtractor,
     macro_authorization_inbound::MacroAuthorizationState,
     macro_authorization_inbound::NotAccountManager, macro_authorization_inbound::UserOrInternal,
+    macro_authorization_inbound::require_internal,
 };
 
 #[cfg(test)]
@@ -191,6 +192,7 @@ where
     Auth: MacroAuthorizationService,
     Global: Send + Sync,
 {
+    let auth = state.authorization_state.clone();
     Router::new()
         .route(
             "/connectors",
@@ -218,9 +220,11 @@ where
             "/connectors/callback",
             post(finish_connector_callback::<S, C, Auth>),
         )
+        // Only our services close an account's connections.
         .route(
             "/internal/connectors/user/{user}",
-            axum::routing::delete(remove_account_connectors::<S, C, Auth>),
+            axum::routing::delete(remove_account_connectors::<S, C, Auth>)
+                .layer(require_internal(auth)),
         )
         .with_state(state)
 }

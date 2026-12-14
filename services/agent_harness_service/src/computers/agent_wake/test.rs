@@ -226,6 +226,26 @@ async fn the_route_wakes_for_internal_callers_only() {
         status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN,
         "{status}"
     );
+    // Refused before the user id is parsed or the method matched.
+    let (status, _) = call(app(Arc::clone(&waker)), "not-a-user", None, "").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    for (key, expected) in [
+        (None, StatusCode::UNAUTHORIZED),
+        (Some("test-internal-key"), StatusCode::METHOD_NOT_ALLOWED),
+    ] {
+        let mut request = Request::builder().method("GET").uri(format!(
+            "/internal/computers/agents/{}/wake",
+            ADA.replace('|', "%7C")
+        ));
+        if let Some(key) = key {
+            request = request.header("x-internal-auth-key", key);
+        }
+        let response = app(Arc::clone(&waker))
+            .oneshot(request.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected, "{key:?}");
+    }
     assert_eq!(waker.calls(), 1);
 }
 

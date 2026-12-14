@@ -2,6 +2,38 @@ id: rust-internal-routes-require-internal
 snapshots:
   ? |
     fn f() {
+        Router::new()
+            .route("/internal/repos", post(create))
+            .with_state(state)
+            .layer(require_internal(auth))
+    }
+  : labels:
+    - source: |-
+        Router::new()
+                .route("/internal/repos", post(create))
+      style: primary
+      start: 13
+      end: 74
+    - source: '"/internal/repos"'
+      style: secondary
+      start: 42
+      end: 59
+    - source: '"/internal/repos"'
+      style: secondary
+      start: 42
+      end: 59
+    - source: route
+      style: secondary
+      start: 36
+      end: 41
+    - source: |-
+        Router::new()
+                .route
+      style: secondary
+      start: 13
+      end: 41
+  ? |
+    fn f() {
         Router::new().nest(
             "/internal",
             // Internal callers send the internal key.
@@ -18,6 +50,14 @@ snapshots:
       style: primary
       start: 13
       end: 134
+    - source: '"/internal"'
+      style: secondary
+      start: 41
+      end: 52
+    - source: '"/internal"'
+      style: secondary
+      start: 41
+      end: 52
     - source: nest
       style: secondary
       start: 27
@@ -26,14 +66,6 @@ snapshots:
       style: secondary
       start: 13
       end: 31
-    - source: '"/internal"'
-      style: secondary
-      start: 41
-      end: 52
-    - source: '"/internal"'
-      style: secondary
-      start: 41
-      end: 52
   ? |
     fn f() {
         Router::new().nest(
@@ -54,6 +86,14 @@ snapshots:
       style: primary
       start: 13
       end: 175
+    - source: '"/internal"'
+      style: secondary
+      start: 41
+      end: 52
+    - source: '"/internal"'
+      style: secondary
+      start: 41
+      end: 52
     - source: nest
       style: secondary
       start: 27
@@ -62,14 +102,6 @@ snapshots:
       style: secondary
       start: 13
       end: 31
-    - source: '"/internal"'
-      style: secondary
-      start: 41
-      end: 52
-    - source: '"/internal"'
-      style: secondary
-      start: 41
-      end: 52
   ? |
     fn f() {
         Router::new().nest(
@@ -86,6 +118,14 @@ snapshots:
       style: primary
       start: 13
       end: 119
+    - source: '"/internal"'
+      style: secondary
+      start: 41
+      end: 52
+    - source: '"/internal"'
+      style: secondary
+      start: 41
+      end: 52
     - source: nest
       style: secondary
       start: 27
@@ -94,14 +134,6 @@ snapshots:
       style: secondary
       start: 13
       end: 31
-    - source: '"/internal"'
-      style: secondary
-      start: 41
-      end: 52
-    - source: '"/internal"'
-      style: secondary
-      start: 41
-      end: 52
   ? |
     fn f() { Router::new().nest("/internal", /* same */ file::router()); }
   : labels:
@@ -109,6 +141,14 @@ snapshots:
       style: primary
       start: 9
       end: 67
+    - source: '"/internal"'
+      style: secondary
+      start: 28
+      end: 39
+    - source: '"/internal"'
+      style: secondary
+      start: 28
+      end: 39
     - source: nest
       style: secondary
       start: 23
@@ -117,14 +157,6 @@ snapshots:
       style: secondary
       start: 9
       end: 27
-    - source: '"/internal"'
-      style: secondary
-      start: 28
-      end: 39
-    - source: '"/internal"'
-      style: secondary
-      start: 28
-      end: 39
   ? |
     fn f() { Router::new().nest("/internal", Router::new().route("/x", get(h).layer(require_internal(auth)))); }
   : labels:
@@ -132,6 +164,14 @@ snapshots:
       style: primary
       start: 9
       end: 105
+    - source: '"/internal"'
+      style: secondary
+      start: 28
+      end: 39
+    - source: '"/internal"'
+      style: secondary
+      start: 28
+      end: 39
     - source: nest
       style: secondary
       start: 23
@@ -140,14 +180,6 @@ snapshots:
       style: secondary
       start: 9
       end: 27
-    - source: '"/internal"'
-      style: secondary
-      start: 28
-      end: 39
-    - source: '"/internal"'
-      style: secondary
-      start: 28
-      end: 39
   ? |
     fn f() { Router::new().nest("/internal", internal::router()); }
   : labels:
@@ -155,6 +187,14 @@ snapshots:
       style: primary
       start: 9
       end: 60
+    - source: '"/internal"'
+      style: secondary
+      start: 28
+      end: 39
+    - source: '"/internal"'
+      style: secondary
+      start: 28
+      end: 39
     - source: nest
       style: secondary
       start: 23
@@ -163,11 +203,152 @@ snapshots:
       style: secondary
       start: 9
       end: 27
-    - source: '"/internal"'
+  ? |
+    fn f() { Router::new().nest("/internal/coding-agents", commands()); }
+  : labels:
+    - source: Router::new().nest("/internal/coding-agents", commands())
+      style: primary
+      start: 9
+      end: 66
+    - source: '"/internal/coding-agents"'
       style: secondary
       start: 28
-      end: 39
-    - source: '"/internal"'
+      end: 53
+    - source: '"/internal/coding-agents"'
       style: secondary
       start: 28
-      end: 39
+      end: 53
+    - source: nest
+      style: secondary
+      start: 23
+      end: 27
+    - source: Router::new().nest
+      style: secondary
+      start: 9
+      end: 27
+  ? |
+    fn f() { Router::new().nest_service("/internal", internal().layer(require_internal(auth))); }
+  : labels:
+    - source: Router::new().nest_service("/internal", internal().layer(require_internal(auth)))
+      style: primary
+      start: 9
+      end: 90
+    - source: '"/internal"'
+      style: secondary
+      start: 36
+      end: 47
+    - source: '"/internal"'
+      style: secondary
+      start: 36
+      end: 47
+    - source: nest_service
+      style: secondary
+      start: 23
+      end: 35
+    - source: Router::new().nest_service
+      style: secondary
+      start: 9
+      end: 35
+  ? |
+    fn f() { Router::new().route("/internal/notifications", post(produce)); }
+  : labels:
+    - source: Router::new().route("/internal/notifications", post(produce))
+      style: primary
+      start: 9
+      end: 70
+    - source: '"/internal/notifications"'
+      style: secondary
+      start: 29
+      end: 54
+    - source: '"/internal/notifications"'
+      style: secondary
+      start: 29
+      end: 54
+    - source: route
+      style: secondary
+      start: 23
+      end: 28
+    - source: Router::new().route
+      style: secondary
+      start: 9
+      end: 28
+  ? |
+    fn f() { Router::new().route("/internal/repos", post(create).layer(from_fn(log))); }
+  : labels:
+    - source: Router::new().route("/internal/repos", post(create).layer(from_fn(log)))
+      style: primary
+      start: 9
+      end: 81
+    - source: '"/internal/repos"'
+      style: secondary
+      start: 29
+      end: 46
+    - source: '"/internal/repos"'
+      style: secondary
+      start: 29
+      end: 46
+    - source: route
+      style: secondary
+      start: 23
+      end: 28
+    - source: Router::new().route
+      style: secondary
+      start: 9
+      end: 28
+  ? |
+    fn f() { Router::new().route("/internal/repos", post(create).layer(require_internal(auth)).put(set)); }
+  : labels:
+    - source: Router::new().route("/internal/repos", post(create).layer(require_internal(auth)).put(set))
+      style: primary
+      start: 9
+      end: 100
+    - source: '"/internal/repos"'
+      style: secondary
+      start: 29
+      end: 46
+    - source: '"/internal/repos"'
+      style: secondary
+      start: 29
+      end: 46
+    - source: route
+      style: secondary
+      start: 23
+      end: 28
+    - source: Router::new().route
+      style: secondary
+      start: 9
+      end: 28
+  ? |
+    fn f() { Router::new().route_service("/internal/x", service); }
+  : labels:
+    - source: Router::new().route_service("/internal/x", service)
+      style: primary
+      start: 9
+      end: 60
+    - source: '"/internal/x"'
+      style: secondary
+      start: 37
+      end: 50
+    - source: '"/internal/x"'
+      style: secondary
+      start: 37
+      end: 50
+    - source: route_service
+      style: secondary
+      start: 23
+      end: 36
+    - source: Router::new().route_service
+      style: secondary
+      start: 9
+      end: 36
+  ? |
+    pub const ADMIN_PATH: &str = "/internal/admin";
+  : labels:
+    - source: 'pub const ADMIN_PATH: &str = "/internal/admin";'
+      style: primary
+      start: 0
+      end: 47
+    - source: '"/internal/admin"'
+      style: secondary
+      start: 29
+      end: 46

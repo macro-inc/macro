@@ -52,6 +52,10 @@ those in place, but new routers live in the crate.
   `NotAccountManager<_>` (or call `refuse_account_manager` behind an entity
   extractor) for a route whose effect outlasts a manager's revocation, moves
   money, or can't be undone: every other route serves a manager as the person.
+- **Internal-only routes:** the public gateway reaches every service URL, so
+  an `/internal` route also sits behind `macro_authorization_inbound::require_internal`
+  (CS-76): the last `.layer` of a router nested at `/internal/..`, or on the
+  method router of a route declared alone. The handler keeps `InternalOnly`.
 - **Authorization: every route keyed by an entity id needs that entity's access
   extractor** from `crates/entities/access/entity_access/inbound/src/axum_extractors/`
   (`DocumentAccessExtractor`, `ForeignEntityAccessLevelExtractor`,

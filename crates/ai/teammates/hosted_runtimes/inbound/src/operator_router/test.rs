@@ -138,6 +138,76 @@ async fn only_an_internal_caller_reaches_the_channels() {
     assert_eq!(body, serde_json::json!([]));
 }
 
+/// The guard answers before the path is parsed or the method matched, so an
+/// outside caller learns neither which channels exist nor which methods a
+/// route takes.
+#[tokio::test]
+async fn an_outside_caller_is_refused_before_routing() {
+    let router = channels();
+    for (method, uri, internal_answer) in [
+        (
+            "DELETE",
+            "/internal/release-channels",
+            StatusCode::METHOD_NOT_ALLOWED,
+        ),
+        (
+            "GET",
+            "/internal/release-channels/no-such-channel",
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            "PUT",
+            "/internal/release-channels/computers/not-a-computer",
+            StatusCode::BAD_REQUEST,
+        ),
+    ] {
+        for (credential, expected) in [
+            (None, StatusCode::UNAUTHORIZED),
+            (
+                Some((header::AUTHORIZATION.as_str(), "Bearer person")),
+                StatusCode::FORBIDDEN,
+            ),
+        ] {
+            let mut request = Request::builder().method(method).uri(uri);
+            if let Some((name, value)) = credential {
+                request = request.header(name, value);
+            }
+            let response = router
+                .clone()
+                .oneshot(request.body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), expected, "{method} {uri} {credential:?}");
+        }
+        let (status, _) = send(&router, internal(method, uri, None)).await;
+        assert_eq!(status, internal_answer, "{method} {uri}");
+    }
+}
+
+/// Merged into a service with public routes, the nested tree leaves the
+/// service's 404 alone: a path outside it, or one under it that names no
+/// route, answers 404 to any caller.
+#[tokio::test]
+async fn merged_into_a_service_the_tree_keeps_its_404() {
+    let router = Router::new()
+        .route("/health", axum::routing::get(|| async { "ok" }))
+        .merge(channels());
+    for uri in ["/no-such-path", "/internal/release-channels/a/b/c"] {
+        let response = router
+            .clone()
+            .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{uri}");
+    }
+    let response = router
+        .clone()
+        .oneshot(Request::get("/health").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
 #[tokio::test]
 async fn an_operator_creates_rolls_promotes_and_pauses_a_channel() {
     let router = channels();

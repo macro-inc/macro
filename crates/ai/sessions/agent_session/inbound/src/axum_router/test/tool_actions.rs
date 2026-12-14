@@ -244,6 +244,35 @@ async fn request(
 }
 
 #[tokio::test]
+async fn only_internal_callers_learn_which_methods_the_actions_take() {
+    let controls = Arc::new(Controls::default());
+    for (suffix, method) in [("", "GET"), ("/control", "PUT")] {
+        for (key, user, expected) in [
+            (false, false, StatusCode::UNAUTHORIZED),
+            (false, true, StatusCode::UNAUTHORIZED),
+            (true, true, StatusCode::METHOD_NOT_ALLOWED),
+        ] {
+            assert_eq!(
+                request(
+                    controls.clone(),
+                    AccessLevel::Owner,
+                    method,
+                    suffix,
+                    key,
+                    user,
+                    serde_json::json!({}),
+                )
+                .await,
+                expected,
+                "{method} {suffix} key={key} user={user}"
+            );
+        }
+    }
+    assert!(controls.deleted.lock().unwrap().is_empty());
+    assert!(controls.controls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn internal_actions_require_user_identity_and_sufficient_entity_access() {
     let controls = Arc::new(Controls::default());
     for (key, user) in [(false, false), (false, true), (true, false)] {

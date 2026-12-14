@@ -21,6 +21,28 @@ valid:
     }
   - |
     fn f() { Router::new().nest("/api", file::router()); }
+  - |
+    fn f() {
+        Router::new().nest(
+            "/internal/coding-agents",
+            commands().with_state(state).layer(require_internal(authorization)),
+        )
+    }
+  - |
+    fn f() {
+        Router::new()
+            .route(
+                "/internal/{session_id}",
+                delete(purge).layer(macro_authorization_inbound::require_internal(auth.clone())),
+            )
+            .route("/internal/repos/{id}/voice", get(read).put(set).layer(require_internal(auth)))
+    }
+  - |
+    fn f() { Router::new().route("/agents/internal", get(h)).route("/internals", get(h)); }
+  - |
+    fn f() { Router::new().nest("/internal-tools", tools::router()); }
+  - |
+    const HEALTH: &str = "/health";
 invalid:
   - |
     fn f() { Router::new().nest("/internal", internal::router()); }
@@ -52,3 +74,24 @@ invalid:
     }
   - |
     fn f() { Router::new().nest("/internal", /* same */ file::router()); }
+  - |
+    fn f() { Router::new().nest("/internal/coding-agents", commands()); }
+  - |
+    fn f() { Router::new().route("/internal/notifications", post(produce)); }
+  - |
+    fn f() {
+        Router::new()
+            .route("/internal/repos", post(create))
+            .with_state(state)
+            .layer(require_internal(auth))
+    }
+  - |
+    fn f() { Router::new().route("/internal/repos", post(create).layer(from_fn(log))); }
+  - |
+    fn f() { Router::new().route("/internal/repos", post(create).layer(require_internal(auth)).put(set)); }
+  - |
+    fn f() { Router::new().nest_service("/internal", internal().layer(require_internal(auth))); }
+  - |
+    fn f() { Router::new().route_service("/internal/x", service); }
+  - |
+    pub const ADMIN_PATH: &str = "/internal/admin";

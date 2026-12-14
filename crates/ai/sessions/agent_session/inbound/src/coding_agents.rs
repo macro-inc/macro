@@ -18,7 +18,7 @@ use {
     macro_authorization_inbound::InternalOnly,
     macro_authorization_inbound::MacroAuthorizationExtractor,
     macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly,
-    macro_authorization_inbound::UserOrInternal,
+    macro_authorization_inbound::UserOrInternal, macro_authorization_inbound::require_internal,
 };
 
 use agent_session_core::coding_agents::{
@@ -68,12 +68,15 @@ impl<Service, Auth> FromRef<CodingAgentsState<Service, Auth>> for MacroAuthoriza
 pub fn coding_agents_router<Service: CodingAgentService, Auth: MacroAuthorizationService>(
     state: CodingAgentsState<Service, Auth>,
 ) -> Router {
+    let authorization = state.authorization.clone();
     Router::new()
         .route(
             "/coding-agents",
             get(list_coding_agents_handler::<Service, Auth>),
         )
         .with_state(state.clone())
+        // Every route and method under the prefix answers 401 or 403 to any
+        // caller but our services, before the body limit or a handler runs.
         .nest(
             "/internal/coding-agents",
             Router::new()
@@ -83,7 +86,8 @@ pub fn coding_agents_router<Service: CodingAgentService, Auth: MacroAuthorizatio
                 .route("/create-session", post(create::<Service, Auth>))
                 .layer(DefaultBodyLimit::max(MAX_COMMAND_BYTES))
                 .layer(middleware::from_fn(bound_request))
-                .with_state(state),
+                .with_state(state)
+                .layer(require_internal(authorization)),
         )
 }
 

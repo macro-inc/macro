@@ -32,6 +32,7 @@ use {
     macro_authorization_inbound::InternalOnly,
     macro_authorization_inbound::MacroAuthorizationExtractor,
     macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::require_internal,
 };
 
 #[cfg(test)]
@@ -75,27 +76,25 @@ impl<Auth> CatalogAdminRouterState<Auth> {
 pub fn catalog_admin_router<Auth, Global>(state: CatalogAdminRouterState<Auth>) -> Router<Global>
 where
     Auth: MacroAuthorizationService,
-    Global: Send + Sync,
+    Global: Clone + Send + Sync + 'static,
 {
-    Router::new()
-        .route("/internal/connectors/catalog", get(read_catalog::<Auth>))
-        .route(
-            "/internal/connectors/catalog/sources/{source}",
-            put(put_source::<Auth>),
-        )
-        .route(
-            "/internal/connectors/catalog/integrations",
-            put(put_integrations::<Auth>),
-        )
-        .route(
-            "/internal/connectors/catalog/integrations/{integration}/move",
-            post(move_integration::<Auth>),
-        )
-        .route(
-            "/internal/connectors/catalog/apps/{integration}",
-            put(put_app::<Auth>),
-        )
-        .with_state(state)
+    let authorization = state.authorization_state.clone();
+    // Every route and method under the prefix answers 401 or 403 to any
+    // caller but an internal service before a path, body or handler runs.
+    Router::new().nest(
+        "/internal/connectors/catalog",
+        Router::new()
+            .route("/", get(read_catalog::<Auth>))
+            .route("/sources/{source}", put(put_source::<Auth>))
+            .route("/integrations", put(put_integrations::<Auth>))
+            .route(
+                "/integrations/{integration}/move",
+                post(move_integration::<Auth>),
+            )
+            .route("/apps/{integration}", put(put_app::<Auth>))
+            .with_state(state)
+            .layer(require_internal(authorization)),
+    )
 }
 
 /// A `sources` row.

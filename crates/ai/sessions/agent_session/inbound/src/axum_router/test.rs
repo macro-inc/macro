@@ -2089,17 +2089,25 @@ async fn internal_notifications_use_the_session_mount_once() {
             service,
         }),
     );
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/agent-sessions/internal/notifications")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    let bearer = format!("Bearer {OWNER}");
+    for (method, credential, expected) in [
+        ("POST", None, StatusCode::UNAUTHORIZED),
+        ("GET", None, StatusCode::UNAUTHORIZED),
+        ("GET", Some(bearer.as_str()), StatusCode::FORBIDDEN),
+    ] {
+        let mut request = Request::builder()
+            .method(method)
+            .uri("/agent-sessions/internal/notifications");
+        if let Some(credential) = credential {
+            request = request.header("authorization", credential);
+        }
+        let response = app
+            .clone()
+            .oneshot(request.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected, "{method} {credential:?}");
+    }
 }
 
 /// An agent's program using a person's credential is a `Program`, which may

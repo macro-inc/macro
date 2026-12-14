@@ -41,6 +41,7 @@ use {
     macro_authorization_inbound::InternalOnly,
     macro_authorization_inbound::MacroAuthorizationExtractor,
     macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::require_internal,
 };
 
 use super::Operator;
@@ -245,10 +246,11 @@ pub fn router<Waker: AgentWaker, Auth: MacroAuthorizationService>(
     waker: Arc<CoalescedWaker<Waker>>,
     authorization_state: MacroAuthorizationState<Auth>,
 ) -> Router {
+    let auth = authorization_state.clone();
     Router::new()
         .route(
             "/internal/computers/agents/{user_id}/wake",
-            post(wake_agent::<Waker, Auth>),
+            post(wake_agent::<Waker, Auth>).layer(require_internal(auth)),
         )
         .with_state(WakeState {
             waker,

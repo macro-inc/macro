@@ -219,6 +219,47 @@ async fn internal_credentials_are_required_before_discovery_or_dispatch() {
 }
 
 #[tokio::test]
+async fn only_internal_callers_learn_which_methods_a_command_takes() {
+    let service = Arc::new(ServiceSpy::default());
+    // An unknown command is the outer router's 404, the same for every caller.
+    let [unauthorized, forbidden, not_found, not_allowed] = [
+        StatusCode::UNAUTHORIZED,
+        StatusCode::FORBIDDEN,
+        StatusCode::NOT_FOUND,
+        StatusCode::METHOD_NOT_ALLOWED,
+    ];
+    for (method, uri, [none, user, internal]) in [
+        (
+            "DELETE",
+            "/internal/coding-agents/dispatch",
+            [unauthorized, forbidden, not_allowed],
+        ),
+        (
+            "POST",
+            "/internal/coding-agents/no-such-command",
+            [not_found, not_found, not_found],
+        ),
+    ] {
+        for (header, expected) in [
+            (None, none),
+            (Some(("authorization", "Bearer user")), user),
+            (Some((INTERNAL_API_KEY_HEADER, KEY)), internal),
+        ] {
+            let mut request = Request::builder().method(method).uri(uri);
+            if let Some((name, value)) = header {
+                request = request.header(name, value);
+            }
+            let response = app(service.clone())
+                .oneshot(request.body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), expected, "{method} {uri} {header:?}");
+        }
+    }
+    assert!(service.seen.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn authenticated_commands_preserve_user_and_task_identity() {
     let service = Arc::new(ServiceSpy::default());
     for operation in ["list", "dispatch", "create-session"] {

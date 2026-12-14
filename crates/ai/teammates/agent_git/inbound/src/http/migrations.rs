@@ -21,6 +21,7 @@ use {
     macro_authorization_inbound::InternalOnly,
     macro_authorization_inbound::MacroAuthorizationExtractor,
     macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::require_internal,
 };
 
 use crate::http::AfterPush;
@@ -74,14 +75,15 @@ where
     Auth: MacroAuthorizationService,
     Outer: Send + Sync + 'static,
 {
+    let auth = state.authorization_state.clone();
     Router::new()
         .route(
             "/internal/brain-migrations/{number}/unanswered",
-            get(unanswered::<Service, Auth>),
+            get(unanswered::<Service, Auth>).layer(require_internal(auth.clone())),
         )
         .route(
             "/internal/repos/{agent_user_id}/migrations",
-            get(status::<Service, Auth>),
+            get(status::<Service, Auth>).layer(require_internal(auth)),
         )
         .with_state(state)
 }

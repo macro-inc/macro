@@ -40,8 +40,13 @@ impl<Auth> FromRef<NotificationRouterState<Auth>> for MacroAuthorizationState<Au
 pub fn notification_router<Auth: MacroAuthorizationService>(
     state: NotificationRouterState<Auth>,
 ) -> Router {
+    let authorization = state.authorization.clone();
     Router::new()
-        .route("/internal/notifications", post(produce::<Auth>))
+        .route(
+            "/internal/notifications",
+            post(produce::<Auth>)
+                .layer(macro_authorization_inbound::require_internal(authorization)),
+        )
         .with_state(state)
 }
 async fn produce<Auth: MacroAuthorizationService>(

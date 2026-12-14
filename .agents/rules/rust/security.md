@@ -33,6 +33,10 @@ alwaysApply: false
   any disconnect UI.
 - **CS-76** Every service URL is the public gateway, so internal-only routes
   share one router whose last `.layer` is
-  `macro_authorization_inbound::require_internal` (ast-grep
-  `rust-internal-routes-require-internal`): it refuses everyone else before
-  any route middleware runs. Handlers keep their own `InternalOnly` extractor.
+  `macro_authorization_inbound::require_internal`: it refuses everyone else
+  before any route middleware runs. A route declared alone, whose prefix
+  other routers share, ends its method router with
+  `.layer(require_internal(..))`. ast-grep
+  `rust-internal-routes-require-internal` checks every `nest` and `route` at
+  `/internal` or under it, and refuses the path in a constant. Handlers keep
+  their own `InternalOnly` extractor.

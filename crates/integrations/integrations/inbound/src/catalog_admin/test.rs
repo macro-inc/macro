@@ -208,6 +208,59 @@ async fn only_internal_callers_reach_the_catalog() {
 }
 
 #[tokio::test]
+async fn outside_callers_are_refused_before_routing() {
+    let harness = harness();
+    // Each internal answer comes from routing, path parsing or the body: an
+    // outside caller learns none of them.
+    for (method, uri, internal_answer) in [
+        (
+            "DELETE",
+            "/internal/connectors/catalog",
+            StatusCode::METHOD_NOT_ALLOWED,
+        ),
+        (
+            "PUT",
+            "/internal/connectors/catalog/sources/broker",
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        ),
+        (
+            "POST",
+            "/internal/connectors/catalog/integrations/linear/move",
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        ),
+        (
+            "PUT",
+            "/internal/connectors/catalog/apps/linear",
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        ),
+    ] {
+        for (key, expected) in [
+            (None, StatusCode::UNAUTHORIZED),
+            (Some("wrong"), StatusCode::UNAUTHORIZED),
+            (Some(INTERNAL_KEY), internal_answer),
+        ] {
+            let (status, _) = harness.send(method, uri, key, None).await;
+            assert_eq!(status, expected, "{method} {uri} {key:?}");
+        }
+        let response = harness
+            .router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(uri)
+                    .header("authorization", "Bearer owner")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{method} {uri}");
+    }
+    assert!(harness.changes().is_empty());
+}
+
+#[tokio::test]
 async fn the_tables_are_read_whole() {
     let harness = harness();
 
