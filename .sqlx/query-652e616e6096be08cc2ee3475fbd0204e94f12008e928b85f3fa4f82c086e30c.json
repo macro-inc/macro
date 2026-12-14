@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT EXISTS (\n                SELECT 1\n                FROM team_agents ta\n                JOIN team_user member\n                  ON member.team_id = ta.team_id\n                 AND member.user_id = $2\n                WHERE ta.user_id = $1\n                  AND (ta.created_by = $2 OR member.team_role IN ('admin', 'owner'))\n            ) AS \"configures!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "configures!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "652e616e6096be08cc2ee3475fbd0204e94f12008e928b85f3fa4f82c086e30c"
+}

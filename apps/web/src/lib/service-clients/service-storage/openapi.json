@@ -136,6 +136,164 @@
         }
       }
     },
+    "/account-managers/agents/{agent_id}": {
+      "get": {
+        "tags": ["account-managers"],
+        "summary": "Read an agent teammate's account management setting: whether it may\nmanage more than one account and have its own account managed, and how\nmany it manages and is managed by now. Its owner, an admin of its team,\nand the agent itself may read it.",
+        "operationId": "get_agent_account_management",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "description": "The agent teammate's account (`macro|...`).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentAccountManagement"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["account-managers"],
+        "summary": "Turn an agent teammate's multiple account management on or off. Off (the\ndefault), the agent manages at most one account and its own account can't\nbe managed; on, it may manage any number and be managed. Only its owner or\nan admin of its team, never the agent or a program. Turning it off is\nrefused (409) while the agent manages more than one account or is managed;\nthe message says what to revoke first.",
+        "operationId": "set_agent_account_management",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "description": "The agent teammate's account (`macro|...`).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAgentAccountManagementBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentAccountManagement"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/account-managers/history": {
       "get": {
         "tags": ["account-managers"],
@@ -40302,6 +40460,38 @@
           }
         }
       },
+      "AgentAccountManagement": {
+        "type": "object",
+        "description": "How an agent teammate takes part in account management.\n\nA single-account manager (the default) manages at most one account, and\nits own account can't be managed. Multiple account management allows\nboth. A single-account manager may manage a multi-account manager's\naccount.",
+        "required": [
+          "agentUserId",
+          "multipleAccountManagement",
+          "managedAccounts",
+          "managers"
+        ],
+        "properties": {
+          "agentUserId": {
+            "type": "string",
+            "description": "The agent teammate."
+          },
+          "managedAccounts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many accounts the agent manages or has an open request with:\nactive grants (lapsed ones included, which the other side can renew)\nand unexpired pending ones.",
+            "minimum": 0
+          },
+          "managers": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many open grants are on the agent's own account.",
+            "minimum": 0
+          },
+          "multipleAccountManagement": {
+            "type": "boolean",
+            "description": "Whether the agent may manage more than one account and have its own\naccount managed. Off by default."
+          }
+        }
+      },
       "AgentActionId": {
         "type": "string",
         "format": "uuid",
@@ -78398,6 +78588,17 @@
           }
         }
       },
+      "SetAgentAccountManagementBody": {
+        "type": "object",
+        "description": "Request body for changing an agent teammate's account management.",
+        "required": ["multipleAccountManagement"],
+        "properties": {
+          "multipleAccountManagement": {
+            "type": "boolean",
+            "description": "Whether the agent may manage more than one account and have its own\naccount managed. Off, it is a single-account manager."
+          }
+        }
+      },
       "SetChannelLabelRequest": {
         "type": "object",
         "description": "Request body for moving a channel between labels.",
@@ -84863,6 +85064,13 @@
         "description": "Account managers on a team, as its admins see them.",
         "required": ["teamId", "enabled", "grants"],
         "properties": {
+          "agents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentAccountManagement"
+            },
+            "description": "The team's agent teammates and how many accounts each may manage."
+          },
           "enabled": {
             "type": "boolean",
             "description": "Whether the team's members may be managed."

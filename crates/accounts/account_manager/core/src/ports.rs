@@ -7,8 +7,9 @@ use uuid::Uuid;
 use crate::models::{
     AccountManagerActor, AccountManagerDecision, AccountManagerError, AccountManagerGrant,
     AccountManagerGrantEvent, AccountManagerNotice, AccountManagerProfile,
-    AccountManagerRequestRecord, AccountManagerRole, ActorCredential, CallerSignIn, HistoryCursor,
-    HistoryPage, RequestLoad, ScopeSet, TeamAccountManagers, TeamAdmin,
+    AccountManagerRequestRecord, AccountManagerRole, ActorCredential, AgentAccountManagement,
+    CallerSignIn, HistoryCursor, HistoryPage, RequestLoad, ScopeSet, SetAccountManagement,
+    SettingAccess, SingleAccountRule, TeamAccountManagers, TeamAdmin,
 };
 
 /// Outbound persistence port for grants. Every status change is one conditional
@@ -202,6 +203,53 @@ pub trait AccountManagerRepo: Send + Sync + 'static {
 
     /// Record that the managed person was told about an event.
     fn mark_notified(&self, event_id: i64) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Whether an agent teammate has multiple account management on. `None`
+    /// when the account isn't an agent teammate.
+    fn multiple_account_management(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Option<bool>, Self::Err>> + Send;
+
+    /// Whether `manager` has an open grant (active, lapsed or not, or pending
+    /// or approved and unexpired at `now`) on an account other than `managed`.
+    fn manages_another(
+        &self,
+        manager: &MacroUserIdStr<'_>,
+        managed: &MacroUserIdStr<'_>,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
+    /// An agent teammate's setting and what it uses now. `None` when the
+    /// account isn't an agent teammate.
+    fn account_management(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<Option<AgentAccountManagement>, Self::Err>> + Send;
+
+    /// What `caller` may do with `agent`'s setting.
+    fn setting_access(
+        &self,
+        caller: &MacroUserIdStr<'_>,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<SettingAccess, Self::Err>> + Send;
+
+    /// Turn an agent's multiple account management on or off under its row
+    /// lock, recording the change (when it is one) with `actor`. Turning it
+    /// off while the agent manages more than one account or is managed changes
+    /// nothing and answers [`SetAccountManagement::InUse`].
+    fn set_multiple_account_management(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        enabled: bool,
+        now: DateTime<Utc>,
+        actor: &AccountManagerActor<'_>,
+    ) -> impl Future<Output = Result<SetAccountManagement, Self::Err>> + Send;
+
+    /// The single-account rule a failed write broke, when the storage refused
+    /// it for that (a concurrent change won the race).
+    fn broken_rule(error: &Self::Err) -> Option<SingleAccountRule>;
 }
 
 /// Outbound port that tells the managed person (in-app and by email) that an
@@ -357,6 +405,25 @@ pub trait AccountManagerService: Send + Sync + 'static {
         &self,
         admin: TeamAdmin,
     ) -> impl Future<Output = Result<TeamAccountManagers, AccountManagerError>> + Send;
+
+    /// An agent teammate's account management setting. Its owner, an admin
+    /// of its team, and the agent itself may read it.
+    fn account_management(
+        &self,
+        caller: &MacroUserIdStr<'static>,
+        agent: &MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<AgentAccountManagement, AccountManagerError>> + Send;
+
+    /// Turn an agent teammate's multiple account management on or off. Only
+    /// its owner or an admin of its team may; turning it off is refused while
+    /// the agent manages more than one account or its own account is managed.
+    fn set_multiple_account_management(
+        &self,
+        caller: &MacroUserIdStr<'static>,
+        credential: ActorCredential,
+        agent: &MacroUserIdStr<'static>,
+        enabled: bool,
+    ) -> impl Future<Output = Result<AgentAccountManagement, AccountManagerError>> + Send;
 
     /// Turn account managers on or off for the admin's team; off revokes every
     /// grant on its members' accounts.

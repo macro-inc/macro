@@ -1398,3 +1398,438 @@ async fn a_row_written_without_scopes_reaches_all_seven(pool: PgPool) {
     .await;
     assert!(empty.is_err() && unknown.is_err(), "the check refuses both");
 }
+
+// Single-account managers.
+
+const AGENT_2: &str = "macro|agent2@example.com";
+const MEMBER: &str = "macro|member@example.com";
+
+/// Two agent teammates made by `CREATOR` on a team with `PERSON` and
+/// `OTHER_PERSON`, `ADMIN` its owner and `MEMBER` a plain member. Both agents
+/// are single-account managers.
+async fn seed_agents(pool: &PgPool) -> Uuid {
+    seed(
+        pool,
+        &[
+            (AGENT, true),
+            (AGENT_2, true),
+            (PERSON, false),
+            (OTHER_PERSON, false),
+            (CREATOR, false),
+            (ADMIN, false),
+            (MEMBER, false),
+        ],
+    )
+    .await;
+    let team_id = new_team(pool, "Team", ADMIN).await;
+    for member in [PERSON, OTHER_PERSON, CREATOR, MEMBER] {
+        join(pool, member, team_id).await;
+    }
+    sqlx::query!(
+        "INSERT INTO team_user (user_id, team_id, team_role) VALUES ($1, $2, 'owner')",
+        ADMIN,
+        team_id,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    make_teammate(pool, AGENT, team_id, CREATOR).await;
+    make_teammate(pool, AGENT_2, team_id, CREATOR).await;
+    team_id
+}
+
+async fn ask_for(
+    repo: &PgAccountManagerRepo,
+    manager: &'static str,
+    managed: &'static str,
+) -> Result<OpenedRequest, PgAccountManagerRepoError> {
+    repo.open_request(
+        Uuid::now_v7(),
+        &user(managed),
+        &user(manager),
+        AccountManagerRole::Manager,
+        ScopeSet::DEFAULT_REQUEST,
+        false,
+        Utc::now() + Duration::days(7),
+        &by_agent(),
+    )
+    .await
+}
+
+fn by_creator() -> AccountManagerActor<'static> {
+    static CREATOR_ID: std::sync::LazyLock<MacroUserIdStr<'static>> =
+        std::sync::LazyLock::new(|| user(CREATOR));
+    AccountManagerActor {
+        user_id: &CREATOR_ID,
+        credential: ActorCredential::Session,
+    }
+}
+
+async fn set_multiple(
+    repo: &PgAccountManagerRepo,
+    agent: &'static str,
+    on: bool,
+) -> SetAccountManagement {
+    repo.set_multiple_account_management(&user(agent), on, Utc::now(), &by_creator())
+        .await
+        .unwrap()
+}
+
+fn rule(
+    result: Result<impl std::fmt::Debug, PgAccountManagerRepoError>,
+) -> Option<SingleAccountRule> {
+    PgAccountManagerRepo::broken_rule(&result.expect_err("the database should refuse it"))
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_database_holds_a_single_account_manager_to_one_account(pool: PgPool) {
+    seed_agents(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool);
+    let first = ask_for(&repo, AGENT, PERSON).await.unwrap().grant;
+    approve(&repo, first.id).await;
+
+    assert_eq!(
+        rule(ask_for(&repo, AGENT, OTHER_PERSON).await),
+        Some(SingleAccountRule::ManagerHasAnotherAccount)
+    );
+    assert!(
+        repo.manages_another(&user(AGENT), &user(OTHER_PERSON), Utc::now())
+            .await
+            .unwrap()
+    );
+    // The same account again is fine: approval replaces the active grant.
+    let again = ask_for(&repo, AGENT, PERSON).await.unwrap();
+    assert!(again.created);
+    approve(&repo, again.grant.id).await;
+
+    repo.revoke(again.grant.id, None).await.unwrap();
+    assert!(ask_for(&repo, AGENT, OTHER_PERSON).await.is_ok());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_lapsed_request_does_not_hold_a_single_account_managers_account(pool: PgPool) {
+    seed_agents(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool.clone());
+    let lapsed = ask_for(&repo, AGENT, PERSON).await.unwrap().grant;
+    sqlx::query!(
+        "UPDATE account_manager_grants SET expires_at = now() - interval '1 minute' WHERE id = $1",
+        lapsed.id,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    assert!(ask_for(&repo, AGENT, OTHER_PERSON).await.is_ok());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn racing_requests_for_two_accounts_open_one(pool: PgPool) {
+    seed_agents(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool);
+
+    let (first, second) = tokio::join!(
+        ask_for(&repo, AGENT, PERSON),
+        ask_for(&repo, AGENT, OTHER_PERSON)
+    );
+
+    assert!(first.is_ok() != second.is_ok(), "{first:?} {second:?}");
+    let refused = if first.is_ok() { second } else { first };
+    assert_eq!(
+        rule(refused),
+        Some(SingleAccountRule::ManagerHasAnotherAccount)
+    );
+}
+
+/// Two requests to different accounts, open from before the rule.
+async fn two_open_requests(pool: &PgPool, repo: &PgAccountManagerRepo) -> (Uuid, Uuid) {
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query!(
+        "ALTER TABLE account_manager_grants DISABLE TRIGGER account_manager_grants_single_account"
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let first = ask_for(repo, AGENT, PERSON).await.unwrap().grant.id;
+    let second = ask_for(repo, AGENT, OTHER_PERSON).await.unwrap().grant.id;
+    sqlx::query!(
+        "ALTER TABLE account_manager_grants ENABLE TRIGGER account_manager_grants_single_account"
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    (first, second)
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn racing_approvals_give_a_single_account_manager_one_account(pool: PgPool) {
+    seed_agents(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool.clone());
+    let (first, second) = two_open_requests(&pool, &repo).await;
+
+    let now = Utc::now();
+    let actor = by_person();
+    let (a, b) = tokio::join!(
+        repo.respond(
+            first,
+            AccountManagerDecision::Approve,
+            ScopeSet::DEFAULT_REQUEST,
+            now + Duration::days(30),
+            now,
+            &actor,
+        ),
+        repo.respond(
+            second,
+            AccountManagerDecision::Approve,
+            ScopeSet::DEFAULT_REQUEST,
+            now + Duration::days(30),
+            now,
+            &actor,
+        ),
+    );
+
+    // Each approval sees the other request still open, so the one that
+    // takes the lock second is refused; neither may leave two active.
+    let active = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM account_manager_grants WHERE manager_user_id = $1 AND status = 'active'"#,
+        AGENT,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(active <= 1, "{a:?} {b:?}");
+    for result in [a, b] {
+        if let Err(error) = result {
+            assert_eq!(
+                PgAccountManagerRepo::broken_rule(&error),
+                Some(SingleAccountRule::ManagerHasAnotherAccount)
+            );
+        }
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_database_refuses_managing_a_single_account_managers_account(pool: PgPool) {
+    seed_agents(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool);
+
+    assert_eq!(
+        rule(ask_for(&repo, AGENT_2, AGENT).await),
+        Some(SingleAccountRule::ManagedAgentIsSingle)
+    );
+
+    set_multiple(&repo, AGENT, true).await;
+    // A single-account manager may manage a multi-account manager.
+    let grant = ask_for(&repo, AGENT_2, AGENT).await.unwrap().grant;
+    assert_eq!(
+        approve(&repo, grant.id).await.status,
+        AccountManagerGrantStatus::Active
+    );
+    // ... which is its one account.
+    assert_eq!(
+        rule(ask_for(&repo, AGENT_2, PERSON).await),
+        Some(SingleAccountRule::ManagerHasAnotherAccount)
+    );
+    // The managed multi-account manager still manages others.
+    let first = ask_for(&repo, AGENT, PERSON).await.unwrap().grant;
+    approve(&repo, first.id).await;
+    let second = ask_for(&repo, AGENT, OTHER_PERSON).await.unwrap().grant;
+    approve(&repo, second.id).await;
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn turning_multiple_off_waits_for_the_agent_to_use_one_account(pool: PgPool) {
+    seed_agents(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool.clone());
+    set_multiple(&repo, AGENT, true).await;
+    let first = ask_for(&repo, AGENT, PERSON).await.unwrap().grant;
+    approve(&repo, first.id).await;
+    let second = ask_for(&repo, AGENT, OTHER_PERSON).await.unwrap().grant;
+
+    let SetAccountManagement::InUse(in_use) = set_multiple(&repo, AGENT, false).await else {
+        panic!("turning it off should be refused");
+    };
+    assert_eq!(in_use.managed_accounts, 2);
+    assert!(in_use.multiple_account_management);
+    // A direct write is refused too.
+    let direct = sqlx::query!(
+        "UPDATE team_agents SET multiple_account_management = false WHERE user_id = $1",
+        AGENT,
+    )
+    .execute(&pool)
+    .await;
+    assert_eq!(
+        PgAccountManagerRepo::broken_rule(&PgAccountManagerRepoError::Database(
+            direct.unwrap_err()
+        )),
+        Some(SingleAccountRule::MultipleInUse)
+    );
+
+    repo.revoke(second.id, None).await.unwrap();
+    let SetAccountManagement::Set(off) = set_multiple(&repo, AGENT, false).await else {
+        panic!("turning it off should succeed");
+    };
+    assert!(!off.multiple_account_management);
+    assert_eq!(off.managed_accounts, 1);
+
+    let events = sqlx::query!(
+        r#"
+        SELECT e.kind, e.actor_credential, actor.id AS "actor?"
+        FROM account_manager_setting_events e
+        JOIN "User" agent ON agent.macro_user_id = e.agent_account_id
+        LEFT JOIN "User" actor ON actor.macro_user_id = e.actor_account_id
+        WHERE agent.id = $1
+        ORDER BY e.id
+        "#,
+        AGENT,
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|row| (row.kind, row.actor_credential, row.actor))
+    .collect::<Vec<_>>();
+    assert_eq!(
+        events,
+        [
+            (
+                "multipleAccountManagementOn".to_string(),
+                "session".to_string(),
+                Some(CREATOR.to_string())
+            ),
+            (
+                "multipleAccountManagementOff".to_string(),
+                "session".to_string(),
+                Some(CREATOR.to_string())
+            ),
+        ]
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn turning_multiple_off_is_refused_while_the_agent_is_managed(pool: PgPool) {
+    seed_agents(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool);
+    set_multiple(&repo, AGENT, true).await;
+    ask_for(&repo, AGENT_2, AGENT).await.unwrap();
+
+    let SetAccountManagement::InUse(in_use) = set_multiple(&repo, AGENT, false).await else {
+        panic!("turning it off should be refused");
+    };
+    assert_eq!(in_use.managers, 1);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn turning_multiple_off_racing_a_second_account_leaves_the_rule_whole(pool: PgPool) {
+    seed_agents(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool.clone());
+    set_multiple(&repo, AGENT, true).await;
+    let first = ask_for(&repo, AGENT, PERSON).await.unwrap().grant;
+    approve(&repo, first.id).await;
+
+    let agent = user(AGENT);
+    let creator = by_creator();
+    let (off, second) = tokio::join!(
+        repo.set_multiple_account_management(&agent, false, Utc::now(), &creator),
+        ask_for(&repo, AGENT, OTHER_PERSON),
+    );
+
+    let setting = repo
+        .account_management(&user(AGENT), Utc::now())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        setting.multiple_account_management || setting.managed_accounts <= 1,
+        "{off:?} {second:?} {setting:?}"
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_owner_and_team_admins_configure_an_agent_and_the_agent_reads_its_own(pool: PgPool) {
+    seed_agents(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool);
+    let access = |caller: &'static str| {
+        let repo = repo.clone();
+        async move {
+            repo.setting_access(&user(caller), &user(AGENT))
+                .await
+                .unwrap()
+        }
+    };
+
+    assert_eq!(access(CREATOR).await, SettingAccess::Configure);
+    assert_eq!(access(ADMIN).await, SettingAccess::Configure);
+    assert_eq!(access(AGENT).await, SettingAccess::ReadOwn);
+    assert_eq!(access(MEMBER).await, SettingAccess::None);
+    assert_eq!(access(AGENT_2).await, SettingAccess::None);
+    assert_eq!(
+        repo.setting_access(&user(PERSON), &user(PERSON))
+            .await
+            .unwrap(),
+        SettingAccess::None
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_creator_who_left_the_team_no_longer_configures_the_agent(pool: PgPool) {
+    let team_id = seed_agents(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool.clone());
+    sqlx::query!(
+        "DELETE FROM team_user WHERE user_id = $1 AND team_id = $2",
+        CREATOR,
+        team_id,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    assert_eq!(
+        repo.setting_access(&user(CREATOR), &user(AGENT))
+            .await
+            .unwrap(),
+        SettingAccess::None
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_team_view_lists_each_agents_setting(pool: PgPool) {
+    let team_id = seed_agents(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool);
+    set_multiple(&repo, AGENT, true).await;
+    ask_for(&repo, AGENT, PERSON).await.unwrap();
+    ask_for(&repo, AGENT_2, AGENT).await.unwrap();
+
+    let team = repo.team_account_managers(team_id).await.unwrap().unwrap();
+    let mut agents = team
+        .agents
+        .into_iter()
+        .map(|agent| {
+            (
+                agent.agent_user_id.as_ref().to_string(),
+                agent.multiple_account_management,
+                agent.managed_accounts,
+                agent.managers,
+            )
+        })
+        .collect::<Vec<_>>();
+    agents.sort();
+
+    assert_eq!(
+        agents,
+        [
+            (AGENT_2.to_string(), false, 1, 0),
+            (AGENT.to_string(), true, 1, 1),
+        ]
+    );
+    assert_eq!(
+        repo.multiple_account_management(&user(PERSON))
+            .await
+            .unwrap(),
+        None
+    );
+    assert!(matches!(
+        set_multiple(&repo, PERSON, true).await,
+        SetAccountManagement::NotFound
+    ));
+}

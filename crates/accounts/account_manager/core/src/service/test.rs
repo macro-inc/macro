@@ -33,9 +33,30 @@ struct FakeRepo {
     /// `(manager, managed)` pairs that don't share a team; every other pair
     /// does.
     apart: Arc<Mutex<HashSet<(String, String)>>>,
+    /// Agent teammates with multiple account management on; every other
+    /// agent is a single-account manager.
+    multiple: Arc<Mutex<HashSet<String>>>,
+    /// Setting changes recorded: agent, on or off, actor.
+    setting_events: Arc<Mutex<Vec<(String, bool, String)>>>,
+}
+
+/// Whether a grant counts against the single-account rules at `now`.
+fn is_open(grant: &AccountManagerGrant, now: DateTime<Utc>) -> bool {
+    match grant.status {
+        AccountManagerGrantStatus::Active => true,
+        AccountManagerGrantStatus::Pending | AccountManagerGrantStatus::Approved => {
+            grant.expires_at.is_some_and(|at| at > now)
+        }
+        _ => false,
+    }
 }
 
 impl FakeRepo {
+    /// Turn on multiple account management for an agent, as its owner would.
+    fn allow_multiple(&self, agent: &str) {
+        self.multiple.lock().unwrap().insert(agent.to_string());
+    }
+
     fn part(&self, manager: &str, managed: &str) {
         self.apart
             .lock()
@@ -444,6 +465,7 @@ impl AccountManagerRepo for FakeRepo {
             team_id,
             enabled,
             grants,
+            agents: Vec::new(),
         }))
     }
 
@@ -498,6 +520,110 @@ impl AccountManagerRepo for FakeRepo {
             }
         }
         Ok(())
+    }
+
+    async fn multiple_account_management(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<Option<bool>, FakeError> {
+        Ok(match agent.as_ref() {
+            AGENT | AGENT_2 => Some(self.multiple.lock().unwrap().contains(agent.as_ref())),
+            _ => None,
+        })
+    }
+
+    async fn manages_another(
+        &self,
+        manager: &MacroUserIdStr<'_>,
+        managed: &MacroUserIdStr<'_>,
+        now: DateTime<Utc>,
+    ) -> Result<bool, FakeError> {
+        Ok(self.grants.lock().unwrap().iter().any(|grant| {
+            grant.manager_user_id.as_ref() == manager.as_ref()
+                && grant.managed_user_id.as_ref() != managed.as_ref()
+                && is_open(grant, now)
+        }))
+    }
+
+    async fn account_management(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        now: DateTime<Utc>,
+    ) -> Result<Option<AgentAccountManagement>, FakeError> {
+        let Some(multiple) = self.multiple_account_management(agent).await? else {
+            return Ok(None);
+        };
+        let grants = self.grants.lock().unwrap();
+        let managed_accounts = grants
+            .iter()
+            .filter(|grant| grant.manager_user_id.as_ref() == agent.as_ref() && is_open(grant, now))
+            .map(|grant| grant.managed_user_id.as_ref().to_string())
+            .collect::<HashSet<_>>()
+            .len() as u32;
+        let managers = grants
+            .iter()
+            .filter(|grant| grant.managed_user_id.as_ref() == agent.as_ref() && is_open(grant, now))
+            .count() as u32;
+        Ok(Some(AgentAccountManagement {
+            agent_user_id: MacroUserIdStr::parse_from_str(agent.as_ref())
+                .unwrap()
+                .into_owned(),
+            multiple_account_management: multiple,
+            managed_accounts,
+            managers,
+        }))
+    }
+
+    /// `OWNER` configures both agents; each agent reads its own.
+    async fn setting_access(
+        &self,
+        caller: &MacroUserIdStr<'_>,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<SettingAccess, FakeError> {
+        if !matches!(agent.as_ref(), AGENT | AGENT_2) {
+            return Ok(SettingAccess::None);
+        }
+        Ok(match caller.as_ref() {
+            OWNER => SettingAccess::Configure,
+            caller if caller == agent.as_ref() => SettingAccess::ReadOwn,
+            _ => SettingAccess::None,
+        })
+    }
+
+    async fn set_multiple_account_management(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        enabled: bool,
+        now: DateTime<Utc>,
+        actor: &AccountManagerActor<'_>,
+    ) -> Result<SetAccountManagement, FakeError> {
+        let Some(before) = self.account_management(agent, now).await? else {
+            return Ok(SetAccountManagement::NotFound);
+        };
+        if !enabled && before.turn_off_refusal().is_some() {
+            return Ok(SetAccountManagement::InUse(before));
+        }
+        if before.multiple_account_management != enabled {
+            let mut multiple = self.multiple.lock().unwrap();
+            if enabled {
+                multiple.insert(agent.as_ref().to_string());
+            } else {
+                multiple.remove(agent.as_ref());
+            }
+            self.setting_events.lock().unwrap().push((
+                agent.as_ref().to_string(),
+                enabled,
+                actor.user_id.as_ref().to_string(),
+            ));
+        }
+        Ok(SetAccountManagement::Set(AgentAccountManagement {
+            multiple_account_management: enabled,
+            ..before
+        }))
+    }
+
+    fn broken_rule(_error: &FakeError) -> Option<SingleAccountRule> {
+        None
     }
 }
 
@@ -668,7 +794,7 @@ async fn a_person_can_ask_an_agent_to_manage_them() {
 }
 
 #[tokio::test]
-async fn an_agent_can_never_be_managed() {
+async fn a_single_account_managers_own_account_cannot_be_managed() {
     let (service, _, delivery) = service();
 
     let offered = service
@@ -692,8 +818,14 @@ async fn an_agent_can_never_be_managed() {
         )
         .await;
 
-    assert!(matches!(offered, Err(AccountManagerError::BadRequest(_))));
-    assert!(matches!(asked, Err(AccountManagerError::BadRequest(_))));
+    assert!(matches!(
+        offered,
+        Err(AccountManagerError::Forbidden(SINGLE_ACCOUNT_MANAGED))
+    ));
+    assert!(matches!(
+        asked,
+        Err(AccountManagerError::Forbidden(SINGLE_ACCOUNT_MANAGED))
+    ));
     assert!(delivery.posts.lock().unwrap().is_empty());
 }
 
@@ -1159,7 +1291,9 @@ async fn either_side_reads_the_pair_whoever_asked() {
 
 #[tokio::test]
 async fn the_pair_shows_the_newest_grant_and_ignores_other_pairs() {
-    let (service, _, _) = service();
+    let (service, repo, _) = service();
+    // The agent asks a second person below.
+    repo.allow_multiple(AGENT);
     let old = service
         .request(
             &user(AGENT),
@@ -2400,4 +2534,400 @@ async fn a_pending_or_ended_grants_scopes_cannot_change() {
 
     assert!(matches!(pending, Err(AccountManagerError::Conflict(_))));
     assert!(matches!(revoked, Err(AccountManagerError::Conflict(_))));
+}
+
+// Single-account managers.
+
+/// The agent asks to manage `managed` with its key, and the person approves
+/// in their session.
+async fn manage(
+    service: &TestService,
+    manager: &'static str,
+    managed: &'static str,
+) -> AccountManagerGrant {
+    let grant = service
+        .request(
+            &user(manager),
+            ActorCredential::UserApiKey,
+            &user(managed),
+            AccountManagerRole::Manager,
+            None,
+            KEY,
+        )
+        .await
+        .unwrap();
+    service
+        .respond(
+            &user(managed),
+            ActorCredential::Session,
+            grant.id,
+            AccountManagerDecision::Approve,
+            None,
+            signs_in(managed),
+        )
+        .await
+        .unwrap()
+}
+
+async fn ask(
+    service: &TestService,
+    manager: &'static str,
+    managed: &'static str,
+) -> Result<AccountManagerGrant, AccountManagerError> {
+    service
+        .request(
+            &user(manager),
+            ActorCredential::UserApiKey,
+            &user(managed),
+            AccountManagerRole::Manager,
+            None,
+            KEY,
+        )
+        .await
+}
+
+#[tokio::test]
+async fn agents_are_single_account_managers_by_default() {
+    let (service, _, _) = service();
+
+    let setting = service
+        .account_management(&user(OWNER), &user(AGENT))
+        .await
+        .unwrap();
+
+    assert!(!setting.multiple_account_management);
+    assert_eq!(setting.managed_accounts, 0);
+    assert_eq!(setting.managers, 0);
+}
+
+#[tokio::test]
+async fn a_single_account_manager_cannot_ask_for_a_second_account() {
+    let (service, _, delivery) = service();
+    manage(&service, AGENT, PERSON).await;
+    let posts = delivery.posts.lock().unwrap().len();
+
+    let second = ask(&service, AGENT, PERSON_2).await;
+
+    assert!(matches!(
+        second,
+        Err(AccountManagerError::Conflict(SINGLE_ACCOUNT_MANAGER))
+    ));
+    assert_eq!(delivery.posts.lock().unwrap().len(), posts);
+}
+
+#[tokio::test]
+async fn a_single_account_managers_open_request_holds_its_one_account() {
+    let (service, _, _) = service();
+    ask(&service, AGENT, PERSON).await.unwrap();
+
+    let offered = ask(&service, AGENT, PERSON_2).await;
+    let asked = service
+        .request(
+            &user(PERSON_2),
+            ActorCredential::Session,
+            &user(AGENT),
+            AccountManagerRole::Managed,
+            None,
+            SESSION,
+        )
+        .await;
+
+    assert!(matches!(
+        offered,
+        Err(AccountManagerError::Conflict(SINGLE_ACCOUNT_MANAGER))
+    ));
+    assert!(matches!(
+        asked,
+        Err(AccountManagerError::Conflict(SINGLE_ACCOUNT_MANAGER))
+    ));
+}
+
+#[tokio::test]
+async fn a_single_account_manager_asks_again_for_its_own_account() {
+    let (service, _, _) = service();
+    let first = manage(&service, AGENT, PERSON).await;
+
+    let again = ask(&service, AGENT, PERSON).await.unwrap();
+    let approved = service
+        .respond(
+            &user(PERSON),
+            ActorCredential::Session,
+            again.id,
+            AccountManagerDecision::Approve,
+            None,
+            SESSION,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(approved.status, AccountManagerGrantStatus::Active);
+    let first = service.get(&user(PERSON), first.id).await.unwrap();
+    assert_eq!(first.status, AccountManagerGrantStatus::Revoked);
+}
+
+#[tokio::test]
+async fn a_single_account_manager_takes_another_account_once_its_grant_ends() {
+    let (service, repo, _) = service();
+    let first = manage(&service, AGENT, PERSON).await;
+    service
+        .revoke(&user(PERSON), ActorCredential::Session, first.id)
+        .await
+        .unwrap();
+    // A lapsed request holds nothing either.
+    let lapsed = ask(&service, AGENT, PERSON_2).await.unwrap();
+    repo.expire(lapsed.id);
+
+    let other = ask(&service, AGENT, PERSON).await;
+
+    assert!(other.is_ok());
+}
+
+#[tokio::test]
+async fn lapsed_access_still_holds_a_single_account_managers_account() {
+    let (service, repo, _) = service();
+    let first = manage(&service, AGENT, PERSON).await;
+    // Lapsed, the person can still renew it.
+    repo.edit(first.id, |grant| {
+        grant.expires_at = Some(Utc::now() - Duration::minutes(1));
+    });
+
+    let second = ask(&service, AGENT, PERSON_2).await;
+
+    assert!(matches!(
+        second,
+        Err(AccountManagerError::Conflict(SINGLE_ACCOUNT_MANAGER))
+    ));
+}
+
+#[tokio::test]
+async fn a_single_account_manager_cannot_approve_or_accept_a_second_account() {
+    let (service, repo, _) = service();
+    manage(&service, AGENT, PERSON).await;
+    // Open requests for a second account from before the rule.
+    let second = past_request(AGENT, PERSON_2, AccountManagerGrantStatus::Pending);
+    let legacy = past_request(AGENT, PERSON_2, AccountManagerGrantStatus::Pending);
+    repo.insert(second.clone());
+    repo.insert(legacy.clone());
+    repo.approve_legacy(legacy.id);
+
+    let approved = service
+        .respond(
+            &user(PERSON_2),
+            ActorCredential::Session,
+            second.id,
+            AccountManagerDecision::Approve,
+            None,
+            SESSION,
+        )
+        .await;
+    let accepted = service
+        .accept(&user(AGENT), ActorCredential::UserApiKey, legacy.id)
+        .await;
+
+    assert!(matches!(
+        approved,
+        Err(AccountManagerError::Conflict(SINGLE_ACCOUNT_MANAGER))
+    ));
+    assert!(matches!(
+        accepted,
+        Err(AccountManagerError::Conflict(SINGLE_ACCOUNT_MANAGER))
+    ));
+    assert_eq!(repo.status(second.id), AccountManagerGrantStatus::Pending);
+}
+
+#[tokio::test]
+async fn a_multi_account_manager_manages_several_accounts() {
+    let (service, repo, _) = service();
+    repo.allow_multiple(AGENT);
+
+    let first = manage(&service, AGENT, PERSON).await;
+    let second = manage(&service, AGENT, PERSON_2).await;
+
+    assert_eq!(first.status, AccountManagerGrantStatus::Active);
+    assert_eq!(second.status, AccountManagerGrantStatus::Active);
+    let setting = service
+        .account_management(&user(OWNER), &user(AGENT))
+        .await
+        .unwrap();
+    assert_eq!(setting.managed_accounts, 2);
+}
+
+#[tokio::test]
+async fn a_single_account_manager_can_manage_a_multi_account_managers_account() {
+    let (service, repo, _) = service();
+    repo.allow_multiple(AGENT);
+
+    // The managed agent approves with its own key.
+    let grant = manage(&service, AGENT_2, AGENT).await;
+
+    assert_eq!(grant.status, AccountManagerGrantStatus::Active);
+    assert_eq!(grant.managed_user_id.as_ref(), AGENT);
+    // That is the single-account manager's one account.
+    assert!(matches!(
+        ask(&service, AGENT_2, PERSON).await,
+        Err(AccountManagerError::Conflict(SINGLE_ACCOUNT_MANAGER))
+    ));
+    // And the multi-account manager still manages others while managed.
+    assert_eq!(
+        manage(&service, AGENT, PERSON).await.status,
+        AccountManagerGrantStatus::Active
+    );
+}
+
+#[tokio::test]
+async fn a_multi_account_manager_asks_to_be_managed_with_its_own_key() {
+    let (service, repo, _) = service();
+    repo.allow_multiple(AGENT);
+
+    let grant = service
+        .request(
+            &user(AGENT),
+            ActorCredential::UserApiKey,
+            &user(AGENT_2),
+            AccountManagerRole::Managed,
+            None,
+            KEY,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(grant.managed_user_id.as_ref(), AGENT);
+    assert_eq!(grant.manager_user_id.as_ref(), AGENT_2);
+}
+
+#[tokio::test]
+async fn turning_multiple_off_is_refused_while_the_agent_manages_several_accounts() {
+    let (service, repo, _) = service();
+    repo.allow_multiple(AGENT);
+    manage(&service, AGENT, PERSON).await;
+    let second = manage(&service, AGENT, PERSON_2).await;
+
+    let refused = service
+        .set_multiple_account_management(
+            &user(OWNER),
+            ActorCredential::Session,
+            &user(AGENT),
+            false,
+        )
+        .await;
+    let Err(AccountManagerError::InUse(message)) = refused else {
+        panic!("expected a refusal, got {refused:?}");
+    };
+    assert!(message.contains("it manages 2 accounts"), "{message}");
+    assert!(message.contains("Revoke"), "{message}");
+
+    service
+        .revoke(&user(PERSON_2), ActorCredential::Session, second.id)
+        .await
+        .unwrap();
+    let off = service
+        .set_multiple_account_management(
+            &user(OWNER),
+            ActorCredential::Session,
+            &user(AGENT),
+            false,
+        )
+        .await
+        .unwrap();
+    assert!(!off.multiple_account_management);
+    assert_eq!(off.managed_accounts, 1);
+}
+
+#[tokio::test]
+async fn turning_multiple_off_is_refused_while_the_agent_is_managed() {
+    let (service, repo, _) = service();
+    repo.allow_multiple(AGENT);
+    let grant = manage(&service, AGENT_2, AGENT).await;
+
+    let refused = service
+        .set_multiple_account_management(
+            &user(OWNER),
+            ActorCredential::Session,
+            &user(AGENT),
+            false,
+        )
+        .await;
+    let Err(AccountManagerError::InUse(message)) = refused else {
+        panic!("expected a refusal, got {refused:?}");
+    };
+    assert!(
+        message.contains("an account manager manages its own account"),
+        "{message}"
+    );
+
+    service
+        .revoke(&user(AGENT), ActorCredential::UserApiKey, grant.id)
+        .await
+        .unwrap();
+    assert!(
+        service
+            .set_multiple_account_management(
+                &user(OWNER),
+                ActorCredential::Session,
+                &user(AGENT),
+                false,
+            )
+            .await
+            .is_ok()
+    );
+}
+
+#[tokio::test]
+async fn only_the_owner_or_a_team_admin_changes_the_setting_and_each_change_is_recorded() {
+    let (service, repo, _) = service();
+
+    let by_agent = service
+        .set_multiple_account_management(
+            &user(AGENT),
+            ActorCredential::UserApiKey,
+            &user(AGENT),
+            true,
+        )
+        .await;
+    let by_stranger = service
+        .set_multiple_account_management(
+            &user(PERSON),
+            ActorCredential::Session,
+            &user(AGENT),
+            true,
+        )
+        .await;
+    assert!(matches!(
+        by_agent,
+        Err(AccountManagerError::Forbidden(NOT_CONFIGURER))
+    ));
+    assert!(matches!(by_stranger, Err(AccountManagerError::NotFound)));
+    // The agent reads its own setting; a stranger can't.
+    assert!(
+        service
+            .account_management(&user(AGENT), &user(AGENT))
+            .await
+            .is_ok()
+    );
+    assert!(matches!(
+        service
+            .account_management(&user(PERSON), &user(AGENT))
+            .await,
+        Err(AccountManagerError::NotFound)
+    ));
+
+    for enabled in [true, true, false] {
+        service
+            .set_multiple_account_management(
+                &user(OWNER),
+                ActorCredential::Session,
+                &user(AGENT),
+                enabled,
+            )
+            .await
+            .unwrap();
+    }
+
+    assert_eq!(
+        repo.setting_events.lock().unwrap().as_slice(),
+        [
+            (AGENT.to_string(), true, OWNER.to_string()),
+            (AGENT.to_string(), false, OWNER.to_string()),
+        ]
+    );
 }

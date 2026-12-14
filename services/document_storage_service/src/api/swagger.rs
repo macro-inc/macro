@@ -162,6 +162,7 @@ use {
     account_manager_core::models::AccountManagerRole,
     account_manager_core::models::AccountManagerScope,
     account_manager_core::models::ActorCredential,
+    account_manager_core::models::AgentAccountManagement,
     account_manager_core::models::TeamAccountManagers,
 };
 use {
@@ -172,6 +173,7 @@ use {
     account_manager_inbound::axum_router::RequestAccountManagerBody,
     account_manager_inbound::axum_router::RespondToAccountManagerRequestBody,
     account_manager_inbound::axum_router::SetAccountManagerScopesBody,
+    account_manager_inbound::axum_router::SetAgentAccountManagementBody,
     account_manager_inbound::axum_router::SetTeamAccountManagersBody,
 };
 use {
@@ -769,6 +771,8 @@ impl Modify for StableTags {
         account_manager_inbound::axum_router::list_account_manager_activity_handler,
         account_manager_inbound::axum_router::get_team_account_managers_handler,
         account_manager_inbound::axum_router::set_team_account_managers_handler,
+        account_manager_inbound::axum_router::get_agent_account_management_handler,
+        account_manager_inbound::axum_router::set_agent_account_management_handler,
         user_api_key_inbound::axum_router::create_user_api_key_handler,
         user_api_key_inbound::axum_router::list_user_api_keys_handler,
         user_api_key_inbound::axum_router::delete_user_api_key_handler,
@@ -1168,6 +1172,8 @@ impl Modify for StableTags {
             AccountManagerGrantStatus,
             TeamAccountManagers,
             SetTeamAccountManagersBody,
+            AgentAccountManagement,
+            SetAgentAccountManagementBody,
             AccountManagerProfile,
             AccountManagerRole,
             AccountManagerScope,

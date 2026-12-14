@@ -51,6 +51,7 @@ import type { AccountManagersList } from './generated/schemas/accountManagersLis
 import type { AddParticipantsRequest } from './generated/schemas/addParticipantsRequest';
 import type { AddPinRequest } from './generated/schemas/addPinRequest';
 import type { Agent } from './generated/schemas/agent';
+import type { AgentAccountManagement } from './generated/schemas/agentAccountManagement';
 import type { AnchorResponse } from './generated/schemas/anchorResponse';
 import type { ApiChannelAttachmentsPage } from './generated/schemas/apiChannelAttachmentsPage';
 import type { ApiChannelParticipant } from './generated/schemas/apiChannelParticipant';
@@ -175,6 +176,7 @@ import type { RequestAccountManagerBody } from './generated/schemas/requestAccou
 import type { SaveDocumentResponseData } from './generated/schemas/saveDocumentResponseData';
 import type { SearchContactsParams } from './generated/schemas/searchContactsParams';
 import type { SearchContactsResponse } from './generated/schemas/searchContactsResponse';
+import type { SetAgentAccountManagementBody } from './generated/schemas/setAgentAccountManagementBody';
 import type { SetChannelPictureRequest } from './generated/schemas/setChannelPictureRequest';
 import type { SetContactCompanyRequest } from './generated/schemas/setContactCompanyRequest';
 import type { SetContactEmailRequest } from './generated/schemas/setContactEmailRequest';
@@ -1086,6 +1088,29 @@ export const storageServiceClient = {
       method: 'PUT',
       body: JSON.stringify(args),
     });
+  },
+
+  /** An agent teammate's account management setting: its owner, a team admin, or the agent itself. */
+  async getAgentAccountManagement(args: { agentId: string }) {
+    return await dssFetch<AgentAccountManagement>(
+      `/account-managers/agents/${encodeURIComponent(args.agentId)}`,
+      { method: 'GET' }
+    );
+  },
+
+  /**
+   * Turn an agent teammate's multiple account management on or off: its owner
+   * or a team admin. Off is refused (409) while the agent manages more than
+   * one account or is managed.
+   */
+  async setAgentAccountManagement(
+    args: { agentId: string } & SetAgentAccountManagementBody
+  ) {
+    const { agentId, ...body } = args;
+    return await dssFetch<AgentAccountManagement>(
+      `/account-managers/agents/${encodeURIComponent(agentId)}`,
+      { method: 'PUT', body: JSON.stringify(body) }
+    );
   },
 
   /** Extend a manager's access for another 30 days; needs the person's own session. */

@@ -553,6 +553,36 @@ export type Agent = {
 };
 
 /**
+ * How an agent teammate takes part in account management.
+ *
+ * A single-account manager (the default) manages at most one account, and
+ * its own account can't be managed. Multiple account management allows
+ * both. A single-account manager may manage a multi-account manager's
+ * account.
+ */
+export type AgentAccountManagement = {
+    /**
+     * The agent teammate.
+     */
+    agentUserId: string;
+    /**
+     * How many accounts the agent manages or has an open request with:
+     * active grants (lapsed ones included, which the other side can renew)
+     * and unexpired pending ones.
+     */
+    managedAccounts: number;
+    /**
+     * How many open grants are on the agent's own account.
+     */
+    managers: number;
+    /**
+     * Whether the agent may manage more than one account and have its own
+     * account managed. Off by default.
+     */
+    multipleAccountManagement: boolean;
+};
+
+/**
  * Identifies one accepted [`AgentAction`] end to end: returned by the
  * control endpoint, written as the JSON-RPC request id on the action's wire
  * frame, and read back off that frame as `request_id` on the folded message
@@ -25291,6 +25321,17 @@ export type SetAccountManagerScopesBody = {
 };
 
 /**
+ * Request body for changing an agent teammate's account management.
+ */
+export type SetAgentAccountManagementBody = {
+    /**
+     * Whether the agent may manage more than one account and have its own
+     * account managed. Off, it is a single-account manager.
+     */
+    multipleAccountManagement: boolean;
+};
+
+/**
  * Request body for moving a channel between labels.
  */
 export type SetChannelLabelRequest = {
@@ -29418,6 +29459,10 @@ export type TaskTimeTotal = {
  */
 export type TeamAccountManagers = {
     /**
+     * The team's agent teammates and how many accounts each may manage.
+     */
+    agents?: Array<AgentAccountManagement>;
+    /**
      * Whether the team's members may be managed.
      */
     enabled: boolean;
@@ -32389,6 +32434,61 @@ export type RequestAccountManagerResponses = {
 };
 
 export type RequestAccountManagerResponse = RequestAccountManagerResponses[keyof RequestAccountManagerResponses];
+
+export type GetAgentAccountManagementData = {
+    body?: never;
+    path: {
+        /**
+         * The agent teammate's account (`macro|...`).
+         */
+        agent_id: string;
+    };
+    query?: never;
+    url: '/account-managers/agents/{agent_id}';
+};
+
+export type GetAgentAccountManagementErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetAgentAccountManagementError = GetAgentAccountManagementErrors[keyof GetAgentAccountManagementErrors];
+
+export type GetAgentAccountManagementResponses = {
+    200: AgentAccountManagement;
+};
+
+export type GetAgentAccountManagementResponse = GetAgentAccountManagementResponses[keyof GetAgentAccountManagementResponses];
+
+export type SetAgentAccountManagementData = {
+    body: SetAgentAccountManagementBody;
+    path: {
+        /**
+         * The agent teammate's account (`macro|...`).
+         */
+        agent_id: string;
+    };
+    query?: never;
+    url: '/account-managers/agents/{agent_id}';
+};
+
+export type SetAgentAccountManagementErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    409: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type SetAgentAccountManagementError = SetAgentAccountManagementErrors[keyof SetAgentAccountManagementErrors];
+
+export type SetAgentAccountManagementResponses = {
+    200: AgentAccountManagement;
+};
+
+export type SetAgentAccountManagementResponse = SetAgentAccountManagementResponses[keyof SetAgentAccountManagementResponses];
 
 export type ListAccountManagerHistoryData = {
     body?: never;

@@ -18,6 +18,6 @@ The outbound adapters behind the core's ports: storage, queues and external clie
   account managers off.
 - Both manager credentials resolve through one `find_owner` query (`pg_user_api_key_authorization.rs`): every
   grant condition (active, unexpired, used in 7 days, same team, team switch
-  on) sits once in its outer `WHERE`, so it holds for both.
+  on, single-account rules) sits once in its outer `WHERE`, so it holds for both.
 - `mark_harness_token_used` writes at most once a minute and skips a locked
   row; never make it a per-request `UPDATE`.

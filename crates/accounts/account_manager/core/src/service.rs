@@ -8,11 +8,13 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use crate::models::{
-    ACCESS_WINDOW, AccountManagerActor, AccountManagerDecision, AccountManagerError,
-    AccountManagerGrant, AccountManagerGrantEvent, AccountManagerGrantStatus,
-    AccountManagerRequestRecord, AccountManagerRole, ActorCredential, CallerSignIn, HistoryCursor,
-    HistoryPage, MAX_HISTORY_PAGE, NOTICE_BATCH, REQUEST_WINDOW, RESPONSE_WINDOW, ScopeSet,
-    TEAM_DISABLED, TeamAccountManagers, TeamAdmin,
+    ACCESS_WINDOW, AGENT_NOT_MANAGEABLE, AccountManagerActor, AccountManagerDecision,
+    AccountManagerError, AccountManagerGrant, AccountManagerGrantEvent, AccountManagerGrantStatus,
+    AccountManagerRequestRecord, AccountManagerRole, ActorCredential, AgentAccountManagement,
+    CallerSignIn, HistoryCursor, HistoryPage, MAX_HISTORY_PAGE, NOT_CONFIGURER, NOTICE_BATCH,
+    REQUEST_WINDOW, RESPONSE_WINDOW, SINGLE_ACCOUNT_MANAGED, SINGLE_ACCOUNT_MANAGER, ScopeSet,
+    SetAccountManagement, SettingAccess, SingleAccountRule, TEAM_DISABLED, TeamAccountManagers,
+    TeamAdmin,
 };
 use crate::ports::{
     AccountManagerDelivery, AccountManagerNotifier, AccountManagerRepo, AccountManagerService,
@@ -43,6 +45,10 @@ pub const NEEDS_SESSION: &str = "A person asks for, approves or rescopes an acco
 pub const NOT_TEAMMATES: &str =
     "An account manager must be an agent teammate on a team the person belongs to.";
 
+/// Refusal when the database stopped turning the setting off: a grant opened
+/// meanwhile.
+pub const MULTIPLE_IN_USE: &str = "Multiple account management is in use: the agent manages more than one account or its own account is managed. Revoke those grants first, then turn it off.";
+
 fn internal(error: impl std::error::Error + Send + Sync + 'static) -> AccountManagerError {
     rootcause::Report::new(error).into_dynamic().into()
 }
@@ -68,6 +74,89 @@ where
             repo,
             delivery,
             notifier,
+        }
+    }
+
+    /// A repository error, as the single-account rule it broke when the
+    /// database refused a write for one (a concurrent change won the race).
+    fn repo_error(error: R::Err) -> AccountManagerError {
+        match R::broken_rule(&error) {
+            Some(SingleAccountRule::ManagerHasAnotherAccount) => {
+                tracing::warn!(
+                    "the database refused a second account for a single-account manager"
+                );
+                AccountManagerError::Conflict(SINGLE_ACCOUNT_MANAGER)
+            }
+            Some(SingleAccountRule::ManagedAgentIsSingle) => {
+                AccountManagerError::Forbidden(SINGLE_ACCOUNT_MANAGED)
+            }
+            Some(SingleAccountRule::MultipleInUse) => {
+                AccountManagerError::Conflict(MULTIPLE_IN_USE)
+            }
+            None => internal(error),
+        }
+    }
+
+    /// Refuse a grant of `managed` to `manager` that would break a
+    /// single-account rule: a single-account manager manages one account,
+    /// and an agent's own account is managed only when it has multiple
+    /// account management on. The database holds both rules too, against
+    /// races; this says why first.
+    async fn require_single_account_rules(
+        &self,
+        managed: &MacroUserIdStr<'_>,
+        manager: &MacroUserIdStr<'_>,
+        managed_is_agent: bool,
+    ) -> Result<(), AccountManagerError> {
+        if managed_is_agent {
+            match self
+                .repo
+                .multiple_account_management(managed)
+                .await
+                .map_err(internal)?
+            {
+                Some(true) => {}
+                Some(false) => return Err(AccountManagerError::Forbidden(SINGLE_ACCOUNT_MANAGED)),
+                None => return Err(AccountManagerError::Forbidden(AGENT_NOT_MANAGEABLE)),
+            }
+        }
+
+        let multiple = self
+            .repo
+            .multiple_account_management(manager)
+            .await
+            .map_err(internal)?
+            .unwrap_or(false);
+        if !multiple
+            && self
+                .repo
+                .manages_another(manager, managed, Utc::now())
+                .await
+                .map_err(internal)?
+        {
+            return Err(AccountManagerError::Conflict(SINGLE_ACCOUNT_MANAGER));
+        }
+        Ok(())
+    }
+
+    /// Whether the managed account is an agent; `false` for a person or an
+    /// account that no longer exists.
+    async fn is_agent(&self, user: &MacroUserIdStr<'_>) -> Result<bool, AccountManagerError> {
+        Ok(self.repo.is_agent(user).await.map_err(internal)? == Some(true))
+    }
+
+    /// The managed side's own decision: a person makes it in their own
+    /// signed-in session; an agent teammate whose owner turned on multiple
+    /// account management makes it with its own API key (the routes refuse
+    /// its programs).
+    fn require_managed_consent(
+        managed_is_agent: bool,
+        sign_in: CallerSignIn,
+    ) -> Result<(), AccountManagerError> {
+        if managed_is_agent || sign_in == CallerSignIn::PersonalSession {
+            Ok(())
+        } else {
+            Err(AccountManagerError::Forbidden(NEEDS_SESSION))
         }
     }
 
@@ -226,11 +315,6 @@ where
         scopes: Option<ScopeSet>,
         sign_in: CallerSignIn,
     ) -> Result<AccountManagerGrant, AccountManagerError> {
-        // Asking to be managed hands over the account once the agent accepts,
-        // so it is the person's own decision, made signed in.
-        if caller_role == AccountManagerRole::Managed && sign_in != CallerSignIn::PersonalSession {
-            return Err(AccountManagerError::Forbidden(NEEDS_SESSION));
-        }
         let rescope = scopes.is_some();
         let scopes = non_empty(scopes.unwrap_or(ScopeSet::DEFAULT_REQUEST))?;
 
@@ -256,12 +340,11 @@ where
             ));
         }
 
-        // An agent acts on what it reads, so a message could talk it into
-        // approving a request and giving up its whole account.
-        if managed_is_agent == Some(true) {
-            return Err(AccountManagerError::BadRequest(
-                "an agent account cannot be managed",
-            ));
+        let managed_is_agent = managed_is_agent == Some(true);
+        // Asking to be managed hands over the account once the agent accepts,
+        // so it is the managed side's own decision.
+        if caller_role == AccountManagerRole::Managed {
+            Self::require_managed_consent(managed_is_agent, sign_in)?;
         }
         self.require_team_allows(managed).await?;
 
@@ -275,6 +358,12 @@ where
         {
             return Err(AccountManagerError::Forbidden(NOT_TEAMMATES));
         }
+
+        // An agent acts on what it reads, so a message could talk it into
+        // approving a request and giving up its whole account: only an agent
+        // its owner opted in can be managed.
+        self.require_single_account_rules(managed, manager, managed_is_agent)
+            .await?;
 
         let now = Utc::now();
         let load = self
@@ -309,7 +398,7 @@ where
                 &actor,
             )
             .await
-            .map_err(internal)?;
+            .map_err(Self::repo_error)?;
         tracing::Span::current().record("grant_id", tracing::field::display(opened.grant.id));
 
         if !opened.created {
@@ -412,13 +501,20 @@ where
 
         // Declining only takes access away, so it needs neither check.
         if decision == AccountManagerDecision::Approve {
-            if role == AccountManagerRole::Managed && sign_in != CallerSignIn::PersonalSession {
-                return Err(AccountManagerError::Forbidden(NEEDS_SESSION));
+            let managed_is_agent = self.is_agent(&grant.managed_user_id).await?;
+            if role == AccountManagerRole::Managed {
+                Self::require_managed_consent(managed_is_agent, sign_in)?;
             }
             let (_, ended) = self.settle(grant.clone()).await?;
             if ended {
                 return Err(AccountManagerError::Forbidden(NOT_TEAMMATES));
             }
+            self.require_single_account_rules(
+                &grant.managed_user_id,
+                &grant.manager_user_id,
+                managed_is_agent,
+            )
+            .await?;
         }
 
         // What the person chose is what the grant reaches: the manager can
@@ -450,7 +546,7 @@ where
                 },
             )
             .await
-            .map_err(internal)?
+            .map_err(Self::repo_error)?
             .ok_or(AccountManagerError::Conflict(
                 "this request is no longer open",
             ))?
@@ -491,6 +587,13 @@ where
         if ended {
             return Err(AccountManagerError::Forbidden(NOT_TEAMMATES));
         }
+        let managed_is_agent = self.is_agent(&grant.managed_user_id).await?;
+        self.require_single_account_rules(
+            &grant.managed_user_id,
+            &grant.manager_user_id,
+            managed_is_agent,
+        )
+        .await?;
 
         let now = Utc::now();
         // Access runs from the approval, so a late accept doesn't stretch it.
@@ -506,7 +609,7 @@ where
                 },
             )
             .await
-            .map_err(internal)?
+            .map_err(Self::repo_error)?
             .map(|grant| grant.at(now))
             .ok_or(AccountManagerError::Conflict(
                 "this access is not waiting to be accepted: it is already active, ended or expired",
@@ -521,11 +624,6 @@ where
         scopes: ScopeSet,
         sign_in: CallerSignIn,
     ) -> Result<AccountManagerGrant, AccountManagerError> {
-        // Widening what a manager reaches is the person's own decision, made
-        // signed in, like approving.
-        if sign_in != CallerSignIn::PersonalSession {
-            return Err(AccountManagerError::Forbidden(NEEDS_SESSION));
-        }
         let scopes = non_empty(scopes)?;
         let (_, role) = self.load(caller, id).await?;
         if role != AccountManagerRole::Managed {
@@ -533,6 +631,9 @@ where
                 "only the managed account can change what its manager reaches; ask again for more",
             ));
         }
+        // Widening what a manager reaches is the managed side's own decision,
+        // like approving.
+        Self::require_managed_consent(self.is_agent(caller).await?, sign_in)?;
 
         self.repo
             .set_scopes(id, scopes, Utc::now())
@@ -557,11 +658,9 @@ where
                 "only the managed account can renew its manager's access",
             ));
         }
-        // Renewing hands the account over again, so it is the person's own
-        // decision, made signed in.
-        if sign_in != CallerSignIn::PersonalSession {
-            return Err(AccountManagerError::Forbidden(NEEDS_SESSION));
-        }
+        // Renewing hands the account over again, so it is the managed side's
+        // own decision.
+        Self::require_managed_consent(self.is_agent(caller).await?, sign_in)?;
         // Lapsed access isn't settled on read, so check the pair here.
         if !self
             .repo
@@ -661,6 +760,71 @@ where
         let page = page(rows, limit);
         tracing::Span::current().record("count", page.items.len());
         Ok(page)
+    }
+
+    #[tracing::instrument(err, skip_all)]
+    async fn account_management(
+        &self,
+        caller: &MacroUserIdStr<'static>,
+        agent: &MacroUserIdStr<'static>,
+    ) -> Result<AgentAccountManagement, AccountManagerError> {
+        if self
+            .repo
+            .setting_access(caller, agent)
+            .await
+            .map_err(internal)?
+            == SettingAccess::None
+        {
+            return Err(AccountManagerError::NotFound);
+        }
+        self.repo
+            .account_management(agent, Utc::now())
+            .await
+            .map_err(internal)?
+            .ok_or(AccountManagerError::NotFound)
+    }
+
+    #[tracing::instrument(err, skip(self, caller, agent))]
+    async fn set_multiple_account_management(
+        &self,
+        caller: &MacroUserIdStr<'static>,
+        credential: ActorCredential,
+        agent: &MacroUserIdStr<'static>,
+        enabled: bool,
+    ) -> Result<AgentAccountManagement, AccountManagerError> {
+        match self
+            .repo
+            .setting_access(caller, agent)
+            .await
+            .map_err(internal)?
+        {
+            SettingAccess::Configure => {}
+            // The agent can't widen what it may do, or open its own account.
+            SettingAccess::ReadOwn => return Err(AccountManagerError::Forbidden(NOT_CONFIGURER)),
+            SettingAccess::None => return Err(AccountManagerError::NotFound),
+        }
+        let outcome = self
+            .repo
+            .set_multiple_account_management(
+                agent,
+                enabled,
+                Utc::now(),
+                &AccountManagerActor {
+                    user_id: caller,
+                    credential,
+                },
+            )
+            .await
+            .map_err(Self::repo_error)?;
+        match outcome {
+            SetAccountManagement::Set(setting) => Ok(setting),
+            SetAccountManagement::InUse(setting) => Err(AccountManagerError::InUse(
+                setting
+                    .turn_off_refusal()
+                    .unwrap_or_else(|| MULTIPLE_IN_USE.to_string()),
+            )),
+            SetAccountManagement::NotFound => Err(AccountManagerError::NotFound),
+        }
     }
 
     #[tracing::instrument(err, skip(self), fields(count = tracing::field::Empty))]

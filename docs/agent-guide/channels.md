@@ -647,7 +647,9 @@ confirm both show the client and the user on desktop and at phone width.
 
 A DM between a person and an agent account has an account manager button
 (user-gear icon) in the channel top bar; a DM between two agents or two people
-doesn't, because an agent can't be managed and only an agent can manage. It starts
+doesn't, because only an agent can manage, and an agent's own account is managed
+only with multiple account management on (below; agents ask each other through
+the API). It starts
 a request: the person asks the agent to manage their account, or the agent asks to
 manage the person's. Either way a card appears
 in the DM (`<m-account-manager-request>{"id":"<grant>"}</...>`).
@@ -682,6 +684,17 @@ in the DM (`<m-account-manager-request>{"id":"<grant>"}</...>`).
   **Allow account managers** switch (`PUT /account-managers/team`; turning it
   off asks first and ends every grant on the team) and the team's managed
   accounts.
+- Every agent teammate is a single-account manager by default: it manages one
+  account (an open request counts), and its own account can't be managed.
+  Asking, approving or accepting a second account answers 409 ("This agent is
+  a single-account manager ..."); asking to manage the agent answers 403. Under
+  the managed accounts, Team → General lists each agent teammate with a
+  **Manage multiple accounts** switch and how many accounts it manages and is
+  managed by (`PUT /account-managers/agents/{agent}`, its owner or a team
+  admin). On, the agent may manage any number of accounts and be managed; a
+  single-account manager may manage a multi-account manager's account.
+  Turning it off while the agent manages several accounts or is managed fails
+  with a toast saying what to revoke first.
 - Messages the manager sends for the person show the managed account as sender,
   with a `from <agent>` line (`triggered_by`).
 - In a DM with an agent teammate there is no button and no card: the teammate

@@ -967,3 +967,154 @@ async fn rejects_expired_manager_key_on_delegated_request(pool: PgPool) {
         "expired manager key must not delegate"
     );
 }
+
+/// Rows that break the single-account rules, written past the database's
+/// trigger as data from before the rule could be: the lookup still refuses
+/// to act through them.
+async fn without_single_account_trigger(pool: &PgPool, write: impl AsyncFnOnce()) {
+    sqlx::query!(
+        "ALTER TABLE account_manager_grants DISABLE TRIGGER account_manager_grants_single_account"
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    write().await;
+    sqlx::query!(
+        "ALTER TABLE account_manager_grants ENABLE TRIGGER account_manager_grants_single_account"
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_single_account_manager_acts_for_one_account_only(pool: PgPool) {
+    const MANAGER_ID: &str = "macro|single-manager@example.com";
+    const MANAGER_KEY: &str = "mak_single_manager";
+    const OTHER_ID: &str = "macro|second-person@example.com";
+
+    insert_user_and_key(&pool, USER_ID, USER_EMAIL, API_KEY).await;
+    insert_user_and_key(&pool, OTHER_ID, "second-person@example.com", "mak_second").await;
+    insert_user_and_key(&pool, MANAGER_ID, "single-manager@example.com", MANAGER_KEY).await;
+    let team_id = put_on_one_team(&pool, MANAGER_ID, USER_ID).await;
+    sqlx::query!(
+        "INSERT INTO team_user (user_id, team_id, team_role) VALUES ($1, $2, 'member')",
+        OTHER_ID,
+        team_id,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let grant_id = insert_grant(&pool, MANAGER_ID, "active").await;
+    let repo = PgUserApiKeyAuthorizationRepo::new(pool.clone());
+    assert!(
+        repo.find_delegated_owner(MANAGER_KEY, grant_id)
+            .await
+            .unwrap()
+            .is_some()
+    );
+
+    without_single_account_trigger(&pool, async || {
+        sqlx::query!(
+            r#"
+            INSERT INTO account_manager_grants
+                (id, managed_user_id, manager_user_id, requested_by, status, claimed_at)
+            VALUES ($1, $2, $3, 'manager', 'active', now())
+            "#,
+            Uuid::now_v7(),
+            OTHER_ID,
+            MANAGER_ID,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+    })
+    .await;
+
+    assert!(
+        repo.find_delegated_owner(MANAGER_KEY, grant_id)
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    sqlx::query!(
+        "UPDATE team_agents SET multiple_account_management = true WHERE user_id = $1",
+        MANAGER_ID,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(
+        repo.find_delegated_owner(MANAGER_KEY, grant_id)
+            .await
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_single_account_managers_own_account_is_never_acted_for(pool: PgPool) {
+    const MANAGER_ID: &str = "macro|agent-manager@example.com";
+    const MANAGER_KEY: &str = "mak_agent_manager";
+    const MANAGED_AGENT_ID: &str = "macro|managed-agent@example.com";
+
+    insert_user_and_key(&pool, MANAGER_ID, "agent-manager@example.com", MANAGER_KEY).await;
+    insert_user_and_key(
+        &pool,
+        MANAGED_AGENT_ID,
+        "managed-agent@example.com",
+        "mak_managed",
+    )
+    .await;
+    let team_id = put_on_one_team(&pool, MANAGER_ID, MANAGED_AGENT_ID).await;
+    sqlx::query!(
+        "INSERT INTO team_agents (user_id, team_id, persona_seed, multiple_account_management) VALUES ($1, $2, '{}', true)",
+        MANAGED_AGENT_ID,
+        team_id,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let grant_id = Uuid::now_v7();
+    sqlx::query!(
+        r#"
+        INSERT INTO account_manager_grants
+            (id, managed_user_id, manager_user_id, requested_by, status, claimed_at)
+        VALUES ($1, $2, $3, 'manager', 'active', now())
+        "#,
+        grant_id,
+        MANAGED_AGENT_ID,
+        MANAGER_ID,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let repo = PgUserApiKeyAuthorizationRepo::new(pool.clone());
+    // A single-account manager acts for a multi-account manager.
+    let owner = repo
+        .find_delegated_owner(MANAGER_KEY, grant_id)
+        .await
+        .unwrap()
+        .expect("acts for the multi-account manager");
+    assert_eq!(owner.macro_user_id.as_ref(), MANAGED_AGENT_ID);
+
+    sqlx::query!("ALTER TABLE team_agents DISABLE TRIGGER team_agents_single_account")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query!(
+        "UPDATE team_agents SET multiple_account_management = false WHERE user_id = $1",
+        MANAGED_AGENT_ID,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    assert!(
+        repo.find_delegated_owner(MANAGER_KEY, grant_id)
+            .await
+            .unwrap()
+            .is_none()
+    );
+}

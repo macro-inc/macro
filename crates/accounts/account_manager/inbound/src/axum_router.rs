@@ -36,7 +36,8 @@ use account_manager_core::{
     models::{
         AccountManagerDecision, AccountManagerError, AccountManagerGrant, AccountManagerGrantEvent,
         AccountManagerRequestRecord, AccountManagerRole, AccountManagerScope, ActorCredential,
-        CallerSignIn, HistoryCursor, HistoryPage, ScopeSet, TeamAccountManagers, TeamAdmin,
+        AgentAccountManagement, CallerSignIn, HistoryCursor, HistoryPage, ScopeSet,
+        TeamAccountManagers, TeamAdmin,
     },
     ports::AccountManagerService,
 };
@@ -145,6 +146,11 @@ where
         .route(
             "/{id}/renewal",
             post(renew_account_manager_grant_handler::<S, Auth, E>),
+        )
+        .route(
+            "/agents/{agent_id}",
+            get(get_agent_account_management_handler::<S, Auth, E>)
+                .put(set_agent_account_management_handler::<S, Auth, E>),
         )
         .with_state(state)
 }
@@ -899,6 +905,110 @@ where
     Ok(Json(team))
 }
 
+/// Path params addressing an agent teammate.
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Path)]
+pub struct AgentAccountManagementParams {
+    /// The agent teammate's account (`macro|...`).
+    #[param(value_type = String)]
+    pub agent_id: MacroUserIdStr<'static>,
+}
+
+/// Request body for changing an agent teammate's account management.
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SetAgentAccountManagementBody {
+    /// Whether the agent may manage more than one account and have its own
+    /// account managed. Off, it is a single-account manager.
+    pub multiple_account_management: bool,
+}
+
+/// Read an agent teammate's account management setting: whether it may
+/// manage more than one account and have its own account managed, and how
+/// many it manages and is managed by now. Its owner, an admin of its team,
+/// and the agent itself may read it.
+#[utoipa::path(
+    get,
+    tag = "account-managers",
+    operation_id = "get_agent_account_management",
+    path = "/account-managers/agents/{agent_id}",
+    params(AgentAccountManagementParams),
+    responses(
+        (status = 200, body = AgentAccountManagement),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+        (status = 404, body = ErrorResponse),
+        (status = 500, body = ErrorResponse),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn get_agent_account_management_handler<S, Auth, E>(
+    State(state): State<AccountManagerRouterState<S, Auth, E>>,
+    user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+    Path(params): Path<AgentAccountManagementParams>,
+) -> Result<Json<AgentAccountManagement>, AccountManagerApiError>
+where
+    S: AccountManagerService,
+    Auth: MacroAuthorizationService,
+    E: EntityAccessService,
+{
+    let setting = state
+        .service
+        .account_management(&user.authorization.user.macro_user_id, &params.agent_id)
+        .await?;
+    Ok(Json(setting))
+}
+
+/// Turn an agent teammate's multiple account management on or off. Off (the
+/// default), the agent manages at most one account and its own account can't
+/// be managed; on, it may manage any number and be managed. Only its owner or
+/// an admin of its team, never the agent or a program. Turning it off is
+/// refused (409) while the agent manages more than one account or is managed;
+/// the message says what to revoke first.
+#[utoipa::path(
+    put,
+    tag = "account-managers",
+    operation_id = "set_agent_account_management",
+    path = "/account-managers/agents/{agent_id}",
+    params(AgentAccountManagementParams),
+    request_body = SetAgentAccountManagementBody,
+    responses(
+        (status = 200, body = AgentAccountManagement),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+        (status = 404, body = ErrorResponse),
+        (status = 409, body = ErrorResponse),
+        (status = 500, body = ErrorResponse),
+    )
+)]
+#[tracing::instrument(err, skip_all, fields(enabled = body.multiple_account_management))]
+pub async fn set_agent_account_management_handler<S, Auth, E>(
+    State(state): State<AccountManagerRouterState<S, Auth, E>>,
+    user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+    Path(params): Path<AgentAccountManagementParams>,
+    headers: HeaderMap,
+    Json(body): Json<SetAgentAccountManagementBody>,
+) -> Result<Json<AgentAccountManagement>, AccountManagerApiError>
+where
+    S: AccountManagerService,
+    Auth: MacroAuthorizationService,
+    E: EntityAccessService,
+{
+    // Letting an agent manage many accounts, or be managed, is a person's
+    // decision: never an agent's program.
+    refuse_program(&user.authorization.user, &headers, None)?;
+    let setting = state
+        .service
+        .set_multiple_account_management(
+            &user.authorization.user.macro_user_id,
+            actor_credential(&user.authorization.user),
+            &params.agent_id,
+            body.multiple_account_management,
+        )
+        .await?;
+    Ok(Json(setting))
+}
+
 /// HTTP response mapping for account manager use-case errors.
 #[derive(Debug, thiserror::Error)]
 #[error(transparent)]
@@ -911,7 +1021,9 @@ impl IntoResponse for AccountManagerApiError {
             AccountManagerError::NotFound => StatusCode::NOT_FOUND,
             AccountManagerError::Forbidden(_) => StatusCode::FORBIDDEN,
             AccountManagerError::RateLimited(_) => StatusCode::TOO_MANY_REQUESTS,
-            AccountManagerError::Conflict(_) => StatusCode::CONFLICT,
+            AccountManagerError::Conflict(_) | AccountManagerError::InUse(_) => {
+                StatusCode::CONFLICT
+            }
             AccountManagerError::BadRequest(_) => StatusCode::BAD_REQUEST,
             AccountManagerError::Gone(_) => StatusCode::GONE,
             AccountManagerError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,

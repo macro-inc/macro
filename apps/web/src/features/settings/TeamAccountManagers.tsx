@@ -4,11 +4,14 @@ import { toast } from '@core/component/Toast/Toast';
 import { UserIcon } from '@core/component/UserIcon';
 import { getDisplayName, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { ThrownResultError } from '@core/util/result';
 import {
+  useSetAgentAccountManagementMutation,
   useSetTeamAccountManagersMutation,
   useTeamAccountManagersQuery,
 } from '@queries/account-managers/account-managers';
 import type { AccountManagerGrant } from '@service-storage/generated/schemas/accountManagerGrant';
+import type { AgentAccountManagement } from '@service-storage/generated/schemas/agentAccountManagement';
 import { confirmDialog, ToggleSwitch } from '@ui';
 import { For, Match, Show, Switch } from 'solid-js';
 import { SettingsCard, SettingsRow, SettingsSection } from './primitives';
@@ -16,8 +19,8 @@ import { SettingsCard, SettingsRow, SettingsSection } from './primitives';
 const nameOf = (userId: string) => getDisplayName(tryMacroId(userId));
 
 /**
- * Team › General: whether agents may manage team members' accounts, and which
- * members an agent manages now. Mount it for admins and owners only; the
+ * Team › General: whether agents may manage team members' accounts, which
+ * members an agent manages now, and which agents may manage several accounts. Mount it for admins and owners only; the
  * server refuses anyone else. Turning it off ends every grant on the team, so
  * it asks first.
  */
@@ -104,6 +107,16 @@ export function TeamAccountManagers() {
                   </For>
                 </Show>
               </SettingsCard>
+              <Show when={(current().agents ?? []).length > 0}>
+                <div class="px-1 pt-2 text-xs text-ink-muted">
+                  {t('accountManager.teamAgentsDescription')}
+                </div>
+                <SettingsCard>
+                  <For each={current().agents ?? []}>
+                    {(agent) => <AgentAccountManagementRow agent={agent} />}
+                  </For>
+                </SettingsCard>
+              </Show>
             </>
           )}
         </Match>
@@ -153,5 +166,87 @@ function ManagedAccountRow(props: { grant: AccountManagerGrant }) {
       </div>
       <UserIcon id={props.grant.managerUserId} size="md" />
     </div>
+  );
+}
+
+/**
+ * One agent teammate's multiple account management switch. Off (the
+ * default), the agent manages one account and can't be managed; the server
+ * refuses turning it off while the agent uses more, and says what to revoke.
+ */
+function AgentAccountManagementRow(props: { agent: AgentAccountManagement }) {
+  const save = useSetAgentAccountManagementMutation();
+  const name = () => nameOf(props.agent.agentUserId);
+
+  const usage = () =>
+    [
+      props.agent.managedAccounts > 0 &&
+        t('accountManager.teamAgentManages', {
+          count: props.agent.managedAccounts,
+        }),
+      props.agent.managers > 0 &&
+        t('accountManager.teamAgentManagedBy', {
+          count: props.agent.managers,
+        }),
+    ]
+      .filter(Boolean)
+      .join(' · ');
+
+  const setMultiple = async (enabled: boolean) => {
+    if (save.isPending || enabled === props.agent.multipleAccountManagement)
+      return;
+    const operation = startUiOperation('team.account_managers.agent_update', {
+      attributes: { 'settings.enabled': enabled },
+    });
+    try {
+      await operation.run(() =>
+        save.mutateAsync({
+          agentId: props.agent.agentUserId,
+          multipleAccountManagement: enabled,
+        })
+      );
+    } catch (error) {
+      operation.finish('error');
+      // A 409 says which grants to revoke first.
+      const inUse =
+        error instanceof ThrownResultError &&
+        error.errors.find((e) => e.status === 409);
+      toast.failure(
+        inUse ? inUse.message : t('accountManager.teamAgentSaveFailed')
+      );
+    } finally {
+      operation.afterPaint();
+    }
+  };
+
+  return (
+    <SettingsRow
+      label={
+        <span class="flex items-center gap-2">
+          <UserIcon id={props.agent.agentUserId} size="sm" />
+          <span class="truncate">{name()}</span>
+        </span>
+      }
+      description={
+        <>
+          {t('accountManager.teamAgentMultipleDescription', { name: name() })}
+          <Show when={usage()}>
+            <span class="block text-ink-extra-muted">{usage()}</span>
+          </Show>
+        </>
+      }
+      target={t('accountManager.teamAgentMultiple')}
+      hideDescriptionOnMobile
+    >
+      <ToggleSwitch
+        size="md"
+        checked={props.agent.multipleAccountManagement}
+        disabled={save.isPending}
+        aria-label={`${t('accountManager.teamAgentMultiple')}: ${name()}`}
+        onChange={(enabled) =>
+          fireAndForget(setMultiple(enabled), 'agent-account-management')
+        }
+      />
+    </SettingsRow>
   );
 }

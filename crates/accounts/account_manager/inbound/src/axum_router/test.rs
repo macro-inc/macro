@@ -339,6 +339,22 @@ impl AccountManagerService for Reached {
         assert_eq!(admin.team_id, TEAM);
         self.reached()
     }
+    async fn account_management(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: &MacroUserIdStr<'static>,
+    ) -> Result<AgentAccountManagement, AccountManagerError> {
+        self.reached()
+    }
+    async fn set_multiple_account_management(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: ActorCredential,
+        _: &MacroUserIdStr<'static>,
+        _: bool,
+    ) -> Result<AgentAccountManagement, AccountManagerError> {
+        self.reached()
+    }
 }
 
 /// The person's own API key.
@@ -1024,4 +1040,101 @@ async fn a_manager_key_cannot_ask_but_the_persons_key_can() {
     let allowed = router(service.clone()).oneshot(ask(OWN_KEY)).await.unwrap();
     assert_eq!(allowed.status(), axum::http::StatusCode::CONFLICT);
     assert_eq!(service.0.load(Ordering::SeqCst), 1);
+}
+
+fn agent_setting_requests(
+    credential: (&'static str, String),
+    code_execution: bool,
+) -> Vec<(&'static str, Request<Body>)> {
+    let uri = "/agents/macro%7Cagent@example.com";
+    let mut put = Request::put(uri)
+        .header(credential.0, credential.1.clone())
+        .header("content-type", "application/json");
+    if code_execution {
+        put = put.header(macro_authorization_inbound::CODE_EXECUTION_HEADER, "1");
+    }
+    vec![
+        (
+            "read",
+            Request::get(uri)
+                .header(credential.0, credential.1.clone())
+                .body(Body::empty())
+                .unwrap(),
+        ),
+        (
+            "change",
+            put.body(Body::from(r#"{"multipleAccountManagement": true}"#))
+                .unwrap(),
+        ),
+    ]
+}
+
+#[tokio::test]
+async fn a_person_reaches_the_agent_setting() {
+    for (route, request) in
+        agent_setting_requests(("authorization", format!("Bearer {PERSON}")), false)
+    {
+        let service = Arc::new(Reached::default());
+
+        let response = router(service.clone()).oneshot(request).await.unwrap();
+
+        assert_eq!(
+            response.status(),
+            axum::http::StatusCode::CONFLICT,
+            "{route}"
+        );
+        assert_eq!(service.0.load(Ordering::SeqCst), 1, "{route}");
+    }
+}
+
+/// Letting an agent manage many accounts or be managed is a person's call:
+/// a program can't change it, and a manager's credential can't touch it.
+#[tokio::test]
+async fn a_program_or_a_manager_cannot_change_the_agent_setting() {
+    for (who, credential, code_execution) in [
+        (
+            "an agent run",
+            ("authorization", format!("Bearer agent:{PERSON}")),
+            false,
+        ),
+        (
+            "the code-mode runtime",
+            ("authorization", format!("Bearer {PERSON}")),
+            true,
+        ),
+        (
+            "a manager credential",
+            ("x-macro-user-api-key", MANAGER_KEY.to_owned()),
+            false,
+        ),
+    ] {
+        let (_, request) = agent_setting_requests(credential, code_execution)
+            .into_iter()
+            .find(|(route, _)| *route == "change")
+            .unwrap();
+        let service = Arc::new(Reached::default());
+
+        let response = router(service.clone()).oneshot(request).await.unwrap();
+
+        assert_eq!(
+            response.status(),
+            axum::http::StatusCode::FORBIDDEN,
+            "{who}"
+        );
+        assert_eq!(service.0.load(Ordering::SeqCst), 0, "{who}");
+    }
+}
+
+#[tokio::test]
+async fn a_setting_in_use_is_a_conflict_that_says_what_to_revoke() {
+    let response = AccountManagerApiError(AccountManagerError::InUse(
+        "Revoke all but one of the grants it manages".to_owned(),
+    ))
+    .into_response();
+
+    assert_eq!(response.status(), axum::http::StatusCode::CONFLICT);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    assert!(String::from_utf8_lossy(&body).contains("Revoke all but one"));
 }

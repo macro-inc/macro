@@ -46,6 +46,8 @@ pub(crate) const CATALOG: &[(&str, &str, Requirement)] = &[
     // account-managers
     ("GET", "/account-managers", NEVER),
     ("POST", "/account-managers", NEVER),
+    ("GET", "/account-managers/agents/{agent_id}", NEVER),
+    ("PUT", "/account-managers/agents/{agent_id}", NEVER),
     ("GET", "/account-managers/history", NEVER),
     ("GET", "/account-managers/team", NEVER),
     ("PUT", "/account-managers/team", NEVER),

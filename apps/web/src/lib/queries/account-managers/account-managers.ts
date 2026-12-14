@@ -7,6 +7,7 @@ import type { AccountManagerGrant } from '@service-storage/generated/schemas/acc
 import type { AccountManagerHistory } from '@service-storage/generated/schemas/accountManagerHistory';
 import type { AccountManagerRole } from '@service-storage/generated/schemas/accountManagerRole';
 import type { AccountManagerScope } from '@service-storage/generated/schemas/accountManagerScope';
+import type { AgentAccountManagement } from '@service-storage/generated/schemas/agentAccountManagement';
 import type { TeamAccountManagers } from '@service-storage/generated/schemas/teamAccountManagers';
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
@@ -110,6 +111,32 @@ export function useSetTeamAccountManagersMutation() {
           queryKey: accountManagerKeys.history.queryKey,
         }),
       ]);
+    },
+  }));
+}
+
+/**
+ * Turn an agent teammate's multiple account management on or off, and put
+ * the result in the team view. Its owner or a team admin only.
+ */
+export function useSetAgentAccountManagementMutation() {
+  return useMutation(() => ({
+    mutationFn: (vars: {
+      agentId: string;
+      multipleAccountManagement: boolean;
+    }) =>
+      throwOnErr(() => storageServiceClient.setAgentAccountManagement(vars)),
+    onSuccess: (setting: AgentAccountManagement) => {
+      queryClient.setQueryData(
+        accountManagerKeys.team.queryKey,
+        (team: TeamAccountManagers | undefined) =>
+          team && {
+            ...team,
+            agents: (team.agents ?? []).map((agent) =>
+              agent.agentUserId === setting.agentUserId ? setting : agent
+            ),
+          }
+      );
     },
   }));
 }

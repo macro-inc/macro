@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH candidate AS (\n                SELECT g.id, false AS delegated\n                FROM account_manager_grants g\n                WHERE $2::uuid IS NULL\n                  AND g.key_hash = $1\n                UNION ALL\n                SELECT g.id, true AS delegated\n                FROM account_manager_grants g\n                JOIN \"UserApiKey\" k ON k.user_id = g.manager_user_id\n                WHERE g.id = $2\n                  AND k.hash = $1\n            )\n            SELECT\n                u.id AS \"id!\",\n                u.macro_user_id AS \"fusion_user_id?\",\n                u.\"organizationId\" AS \"organization_id?\",\n                NULL::uuid AS \"account_manager_grant_id?\",\n                NULL::text AS \"manager_user_id?\",\n                false AS \"delegated!\",\n                NULL::text[] AS \"scopes?\"\n            FROM \"UserApiKey\" k\n            JOIN \"User\" u ON u.id = k.user_id\n            WHERE $2::uuid IS NULL\n              AND k.hash = $1\n            UNION ALL\n            SELECT\n                u.id,\n                u.macro_user_id,\n                u.\"organizationId\",\n                g.id,\n                g.manager_user_id,\n                c.delegated,\n                g.scopes\n            FROM candidate c\n            JOIN account_manager_grants g ON g.id = c.id\n            JOIN \"User\" u ON u.id = g.managed_user_id\n            WHERE g.status = 'active'\n              AND COALESCE(g.access_expires_at, g.claimed_at + interval '30 days') > now()\n              AND GREATEST(g.claimed_at, g.last_used_at, g.renewed_at)\n                  > now() - interval '7 days'\n              -- A manager works only while it is an agent teammate on a team\n              -- the person is on: leaving the team stops the credential.\n              AND EXISTS (\n                  SELECT 1\n                  FROM team_agents ta\n                  JOIN team_user agent_member\n                    ON agent_member.user_id = ta.user_id\n                   AND agent_member.team_id = ta.team_id\n                  JOIN team_user person_member\n                    ON person_member.user_id = g.managed_user_id\n                   AND person_member.team_id = ta.team_id\n                  WHERE ta.user_id = g.manager_user_id\n              )\n              -- A team that turned account managers off stops its members'\n              -- grants at once, even one claimed before they joined.\n              AND NOT EXISTS (\n                  SELECT 1\n                  FROM team_user tu\n                  JOIN team t ON t.id = tu.team_id\n                  WHERE tu.user_id = g.managed_user_id\n                    AND NOT t.account_managers_enabled\n              )\n              -- Single-account managers (account_manager's migration\n              -- `account_manager_single_account`; the database refuses grants\n              -- that break these, so this only fails closed): such a\n              -- manager acts for one account only, and an agent's own\n              -- account is managed only with multiple account management on.\n              AND NOT EXISTS (\n                  SELECT 1\n                  FROM team_agents managed_agent\n                  WHERE managed_agent.user_id = g.managed_user_id\n                    AND NOT managed_agent.multiple_account_management\n              )\n              AND (\n                  EXISTS (\n                      SELECT 1\n                      FROM team_agents manager_agent\n                      WHERE manager_agent.user_id = g.manager_user_id\n                        AND manager_agent.multiple_account_management\n                  )\n                  OR NOT EXISTS (\n                      SELECT 1\n                      FROM account_manager_grants other\n                      WHERE other.manager_user_id = g.manager_user_id\n                        AND other.managed_user_id <> g.managed_user_id\n                        AND other.status = 'active'\n                  )\n              )\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "fusion_user_id?",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "organization_id?",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 3,
+        "name": "account_manager_grant_id?",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "manager_user_id?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "delegated!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 6,
+        "name": "scopes?",
+        "type_info": "TextArray"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "52b8c82cad80ad1e4a1187ea8649155911bbe9182fc08e3ae85e568e2cd42ece"
+}

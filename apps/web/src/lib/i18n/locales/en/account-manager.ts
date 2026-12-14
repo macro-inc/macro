@@ -140,4 +140,21 @@ export default {
   teamManagedBy: 'managed by {{name}}',
   teamStatusActive: 'Active',
   teamStatusApproved: 'Approved, not started',
+  /** Team › General: each agent teammate's multiple account management switch. */
+  teamAgentsDescription:
+    'An agent manages one account, and its own account can’t be managed, unless you allow it to manage multiple accounts.',
+  teamAgentMultiple: 'Manage multiple accounts',
+  teamAgentMultipleDescription:
+    'Lets {{name}} manage several accounts and have its own account managed.',
+  /** How many accounts an agent manages now. */
+  teamAgentManages: {
+    one: 'Manages {{count}} account',
+    other: 'Manages {{count}} accounts',
+  },
+  /** How many account managers manage the agent's own account. */
+  teamAgentManagedBy: {
+    one: 'Managed by {{count}} agent',
+    other: 'Managed by {{count}} agents',
+  },
+  teamAgentSaveFailed: 'Couldn’t change the agent’s setting',
 };

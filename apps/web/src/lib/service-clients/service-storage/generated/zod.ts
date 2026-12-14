@@ -229,6 +229,98 @@ export const RequestAccountManagerResponse = zod
   .describe('A request for manager access and what became of it.');
 
 /**
+ * @summary Read an agent teammate's account management setting: whether it may
+manage more than one account and have its own account managed, and how
+many it manages and is managed by now. Its owner, an admin of its team,
+and the agent itself may read it.
+ */
+export const GetAgentAccountManagementParams = zod.object({
+  agent_id: zod
+    .string()
+    .describe("The agent teammate's account (`macro|...`)."),
+});
+
+export const getAgentAccountManagementResponseManagedAccountsMin = 0;
+
+export const getAgentAccountManagementResponseManagersMin = 0;
+
+export const GetAgentAccountManagementResponse = zod
+  .object({
+    agentUserId: zod.string().describe('The agent teammate.'),
+    managedAccounts: zod
+      .int()
+      .min(getAgentAccountManagementResponseManagedAccountsMin)
+      .describe(
+        'How many accounts the agent manages or has an open request with:\nactive grants (lapsed ones included, which the other side can renew)\nand unexpired pending ones.'
+      ),
+    managers: zod
+      .int()
+      .min(getAgentAccountManagementResponseManagersMin)
+      .describe("How many open grants are on the agent's own account."),
+    multipleAccountManagement: zod
+      .boolean()
+      .describe(
+        'Whether the agent may manage more than one account and have its own\naccount managed. Off by default.'
+      ),
+  })
+  .describe(
+    "How an agent teammate takes part in account management.\n\nA single-account manager (the default) manages at most one account, and\nits own account can't be managed. Multiple account management allows\nboth. A single-account manager may manage a multi-account manager's\naccount."
+  );
+
+/**
+ * @summary Turn an agent teammate's multiple account management on or off. Off (the
+default), the agent manages at most one account and its own account can't
+be managed; on, it may manage any number and be managed. Only its owner or
+an admin of its team, never the agent or a program. Turning it off is
+refused (409) while the agent manages more than one account or is managed;
+the message says what to revoke first.
+ */
+export const SetAgentAccountManagementParams = zod.object({
+  agent_id: zod
+    .string()
+    .describe("The agent teammate's account (`macro|...`)."),
+});
+
+export const SetAgentAccountManagementBody = zod
+  .object({
+    multipleAccountManagement: zod
+      .boolean()
+      .describe(
+        'Whether the agent may manage more than one account and have its own\naccount managed. Off, it is a single-account manager.'
+      ),
+  })
+  .describe(
+    "Request body for changing an agent teammate's account management."
+  );
+
+export const setAgentAccountManagementResponseManagedAccountsMin = 0;
+
+export const setAgentAccountManagementResponseManagersMin = 0;
+
+export const SetAgentAccountManagementResponse = zod
+  .object({
+    agentUserId: zod.string().describe('The agent teammate.'),
+    managedAccounts: zod
+      .int()
+      .min(setAgentAccountManagementResponseManagedAccountsMin)
+      .describe(
+        'How many accounts the agent manages or has an open request with:\nactive grants (lapsed ones included, which the other side can renew)\nand unexpired pending ones.'
+      ),
+    managers: zod
+      .int()
+      .min(setAgentAccountManagementResponseManagersMin)
+      .describe("How many open grants are on the agent's own account."),
+    multipleAccountManagement: zod
+      .boolean()
+      .describe(
+        'Whether the agent may manage more than one account and have its own\naccount managed. Off by default.'
+      ),
+  })
+  .describe(
+    "How an agent teammate takes part in account management.\n\nA single-account manager (the default) manages at most one account, and\nits own account can't be managed. Multiple account management allows\nboth. A single-account manager may manage a multi-account manager's\naccount."
+  );
+
+/**
  * @summary Read the history of every account manager grant on the caller's account,
 ended ones included: who asked, approved, claimed and revoked, when, and
 with which kind of credential. Signed-in sessions only.
@@ -320,8 +412,41 @@ export const ListAccountManagerHistoryResponse = zod
  * @summary Which accounts on the caller's team are managed, by which agent, and
 whether the team allows account managers. Team admins and owners only.
  */
+export const getTeamAccountManagersResponseAgentsItemManagedAccountsMin = 0;
+
+export const getTeamAccountManagersResponseAgentsItemManagersMin = 0;
+
 export const GetTeamAccountManagersResponse = zod
   .object({
+    agents: zod
+      .array(
+        zod
+          .object({
+            agentUserId: zod.string().describe('The agent teammate.'),
+            managedAccounts: zod
+              .int()
+              .min(getTeamAccountManagersResponseAgentsItemManagedAccountsMin)
+              .describe(
+                'How many accounts the agent manages or has an open request with:\nactive grants (lapsed ones included, which the other side can renew)\nand unexpired pending ones.'
+              ),
+            managers: zod
+              .int()
+              .min(getTeamAccountManagersResponseAgentsItemManagersMin)
+              .describe("How many open grants are on the agent's own account."),
+            multipleAccountManagement: zod
+              .boolean()
+              .describe(
+                'Whether the agent may manage more than one account and have its own\naccount managed. Off by default.'
+              ),
+          })
+          .describe(
+            "How an agent teammate takes part in account management.\n\nA single-account manager (the default) manages at most one account, and\nits own account can't be managed. Multiple account management allows\nboth. A single-account manager may manage a multi-account manager's\naccount."
+          )
+      )
+      .optional()
+      .describe(
+        "The team's agent teammates and how many accounts each may manage."
+      ),
     enabled: zod
       .boolean()
       .describe("Whether the team's members may be managed."),
@@ -442,8 +567,41 @@ export const SetTeamAccountManagersBody = zod
     'Request body for turning account managers on or off for the team.'
   );
 
+export const setTeamAccountManagersResponseAgentsItemManagedAccountsMin = 0;
+
+export const setTeamAccountManagersResponseAgentsItemManagersMin = 0;
+
 export const SetTeamAccountManagersResponse = zod
   .object({
+    agents: zod
+      .array(
+        zod
+          .object({
+            agentUserId: zod.string().describe('The agent teammate.'),
+            managedAccounts: zod
+              .int()
+              .min(setTeamAccountManagersResponseAgentsItemManagedAccountsMin)
+              .describe(
+                'How many accounts the agent manages or has an open request with:\nactive grants (lapsed ones included, which the other side can renew)\nand unexpired pending ones.'
+              ),
+            managers: zod
+              .int()
+              .min(setTeamAccountManagersResponseAgentsItemManagersMin)
+              .describe("How many open grants are on the agent's own account."),
+            multipleAccountManagement: zod
+              .boolean()
+              .describe(
+                'Whether the agent may manage more than one account and have its own\naccount managed. Off by default.'
+              ),
+          })
+          .describe(
+            "How an agent teammate takes part in account management.\n\nA single-account manager (the default) manages at most one account, and\nits own account can't be managed. Multiple account management allows\nboth. A single-account manager may manage a multi-account manager's\naccount."
+          )
+      )
+      .optional()
+      .describe(
+        "The team's agent teammates and how many accounts each may manage."
+      ),
     enabled: zod
       .boolean()
       .describe("Whether the team's members may be managed."),

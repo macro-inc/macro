@@ -467,7 +467,108 @@ pub struct TeamAccountManagers {
     pub enabled: bool,
     /// The approved and active grants on members' accounts.
     pub grants: Vec<AccountManagerGrant>,
+    /// The team's agent teammates and how many accounts each may manage.
+    #[serde(default)]
+    pub agents: Vec<AgentAccountManagement>,
 }
+
+/// How an agent teammate takes part in account management.
+///
+/// A single-account manager (the default) manages at most one account, and
+/// its own account can't be managed. Multiple account management allows
+/// both. A single-account manager may manage a multi-account manager's
+/// account.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentAccountManagement {
+    /// The agent teammate.
+    #[schema(value_type = String)]
+    pub agent_user_id: MacroUserIdStr<'static>,
+    /// Whether the agent may manage more than one account and have its own
+    /// account managed. Off by default.
+    pub multiple_account_management: bool,
+    /// How many accounts the agent manages or has an open request with:
+    /// active grants (lapsed ones included, which the other side can renew)
+    /// and unexpired pending ones.
+    pub managed_accounts: u32,
+    /// How many open grants are on the agent's own account.
+    pub managers: u32,
+}
+
+impl AgentAccountManagement {
+    /// Why multiple account management can't be turned off now, or `None`
+    /// when it can.
+    pub fn turn_off_refusal(&self) -> Option<String> {
+        if self.managed_accounts <= 1 && self.managers == 0 {
+            return None;
+        }
+        let mut uses = Vec::new();
+        if self.managed_accounts > 1 {
+            uses.push(format!("it manages {} accounts", self.managed_accounts));
+        }
+        if self.managers > 0 {
+            let managers = if self.managers == 1 {
+                "an account manager manages its own account".to_string()
+            } else {
+                format!("{} account managers manage its own account", self.managers)
+            };
+            uses.push(managers);
+        }
+        Some(format!(
+            "Multiple account management stays on while {}. Revoke all but one of the grants it manages and every grant on its own account first (Settings, Team, Account managers), then turn it off.",
+            uses.join(" and ")
+        ))
+    }
+}
+
+/// Who may change an agent teammate's account management setting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingAccess {
+    /// The agent's owner (its creator, while on its team) or an admin or
+    /// owner of its team.
+    Configure,
+    /// The agent itself: it may read its setting, never change it.
+    ReadOwn,
+    /// Anyone else, or no such agent teammate.
+    None,
+}
+
+/// What changing the setting did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SetAccountManagement {
+    /// The setting as it now stands.
+    Set(AgentAccountManagement),
+    /// Turning it off was refused: the agent uses it now.
+    InUse(AgentAccountManagement),
+    /// No such agent teammate.
+    NotFound,
+}
+
+/// A single-account rule a grant change broke, as the database refused it
+/// when a concurrent change got there first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SingleAccountRule {
+    /// A single-account manager would manage a second account.
+    ManagerHasAnotherAccount,
+    /// A single-account manager's own account would be managed.
+    ManagedAgentIsSingle,
+    /// Multiple account management was turned off while in use.
+    MultipleInUse,
+}
+
+/// Refusal when a single-account manager would manage a second account.
+pub const SINGLE_ACCOUNT_MANAGER: &str = "This agent is a single-account manager and already manages, or has an open request with, another account. Revoke that grant first, or have the agent's owner or a team admin turn on multiple account management for it.";
+
+/// Refusal when the account to be managed is a single-account manager's.
+pub const SINGLE_ACCOUNT_MANAGED: &str = "This agent's own account can't be managed: it is a single-account manager. Its owner or a team admin can turn on multiple account management for it, which allows both managing several accounts and being managed.";
+
+/// Refusal when the account to be managed is an agent that isn't a teammate.
+pub const AGENT_NOT_MANAGEABLE: &str = "An agent account can be managed only when it is an agent teammate with multiple account management on.";
+
+/// Refusal when someone other than the agent's owner or a team admin changes
+/// the setting.
+pub const NOT_CONFIGURER: &str =
+    "Only the agent's owner or an admin of its team can change its account management setting.";
 
 /// A response to a request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -500,6 +601,9 @@ pub enum AccountManagerError {
     /// Too many requests; try again later.
     #[error("{0}")]
     RateLimited(&'static str),
+    /// A change refused by what the account uses now, said in full.
+    #[error("{0}")]
+    InUse(String),
     /// Any other internal error.
     #[error("internal account manager error: {0:?}")]
     Internal(rootcause::Report),

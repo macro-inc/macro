@@ -243,7 +243,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     generated: 'renderCanvas renderPresentation',
     rejected: 'declineCall',
     read: `
-      getAccountManagerGrant getAccountManagerPair getDocumentAnchors getSelfBot getBot meetingLookup
+      getAccountManagerGrant getAccountManagerPair getAgentAccountManagement getDocumentAnchors getSelfBot getBot meetingLookup
       meetingInvitePermissions getCallRecord getCallSharePermissions previewSmartTag getActivity getChannel
       getMyChannelAccessRequest getChannelAccessRequest getContactByEmail getContact getCrmContactPhones getCompany getCompanyByDomain
       getCrmCompanyVisibility getCrmContactVisibility
@@ -313,7 +313,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       createArtifact publishArtifactVersion
     `,
     edited: `
-      passwordsAgentUpdate passwordsAgentSetTotp
+      passwordsAgentUpdate passwordsAgentSetTotp setAgentAccountManagement
       updateCrmEmailPolicy updateCrmEmailPrivacy
       resetCrmTeamStages updateAgent editAnchor patchBot meetingUpdate editCallRecord
       editCallTranscript patchChannel setChannelPicture setEmailSync setCompanyHidden

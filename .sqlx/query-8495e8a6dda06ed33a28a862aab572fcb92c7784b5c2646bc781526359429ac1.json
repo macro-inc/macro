@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT EXISTS (\n                SELECT 1\n                FROM account_manager_grants g\n                WHERE g.manager_user_id = $1\n                  AND g.managed_user_id <> $2\n                  AND (g.status = 'active'\n                       OR (g.status IN ('pending', 'approved') AND g.expires_at > $3))\n            ) AS \"exists!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "exists!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "8495e8a6dda06ed33a28a862aab572fcb92c7784b5c2646bc781526359429ac1"
+}

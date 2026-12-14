@@ -5,11 +5,14 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AccountManagerGrant } from './accountManagerGrant.ts';
+import type { AgentAccountManagement } from './agentAccountManagement.ts';
 
 /**
  * Account managers on a team, as its admins see them.
  */
 export interface TeamAccountManagers {
+  /** The team's agent teammates and how many accounts each may manage. */
+  agents?: AgentAccountManagement[];
   /** Whether the team's members may be managed. */
   enabled: boolean;
   /** The approved and active grants on members' accounts. */

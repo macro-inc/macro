@@ -71,6 +71,7 @@ export {
   ACCOUNT_MANAGER_SCOPES,
   type AccountManagerGrant,
 } from './entities/account-managers/grant';
+export type { AgentAccountManagement } from './entities/account-managers/namespace';
 export type {
   ActivityAction,
   ActivityEvent,

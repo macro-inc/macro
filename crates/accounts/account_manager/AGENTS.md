@@ -22,11 +22,10 @@ Not here: authenticating with a manager credential → `macro_authorization`
 - A manager's credential (legacy key or delegation) counts as an agent's
   program, never the person: person-only guards refuse it, sends and creates
   need a quoted `userConfirmation`, and responses hide sign-in emails.
-- The manager is always an agent and the managed account a person: no chains.
-  Whichever side didn't ask responds. The person's side (asking, approving,
-  renewing, rescoping) needs their own session
-  (`CallerSignIn::PersonalSession`); the agent uses its own API key. Declining
-  stays open to all.
+- The manager is always an agent teammate, managing one account and never
+  managed unless multiple account management is on ([`core`](core/AGENTS.md)).
+  Whichever side didn't ask responds: a person's managed side needs their own
+  session (`CallerSignIn::PersonalSession`), an agent its own API key.
 - A manager must be the agent teammate (`team_agents`) of a team the person
   is on (`share_team`), checked at request, approval and accept. When either
   leaves, `macro_authorization` stops resolving the credential at once, and

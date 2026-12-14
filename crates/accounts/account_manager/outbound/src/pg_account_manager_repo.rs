@@ -12,7 +12,8 @@ use account_manager_core::models::{
     ACCESS_WINDOW, AccountManagerActor, AccountManagerDecision, AccountManagerEventKind,
     AccountManagerGrant, AccountManagerGrantEvent, AccountManagerGrantStatus, AccountManagerNotice,
     AccountManagerNoticeKind, AccountManagerProfile, AccountManagerRequestRecord,
-    AccountManagerRole, ActorCredential, HistoryCursor, RequestLoad, ScopeSet, TeamAccountManagers,
+    AccountManagerRole, ActorCredential, AgentAccountManagement, HistoryCursor, RequestLoad,
+    ScopeSet, SetAccountManagement, SettingAccess, SingleAccountRule, TeamAccountManagers,
 };
 use account_manager_core::ports::{AccountManagerRepo, OpenedRequest};
 
@@ -274,6 +275,72 @@ impl TryFrom<NoticeRow> for AccountManagerNotice {
             manager_name: (!name.is_empty()).then_some(name),
         })
     }
+}
+
+/// The constraint names the single-account triggers raise with (migration
+/// `account_manager_single_account`).
+const SINGLE_ACCOUNT: &str = "account_manager_single_account";
+const MANAGED_SINGLE_ACCOUNT: &str = "account_manager_managed_single_account";
+const MULTIPLE_IN_USE: &str = "account_manager_multiple_in_use";
+
+/// What account management one agent teammate uses: its setting, the
+/// accounts it has open grants on, and the open grants on its own account.
+/// "Open" matches the triggers: active (lapsed or not) or pending/approved
+/// and unexpired.
+struct ManagementRow {
+    user_id: String,
+    multiple_account_management: bool,
+    managed_accounts: i64,
+    managers: i64,
+}
+
+impl TryFrom<ManagementRow> for AgentAccountManagement {
+    type Error = PgAccountManagerRepoError;
+
+    fn try_from(row: ManagementRow) -> Result<Self, Self::Error> {
+        let count = |n: i64| u32::try_from(n).unwrap_or(u32::MAX);
+        Ok(Self {
+            agent_user_id: MacroUserIdStr::try_from(row.user_id)
+                .map_err(|_| PgAccountManagerRepoError::InvalidRow)?,
+            multiple_account_management: row.multiple_account_management,
+            managed_accounts: count(row.managed_accounts),
+            managers: count(row.managers),
+        })
+    }
+}
+
+/// Read one agent's account management on `conn`.
+async fn read_management(
+    conn: &mut PgConnection,
+    agent: &str,
+    now: DateTime<Utc>,
+) -> Result<Option<ManagementRow>, sqlx::Error> {
+    sqlx::query_as!(
+        ManagementRow,
+        r#"
+        SELECT ta.user_id, ta.multiple_account_management,
+            (
+                SELECT count(DISTINCT g.managed_user_id)
+                FROM account_manager_grants g
+                WHERE g.manager_user_id = ta.user_id
+                  AND (g.status = 'active'
+                       OR (g.status IN ('pending', 'approved') AND g.expires_at > $2))
+            ) AS "managed_accounts!",
+            (
+                SELECT count(*)
+                FROM account_manager_grants g
+                WHERE g.managed_user_id = ta.user_id
+                  AND (g.status = 'active'
+                       OR (g.status IN ('pending', 'approved') AND g.expires_at > $2))
+            ) AS "managers!"
+        FROM team_agents ta
+        WHERE ta.user_id = $1
+        "#,
+        agent,
+        now,
+    )
+    .fetch_optional(conn)
+    .await
 }
 
 fn grant(row: Option<GrantRow>) -> Result<Option<AccountManagerGrant>, PgAccountManagerRepoError> {
@@ -1020,12 +1087,45 @@ impl AccountManagerRepo for PgAccountManagerRepo {
         .fetch_all(&self.pool)
         .await?;
 
+        let agents = sqlx::query_as!(
+            ManagementRow,
+            r#"
+            SELECT ta.user_id, ta.multiple_account_management,
+                (
+                    SELECT count(DISTINCT g.managed_user_id)
+                    FROM account_manager_grants g
+                    WHERE g.manager_user_id = ta.user_id
+                      AND (g.status = 'active'
+                           OR (g.status IN ('pending', 'approved') AND g.expires_at > now()))
+                ) AS "managed_accounts!",
+                (
+                    SELECT count(*)
+                    FROM account_manager_grants g
+                    WHERE g.managed_user_id = ta.user_id
+                      AND (g.status = 'active'
+                           OR (g.status IN ('pending', 'approved') AND g.expires_at > now()))
+                ) AS "managers!"
+            FROM team_agents ta
+            WHERE ta.team_id = $1
+            ORDER BY ta.created_at, ta.user_id
+            LIMIT $2
+            "#,
+            team_id,
+            TEAM_GRANTS_LIMIT,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+
         Ok(Some(TeamAccountManagers {
             team_id,
             enabled,
             grants: rows
                 .into_iter()
                 .map(AccountManagerGrant::try_from)
+                .collect::<Result<_, _>>()?,
+            agents: agents
+                .into_iter()
+                .map(AgentAccountManagement::try_from)
                 .collect::<Result<_, _>>()?,
         }))
     }
@@ -1145,5 +1245,180 @@ impl AccountManagerRepo for PgAccountManagerRepo {
         .await?;
 
         Ok(())
+    }
+
+    async fn multiple_account_management(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<Option<bool>, Self::Err> {
+        Ok(sqlx::query_scalar!(
+            "SELECT multiple_account_management FROM team_agents WHERE user_id = $1",
+            agent.as_ref(),
+        )
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    async fn manages_another(
+        &self,
+        manager: &MacroUserIdStr<'_>,
+        managed: &MacroUserIdStr<'_>,
+        now: DateTime<Utc>,
+    ) -> Result<bool, Self::Err> {
+        // Reads the manager's rows through its user id index.
+        Ok(sqlx::query_scalar!(
+            r#"
+            SELECT EXISTS (
+                SELECT 1
+                FROM account_manager_grants g
+                WHERE g.manager_user_id = $1
+                  AND g.managed_user_id <> $2
+                  AND (g.status = 'active'
+                       OR (g.status IN ('pending', 'approved') AND g.expires_at > $3))
+            ) AS "exists!"
+            "#,
+            manager.as_ref(),
+            managed.as_ref(),
+            now,
+        )
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    async fn account_management(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        now: DateTime<Utc>,
+    ) -> Result<Option<AgentAccountManagement>, Self::Err> {
+        let mut conn = self.pool.acquire().await?;
+        read_management(&mut conn, agent.as_ref(), now)
+            .await?
+            .map(AgentAccountManagement::try_from)
+            .transpose()
+    }
+
+    async fn setting_access(
+        &self,
+        caller: &MacroUserIdStr<'_>,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<SettingAccess, Self::Err> {
+        if caller.as_ref() == agent.as_ref() {
+            let is_teammate = sqlx::query_scalar!(
+                r#"SELECT EXISTS (SELECT 1 FROM team_agents WHERE user_id = $1) AS "exists!""#,
+                agent.as_ref(),
+            )
+            .fetch_one(&self.pool)
+            .await?;
+            return Ok(if is_teammate {
+                SettingAccess::ReadOwn
+            } else {
+                SettingAccess::None
+            });
+        }
+        // The agent's creator while still on its team, or an admin or owner
+        // of its team: primary-key lookups.
+        let configures = sqlx::query_scalar!(
+            r#"
+            SELECT EXISTS (
+                SELECT 1
+                FROM team_agents ta
+                JOIN team_user member
+                  ON member.team_id = ta.team_id
+                 AND member.user_id = $2
+                WHERE ta.user_id = $1
+                  AND (ta.created_by = $2 OR member.team_role IN ('admin', 'owner'))
+            ) AS "configures!"
+            "#,
+            agent.as_ref(),
+            caller.as_ref(),
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(if configures {
+            SettingAccess::Configure
+        } else {
+            SettingAccess::None
+        })
+    }
+
+    async fn set_multiple_account_management(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        enabled: bool,
+        now: DateTime<Utc>,
+        actor: &AccountManagerActor<'_>,
+    ) -> Result<SetAccountManagement, Self::Err> {
+        let mut tx = self.pool.begin().await?;
+        // Holding the agent's row: a grant for it can't open until this
+        // commits (the grant trigger takes the same lock), so the counts below
+        // stay true.
+        let locked = sqlx::query_scalar!(
+            "SELECT multiple_account_management FROM team_agents WHERE user_id = $1 FOR UPDATE",
+            agent.as_ref(),
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(current) = locked else {
+            return Ok(SetAccountManagement::NotFound);
+        };
+        let Some(before) = read_management(&mut tx, agent.as_ref(), now).await? else {
+            return Ok(SetAccountManagement::NotFound);
+        };
+        let before = AgentAccountManagement::try_from(before)?;
+
+        if !enabled && before.turn_off_refusal().is_some() {
+            return Ok(SetAccountManagement::InUse(before));
+        }
+        if current == enabled {
+            return Ok(SetAccountManagement::Set(before));
+        }
+
+        sqlx::query!(
+            "UPDATE team_agents SET multiple_account_management = $2 WHERE user_id = $1",
+            agent.as_ref(),
+            enabled,
+        )
+        .execute(&mut *tx)
+        .await?;
+        let kind = if enabled {
+            "multipleAccountManagementOn"
+        } else {
+            "multipleAccountManagementOff"
+        };
+        sqlx::query!(
+            r#"
+            INSERT INTO account_manager_setting_events
+                (agent_account_id, kind, actor_account_id, actor_credential)
+            SELECT agent.macro_user_id, $2,
+                (SELECT actor.macro_user_id FROM "User" actor WHERE actor.id = $3),
+                $4
+            FROM "User" agent
+            WHERE agent.id = $1
+            "#,
+            agent.as_ref(),
+            kind,
+            actor.user_id.as_ref(),
+            actor.credential.to_string(),
+        )
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+
+        Ok(SetAccountManagement::Set(AgentAccountManagement {
+            multiple_account_management: enabled,
+            ..before
+        }))
+    }
+
+    fn broken_rule(error: &Self::Err) -> Option<SingleAccountRule> {
+        let PgAccountManagerRepoError::Database(sqlx::Error::Database(error)) = error else {
+            return None;
+        };
+        match error.constraint()? {
+            SINGLE_ACCOUNT => Some(SingleAccountRule::ManagerHasAnotherAccount),
+            MANAGED_SINGLE_ACCOUNT => Some(SingleAccountRule::ManagedAgentIsSingle),
+            MULTIPLE_IN_USE => Some(SingleAccountRule::MultipleInUse),
+            _ => None,
+        }
     }
 }

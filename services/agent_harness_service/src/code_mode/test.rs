@@ -402,6 +402,9 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         "storage.meetingCancelPreparation",
         "storage.meetingPrepare",
         "storage.setEmailFollowup",
+        // An agent teammate's account management setting reaches nobody, and
+        // its route refuses programs.
+        "storage.setAgentAccountManagement",
         "calendar.getBookingInsights",
         "email.addRemoveThreadLabel",
         "email.archiveThread",

@@ -1,10 +1,27 @@
-import type { AccountManagerScope } from '../../../generated/storage/types.gen';
+import type {
+  AccountManagerScope,
+  AgentAccountManagement as AgentAccountManagementRecord,
+} from '../../../generated/storage/types.gen';
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
-import type { User } from '../users/user';
+import { User } from '../users/user';
 import { AccountManagerGrant } from './grant';
 
 /** Account managers: an agent account acting in a person's account, within the scopes the person granted. */
+/**
+ * How an agent teammate takes part in account management. A single-account manager (the default) manages at most one account and its own account can't be managed; multiple account management allows both.
+ */
+export interface AgentAccountManagement {
+  /** The agent teammate. */
+  readonly agent: User;
+  /** Whether the agent may manage more than one account and have its own account managed. */
+  readonly multipleAccountManagement: boolean;
+  /** How many accounts the agent manages or has an open request with. */
+  readonly managedAccounts: number;
+  /** How many open grants are on the agent's own account. */
+  readonly managers: number;
+}
+
 export class AccountManagerNamespace {
   constructor(private readonly client: MacroClient) {}
 
@@ -80,5 +97,48 @@ export class AccountManagerNamespace {
       }),
     );
     return AccountManagerGrant.from(this.client, record);
+  }
+
+  /**
+   * An agent teammate's account management setting: whether it may manage several accounts and be managed, and what it uses now. Readable by the agent itself, its owner and its team's admins.
+   *
+   * @readonly
+   */
+  async settingFor(agent: User): Promise<AgentAccountManagement> {
+    return this.toSetting(
+      unwrap(
+        await this.client.storage.getAgentAccountManagement({
+          path: { agent_id: agent.id },
+        }),
+      ),
+    );
+  }
+
+  /**
+   * Turn an agent teammate's multiple account management on or off. Only its owner or a team admin may, never the agent or an agent's program (403). Turning it off is refused (409) while the agent manages more than one account or its own account is managed.
+   *
+   * @write
+   */
+  async setMultipleAccountManagement(
+    agent: User,
+    enabled: boolean,
+  ): Promise<AgentAccountManagement> {
+    return this.toSetting(
+      unwrap(
+        await this.client.storage.setAgentAccountManagement({
+          path: { agent_id: agent.id },
+          body: { multipleAccountManagement: enabled },
+        }),
+      ),
+    );
+  }
+
+  private toSetting(record: AgentAccountManagementRecord): AgentAccountManagement {
+    return {
+      agent: User.byId(this.client, record.agentUserId),
+      multipleAccountManagement: record.multipleAccountManagement,
+      managedAccounts: record.managedAccounts,
+      managers: record.managers,
+    };
   }
 }

@@ -17,3 +17,6 @@ The outbound adapters behind the core's ports: storage, queues and external clie
   email), so history outlives both accounts.
 - DSS's `account_manager_notices` loop tells the person each `approved`,
   `claimed` and `firstUsed` event once (sets `notified_at`), under the pair's DM.
+- Setting changes append to `account_manager_setting_events` (same rules: no
+  foreign keys, `macro_user_id`s). The triggers raise `check_violation` named
+  by `CONSTRAINT`; `broken_rule` maps those names, so keep them in step.

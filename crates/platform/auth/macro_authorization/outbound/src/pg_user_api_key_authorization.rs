@@ -122,9 +122,9 @@ impl PgUserApiKeyAuthorizationRepo {
     /// and used within 7 days (`account_manager_core::models::IDLE_WINDOW`,
     /// counted from the latest of claim, last use and renewal; a claim from
     /// before expiry gets `ACCESS_WINDOW` from the claim), the agent is a
-    /// teammate on a team the person is on, and no team of the person turned
-    /// account managers off. Add new grant predicates there, never to one
-    /// branch.
+    /// teammate on a team the person is on, no team of the person turned
+    /// account managers off, and the single-account rules hold. Add new grant
+    /// predicates there, never to one branch.
     async fn find_owner(
         &self,
         api_key: &str,
@@ -197,6 +197,32 @@ impl PgUserApiKeyAuthorizationRepo {
                   JOIN team t ON t.id = tu.team_id
                   WHERE tu.user_id = g.managed_user_id
                     AND NOT t.account_managers_enabled
+              )
+              -- Single-account managers (account_manager's migration
+              -- `account_manager_single_account`; the database refuses grants
+              -- that break these, so this only fails closed): such a
+              -- manager acts for one account only, and an agent's own
+              -- account is managed only with multiple account management on.
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM team_agents managed_agent
+                  WHERE managed_agent.user_id = g.managed_user_id
+                    AND NOT managed_agent.multiple_account_management
+              )
+              AND (
+                  EXISTS (
+                      SELECT 1
+                      FROM team_agents manager_agent
+                      WHERE manager_agent.user_id = g.manager_user_id
+                        AND manager_agent.multiple_account_management
+                  )
+                  OR NOT EXISTS (
+                      SELECT 1
+                      FROM account_manager_grants other
+                      WHERE other.manager_user_id = g.manager_user_id
+                        AND other.managed_user_id <> g.managed_user_id
+                        AND other.status = 'active'
+                  )
               )
             "#,
             &key_hash[..],
