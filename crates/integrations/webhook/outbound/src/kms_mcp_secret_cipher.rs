@@ -9,7 +9,7 @@ use macro_kms::{
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::Deserialize as _;
-use webhook_core::mcp::models::McpSecretCiphertext;
+use webhook_core::mcp::models::{McpDeliveryProfile, McpSecretCiphertext};
 use webhook_core::mcp::ports::McpSecretCipher;
 use webhook_signature::standard::SigningSecret;
 
@@ -17,8 +17,14 @@ use webhook_signature::standard::SigningSecret;
 /// ciphertext under the same key decrypts as a subscription secret.
 const PURPOSE: Purpose = Purpose::new("mcp-event-subscription-secret");
 
-/// The encryption scheme this adapter writes.
+/// The encryption scheme this adapter writes for an MCP subscription.
 const ENCRYPTION_VERSION: SchemeVersion = SchemeVersion::new(1);
+
+/// The scheme for a ChatGPT subscription: the same encryption under another
+/// version, which a build from before delivery profiles refuses to decrypt.
+/// Such a build would deliver the row as an MCP one, unredacted; with this
+/// it cannot sign, so it delivers nothing.
+const CHATGPT_ENCRYPTION_VERSION: SchemeVersion = SchemeVersion::new(2);
 
 /// Binds the subscriber, so a row moved to another user does not decrypt.
 const USER_ID: ContextKey = ContextKey::new("user-id");
@@ -57,8 +63,9 @@ pub struct McpSecretCipherError;
 
 fn encryption_context(
     user_id: &MacroUserIdStr<'static>,
+    version: SchemeVersion,
 ) -> Result<EncryptionContext, McpSecretCipherError> {
-    EncryptionContext::new(PURPOSE, ENCRYPTION_VERSION, &[(USER_ID, user_id.as_ref())])
+    EncryptionContext::new(PURPOSE, version, &[(USER_ID, user_id.as_ref())])
         .map_err(|_| McpSecretCipherError)
 }
 
@@ -77,12 +84,17 @@ impl<K: Kms + Clone + 'static> McpSecretCipher for KmsMcpSecretCipher<K> {
     async fn encrypt(
         &self,
         user_id: &MacroUserIdStr<'static>,
+        profile: McpDeliveryProfile,
         secret: &SigningSecret,
     ) -> Result<McpSecretCiphertext, Self::Err> {
+        let version = match profile {
+            McpDeliveryProfile::Mcp => ENCRYPTION_VERSION,
+            McpDeliveryProfile::Chatgpt => CHATGPT_ENCRYPTION_VERSION,
+        };
         let plaintext = Plaintext::new(secret.expose().as_bytes().to_vec());
         let sealed = self
             .cipher
-            .seal(&encryption_context(user_id)?, &plaintext)
+            .seal(&encryption_context(user_id, version)?, &plaintext)
             .await
             .map_err(|_| McpSecretCipherError)?;
         Ok(McpSecretCiphertext {
@@ -97,15 +109,19 @@ impl<K: Kms + Clone + 'static> McpSecretCipher for KmsMcpSecretCipher<K> {
         user_id: &MacroUserIdStr<'static>,
         ciphertext: &McpSecretCiphertext,
     ) -> Result<SigningSecret, Self::Err> {
+        let version = SchemeVersion::new(ciphertext.encryption_version);
+        if ![ENCRYPTION_VERSION, CHATGPT_ENCRYPTION_VERSION].contains(&version) {
+            return Err(McpSecretCipherError);
+        }
         let sealed = SealedDirect {
             ciphertext: stored_ciphertext(&ciphertext.ciphertext)?,
             kms_key_id: KmsKeyArn::new(ciphertext.kms_key_id.clone())
                 .map_err(|_| McpSecretCipherError)?,
-            version: SchemeVersion::new(ciphertext.encryption_version),
+            version,
         };
         let plaintext = self
             .cipher
-            .open(&encryption_context(user_id)?, &sealed)
+            .open(&encryption_context(user_id, version)?, &sealed)
             .await
             .map_err(|_| McpSecretCipherError)?
             .into_secret_string()

@@ -131,6 +131,7 @@
   "enable-macro-computers": {"description": "Macro computers: new hosted computer surfaces, per user, fail-closed.", "local": false},
   "enable-mailbox-action-chunks": {"description": "Chunks mailbox actions into bounded commands; missing or unreadable keeps chunking off.", "local": false},
   "enable-mcp-events": {"description": "MCP Events per user: subscribing from an MCP client and every delivery.", "local": true},
+  "enable-mcp-events-chatgpt": {"description": "MCP Events for ChatGPT per user: its delivery profile, on top of enable-mcp-events.", "local": true},
   "enable-mcp-microsoft-sign-in": {"description": "Continue with Microsoft on the sign-in page MCP clients open; off or unreadable leaves it off.", "local": true, "dev": true},
   "enable-message-translation": {"description": "Translate channel messages and emails in place.", "local": false},
   "enable-microsoft-signup": {"description": "Continue with Microsoft on sign-up, sign-in and the onboarding work step, including the Outlook connect that follows a Microsoft sign-up.", "local": true, "dev": true},

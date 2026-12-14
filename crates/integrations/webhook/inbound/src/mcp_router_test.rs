@@ -9,7 +9,9 @@ use rootcause::Report;
 use serde_json::json;
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt as _;
-use webhook_core::mcp::models::{McpEndpointFailure, McpSubscriptionId, McpSubscriptionKey};
+use webhook_core::mcp::models::{
+    McpDeliveryProfile, McpEndpointFailure, McpSubscriptionId, McpSubscriptionKey,
+};
 
 const INTERNAL_KEY: &str = "internal-key";
 const USER: &str = "macro|subscriber@example.com";
@@ -102,6 +104,7 @@ impl McpEventSubscriptionService for FakeService {
             .expect("lock")
             .push(Call::Subscribe(user_id.as_ref().to_owned(), request));
         Ok(McpSubscribeResult {
+            profile: McpDeliveryProfile::default(),
             id: McpSubscriptionId::from_stored("sub_1".to_owned()),
             refresh_before: Utc
                 .with_ymd_and_hms(2026, 1, 1, 0, 0, 0)

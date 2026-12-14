@@ -1148,6 +1148,7 @@ pub(crate) type DssMcpSubscriptionService =
     webhook_core::mcp::service::McpEventSubscriptionServiceImpl<
         webhook_outbound::PgMcpSubscriptionRepository,
         ReqwestWebhookValidationClient,
+        webhook_outbound::KmsMcpSecretCipher<macro_kms::AwsKms>,
         webhook_outbound::RateLimitedMcpVerifications<DssWebhookRateLimiter>,
         webhook_outbound::FlaggedMcpEvents<FeatureFlagsClient>,
     >;

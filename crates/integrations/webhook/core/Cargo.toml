@@ -24,6 +24,7 @@ entity_access_core = { workspace = true, default-features = false,  optional = t
 event_stream_core = { workspace = true }
 futures = { workspace = true }
 hex = { workspace = true }
+lazy-regex = { workspace = true }
 macro_event_broker_core = { workspace = true, default-features = false }
 macro_user_id = { workspace = true }
 messages_core = { workspace = true, default-features = false, features = ["broker"] }

@@ -22,6 +22,9 @@ use webhook_core::mcp::ports::{McpEventsAccess, McpEventsRollout, McpRolloutUnav
 
 /// Per-user PostHog flag that turns MCP Events on.
 pub const MCP_EVENTS_FLAG: feature_flags_core::Flag = feature_flags_core::flags::ENABLE_MCP_EVENTS;
+/// Per-user PostHog flag that also turns on ChatGPT's profile.
+pub const MCP_EVENTS_CHATGPT_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_MCP_EVENTS_CHATGPT;
 
 /// How long one user's answer is used unless the service sets its flag refresh
 /// ([`FlaggedMcpEvents::with_refresh`]). Turning a user off stops their
@@ -29,7 +32,7 @@ pub const MCP_EVENTS_FLAG: feature_flags_core::Flag = feature_flags_core::flags:
 pub const DECISION_LIFETIME: Duration = Duration::from_secs(30);
 
 /// [`McpEventsRollout`] from each user's PostHog flags (flagPig on a local
-/// stack). Clones share the remembered answers.
+/// stack), both read in one load. Clones share the remembered answers.
 pub struct FlaggedMcpEvents<F> {
     flags: Arc<F>,
     lifetime: Duration,
@@ -127,6 +130,7 @@ impl<F: FeatureFlags + 'static> McpEventsRollout for FlaggedMcpEvents<F> {
             feature_flag.key = MCP_EVENTS_FLAG.key(),
             cache_hit = tracing::field::Empty,
             enabled = tracing::field::Empty,
+            chatgpt_enabled = tracing::field::Empty,
         )
     )]
     async fn access_for(
@@ -142,6 +146,7 @@ impl<F: FeatureFlags + 'static> McpEventsRollout for FlaggedMcpEvents<F> {
             .await;
         if let Ok(access) = answer {
             span.record("enabled", access.events);
+            span.record("chatgpt_enabled", access.chatgpt);
         }
         answer
     }
@@ -155,6 +160,7 @@ async fn load<F: FeatureFlags>(
     match flags.load(user_id).await {
         Ok(snapshot) => Ok(McpEventsAccess {
             events: snapshot.is_enabled(MCP_EVENTS_FLAG),
+            chatgpt: snapshot.is_enabled(MCP_EVENTS_CHATGPT_FLAG),
         }),
         Err(error) => {
             tracing::warn!(

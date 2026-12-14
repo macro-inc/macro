@@ -1473,6 +1473,8 @@ async fn run_server() -> anyhow::Result<()> {
     // service matches events and queues the deliveries.
     let mcp_subscription_repository =
         webhook_outbound::PgMcpSubscriptionRepository::new(db.clone());
+    let mcp_secret_cipher =
+        webhook_outbound::KmsMcpSecretCipher::reader(macro_kms::AwsKms::new(&aws_config));
     // `enable-mcp-events` gates subscribing and every delivery, so turning a
     // user off also stops their existing subscriptions.
     let mcp_events_rollout =
@@ -1481,6 +1483,7 @@ async fn run_server() -> anyhow::Result<()> {
         webhook_core::mcp::service::McpEventSubscriptionServiceImpl::new(
             mcp_subscription_repository.clone(),
             webhook_http_client.clone(),
+            mcp_secret_cipher.clone(),
             webhook_outbound::RateLimitedMcpVerifications(RateLimitServiceImpl {
                 repo: RedisRateLimitAdapter {
                     redis: redis_client.clone(),
@@ -1492,7 +1495,7 @@ async fn run_server() -> anyhow::Result<()> {
     );
     let mcp_event_delivery_service = webhook_core::mcp::service::McpEventDeliveryServiceImpl::new(
         mcp_subscription_repository.clone(),
-        webhook_outbound::KmsMcpSecretCipher::reader(macro_kms::AwsKms::new(&aws_config)),
+        mcp_secret_cipher,
         webhook_http_client.clone(),
         mcp_events_rollout,
     );

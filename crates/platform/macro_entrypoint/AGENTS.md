@@ -23,6 +23,9 @@ service.
 - Prod and develop log JSON to stdout for Datadog (`src/datadog_fmt.rs` adds
   `dd.*` ids and W3C hex `otel.trace_id`/`otel.span_id`, which Grafana links);
   only spans and metrics go over OTLP there.
+- `src/trace_context.rs` is the global W3C propagator: it reads a version-00
+  `traceparent` with Level 2's random flag (`-03`, from Cloudflare Workers),
+  which the SDK's refuses, and refuses fields not exactly 32/16/2 lowercase hex.
 - `src/grafana.rs` mirrors spans, best effort, where `GRAFANA_OTLP_ENDPOINT` is
   set (ECS tasks with the Alloy sidecar), never affecting the Datadog exporter.
 - OTLP-enabled `init` also installs the global tracer and meter providers
