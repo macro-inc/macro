@@ -443,6 +443,15 @@
       "stack_path": "infra/stacks/event-stream-service/**",
       "deploy_binaries": [
         "event_stream_service"
+      ],
+      "internal_rpc": [
+        {
+          "identity": "event-stream-service",
+          "doppler_project": "event-stream-service",
+          "binaries": [
+            "event_stream_service"
+          ]
+        }
       ]
     }
   }

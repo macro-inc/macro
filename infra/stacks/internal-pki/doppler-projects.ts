@@ -6,7 +6,8 @@ export type RpcService =
   | 'agent-harness-service'
   | 'search-processing-service'
   | 'slack-import-worker'
-  | 'code-execution-service';
+  | 'code-execution-service'
+  | 'event-stream-service';
 
 export const dopplerProjects: Record<RpcService, string> = {
   'authentication-service': 'authentication-service',
@@ -17,4 +18,5 @@ export const dopplerProjects: Record<RpcService, string> = {
   'search-processing-service': 'search-processing-service',
   'slack-import-worker': 'slack-import-worker',
   'code-execution-service': 'code-execution-service',
+  'event-stream-service': 'event-stream-service',
 };
