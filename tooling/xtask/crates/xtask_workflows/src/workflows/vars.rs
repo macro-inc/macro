@@ -139,11 +139,16 @@ pub const CI_SCCACHE_NAME: &str = "sccache-ci";
 /// own volume — isolated both from the Rust CI volume ([`CI_CACHE_TAG`]) and
 /// from the other deploy workflows' heavily-churned default `linux-mid`
 /// volume.
+///
+/// Give a new web PR job this tag, not one of its own: Namespace keeps a tag's
+/// volume on the nodes that ran its jobs, so a tag with few jobs is missing
+/// from many nodes, and a job placed on one of those starts from an empty
+/// volume ("The more jobs you run, the more machines in the fleet hold the
+/// cache data", Namespace's cache volume docs). Caches keyed by content (Nix,
+/// Bun, wasm packages, Vitest's module cache) tolerate another job putting back
+/// an older copy. Only a job that must read back exactly what it wrote, such as
+/// [`WEB_CODEGEN_CACHE_TAG`]'s kept cargo `target`, needs a tag of its own.
 pub const WEB_CI_CACHE_TAG: &str = "web-ci";
-
-/// The runner volume of the pull requests' `Test (changed files)` job: a tag of
-/// its own, so it never waits on the same runners as Typecheck and Biome.
-pub const WEB_TEST_CHANGED_CACHE_TAG: &str = "web-ci-vitest";
 
 /// The runner volume and remote sccache of `Main Tests`' web suites on
 /// `main`, which no pull request job writes
