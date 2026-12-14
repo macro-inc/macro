@@ -1315,13 +1315,32 @@
       # its time and resource use (tooling/mj/AGENTS.md). It has its own
       # lockfile, so the dev shell builds it without the root workspace. It
       # shares the local telemetry settings crate, so the source is both.
+      #
+      # Give the settings crate just the dependencies it inherits. Including
+      # the entire root manifest rebuilds mj and its dependencies on unrelated
+      # workspace changes, blocking entry into both local and CI dev shells.
+      mjWorkspace =
+        let
+          settings = builtins.fromTOML (builtins.readFile ../tooling/local_telemetry_config/Cargo.toml);
+          tables = pkgs.lib.concatMap (target: [
+            (target.dependencies or { })
+            (target.dev-dependencies or { })
+            (target.build-dependencies or { })
+          ]) ([ settings ] ++ builtins.attrValues (settings.target or { }));
+        in
+        craneLib.writeTOML "Cargo.toml" {
+          workspace = {
+            inherit (cloudStorageCargoToml.workspace) resolver;
+            members = [ "tooling/local_telemetry_config" ];
+            dependencies = pkgs.lib.filterAttrs (
+              name: _: builtins.any (deps: deps.${name}.workspace or false) tables
+            ) cloudStorageCargoToml.workspace.dependencies;
+          };
+        };
       mjArgs = {
-        # The root Cargo.toml only supplies local_telemetry_config's
-        # `workspace = true` versions; mj has its own workspace and lockfile.
         src = pkgs.lib.fileset.toSource {
           root = ../.;
           fileset = pkgs.lib.fileset.unions [
-            ../Cargo.toml
             (craneLib.fileset.commonCargoSources ../tooling/mj)
             (craneLib.fileset.commonCargoSources ../tooling/local_telemetry_config)
           ];
@@ -1329,6 +1348,7 @@
         cargoToml = ../tooling/mj/Cargo.toml;
         cargoLock = ../tooling/mj/Cargo.lock;
         postUnpack = ''
+          cp ${mjWorkspace} "$sourceRoot/Cargo.toml"
           cd $sourceRoot/tooling/mj
           sourceRoot="."
         '';

@@ -8,7 +8,7 @@ and gotchas: [xtask_local_telemetry](../xtask/crates/xtask_local_telemetry/AGENT
 
 - The crate is outside workspace-hack (`.config/hakari.toml`): mj builds it as
   a `path` dependency from its own workspace and lockfile, where the hack crate
-  doesn't resolve. Its `workspace = true` versions come from the root
-  `Cargo.toml`, which mj's Nix source therefore includes.
+  doesn't resolve. The Nix build generates a small workspace manifest from
+  the `workspace = true` dependencies this crate inherits from the root.
 - No HTTP client or async runtime here: mj must stay small. Sending belongs to
   the caller.
