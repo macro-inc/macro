@@ -6,6 +6,7 @@ fn config_values() -> serde_json::Value {
     let mut values = serde_json::json!({ "ENVIRONMENT": "local" });
     for key in [
         "BASE_URL",
+        "POSTHOG_API_KEY",
         "DATABASE_URL",
         "REDIS_URI",
         "FUSIONAUTH_API_KEY_SECRET_KEY",
