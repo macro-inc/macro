@@ -57,6 +57,7 @@ export function CalendarTaskCardsFixture() {
     completed: completed(),
   });
   const own = params.get('owner') !== 'other';
+  const added = params.has('added');
   const dueTask = (): CalendarTaskItem => ({
     ...task(),
     canceled: false,
@@ -74,12 +75,14 @@ export function CalendarTaskCardsFixture() {
   const [dueAnchor, setDueAnchor] = createSignal<HTMLElement>();
   const [planned, setPlanned] = createSignal(false);
   const [saved, setSaved] = createSignal(0);
+  const [removedDue, setRemovedDue] = createSignal(0);
   const dueCard = () => (
     <TaskDueCard
       task={dueTask()}
       canEdit={own}
       canComplete={own && !completed()}
       canPlan={own}
+      canRemove={added}
       overdue
       onSave={async () => {
         setSaved((n) => n + 1);
@@ -89,6 +92,11 @@ export function CalendarTaskCardsFixture() {
       onComplete={() => setCompleted(true)}
       onClose={() => setDueAnchor(undefined)}
       onPlan={() => setPlanned(true)}
+      onRemove={() => {
+        setDueVisible(false);
+        setRemovedDue((n) => n + 1);
+        setDueAnchor(undefined);
+      }}
     />
   );
   const [opened, setOpened] = createSignal(0);
@@ -155,6 +163,7 @@ export function CalendarTaskCardsFixture() {
       </div>
       <output data-testid="planned">{String(planned())}</output>
       <output data-testid="due-saved">{saved()}</output>
+      <output data-testid="due-removed">{removedDue()}</output>
       <Show when={dueAnchor()} keyed>
         {(anchor) => (
           <Show
@@ -162,6 +171,13 @@ export function CalendarTaskCardsFixture() {
             fallback={
               <SessionDetailsPopover
                 anchor={() => anchor}
+                returnFocus={() =>
+                  anchor
+                    .closest('.fc')
+                    ?.querySelector<HTMLElement>(
+                      '.fc-day[data-date="2026-12-11"]'
+                    ) ?? undefined
+                }
                 title={task().title}
                 onClose={() => setDueAnchor(undefined)}
               >

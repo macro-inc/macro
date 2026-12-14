@@ -4,7 +4,11 @@ import {
 } from '@app/features/tasks-view/core/task-due-date';
 import { getTaskStatus, type TaskEntityWithProperties } from '@entity';
 import { soupPropertyToProperty } from '@entity/extractors-property';
-import { getTaskDueDate, isTaskClosed } from '@entity/utils/task-properties';
+import {
+  getTaskAssigneeIds,
+  getTaskDueDate,
+  isTaskClosed,
+} from '@entity/utils/task-properties';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property } from '@property/types';
 import { startDueOf } from '@property/utils/start-due';
@@ -61,6 +65,26 @@ export function calendarTaskOf(
     entity: task,
     canceled: taskStatusCategory(status) === 'canceled',
   };
+}
+
+/**
+ * Whether removing a hand-added task takes it off the calendar's Tasks list
+ * and due flags. My own dated tasks and tasks I planned time on stay listed
+ * whether added or not; a task assigned only to others is listed only because
+ * I added it.
+ */
+export function calendarTaskRemovable(
+  task: CalendarTaskItem,
+  membership: {
+    added: boolean;
+    planned: boolean;
+    viewerId: string | undefined;
+  }
+): boolean {
+  if (!membership.added || membership.planned) return false;
+  if (!task.due) return true;
+  const viewerId = membership.viewerId;
+  return !viewerId || !getTaskAssigneeIds(task.entity).includes(viewerId);
 }
 
 /**

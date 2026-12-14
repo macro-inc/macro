@@ -10,6 +10,7 @@ import {
   buildStartDateDefaultProperty,
 } from '@entity/extractors-property';
 import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
+import CalendarXIcon from '@icon/system/regular/calendar-x.svg';
 import FlagIcon from '@icon/system/regular/flag.svg';
 import { Property } from '@property';
 import type { PropertySaveFn } from '@property/core/context';
@@ -25,12 +26,15 @@ export function TaskDueCard(props: {
   canEdit: boolean;
   canComplete: boolean;
   canPlan: boolean;
+  /** Whether the task is on the calendar only because I added it. */
+  canRemove?: boolean;
   overdue: boolean;
   onSave: PropertySaveFn;
   onOpen: () => void;
   onComplete: () => void;
   onClose: () => void;
   onPlan: () => void;
+  onRemove?: () => void;
 }) {
   const due = () =>
     taskPropertyOf(props.task.entity, SYSTEM_PROPERTY_IDS.DUE_DATE) ??
@@ -134,12 +138,24 @@ export function TaskDueCard(props: {
           )}
         </Show>
       </div>
-      <Show when={props.canPlan && !props.task.completed}>
-        <div class="flex items-center border-t border-edge-divider pt-3">
-          <Button variant="secondary" size="md" onClick={props.onPlan}>
-            <CalendarIcon class="size-4" />
-            {t('timeTracking.planTitle')}
-          </Button>
+      <Show when={(props.canPlan && !props.task.completed) || props.canRemove}>
+        <div class="flex flex-wrap items-center gap-2 border-t border-edge-divider pt-3">
+          <Show when={props.canPlan && !props.task.completed}>
+            <Button variant="secondary" size="md" onClick={props.onPlan}>
+              <CalendarIcon class="size-4" />
+              {t('timeTracking.planTitle')}
+            </Button>
+          </Show>
+          <Show when={props.canRemove}>
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => props.onRemove?.()}
+            >
+              <CalendarXIcon class="size-4" />
+              {t('calendar.removeTaskFromCalendar')}
+            </Button>
+          </Show>
         </div>
       </Show>
     </div>

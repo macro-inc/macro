@@ -10,6 +10,7 @@ import {
 import { useSidebarTaskSearch } from '@app/features/calendar/hooks/use-sidebar-task-search';
 import { createSidebarTaskPreferences } from '@app/features/calendar/primitives/create-sidebar-task-preferences';
 import { createSidebarTasks } from '@app/features/calendar/primitives/create-sidebar-tasks';
+import { calendarTaskRemovable } from '@app/features/calendar/utils/calendar-task-entity';
 import { formatCompactCalendarTime } from '@app/features/calendar/utils/time-format';
 import { openPlanTime } from '@app/features/time-tracking/plan-time';
 import { TimeTrackingProvider } from '@app/features/time-tracking/time-tracking-provider';
@@ -127,6 +128,7 @@ export function CalendarTasksList(props: {
   const actions = useCalendarTaskActions();
   const calendarView = useCalendarView();
   const sessionsEnabled = useCalendarSessionsFlag();
+  const userId = useUserId();
   const [root, setRoot] = createSignal<HTMLDivElement>();
   const dragRoot = () =>
     props.dragToPlan && planning()?.canPlan ? root() : undefined;
@@ -199,11 +201,17 @@ export function CalendarTasksList(props: {
           );
         }}
         onEditPlanned={(task, anchor) => planning()?.editSession(task, anchor)}
-        removable={(id) =>
-          sidebar.added().includes(id) &&
-          !source.tasks().find((task) => task.id === id)?.due &&
-          !planning()?.isPlanned(id)
-        }
+        removable={(id) => {
+          const task = source.tasks().find((item) => item.id === id);
+          return (
+            task !== undefined &&
+            calendarTaskRemovable(task, {
+              added: sidebar.added().includes(id),
+              planned: planning()?.isPlanned(id) ?? false,
+              viewerId: userId(),
+            })
+          );
+        }}
         onRemove={sidebar.remove}
         emptyLabel={t('calendar.noSidebarTasks')}
       />

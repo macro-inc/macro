@@ -660,6 +660,8 @@ export default {
   dueLabel: 'Due',
   noDueDate: 'No due date',
   changeDueDate: 'Change due date',
+  // Takes a task I added to my Tasks list off the calendar and the list.
+  removeTaskFromCalendar: 'Remove from calendar',
   taskProjectLabel: 'Project',
   taskAssigneeLabel: 'Assignee',
   completedPlannedTime: 'Completed · Planned time',

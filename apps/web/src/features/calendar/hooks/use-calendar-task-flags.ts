@@ -90,20 +90,20 @@ export function useCalendarTaskFlags(options: {
     });
     options.onOpen?.();
     const day = task.due ? sessionLocalDate(task.due) : undefined;
-    const grid = anchor?.closest('.fc');
+    const opener =
+      anchor ??
+      (document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : undefined);
+    const grid = opener?.closest('.fc');
+    // A flag that leaves the page hands focus to its day: the grid's day cell,
+    // or the Agenda day section the row sat in.
     const returnFocus = day
       ? (grid?.querySelector<HTMLElement>(`.fc-day[data-date="${day}"]`) ??
+        opener?.closest<HTMLElement>('[data-agenda-day]') ??
         undefined)
       : undefined;
-    setSelected({
-      task,
-      returnFocus,
-      anchor:
-        anchor ??
-        (document.activeElement instanceof HTMLElement
-          ? document.activeElement
-          : undefined),
-    });
+    setSelected({ task, returnFocus, anchor: opener });
     interaction.end();
   };
   const selectedTask = createMemo(() => {

@@ -40,8 +40,12 @@ export function createSidebarTasks(
   ]);
   const [extraLimit, setExtraLimit] = createSignal(5);
   const chunks = createMemo(() => {
+    const added = preferences.ids();
     const visible = [
-      ...new Set([...ids().slice(0, extraLimit()), ...selectedIds()]),
+      ...new Set([
+        ...ids().slice(0, extraLimit()),
+        ...selectedIds().filter((id) => added.includes(id)),
+      ]),
     ];
     const pages: string[][] = [];
     for (let index = 0; index < visible.length; index += 20)
@@ -52,8 +56,12 @@ export function createSidebarTasks(
     createSource(() => ({ ids: chunk(), pageSize: chunk().length }))
   );
   const hasMoreExtras = () => ids().length > extraLimit();
+  const pickedAdded = () => {
+    const task = picked();
+    return task && preferences.ids().includes(task.id) ? task : undefined;
+  };
   const recent = createSource(() => ({
-    ids: picked() ? [picked()!.id] : [],
+    ids: pickedAdded() ? [pickedAdded()!.id] : [],
     pageSize: 1,
   }));
   const tasks = createMemo(() => {
@@ -64,19 +72,15 @@ export function createSidebarTasks(
         ...recent.tasks(),
       ].map((task) => [task.id, task])
     );
-    const immediate = picked();
-    if (
-      recent.loading() &&
-      immediate &&
-      preferences.ids().includes(immediate.id) &&
-      !byId.has(immediate.id)
-    )
+    const immediate = pickedAdded();
+    if (recent.loading() && immediate && !byId.has(immediate.id))
       byId.set(immediate.id, immediate);
+    const mine = new Set(due.tasks().map((task) => task.id));
     const all = [...byId.values()];
     const dated = all.filter(
       (task) =>
         !preferences.ids().includes(task.id) &&
-        (task.due || plannedIds().includes(task.id))
+        (mine.has(task.id) || plannedIds().includes(task.id))
     );
     dated.sort(
       (a, b) =>
@@ -100,7 +104,7 @@ export function createSidebarTasks(
           extras().some((source) => source.loading()) ||
           recent.loading()) &&
           tasks().length === 0) ||
-        (!picked() &&
+        (!pickedAdded() &&
           preferences.ids().length > 0 &&
           extras().some((source) => source.loading()) &&
           !tasks().some((task) => preferences.ids().includes(task.id))),

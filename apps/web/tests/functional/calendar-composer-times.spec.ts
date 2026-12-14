@@ -464,9 +464,55 @@ for (const phone of [false, true]) {
         page.getByRole('button', { name: 'Plan time', exact: true })
       ).toHaveCount(0);
       await expect(
+        page.getByRole('button', { name: 'Remove from calendar', exact: true })
+      ).toHaveCount(0);
+      await expect(
         page.getByRole('checkbox', { name: /Complete/ }).last()
       ).toHaveAttribute('aria-disabled', 'true');
     });
+
+    for (const key of phone ? ['tap'] : ['Enter', 'Space']) {
+      test(`a task on the calendar only because I added it leaves from its card (${key})`, async ({
+        page,
+      }) => {
+        await cards(page, '&owner=other&added=1');
+        const flag = page.locator('.fc-event.calendar-task-due');
+        await flag.focus();
+        await page.keyboard.press('Enter');
+        const card = page.getByRole('dialog', {
+          name: '[dev-verify] Review launch checklist',
+          exact: true,
+        });
+        await expect(
+          card.getByText('Due date · View only', { exact: true })
+        ).toBeVisible();
+        const remove = card.getByRole('button', {
+          name: 'Remove from calendar',
+          exact: true,
+        });
+        if (key === 'tap') {
+          await remove.tap();
+        } else {
+          await page.keyboard.press('Tab');
+          await expect(remove).toBeFocused();
+          await page.keyboard.press(key);
+        }
+        await expect(page.getByTestId('due-removed')).toHaveText('1');
+        await expect(flag).toHaveCount(0);
+        await expect(card).toHaveCount(0);
+        if (!phone)
+          await expect
+            .poll(() =>
+              page.evaluate(
+                () =>
+                  document.activeElement?.matches(
+                    '.fc-day[data-date="2026-12-11"]'
+                  ) ?? false
+              )
+            )
+            .toBe(true);
+      });
+    }
 
     test('planning and completing are distinct from opening the task', async ({
       page,

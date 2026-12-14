@@ -5,6 +5,7 @@ import { useCalendarSessionsFlag } from '@app/features/calendar/hooks/use-calend
 import type { CalendarTaskItem } from '@app/features/calendar/utils/calendar-task-entity';
 import {
   calendarTaskOf,
+  calendarTaskRemovable,
   calendarTaskUrgency,
 } from '@app/features/calendar/utils/calendar-task-entity';
 import { createDateBucketBoundariesSignal } from '@app/features/tasks-view/primitives/create-date-bucket-boundaries';
@@ -18,6 +19,7 @@ import { mapGraphqlProperties } from '@queries/soup/graphql/record-fields';
 import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import { Skeleton } from '@ui';
 import { createMemo, Suspense, untrack } from 'solid-js';
+import { useCalendarTaskMembership } from './sidebar-tasks-context';
 import { TaskDueCard } from './task-due-card';
 
 export interface TaskDueDetailsProps {
@@ -59,6 +61,14 @@ export function TaskDueDetailsBody(props: TaskDueDetailsProps) {
   const sessionsEnabled = useCalendarSessionsFlag();
   const save = useBulkSaveEntityPropertiesMutation();
   const own = () => getTaskAssigneeIds(task().entity).includes(userId() ?? '');
+  const membership = useCalendarTaskMembership();
+  const canRemove = () =>
+    membership !== undefined &&
+    calendarTaskRemovable(task(), {
+      added: membership.preferences.ids().includes(taskId),
+      planned: membership.planning()?.isPlanned(taskId) ?? false,
+      viewerId: userId(),
+    });
   return (
     <Suspense fallback={<Skeleton.Line class="h-48 w-80" />}>
       <TaskEditAccess taskId={props.task.id}>
@@ -70,6 +80,7 @@ export function TaskDueDetailsBody(props: TaskDueDetailsProps) {
               canEdit={canEdit()}
               canComplete={canEdit() && actions.canComplete(task())}
               canPlan={canEdit() && sessionsEnabled()}
+              canRemove={canRemove()}
               overdue={overdue()}
               onSave={(property, apiValues) => {
                 if (!canEdit() || task().completed)
@@ -95,6 +106,11 @@ export function TaskDueDetailsBody(props: TaskDueDetailsProps) {
               onPlan={() => {
                 if (canEdit() && sessionsEnabled() && !task().completed)
                   openPlanTime({ id: taskId, name: task().title });
+              }}
+              onRemove={() => {
+                if (!canRemove()) return;
+                membership?.preferences.remove(taskId, props.surface);
+                props.onClose();
               }}
               onClose={props.onClose}
             />

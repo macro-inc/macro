@@ -3,6 +3,7 @@ import { beginInteraction } from '@app/observability/flow';
 import { createUserScopedStorage } from '@core/util/userScopedStorage';
 import { type Accessor, createMemo, createSignal } from 'solid-js';
 import { z } from 'zod';
+import type { CalendarTaskSurface } from '../hooks/use-calendar-task-actions';
 
 const schema = z.array(z.string());
 
@@ -27,12 +28,16 @@ export function createSidebarTaskPreferences(
       },
     });
   });
-  const change = (id: string, added: boolean) => {
+  const change = (
+    id: string,
+    added: boolean,
+    surface: CalendarTaskSurface = 'sidebar'
+  ) => {
     if (!userId()) return;
     const interaction = beginInteraction(
       added ? 'calendar.tasks.add' : 'calendar.tasks.remove',
       {
-        attributes: { 'task.id': id },
+        attributes: { 'task.id': id, 'calendar.tasks.surface': surface },
       }
     );
     try {
@@ -46,6 +51,7 @@ export function createSidebarTaskPreferences(
   return {
     ids: () => state()[0](),
     add: (id: string) => change(id, true),
-    remove: (id: string) => change(id, false),
+    remove: (id: string, surface?: CalendarTaskSurface) =>
+      change(id, false, surface),
   };
 }

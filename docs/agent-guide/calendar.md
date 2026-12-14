@@ -853,8 +853,11 @@ The existing Show more/Show less choice stays unchanged, and additions retain
 their saved order after reload or background refetch. Arrow keys move through results, Enter adds, and
 Escape closes and returns focus to the opener. With no matches the picker says
 **No tasks match**.
-An empty sidebar says **No tasks in this list**. Added undated, unplanned rows expose Remove
-on hover or keyboard focus (always on touch); this changes only list membership.
+An empty sidebar says **No tasks in this list**. An added row exposes Remove when
+removing it takes the task off the list (`calendarTaskRemovable`): no planned time,
+and undated or not assigned to the viewer; the viewer's own dated task stays listed
+through its date anyway. Remove shows on hover or keyboard focus (always on touch);
+this changes only list membership.
 The IDs persist per user in browser storage (`calendar-added-tasks:v1`), following
 the collapsed-section preference. They survive reloads on this browser. A saved
 task that gains a due date or planned time appears once in its saved position.
@@ -880,7 +883,12 @@ in the same card family as planned time (a bottom sheet on touch). The task titl
 opens the task; the card shows Due, Project and Assignee when set. Tasks assigned
 to the viewer with edit access offer completion, the existing Start/Due picker,
 and **Plan time** when calendar sessions are enabled. Completed tasks keep their
-deadline read-only; tasks assigned only to someone else are view-only. All-day
+deadline read-only; tasks assigned only to someone else are view-only. A card
+whose task is listed only because it was added (the same rule) offers **Remove from
+calendar**: it drops the ID from `CalendarTaskMembershipProvider`'s preferences
+(`calendar.tasks.remove`, with `calendar.tasks.surface`), closes the card and returns
+focus to the task's day (the grid's day cell, or the Agenda day section the row
+sat in), and the flag and list row leave at once. All-day
 chips, like timed pins, omit the inline checkbox on touch so its expanded hit
 target cannot swallow a tap intended for the card. Escape closes the active
 picker before the card and returns focus to the due chip. Opening details traces
