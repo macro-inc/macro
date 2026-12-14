@@ -13,7 +13,10 @@ turn) from the session owner's flag (`OwnerRollout`, memoized in
 when the flag flips mid-turn and the next turn reads the flag again; an
 unreadable flag is off. Routine runs and unseen
 background sessions keep `TypeScript` whatever the flag
-(`permissions_apply`). Every surface takes the turn's kind instead of reading
+(`permissions_apply`), and so do a suggestions generation's hidden sessions,
+whose brief is TypeScript: the harness names them through
+`TypeScriptSessions` (`GenerationSessionsKeepTypeScript`), asked only once the
+owner's flag reads on. Every surface takes the turn's kind instead of reading
 the flag:
 
 - the internal MCP's `tools/list` and `tools/call`

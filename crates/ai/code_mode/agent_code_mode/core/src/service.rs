@@ -57,6 +57,8 @@ struct Inner {
     /// The permission gate; absent until its parts are wired, when a
     /// permissions turn's programs are refused.
     gate: Option<Arc<PermissionGate>>,
+    /// Sessions that keep TypeScript whatever the owner's flag.
+    typescript_sessions: Arc<dyn TypeScriptSessions>,
     /// Each recent turn's code-mode kind, as it was first resolved.
     kinds: std::sync::Mutex<super::kinds::TurnKinds>,
 }
@@ -84,6 +86,7 @@ impl CodeModeService {
             admission: Arc::new(Semaphore::new(limits.max_running + limits.max_queued)),
             rollout: Arc::new(RolloutOff),
             gate: None,
+            typescript_sessions: Arc::new(NoTypeScriptSessions),
             kinds: std::sync::Mutex::default(),
         }))
     }
@@ -107,6 +110,25 @@ impl CodeModeService {
             admission: Arc::clone(&self.0.admission),
             rollout,
             gate,
+            typescript_sessions: Arc::clone(&self.0.typescript_sessions),
+            kinds: std::sync::Mutex::default(),
+        }))
+    }
+
+    /// Keep the sessions `sessions` names on TypeScript even for a flag-on
+    /// owner (a suggestions generation's, whose brief is TypeScript).
+    #[must_use]
+    pub fn with_typescript_sessions(self, sessions: Arc<dyn TypeScriptSessions>) -> Self {
+        Self(Arc::new(Inner {
+            executor: self.0.executor.clone(),
+            credentials: Arc::clone(&self.0.credentials),
+            store: Arc::clone(&self.0.store),
+            turns: Arc::clone(&self.0.turns),
+            images: Arc::clone(&self.0.images),
+            admission: Arc::clone(&self.0.admission),
+            rollout: Arc::clone(&self.0.rollout),
+            gate: self.0.gate.clone(),
+            typescript_sessions: sessions,
             kinds: std::sync::Mutex::default(),
         }))
     }
@@ -1177,7 +1199,11 @@ impl CodeModeService {
         {
             return kind;
         }
-        let kind = if self.0.rollout.enabled(owner).await {
+        // The flag first: a flag-off owner's turn never asks whether its
+        // session is exempt.
+        let kind = if self.0.rollout.enabled(owner).await
+            && !self.0.typescript_sessions.keeps_typescript(session).await
+        {
             CodeModeKind::Permissions
         } else {
             CodeModeKind::TypeScript

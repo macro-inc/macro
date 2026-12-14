@@ -252,6 +252,48 @@ fn e_nodatamethod() {
 }
 
 #[test]
+fn e_nodatamethod_names_the_sdk_class_of_a_method_called_on_data() {
+    let src = "export async function main({ macro }: CodeContext) {\n  const raw = JSON.parse('{}');\n  await raw.archive();\n  return { data: null };\n}\n";
+    let rendered = render(src, SDK_TABLE);
+    assert_lines(&rendered, &["error[E-NODATAMETHOD] 3:13"]);
+    assert!(
+        rendered.contains("found: `archive`, a method of an AgentSession or an EmailThread,")
+            && rendered.contains("called on `raw`, which is plain data here")
+            && rendered.contains("get it again with the namespace's `byId`")
+            && !rendered.contains("raw[0]"),
+        "{rendered}"
+    );
+}
+
+#[test]
+fn e_typeargs_on_an_async_arrow() {
+    let src = "export async function main({ macro }: CodeContext) {\n  const take = async <T>(items: T[], n: number) => items.slice(0, n);\n  return { data: null };\n}\n";
+    let rendered = render(src, SDK_TABLE);
+    assert_lines(
+        &rendered,
+        &[
+            "error[E-TYPEARGS] 2:22",
+            "found: type parameters `<T>` on an arrow function",
+            "why:   it is not part of this language",
+        ],
+    );
+}
+
+#[test]
+fn e_arrowtype_on_a_type_predicate() {
+    let src = "export async function main({ macro }: CodeContext) {\n  const items = [{ type: 'document' }];\n  const docs = items.filter((item): item is { type: string } => item.type === 'document');\n  return { data: docs };\n}\n";
+    let rendered = render(src, SDK_TABLE);
+    assert_lines(
+        &rendered,
+        &[
+            "error[E-ARROWTYPE] 3:35",
+            "found: a type predicate `x is T` as an arrow function's result type",
+            "write: drop it and keep the test: `.filter((item) => item.type === 'document')`",
+        ],
+    );
+}
+
+#[test]
 fn e_unknown() {
     let src = "export async function main({ macro }: CodeContext) {\n  const task = macro.tasks.byId('t');\n  try {\n    await task.delete();\n  } catch (error) {\n\n\n\n\n    const body = error.response;\n  }\n  return { data: null };\n}\n";
     assert_eq!(

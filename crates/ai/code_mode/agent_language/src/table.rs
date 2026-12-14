@@ -116,6 +116,21 @@ impl<'t> TableView<'t> {
         &self.table.data().error_fields
     }
 
+    /// The SDK classes with a usable method named `name`, in name order,
+    /// for messages.
+    pub fn classes_with_method(&self, name: &str) -> Vec<&'t str> {
+        self.table
+            .data()
+            .receivers
+            .iter()
+            .filter(|(receiver, entry)| {
+                entry.class.as_deref() == Some(receiver.as_str())
+                    && matches!(entry.members.get(name), Some(sdk_catalog::Member::Call(_)))
+            })
+            .map(|(receiver, _)| receiver.as_str())
+            .collect()
+    }
+
     /// The usable members of a receiver, by name, for messages.
     pub fn usable_members(&self, receiver: &str) -> Vec<&'t str> {
         self.table

@@ -706,6 +706,60 @@ async fn routine_runs_and_unseen_sessions_keep_typescript_whatever_the_flag() {
     assert!(permissions_apply(&gated().session));
 }
 
+/// Sessions a host says keep TypeScript; counts how often it is asked.
+#[derive(Default)]
+struct Exempt {
+    sessions: std::sync::Mutex<Vec<AgentSessionId>>,
+    asked: std::sync::atomic::AtomicUsize,
+}
+
+#[async_trait]
+impl TypeScriptSessions for Exempt {
+    async fn keeps_typescript(&self, session: AgentSessionId) -> bool {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        self.sessions.lock().unwrap().contains(&session)
+    }
+}
+
+#[tokio::test]
+async fn a_session_the_host_exempts_keeps_typescript_for_a_flag_on_owner() {
+    let mut gated = gated();
+    let exempt = Arc::new(Exempt::default());
+    exempt.sessions.lock().unwrap().push(gated.session.id);
+    gated.service = gated.service.with_typescript_sessions(exempt.clone());
+    assert!(permissions_apply(&gated.session));
+    assert_eq!(
+        session_code_mode_kind(&gated.service, &gated.session).await,
+        CodeModeKind::TypeScript
+    );
+    // Its TypeScript program runs, ungated, as it would with the flag off.
+    let receipt = gated.run(super::request()).await.unwrap();
+    assert_eq!(receipt.status, ExecutionStatus::Succeeded);
+    assert_eq!(gated.runner.count(), 0);
+
+    // Any other session of the same flag-on owner is still gated.
+    let mut other = gated;
+    other.session =
+        test_agent_session(AgentSessionId::new_from_uuid(macro_uuid::generate_uuid_v7()));
+    assert_eq!(
+        session_code_mode_kind(&other.service, &other.session).await,
+        CodeModeKind::Permissions
+    );
+}
+
+#[tokio::test]
+async fn a_flag_off_owner_never_asks_whether_its_session_is_exempt() {
+    let mut gated = gated();
+    let exempt = Arc::new(Exempt::default());
+    gated.service = gated.service.with_typescript_sessions(exempt.clone());
+    gated.flag.set(false);
+    assert_eq!(
+        session_code_mode_kind(&gated.service, &gated.session).await,
+        CodeModeKind::TypeScript
+    );
+    assert_eq!(exempt.asked.load(Ordering::SeqCst), 0);
+}
+
 #[tokio::test]
 async fn a_program_that_doesnt_type_check_fails_before_anyone_is_asked() {
     let gated = gated();

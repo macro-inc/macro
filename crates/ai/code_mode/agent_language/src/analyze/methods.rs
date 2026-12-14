@@ -267,13 +267,39 @@ impl Analyzer<'_> {
         let Some(method) = data_method(name) else {
             self.scan_arguments(arguments);
             let text = self.text(object.span);
-            self.error(
-                ErrorCode::NoDataMethod,
-                property.span,
-                format!("`{name}` called on plain data"),
-                "it is not one of the built-in string, array, Map, Set or Date methods",
-                Some(format!("use a built-in method (`slice`, `find`, `includes`, …) or an index: `{text}[0]`")),
-            );
+            let classes = self.table.classes_with_method(name);
+            if classes.is_empty() {
+                self.error(
+                    ErrorCode::NoDataMethod,
+                    property.span,
+                    format!("`{name}` called on plain data"),
+                    "it is not one of the built-in string, array, Map, Set or Date methods",
+                    Some(format!("use a built-in method (`slice`, `find`, `includes`, …) or an index: `{text}[0]`")),
+                );
+            } else {
+                // An SDK method on a value that stopped being an SDK object
+                // on its way here: say so, rather than suggest an index.
+                let owners = classes
+                    .iter()
+                    .take(3)
+                    .map(|class| {
+                        let article = if class.starts_with(['A', 'E', 'I', 'O', 'U']) {
+                            "an"
+                        } else {
+                            "a"
+                        };
+                        format!("{article} {class}")
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" or ");
+                self.error(
+                    ErrorCode::NoDataMethod,
+                    property.span,
+                    format!("`{name}`, a method of {owners}, called on `{text}`, which is plain data here"),
+                    "an SDK object stays one in a variable, a list or an object field; a value read from a `Map`, a `Record`, `JSON.parse`, a result's `data` or an untyped (`any`) parameter is plain data",
+                    Some(format!("call `{name}` on the SDK object itself: keep it in a list and find it there (`list.find((item) => item.id === id)`), or get it again with the namespace's `byId`")),
+                );
+            }
             return None;
         };
 

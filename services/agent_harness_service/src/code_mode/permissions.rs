@@ -11,7 +11,7 @@ use agent_code_mode_core::permission_settings::PermissionSettings;
 use agent_code_mode_core::{
     AllowScope, Analysis, CodeModeError, CodeModeKind, CodeModeKinds, DeclineReason, Diagnostic,
     ExecutorSdkRunner, HoldAnswer, HoldOutcome, ManagedSessions, OwnerRollout, PermissionGate,
-    PermissionHold, PermissionHolds, SdkAnalyzer,
+    PermissionHold, PermissionHolds, SdkAnalyzer, TypeScriptSessions,
 };
 use agent_egress_core::approval::{PermissionApprovals, SdkPermissionHold};
 use agent_runtime_protocol_core::tool_approval::ToolApprovalStatus;
@@ -25,6 +25,32 @@ pub mod policies;
 
 #[cfg(test)]
 mod test;
+
+/// A suggestions generation's hidden sessions keep TypeScript for a flag-on
+/// owner: their brief (`suggestions_core` `prompt.md`) is written in
+/// TypeScript, which the SDK language refuses, and nobody watches them to
+/// answer an ask. A background run of a suggestion the person started is not
+/// one of them and stays gated.
+pub struct GenerationSessionsKeepTypeScript(
+    pub Arc<dyn suggestions_core::ports::GenerationSessions>,
+);
+
+#[async_trait]
+impl TypeScriptSessions for GenerationSessionsKeepTypeScript {
+    async fn keeps_typescript(&self, session: agent_session_core::model::AgentSessionId) -> bool {
+        match self.0.undeleted(session.as_uuid()).await {
+            Ok(generation) => generation,
+            Err(error) => {
+                // Fail closed: gated, as any flag-on session.
+                tracing::warn!(
+                    ?error,
+                    "could not read whether a session is a suggestion generation's"
+                );
+                false
+            }
+        }
+    }
+}
 
 /// [`agent_code_mode_core::AGENT_PERMISSIONS_FLAG`] for a session owner, cached per owner
 /// (`agent_permissions_outbound::flag`): off without a flag client (local

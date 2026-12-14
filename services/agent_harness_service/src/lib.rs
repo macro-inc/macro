@@ -1255,7 +1255,16 @@ pub async fn run() -> anyhow::Result<()> {
             permission_parts
                 .as_ref()
                 .map(|parts| parts.gate(Arc::clone(&code_executor))),
-        ),
+        )
+        // A suggestions generation's sessions keep TypeScript: their brief
+        // is TypeScript, and nobody watches them.
+        .with_typescript_sessions(Arc::new(
+            code_mode::permissions::GenerationSessionsKeepTypeScript(Arc::new(
+                suggestion_generation_outbound::pg_generation_repo::PgGenerationRepo::new(
+                    pool.clone(),
+                ),
+            )),
+        )),
     );
     code_mode_kinds.bind(code_mode.clone());
     let session_metadata_realtime = SessionListRealtime::new(

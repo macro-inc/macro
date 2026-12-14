@@ -313,6 +313,18 @@ impl<'a> Parser<'a> {
             if self.at_punct(after, "(") {
                 return self.parenthesized_arrow(i, after, true, start);
             }
+            if self.at_punct(after, "<") {
+                // `async <T>(items: T[]) => …`: without this it reads as
+                // `async < T > (…)` and fails at the first `:`.
+                let at = self.offset(after);
+                return self.removed(
+                    ErrorCode::TypeArgs,
+                    at,
+                    at + 1,
+                    "type parameters `<T>` on an arrow function",
+                    "drop `<…>` and name the types: `async (items: Task[], n: number) => …`",
+                );
+            }
             return Ok((i, None));
         }
 
@@ -391,6 +403,16 @@ impl<'a> Parser<'a> {
                 let Ok((after, ())) = self.ws(after) else {
                     return Ok((i, None));
                 };
+                if let Some(end) = self.type_predicate_end(after) {
+                    let colon = self.offset(after);
+                    return self.removed(
+                        ErrorCode::ArrowType,
+                        colon,
+                        end,
+                        "a type predicate `x is T` as an arrow function's result type",
+                        "drop it and keep the test: `.filter((item) => item.type === 'document')`",
+                    );
+                }
                 if let Ok((after_type, _)) = self.type_annotation(after)
                     && self.at_punct(after_type, "=>")
                 {
@@ -414,6 +436,19 @@ impl<'a> Parser<'a> {
                 Ok((rest, Some(arrow)))
             }
         }
+    }
+
+    /// Where `: x is` ends when `at_colon` starts TypeScript's type
+    /// predicate (`(item): item is Task => …`), else `None`.
+    fn type_predicate_end(&self, at_colon: &'a str) -> Option<usize> {
+        let (rest, _) = self.punctuator(at_colon, ":").ok()?;
+        let (rest, ()) = self.ws(rest).ok()?;
+        let (rest, _) = self.identifier_name(rest).ok()?;
+        let (rest, ()) = self.ws(rest).ok()?;
+        if !self.at_word(rest, "is") {
+            return None;
+        }
+        Some(self.offset(rest) + "is".len())
     }
 
     /// `[no LineTerminator here] => ConciseBody`.

@@ -107,6 +107,28 @@ impl OwnerRollout for RolloutOff {
     }
 }
 
+/// Sessions that keep TypeScript though their owner's flag is on, which
+/// [`permissions_apply`](super::permissions_apply) can't tell from the
+/// session row: a suggestions generation's hidden sessions, whose brief is
+/// written in TypeScript. Asked only once the owner's flag reads on, so
+/// flag-off owners never pay for it.
+// Object-safe: code mode holds it as `Arc<dyn TypeScriptSessions>`.
+#[async_trait]
+pub trait TypeScriptSessions: Send + Sync + 'static {
+    /// Whether `session` keeps TypeScript. One that cannot be read is gated.
+    async fn keeps_typescript(&self, session: AgentSessionId) -> bool;
+}
+
+/// No session is exempt: hosts that run no suggestion generations.
+pub struct NoTypeScriptSessions;
+
+#[async_trait]
+impl TypeScriptSessions for NoTypeScriptSessions {
+    async fn keeps_typescript(&self, _session: AgentSessionId) -> bool {
+        false
+    }
+}
+
 /// The code-mode kind of a session's current turn.
 // Object-safe: the in-process agent and the internal MCP hold it as
 // `Arc<dyn CodeModeKinds>`.
