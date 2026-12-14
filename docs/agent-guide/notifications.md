@@ -195,17 +195,20 @@ isolates a kind; the isolated kind offers **All** to restore everything. These
 shortcuts appear on row hover or keyboard focus on desktop and stay visible
 on touch. Space toggles a desktop row, Shift+Enter activates its Only/All
 shortcut, and Enter selects it and closes the menu. **Select all** and **None**
-sit above the choices. None shows no results, disables Clear notifications,
-and stays empty after reload. Select all includes future server kinds too.
+sit above the choices as buttons; on desktop, Tab moves between the rows, Select
+all and None, and returns to the row it left. None shows no results, disables
+Clear notifications, and stays empty after reload. Select all includes future server kinds too.
 
 Mentions covers channel and comment mentions; Replies covers channel and comment
 threads. A row listed under multiple kinds appears once if any selected kind
 matches. Clearing any matching kind takes that row whole. The trigger counts
-excluded kinds. **Reset filters** restores all kinds without changing All/Unread.
+excluded kinds. **Clear filters** (**Clear all** on touch) restores all kinds
+without changing All/Unread.
 Choices persist per user; legacy empty selections migrate to all, preserving
-what was visible. The touch sheet keeps Reset and **Show notifications** in its
+what was visible. The touch sheet keeps Clear all and **Show notifications** in its
 footer; Show notifications dismisses the sheet, since changes apply immediately.
-Selections without matching rows show **No notifications match these filters**.
+Selections without matching rows show **No notifications match these filters**
+with **Clear filters**.
 
 **Display options** (sliders, beside the filter and Clear, desktop only) offers
 **Condensed** and **Notification settings…**. Condensed (kept per user) shows

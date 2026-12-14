@@ -1,5 +1,6 @@
 import {
   type ListControlOption,
+  ListFilterClearItem,
   ListFilterDropdown,
   type ListFilterGroup,
   ListGroupDropdown,
@@ -227,14 +228,7 @@ export function ConversationListControls(props: ConversationListControlsProps) {
                 </span>
               </Dropdown.CheckboxItem>
             </Dropdown.Group>
-            <Dropdown.Group>
-              <Dropdown.Item
-                class="text-failure-ink data-highlighted:text-failure-ink"
-                onSelect={clearAll}
-              >
-                {t('viewMenus.clearFilters')}
-              </Dropdown.Item>
-            </Dropdown.Group>
+            <ListFilterClearItem onSelect={clearAll} />
           </>
         }
       />

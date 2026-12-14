@@ -10,6 +10,7 @@ export {
 } from './collapsed-sections';
 export {
   type ListControlOption,
+  ListFilterClearItem,
   ListFilterDropdown,
   type ListFilterDropdownProps,
   type ListFilterGroup,

@@ -296,6 +296,30 @@ export type ListFilterDropdownProps<
   footer?: JSX.Element;
 } & ListDropdownOpenProps;
 
+/**
+ * A filter menu's last group: the Clear filters row, in its own group so the
+ * menu's divider sits above it.
+ */
+export function ListFilterClearItem(props: {
+  onSelect: () => void;
+  label?: string;
+  disabled?: boolean;
+  closeOnSelect?: boolean;
+}) {
+  return (
+    <Dropdown.Group>
+      <Dropdown.Item
+        class="text-failure-ink data-highlighted:text-failure-ink"
+        disabled={props.disabled}
+        closeOnSelect={props.closeOnSelect}
+        onSelect={props.onSelect}
+      >
+        {props.label ?? t('viewMenus.clearFilters')}
+      </Dropdown.Item>
+    </Dropdown.Group>
+  );
+}
+
 function SourcedFilterSubmenu<TId extends string>(props: {
   createSource: SearchableOptionSourceFactory<TId>;
   selected: Accessor<TId[]>;
@@ -519,14 +543,10 @@ export function ListFilterDropdown<
         </Dropdown.Group>
         <Show when={props.onClear}>
           {(onClear) => (
-            <Dropdown.Group>
-              <Dropdown.Item
-                class="text-failure-ink data-highlighted:text-failure-ink"
-                onSelect={onClear()}
-              >
-                {props.clearLabel ?? t('viewMenus.clearFilters')}
-              </Dropdown.Item>
-            </Dropdown.Group>
+            <ListFilterClearItem
+              label={props.clearLabel}
+              onSelect={onClear()}
+            />
           )}
         </Show>
         {props.footer}

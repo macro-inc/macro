@@ -1001,7 +1001,7 @@ export function NotificationsView(props: NotificationsViewProps) {
         <InboxListStatus>
           <span>{t('notificationsInbox.noMatches')}</span>
           <Button variant="secondary" size="sm" onClick={filters.reset}>
-            {t('notificationsInbox.resetFilters')}
+            {t('viewMenus.clearFilters')}
           </Button>
         </InboxListStatus>
       </Match>
