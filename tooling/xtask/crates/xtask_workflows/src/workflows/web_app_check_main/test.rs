@@ -528,20 +528,22 @@ fn ios_gate_status_and_comment_scenarios() {
     );
 }
 
-/// The checks run at once, and the step still fails, naming the check, when any
-/// one of them fails; every check's output is printed either way.
+/// Heavy checks run sequentially (never overlapping) with `GOMEMLIMIT`, while
+/// package checks run in a bounded pool. Every check's output is printed, and
+/// any failure fails the step and names the failing check without skipping the
+/// remaining checks.
 #[test]
 fn typecheck_runs_its_checks_together_and_fails_on_any() {
-    let run = |checks: &[(&str, &str, &str)]| {
+    let run = |heavy: &[(&str, &str, &str)], packages: &[(&str, &str, &str)], max_parallel| {
         let root = tempfile::tempdir().expect("temporary checkout");
-        for (_, directory, _) in checks {
+        for (_, directory, _) in heavy.iter().chain(packages.iter()) {
             std::fs::create_dir_all(root.path().join(directory)).expect("check directory");
         }
         let output = std::process::Command::new("bash")
             .arg("-eo")
             .arg("pipefail")
             .arg("-c")
-            .arg(typecheck_script(checks))
+            .arg(typecheck_script(heavy, packages, max_parallel))
             .current_dir(root.path())
             .env("RUNNER_TEMP", root.path())
             .output()
@@ -549,34 +551,93 @@ fn typecheck_runs_its_checks_together_and_fails_on_any() {
         (
             output.status.success(),
             String::from_utf8_lossy(&output.stdout).into_owned(),
+            String::from_utf8_lossy(&output.stderr).into_owned(),
         )
     };
 
-    let (passed, log) = run(&[
-        ("Check Types", "apps/web", "echo types ok"),
-        ("Check Editing Worker", "services/worker", "echo worker ok"),
-    ]);
-    assert!(passed, "{log}");
+    let (passed, log, err) = run(
+        &[
+            (
+                "Check Types",
+                "apps/web",
+                "mkdir \"$RUNNER_TEMP/heavy.lock\" && echo \"types ok limit=$GOMEMLIMIT\" && rmdir \"$RUNNER_TEMP/heavy.lock\"",
+            ),
+            (
+                "Check Floating Promises",
+                ".",
+                "mkdir \"$RUNNER_TEMP/heavy.lock\" && echo \"lint ok limit=$GOMEMLIMIT\" && rmdir \"$RUNNER_TEMP/heavy.lock\"",
+            ),
+        ],
+        &[
+            ("Check Editing Worker", "services/worker", "echo worker ok"),
+            ("Check SDK", "packages/sdk", "echo sdk ok"),
+            ("Check Docs", "packages/docs", "echo docs ok"),
+        ],
+        2,
+    );
+    assert!(passed, "stdout:\n{log}\nstderr:\n{err}");
     assert!(
-        log.contains("::group::Check Types (exit 0)\ntypes ok\n::endgroup::"),
+        log.contains("::group::Check Types (exit 0)\ntypes ok limit=16GiB\n::endgroup::"),
         "{log}"
     );
-    assert!(log.contains("worker ok"), "{log}");
+    assert!(
+        log.contains(
+            "::group::Check Floating Promises (exit 0)\nlint ok limit=16GiB\n::endgroup::"
+        ),
+        "{log}"
+    );
+    assert!(
+        log.contains("worker ok") && log.contains("sdk ok") && log.contains("docs ok"),
+        "{log}"
+    );
 
-    let (passed, log) = run(&[
-        ("Check Types", "apps/web", "sleep 1; echo types ok"),
-        ("Check Floating Promises", ".", "echo lint failed; exit 3"),
-        ("Check Editing Worker", "services/worker", "echo worker ok"),
-    ]);
-    assert!(!passed, "{log}");
+    // A failure in an earlier heavy check still runs later heavy checks and
+    // package checks; a failure in a package check also fails the step.
+    let (passed, log, err) = run(
+        &[
+            ("Check Types", "apps/web", "echo types failed; exit 2"),
+            ("Check Floating Promises", ".", "echo lint ran"),
+        ],
+        &[
+            ("Check Editing Worker", "services/worker", "echo worker ok"),
+            ("Check SDK", "packages/sdk", "echo sdk failed; exit 3"),
+        ],
+        2,
+    );
+    assert!(!passed, "stdout:\n{log}\nstderr:\n{err}");
     assert!(
-        log.contains("::error::Check Floating Promises failed with exit code 3"),
+        log.contains("::error::Check Types failed with exit code 2"),
         "{log}"
     );
     assert!(
-        log.contains("types ok") && log.contains("worker ok"),
+        log.contains("::error::Check SDK failed with exit code 3"),
         "{log}"
     );
+    assert!(
+        log.contains("lint ran") && log.contains("worker ok"),
+        "{log}"
+    );
+
+    // With max_parallel=1, package checks also serialize cleanly and fd 3 is
+    // closed inside child commands.
+    let (passed, log, err) = run(
+        &[],
+        &[
+            (
+                "First",
+                "packages/a",
+                "! { true >&3; } 2>/dev/null && mkdir \"$RUNNER_TEMP/pkg.lock\" && echo first && rmdir \"$RUNNER_TEMP/pkg.lock\"",
+            ),
+            (
+                "Second",
+                "packages/b",
+                "mkdir \"$RUNNER_TEMP/pkg.lock\" && echo second && rmdir \"$RUNNER_TEMP/pkg.lock\"",
+            ),
+        ],
+        1,
+    );
+    assert!(passed, "stdout:\n{log}\nstderr:\n{err}");
+    assert!(log.contains("first") && log.contains("second"), "{log}");
 }
 
 #[test]
@@ -595,6 +656,19 @@ fn every_former_typecheck_step_still_runs() {
             "apps/web",
             "bun run type-check:functional",
         ),
+    ] {
+        let line = typescript
+            .lines()
+            .find(|line| line.contains(&format!("heavy_check '{name}' '{directory}' ")))
+            .unwrap_or_else(|| {
+                panic!("{name} must run in the sequential heavy lane in {directory}: {typescript}")
+            });
+        assert!(
+            line.contains(command),
+            "{name} must run `{command}`: {line}"
+        );
+    }
+    for (name, directory, command) in [
         (
             "Check Collaboration Package Types",
             "packages/collaboration",
@@ -640,6 +714,31 @@ fn every_former_typecheck_step_still_runs() {
             "packages/code-mode-sdk",
             "bun run type-check && bun run test",
         ),
+        (
+            "Check SDK MCP Tools",
+            "packages/sdk-mcp",
+            "bun run type-check && bun run test",
+        ),
+        (
+            "Check MCP ChatGPT Worker",
+            "services/mcp_chatgpt_service",
+            "bun run type-check && bun run test",
+        ),
+        (
+            "Check Agent Runtime",
+            "packages/muppet",
+            "bun run typecheck && bun run test",
+        ),
+        (
+            "Check Teammate",
+            "packages/teammate",
+            "bun run check && ../../tooling/scripts/starter-agent-lock.sh --check",
+        ),
+        (
+            "Check Starter Agent",
+            "packages/starter-agent",
+            "bun run check",
+        ),
     ] {
         let line = typescript
             .lines()
@@ -650,6 +749,10 @@ fn every_former_typecheck_step_still_runs() {
             "{name} must run `{command}`: {line}"
         );
     }
+    assert!(
+        typescript.contains("export GOMEMLIMIT=16GiB"),
+        "heavy lane caps Go heap growth on the 32 GiB runner: {typescript}"
+    );
 }
 
 #[test]
@@ -710,8 +813,9 @@ fn web_checks_share_the_web_ci_volume() {
 }
 
 /// The empty-volume fallback for wasm packages needs the remote cache's
-/// credentials before the builds, and the Vitest run gets no token, nor a
-/// running sccache server that holds it.
+/// credentials before the builds, and the Vitest run gets no token, no remote
+/// WebDAV sccache config, nor a running sccache server that holds it, while
+/// still reading the local volume WASM cache.
 #[test]
 fn changed_tests_restore_wasm_from_the_http_cache_without_exposing_the_token() {
     let yaml = web_app_check_main().to_string().expect("workflow yaml");
@@ -725,11 +829,104 @@ fn changed_tests_restore_wasm_from_the_http_cache_without_exposing_the_token() {
     assert!(position("Build natural-time WASM") < position("Drop the remote cache token"));
     assert!(position("Drop the remote cache token") < position("Test changed files"));
     let drop = &job[position("Drop the remote cache token")..position("Test changed files")];
+    for var in [
+        "SCCACHE_WEBDAV_TOKEN",
+        "SCCACHE_WEBDAV_ENDPOINT",
+        "SCCACHE_WEBDAV_KEY_PREFIX",
+        "SCCACHE_CONF",
+        "RUSTC_WRAPPER",
+    ] {
+        assert!(
+            drop.contains(&format!(r#"echo "{var}=""#)),
+            "must clear {var} in GITHUB_ENV: {drop}"
+        );
+    }
     assert!(
-        drop.contains(r#"echo "SCCACHE_WEBDAV_TOKEN=" >> "$GITHUB_ENV""#),
-        "{drop}"
+        drop.contains("unset SCCACHE_WEBDAV_TOKEN SCCACHE_WEBDAV_ENDPOINT SCCACHE_WEBDAV_KEY_PREFIX SCCACHE_CONF RUSTC_WRAPPER"),
+        "must unset remote cache vars and RUSTC_WRAPPER in BASH_ENV: {drop}"
     );
     assert!(drop.contains("sccache --stop-server || true"), "{drop}");
+
+    let test_step = &job[position("Test changed files")..position("Teardown Nix")];
+    assert!(
+        test_step.contains(&format!("WASM_PKG_CACHE_DIR: {}", vars::WASM_PKG_CACHE_DIR)),
+        "Test changed files must reuse the local volume WASM cache: {test_step}"
+    );
+    assert!(
+        !test_step.contains("WASM_PKG_HTTP_CACHE"),
+        "Test changed files must not enable HTTP WASM cache after dropping token: {test_step}"
+    );
+
+    // Exercise the drop step's actual script against a fake GITHUB_ENV,
+    // Nix BASH_ENV (that re-exports RUSTC_WRAPPER), and sccache.toml, then
+    // verify a child bash step sees all five variables completely unset.
+    let dir = tempfile::tempdir().expect("tempdir");
+    let github_env = dir.path().join("github_env");
+    let bash_env = dir.path().join("nix-dev-env");
+    let sccache_conf = dir.path().join("sccache.toml");
+    std::fs::write(&github_env, "").expect("github_env");
+    std::fs::write(
+        &bash_env,
+        "export RUSTC_WRAPPER=/nix/store/fake/bin/sccache\n",
+    )
+    .expect("bash_env");
+    std::fs::write(&sccache_conf, "server_startup_timeout_ms = 60000\n").expect("sccache_conf");
+
+    let drop_script = drop_remote_cache_token()
+        .value
+        .run
+        .expect("drop step script");
+    let status = std::process::Command::new("bash")
+        .arg("-eo")
+        .arg("pipefail")
+        .arg("-c")
+        .arg(&drop_script)
+        .env("GITHUB_ENV", &github_env)
+        .env("BASH_ENV", &bash_env)
+        .env("RUNNER_TEMP", dir.path())
+        .env("SCCACHE_WEBDAV_TOKEN", "secret-token")
+        .env("SCCACHE_WEBDAV_ENDPOINT", "https://cache.invalid")
+        .env("SCCACHE_WEBDAV_KEY_PREFIX", "web-ci")
+        .env("SCCACHE_CONF", &sccache_conf)
+        .output()
+        .expect("run drop_remote_cache_token");
+    assert!(
+        status.status.success(),
+        "drop step failed: {}",
+        String::from_utf8_lossy(&status.stderr)
+    );
+    assert!(!sccache_conf.exists(), "sccache.toml should be removed");
+
+    let env_contents = std::fs::read_to_string(&github_env).expect("read github_env");
+    let mut next_step = std::process::Command::new("bash");
+    next_step
+        .arg("-eo")
+        .arg("pipefail")
+        .arg("-c")
+        .arg(indoc::indoc! {r#"
+            for var in SCCACHE_WEBDAV_TOKEN SCCACHE_WEBDAV_ENDPOINT SCCACHE_WEBDAV_KEY_PREFIX SCCACHE_CONF RUSTC_WRAPPER; do
+              if [ -n "${!var+x}" ]; then
+                echo "still set: $var=${!var}" >&2
+                exit 1
+              fi
+            done
+        "#})
+        .env("BASH_ENV", &bash_env)
+        .env("SCCACHE_WEBDAV_TOKEN", "secret-token")
+        .env("SCCACHE_WEBDAV_ENDPOINT", "https://cache.invalid")
+        .env("SCCACHE_WEBDAV_KEY_PREFIX", "web-ci")
+        .env("SCCACHE_CONF", &sccache_conf);
+    for line in env_contents.lines() {
+        if let Some((key, value)) = line.split_once('=') {
+            next_step.env(key, value);
+        }
+    }
+    let verified = next_step.output().expect("run child step");
+    assert!(
+        verified.status.success(),
+        "child step still saw remote sccache env: {}",
+        String::from_utf8_lossy(&verified.stderr)
+    );
 }
 
 /// Typecheck and Biome build no wasm, so a manifest or toolchain change alone

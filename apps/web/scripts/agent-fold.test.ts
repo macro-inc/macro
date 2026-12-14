@@ -18,8 +18,8 @@ beforeAll(async () => {
     module_or_path: readFileSync(new URL('agent_fold_bg.wasm', path)),
   });
   Stream = wasm.FoldStream;
-  // CI compiles the release WASM from scratch on every run, which takes 3–6
-  // minutes depending on the runner.
+  // CI normally reuses the prebuilt WASM via WASM_PKG_CACHE_DIR, but a cold
+  // local release build still takes 3–6 minutes depending on the runner.
 }, 600_000);
 
 type Changes = ReturnType<FoldStream['push']>;

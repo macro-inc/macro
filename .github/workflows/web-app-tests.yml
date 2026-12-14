@@ -270,6 +270,7 @@ jobs:
           SHARDS: '3'
           JUNIT: /tmp/main-tests-reports/vitest.xml
           VITEST_MODULE_CACHE_DIR: /home/runner/.cache/vitest-modules
+          WASM_PKG_CACHE_DIR: /home/runner/.cache/wasm-pkgs
         working-directory: apps/web
       - name: Save Vitest module cache
         if: failure()

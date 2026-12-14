@@ -437,43 +437,95 @@ jobs:
           set -uo pipefail
           logs="$RUNNER_TEMP/typecheck"
           mkdir -p "$logs"
+          heavy_names=()
+          heavy_dirs=()
+          heavy_cmds=()
+          heavy_check() {
+            heavy_names+=("$1")
+            heavy_dirs+=("$2")
+            heavy_cmds+=("$3")
+          }
+          heavy_check 'Check Types' 'apps/web' 'bun run type-check'
+          heavy_check 'Check Floating Promises' '.' 'bun run lint:oxlint --quiet'
+          heavy_check 'Check Functional Test Types' 'apps/web' 'bun run type-check:functional'
+          heavy_pid=""
+          if [ "${#heavy_names[@]}" -gt 0 ]; then
+            (
+              export GOMEMLIMIT=16GiB
+              for index in "${!heavy_names[@]}"; do
+                status=0
+                ( cd "${heavy_dirs[$index]}" && eval "${heavy_cmds[$index]}" ) > "$logs/heavy-$index.log" 2>&1 || status=$?
+                printf '%s\n' "$status" > "$logs/heavy-$index.status"
+              done
+            ) &
+            heavy_pid="$!"
+          fi
+          fifo="$logs/slots"
+          rm -f "$fifo"
+          mkfifo "$fifo"
+          exec 3<>"$fifo"
+          rm -f "$fifo"
+          for _ in 1 2 3 4; do
+            printf '\n' >&3
+          done
           names=()
           pids=()
           check() {
             local name="$1" directory="$2" command="$3"
-            ( cd "$directory" && eval "$command" ) > "$logs/${#names[@]}.log" 2>&1 &
+            local index="${#names[@]}"
             names+=("$name")
+            IFS= read -r -u 3 _
+            (
+              trap 'printf "\n" >&3' EXIT
+              status=0
+              ( cd "$directory" && eval "$command" ) 3>&- > "$logs/$index.log" 2>&1 || status=$?
+              exit "$status"
+            ) &
             pids+=("$!")
           }
-          check 'Check Types' 'apps/web' 'bun run type-check'
-          check 'Check Floating Promises' '.' 'bun run lint:oxlint --quiet'
-          check 'Check Functional Test Types' 'apps/web' 'bun run type-check:functional'
+          check 'Check Teammate' 'packages/teammate' 'bun run check && ../../tooling/scripts/starter-agent-lock.sh --check'
+          check 'Check Starter Agent' 'packages/starter-agent' 'bun run check'
+          check 'Check Agent Runtime' 'packages/muppet' 'bun run typecheck && bun run test'
+          check 'Boot Lexical Service Bundle' 'services/lexical_service' 'bun run smoke:bundle'
           check 'Check Collaboration Package Types' 'packages/collaboration' 'bun run type-check'
           check 'Check Observability Package' 'packages/observability' 'bun run type-check && bun run test'
           check 'Check Agent Portrait Package' 'packages/agent-portrait' 'bun run test'
           check 'Check Lexical Service Types' 'services/lexical_service' 'bun run check'
           check 'Test Lexical Service Endpoints' 'services/lexical_service' 'bun test src'
-          check 'Boot Lexical Service Bundle' 'services/lexical_service' 'bun run smoke:bundle'
           check 'Check SDK Documentation' 'packages/sdk-docs' 'bun run type-check && bun run test'
           check 'Check Editing Worker' 'services/ai_editing_service' 'bun run type-check'
           check 'Check Code Mode SDK' 'packages/code-mode-sdk' 'bun run type-check && bun run test'
           check 'Check SDK MCP Tools' 'packages/sdk-mcp' 'bun run type-check && bun run test'
           check 'Check MCP ChatGPT Worker' 'services/mcp_chatgpt_service' 'bun run type-check && bun run test'
-          check 'Check Agent Runtime' 'packages/muppet' 'bun run typecheck && bun run test'
-          check 'Check Teammate' 'packages/teammate' 'bun run check && ../../tooling/scripts/starter-agent-lock.sh --check'
-          check 'Check Starter Agent' 'packages/starter-agent' 'bun run check'
           failed=0
-          for index in "${!names[@]}"; do
-            status=0
-            wait "${pids[$index]}" || status=$?
-            echo "::group::${names[$index]} (exit $status)"
-            cat "$logs/$index.log"
-            echo "::endgroup::"
-            if [ "$status" -ne 0 ]; then
-              echo "::error::${names[$index]} failed with exit code $status"
-              failed=1
-            fi
-          done
+          if [ -n "$heavy_pid" ]; then
+            wait "$heavy_pid" || true
+            for index in "${!heavy_names[@]}"; do
+              status=$(cat "$logs/heavy-$index.status" 2>/dev/null || true)
+              status="${status:-1}"
+              echo "::group::${heavy_names[$index]} (exit $status)"
+              cat "$logs/heavy-$index.log" 2>/dev/null || true
+              echo "::endgroup::"
+              if [ "$status" -ne 0 ]; then
+                echo "::error::${heavy_names[$index]} failed with exit code $status"
+                failed=1
+              fi
+            done
+          fi
+          if [ "${#names[@]}" -gt 0 ]; then
+            for index in "${!names[@]}"; do
+              status=0
+              wait "${pids[$index]}" || status=$?
+              echo "::group::${names[$index]} (exit $status)"
+              cat "$logs/$index.log" 2>/dev/null || true
+              echo "::endgroup::"
+              if [ "$status" -ne 0 ]; then
+                echo "::error::${names[$index]} failed with exit code $status"
+                failed=1
+              fi
+            done
+          fi
+          exec 3>&-
           exit "$failed"
       - name: CAPTCHA Vision Lab Checks
         run: |-
@@ -1390,13 +1442,25 @@ jobs:
         working-directory: apps/web
       - name: Drop the remote cache token
         run: |
-          echo "SCCACHE_WEBDAV_TOKEN=" >> "$GITHUB_ENV"
+          {
+            echo "SCCACHE_WEBDAV_TOKEN="
+            echo "SCCACHE_WEBDAV_ENDPOINT="
+            echo "SCCACHE_WEBDAV_KEY_PREFIX="
+            echo "SCCACHE_CONF="
+            echo "RUSTC_WRAPPER="
+          } >> "$GITHUB_ENV"
+          if [ -n "${BASH_ENV:-}" ] && [ -f "$BASH_ENV" ]; then
+            printf '\nunset SCCACHE_WEBDAV_TOKEN SCCACHE_WEBDAV_ENDPOINT SCCACHE_WEBDAV_KEY_PREFIX SCCACHE_CONF RUSTC_WRAPPER\n' >> "$BASH_ENV"
+          fi
           sccache --stop-server || true
+          pkill -x sccache 2>/dev/null || true
+          rm -f "${RUNNER_TEMP:-}/sccache.toml"
       - name: Test changed files
         run: bun run test --changed origin/main --passWithNoTests --silent=passed-only
         env:
           NODE_OPTIONS: --max-old-space-size=8192
           VITEST_MODULE_CACHE_DIR: /home/runner/.cache/vitest-modules
+          WASM_PKG_CACHE_DIR: /home/runner/.cache/wasm-pkgs
         working-directory: apps/web
       - name: Teardown Nix
         if: always()

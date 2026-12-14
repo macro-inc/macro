@@ -241,10 +241,14 @@ fn typescript() -> Job {
         .add_step(steps::teardown_nix())
 }
 
-/// Typecheck's checks, each `(name, directory, command)`. They read the same
-/// installed tree and write nothing, so they run at once: in sequence they took
-/// about 106 s of a 179 s job. The SDK is built first, for the agent runtime.
-const TYPECHECKS: [(&str, &str, &str); 17] = [
+/// Full-`apps/web` TypeScript and type-aware oxlint checks, each
+/// `(name, directory, command)`. Each loads the entire web program (12,900+
+/// files) into Go's `typescript-go` / `tsgolint` type checker, so running them
+/// alongside each other and 14 other checks on a 32 GiB Mid runner spiked RSS
+/// past the limit and OOM-killed `tsgolint` (`SIGKILL`). Running them one at a
+/// time in a dedicated sequential lane keeps total wall time unchanged (they
+/// finish well before `Check Teammate`) while keeping peak memory bounded.
+const HEAVY_TYPECHECKS: [(&str, &str, &str); 3] = [
     // `type-check` runs the native TypeScript 7 compiler.
     ("Check Types", "apps/web", "bun run type-check"),
     // Type-aware oxlint over all of `apps/web`; `no-floating-promises` is an
@@ -258,6 +262,35 @@ const TYPECHECKS: [(&str, &str, &str); 17] = [
         "Check Functional Test Types",
         "apps/web",
         "bun run type-check:functional",
+    ),
+];
+
+/// Package and worker checks, each `(name, directory, command)`. Ordered with
+/// the longest check (`Check Teammate`) first so it starts immediately and
+/// never waits behind shorter checks in the bounded pool. The SDK is built
+/// first, for the agent runtime.
+const PACKAGE_TYPECHECKS: [(&str, &str, &str); 14] = [
+    // The teammate package's own lockfile is what an agent's image installs from.
+    (
+        "Check Teammate",
+        "packages/teammate",
+        "bun run check && ../../tooling/scripts/starter-agent-lock.sh --check",
+    ),
+    // The template resolves @macro-inc/teammate as a workspace package.
+    (
+        "Check Starter Agent",
+        "packages/starter-agent",
+        "bun run check",
+    ),
+    (
+        "Check Agent Runtime",
+        "packages/muppet",
+        "bun run typecheck && bun run test",
+    ),
+    (
+        "Boot Lexical Service Bundle",
+        "services/lexical_service",
+        "bun run smoke:bundle",
     ),
     (
         "Check Collaboration Package Types",
@@ -285,11 +318,6 @@ const TYPECHECKS: [(&str, &str, &str); 17] = [
         "bun test src",
     ),
     (
-        "Boot Lexical Service Bundle",
-        "services/lexical_service",
-        "bun run smoke:bundle",
-    ),
-    (
         "Check SDK Documentation",
         "packages/sdk-docs",
         "bun run type-check && bun run test",
@@ -314,62 +342,123 @@ const TYPECHECKS: [(&str, &str, &str); 17] = [
         "services/mcp_chatgpt_service",
         "bun run type-check && bun run test",
     ),
-    (
-        "Check Agent Runtime",
-        "packages/muppet",
-        "bun run typecheck && bun run test",
-    ),
-    // The teammate package's own lockfile is what an agent's image installs from.
-    (
-        "Check Teammate",
-        "packages/teammate",
-        "bun run check && ../../tooling/scripts/starter-agent-lock.sh --check",
-    ),
-    // The template resolves @macro-inc/teammate as a workspace package.
-    (
-        "Check Starter Agent",
-        "packages/starter-agent",
-        "bun run check",
-    ),
 ];
 
-/// Runs [`TYPECHECKS`] concurrently. Each check's output is printed as its own
-/// group once all finish, every failure is annotated by name, and the step fails
-/// if any check does.
+/// Maximum number of [`PACKAGE_TYPECHECKS`] that run at once alongside the
+/// single sequential [`HEAVY_TYPECHECKS`] lane on the 32 GiB Mid runner.
+const MAX_PARALLEL_PACKAGE_TYPECHECKS: usize = 4;
+
+/// Runs [`HEAVY_TYPECHECKS`] sequentially in one lane (with `GOMEMLIMIT=16GiB`)
+/// while running [`PACKAGE_TYPECHECKS`] in a bounded worker pool. Each check's
+/// output is printed as its own group once all finish, every failure is
+/// annotated by name, and the step fails if any check does.
 fn typecheck_in_parallel() -> Step<Run> {
-    Step::new("Run checks").run(typecheck_script(&TYPECHECKS))
+    Step::new("Run checks").run(typecheck_script(
+        &HEAVY_TYPECHECKS,
+        &PACKAGE_TYPECHECKS,
+        MAX_PARALLEL_PACKAGE_TYPECHECKS,
+    ))
 }
 
-fn typecheck_script(checks: &[(&str, &str, &str)]) -> String {
+fn typecheck_script(
+    heavy_checks: &[(&str, &str, &str)],
+    package_checks: &[(&str, &str, &str)],
+    max_parallel: usize,
+) -> String {
+    assert!(max_parallel >= 1, "max_parallel must be at least 1");
     let mut script = String::from(indoc::indoc! {r#"
         set -uo pipefail
         logs="$RUNNER_TEMP/typecheck"
         mkdir -p "$logs"
-        names=()
-        pids=()
-        check() {
-          local name="$1" directory="$2" command="$3"
-          ( cd "$directory" && eval "$command" ) > "$logs/${#names[@]}.log" 2>&1 &
-          names+=("$name")
-          pids+=("$!")
+        heavy_names=()
+        heavy_dirs=()
+        heavy_cmds=()
+        heavy_check() {
+          heavy_names+=("$1")
+          heavy_dirs+=("$2")
+          heavy_cmds+=("$3")
         }
     "#});
-    for (name, directory, command) in checks {
+    for (name, directory, command) in heavy_checks {
+        script.push_str(&format!("heavy_check '{name}' '{directory}' '{command}'\n"));
+    }
+    let slots: String = (1..=max_parallel)
+        .map(|slot| slot.to_string())
+        .collect::<Vec<_>>()
+        .join(" ");
+    script.push_str(&format!(
+        indoc::indoc! {r#"
+            heavy_pid=""
+            if [ "${{#heavy_names[@]}}" -gt 0 ]; then
+              (
+                export GOMEMLIMIT=16GiB
+                for index in "${{!heavy_names[@]}}"; do
+                  status=0
+                  ( cd "${{heavy_dirs[$index]}}" && eval "${{heavy_cmds[$index]}}" ) > "$logs/heavy-$index.log" 2>&1 || status=$?
+                  printf '%s\n' "$status" > "$logs/heavy-$index.status"
+                done
+              ) &
+              heavy_pid="$!"
+            fi
+            fifo="$logs/slots"
+            rm -f "$fifo"
+            mkfifo "$fifo"
+            exec 3<>"$fifo"
+            rm -f "$fifo"
+            for _ in {slots}; do
+              printf '\n' >&3
+            done
+            names=()
+            pids=()
+            check() {{
+              local name="$1" directory="$2" command="$3"
+              local index="${{#names[@]}}"
+              names+=("$name")
+              IFS= read -r -u 3 _
+              (
+                trap 'printf "\n" >&3' EXIT
+                status=0
+                ( cd "$directory" && eval "$command" ) 3>&- > "$logs/$index.log" 2>&1 || status=$?
+                exit "$status"
+              ) &
+              pids+=("$!")
+            }}
+        "#},
+        slots = slots,
+    ));
+    for (name, directory, command) in package_checks {
         script.push_str(&format!("check '{name}' '{directory}' '{command}'\n"));
     }
     script.push_str(indoc::indoc! {r#"
         failed=0
-        for index in "${!names[@]}"; do
-          status=0
-          wait "${pids[$index]}" || status=$?
-          echo "::group::${names[$index]} (exit $status)"
-          cat "$logs/$index.log"
-          echo "::endgroup::"
-          if [ "$status" -ne 0 ]; then
-            echo "::error::${names[$index]} failed with exit code $status"
-            failed=1
-          fi
-        done
+        if [ -n "$heavy_pid" ]; then
+          wait "$heavy_pid" || true
+          for index in "${!heavy_names[@]}"; do
+            status=$(cat "$logs/heavy-$index.status" 2>/dev/null || true)
+            status="${status:-1}"
+            echo "::group::${heavy_names[$index]} (exit $status)"
+            cat "$logs/heavy-$index.log" 2>/dev/null || true
+            echo "::endgroup::"
+            if [ "$status" -ne 0 ]; then
+              echo "::error::${heavy_names[$index]} failed with exit code $status"
+              failed=1
+            fi
+          done
+        fi
+        if [ "${#names[@]}" -gt 0 ]; then
+          for index in "${!names[@]}"; do
+            status=0
+            wait "${pids[$index]}" || status=$?
+            echo "::group::${names[$index]} (exit $status)"
+            cat "$logs/$index.log" 2>/dev/null || true
+            echo "::endgroup::"
+            if [ "$status" -ne 0 ]; then
+              echo "::error::${names[$index]} failed with exit code $status"
+              failed=1
+            fi
+          done
+        fi
+        exec 3>&-
         exit "$failed"
     "#});
     script
@@ -509,32 +598,56 @@ fn test_changed() -> Job {
 
 /// Only the wasm builds need the remote cache's token, a workspace-wide write
 /// token; the Vitest run executes the pull request's code and its whole
-/// dependency tree, so it runs without it. The sccache server a wasm build
-/// started keeps the token in memory and would still write to the remote cache
-/// for any later compile, so it stops here too (none runs when neither build
-/// compiled).
+/// dependency tree, so it runs without it.
+///
+/// Clearing only `SCCACHE_WEBDAV_TOKEN=` left `SCCACHE_WEBDAV_ENDPOINT` set, so
+/// any later compile (e.g. `scripts/agent-fold.test.ts` on a WASM cache miss)
+/// started sccache against Namespace WebDAV with an empty token and failed with
+/// HTTP 401. GitHub's `$GITHUB_ENV` cannot unset variables (an empty
+/// `SCCACHE_WEBDAV_ENDPOINT=` still selects WebDAV in sccache and fails with
+/// `endpoint is empty`), and `setup-nix-dev-shell`'s `$BASH_ENV` re-exports
+/// `RUSTC_WRAPPER=.../sccache` in every bash step and nested script. We clear
+/// all remote-cache vars and `RUSTC_WRAPPER` in `$GITHUB_ENV` (so no token or
+/// endpoint reaches the step's environment), append `unset` to `$BASH_ENV` (so
+/// bash steps and `just` recipes truly unset them after the Nix dev shell loads
+/// and compile locally without sccache if ever invoked), remove the temp config
+/// file, and stop any running sccache server that still holds the token in RAM.
 fn drop_remote_cache_token() -> Step<Run> {
     Step::new("Drop the remote cache token").run(indoc::indoc! {r#"
-        echo "SCCACHE_WEBDAV_TOKEN=" >> "$GITHUB_ENV"
+        {
+          echo "SCCACHE_WEBDAV_TOKEN="
+          echo "SCCACHE_WEBDAV_ENDPOINT="
+          echo "SCCACHE_WEBDAV_KEY_PREFIX="
+          echo "SCCACHE_CONF="
+          echo "RUSTC_WRAPPER="
+        } >> "$GITHUB_ENV"
+        if [ -n "${BASH_ENV:-}" ] && [ -f "$BASH_ENV" ]; then
+          printf '\nunset SCCACHE_WEBDAV_TOKEN SCCACHE_WEBDAV_ENDPOINT SCCACHE_WEBDAV_KEY_PREFIX SCCACHE_CONF RUSTC_WRAPPER\n' >> "$BASH_ENV"
+        fi
         sccache --stop-server || true
+        pkill -x sccache 2>/dev/null || true
+        rm -f "${RUNNER_TEMP:-}/sccache.toml"
     "#})
 }
 
 /// [`run_tests`] over the files [`test_changed`] picks, with the pull
-/// requests' module cache.
+/// requests' module cache and the local volume WASM package cache (no HTTP
+/// cache, because the remote cache token was dropped in the previous step).
 /// A merge-train batch, or a change to a file most tests import, can select
 /// nearly the whole suite in one unsharded run. Vitest's main process keeps every
 /// file's results, and with passing tests' console output that outgrew Node's
 /// default 4 GB heap; the Mid runner has 32 GB. Passing tests' output is dropped.
 fn run_changed_tests() -> Step<Run> {
-    Step::new("Test changed files")
-        .run("bun run test --changed origin/main --passWithNoTests --silent=passed-only")
-        .add_env(("NODE_OPTIONS", "--max-old-space-size=8192"))
-        .add_env((
-            "VITEST_MODULE_CACHE_DIR",
-            vars::VITEST_MODULE_CACHE_VOLUME_DIR,
-        ))
-        .working_directory(xtask_paths::repo_dir!("apps/web"))
+    with_volume_wasm_pkg_cache(
+        Step::new("Test changed files")
+            .run("bun run test --changed origin/main --passWithNoTests --silent=passed-only")
+            .add_env(("NODE_OPTIONS", "--max-old-space-size=8192"))
+            .add_env((
+                "VITEST_MODULE_CACHE_DIR",
+                vars::VITEST_MODULE_CACHE_VOLUME_DIR,
+            ))
+            .working_directory(xtask_paths::repo_dir!("apps/web")),
+    )
 }
 
 /// The functional suite bundles fixtures that import every wasm package, so this
@@ -929,20 +1042,23 @@ fn save_vitest_modules() -> Step<Use> {
 }
 
 /// `bun run test` enables Vitest's filesystem module cache; the cache volume
-/// keeps it warm across jobs.
+/// keeps it warm across jobs, and [`with_volume_wasm_pkg_cache`] lets
+/// `scripts/agent-fold.test.ts` reuse the WASM already built one step earlier.
 fn run_tests() -> Step<Run> {
-    Step::new("Test")
-        .run(
-            r#"bun run test --shard="${SHARD}/${SHARDS}" --reporter=default --reporter=junit --outputFile.junit="$JUNIT""#,
-        )
-        .add_env(("SHARD", matrix::<Num>("shard")))
-        .add_env(("SHARDS", TEST_SHARDS.to_string()))
-        .add_env(("JUNIT", VITEST_JUNIT.as_str()))
-        .add_env((
-            "VITEST_MODULE_CACHE_DIR",
-            vars::VITEST_MODULE_CACHE_VOLUME_DIR,
-        ))
-        .working_directory(xtask_paths::repo_dir!("apps/web"))
+    with_volume_wasm_pkg_cache(
+        Step::new("Test")
+            .run(
+                r#"bun run test --shard="${SHARD}/${SHARDS}" --reporter=default --reporter=junit --outputFile.junit="$JUNIT""#,
+            )
+            .add_env(("SHARD", matrix::<Num>("shard")))
+            .add_env(("SHARDS", TEST_SHARDS.to_string()))
+            .add_env(("JUNIT", VITEST_JUNIT.as_str()))
+            .add_env((
+                "VITEST_MODULE_CACHE_DIR",
+                vars::VITEST_MODULE_CACHE_VOLUME_DIR,
+            ))
+            .working_directory(xtask_paths::repo_dir!("apps/web")),
+    )
 }
 
 fn build_wasm_for_functional_tests() -> Step<Run> {
