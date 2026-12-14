@@ -122,6 +122,9 @@ pub struct CognitionDeps<'a> {
     pub auth_rpc_client: authentication_service_rpc::client::AuthRpcClient,
     /// Internal mTLS document storage search RPC client.
     pub search_service_client: Arc<dyn DynSearch>,
+    /// Tells the people who can see a CRM record that the cognition routes'
+    /// tools and imports created or changed it.
+    pub crm_record_changes: Arc<dyn crm_core::record_changes::RecordChanges>,
 }
 
 /// Compose chat, completions, integrations, and workers in the harness process.
@@ -135,6 +138,7 @@ pub async fn build(config: Config, deps: CognitionDeps<'_>) -> anyhow::Result<Co
         schedule_tool_context,
         auth_rpc_client,
         search_service_client,
+        crm_record_changes,
     } = deps;
     let public_url = service_urls::CognitionPublicUrl::new()?;
     let aws_config = macro_aws_config::get_macro_aws_config().await;
@@ -778,6 +782,7 @@ pub async fn build(config: Config, deps: CognitionDeps<'_>) -> anyhow::Result<Co
                 &internal_api_key,
             )?,
         ),
+        Some(crm_record_changes),
     );
     let pipeline_tool_context = agent_tools::build_pipeline_tool_context(
         db.clone(),

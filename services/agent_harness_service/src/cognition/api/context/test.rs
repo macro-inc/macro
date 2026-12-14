@@ -551,6 +551,7 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
             )
             .unwrap(),
         ),
+        None,
     );
     let pipeline_tool_context = agent_tools::build_pipeline_tool_context(
         pool.clone(),

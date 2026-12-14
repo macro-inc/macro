@@ -2052,6 +2052,7 @@ async fn run_server() -> anyhow::Result<()> {
         ),
         &flag_settings,
         Arc::new(late_bound_search.clone()),
+        Some(crm_record_changes.clone()),
     )
     .await
     .context("failed to build Macro agent tool context")?;

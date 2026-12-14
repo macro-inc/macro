@@ -146,7 +146,8 @@ where
             self.ensure_domain_directory_entry(domain).await?;
         }
 
-        self.companies_repository
+        let company = self
+            .companies_repository
             .create_company_for_team_with_id(
                 &access.team_id(),
                 domain.as_deref(),
@@ -161,7 +162,9 @@ where
                     contact: Default::default(),
                 },
             )
-            .await
+            .await?;
+        self.records_created(vec![ChangedRecord::Company(company.company.id)]);
+        Ok(company)
     }
 
     pub(super) async fn create_company_contact_as(
@@ -184,7 +187,8 @@ where
         let team_id = access.team_id();
         let company_id = access.company_id()?;
         let include_hidden = access.include_hidden();
-        self.companies_repository
+        let contact = self
+            .companies_repository
             .create_contact_for_company_with_id(
                 crate::companies_repo::ContactCompanyTarget {
                     team_id,
@@ -203,7 +207,9 @@ where
                     contact: fields,
                 },
             )
-            .await
+            .await?;
+        self.records_created(vec![ChangedRecord::Contact(contact.id)]);
+        Ok(contact)
     }
 
     pub(super) async fn create_team_contact_as(
@@ -238,7 +244,7 @@ where
                 .is_some_and(|(_, domain)| !is_generic_email_domain(domain))
         });
         let Some(company_address) = company_address else {
-            return self
+            let contact = self
                 .companies_repository
                 .create_contact_for_team_with_id(
                     &access.team_id(),
@@ -254,13 +260,16 @@ where
                         contact: fields,
                     },
                 )
-                .await;
+                .await?;
+            self.records_created(vec![ChangedRecord::Contact(contact.id)]);
+            return Ok(contact);
         };
 
         if let Some((_, domain)) = company_address.split_once('@') {
             self.ensure_domain_directory_entry(domain).await?;
         }
-        self.companies_repository
+        let contact = self
+            .companies_repository
             .create_contact_for_email_domain_with_id(
                 &access.team_id(),
                 company_address,
@@ -275,7 +284,18 @@ where
                     contact: fields,
                 },
             )
-            .await
+            .await?;
+        // The address's company may be new, made for it in the same write;
+        // the repository doesn't say, so its viewers hear of it either way.
+        self.records_created(
+            contact
+                .company_id
+                .map(ChangedRecord::Company)
+                .into_iter()
+                .chain([ChangedRecord::Contact(contact.id)])
+                .collect(),
+        );
+        Ok(contact)
     }
 
     pub(super) async fn create_contact_with_domain_company_as(
@@ -297,7 +317,7 @@ where
         }
         let company_name = validate_display_name(&domain)?;
         let contact_name = validate_display_name(name)?;
-        let (contact, _) = self
+        let (contact, company_created) = self
             .companies_repository
             .create_contact_with_domain_company(
                 &access.team_id(),
@@ -311,6 +331,15 @@ where
                 },
             )
             .await?;
+        self.records_created(
+            contact
+                .company_id
+                .filter(|_| company_created)
+                .map(ChangedRecord::Company)
+                .into_iter()
+                .chain([ChangedRecord::Contact(contact.id)])
+                .collect(),
+        );
         Ok(contact)
     }
 

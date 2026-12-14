@@ -79,12 +79,23 @@ impl SoupRealtimePublisher for Recorded {
     }
 }
 
-/// The realtime service, with the size of each batch it was handed.
-struct Counted(SoupRealtimeServiceImpl, Arc<Mutex<Vec<usize>>>);
+/// The realtime service, with the size of each batch it was handed. A batch
+/// waits while a test holds the gate, and panics when one sets the switch.
+struct Counted(
+    SoupRealtimeServiceImpl,
+    Arc<Mutex<Vec<usize>>>,
+    Arc<futures::lock::Mutex<()>>,
+    Arc<std::sync::atomic::AtomicBool>,
+);
 
 impl SoupRealtimeService for Counted {
     async fn notify_users(&self, patches: Vec<SoupRealtimePatch>) -> Result<Delivery, Report> {
         self.1.lock().expect("batches lock").push(patches.len());
+        let _open = self.2.lock().await;
+        assert!(
+            !self.3.swap(false, std::sync::atomic::Ordering::SeqCst),
+            "the publish the test makes panic"
+        );
         self.0.notify_users(patches).await
     }
 }
@@ -93,6 +104,8 @@ struct Harness {
     audiences: Audiences,
     published: Recorded,
     batches: Arc<Mutex<Vec<usize>>>,
+    gate: Arc<futures::lock::Mutex<()>>,
+    panic_next: Arc<std::sync::atomic::AtomicBool>,
     tasks: TaskTracker,
     changes: SoupCrmRecordChanges<Counted, Audiences>,
 }
@@ -103,10 +116,14 @@ impl Harness {
         let published = Recorded::default();
         let tasks = TaskTracker::new();
         let batches = Arc::new(Mutex::new(Vec::new()));
+        let gate = Arc::new(futures::lock::Mutex::new(()));
+        let panic_next = Arc::default();
         let changes = SoupCrmRecordChanges::new(
             Arc::new(Counted(
                 SoupRealtimeServiceImpl::new(audiences.clone(), published.clone()),
                 batches.clone(),
+                gate.clone(),
+                Arc::clone(&panic_next),
             )),
             Arc::new(audiences.clone()),
             tasks.clone(),
@@ -115,6 +132,8 @@ impl Harness {
             audiences,
             published,
             batches,
+            gate,
+            panic_next,
             tasks,
             changes,
         }
@@ -174,6 +193,143 @@ async fn a_changed_company_reaches_the_people_who_can_see_it() {
         harness.published().await,
         vec![sent("viewer", Patch::Updated(record_entity(company)))]
     );
+}
+
+#[tokio::test]
+async fn a_new_company_and_the_person_filed_under_it_reach_their_viewers_in_one_batch() {
+    let company = ChangedRecord::Company(Uuid::from_u128(3));
+    let person = ChangedRecord::Contact(Uuid::from_u128(4));
+    let harness = Harness::new();
+    harness.audiences.set(company, &["creator", "teammate"]);
+    harness.audiences.set(person, &["creator"]);
+
+    harness.changes.records_created(vec![company, person]);
+
+    let batches = harness.batches.clone();
+    assert_eq!(
+        harness.published().await,
+        sorted(vec![
+            sent("creator", Patch::Updated(record_entity(company))),
+            sent("teammate", Patch::Updated(record_entity(company))),
+            sent("creator", Patch::Updated(record_entity(person))),
+        ])
+    );
+    assert_eq!(*batches.lock().unwrap(), [2]);
+}
+
+#[tokio::test]
+async fn creates_made_while_a_publish_is_in_flight_go_out_together_after_it() {
+    let harness = Harness::new();
+    let people = (0..4)
+        .map(|n| ChangedRecord::Contact(Uuid::from_u128(6_000 + n)))
+        .collect::<Vec<_>>();
+    for person in &people {
+        harness.audiences.set(*person, &["viewer"]);
+    }
+    let held = harness.gate.lock().await;
+
+    harness.changes.records_created(vec![people[0]]);
+    while harness.batches.lock().unwrap().is_empty() {
+        tokio::task::yield_now().await;
+    }
+    for person in &people[1..] {
+        harness.changes.records_created(vec![*person]);
+    }
+    drop(held);
+
+    let batches = harness.batches.clone();
+    assert_eq!(
+        harness.published().await,
+        sorted(
+            people
+                .iter()
+                .map(|person| sent("viewer", Patch::Updated(record_entity(*person))))
+                .collect()
+        )
+    );
+    assert_eq!(*batches.lock().unwrap(), [1, 3]);
+}
+
+#[tokio::test]
+async fn a_create_after_a_publish_panicked_still_reaches_its_viewers() {
+    let lost = ChangedRecord::Contact(Uuid::from_u128(6_100));
+    let later = ChangedRecord::Contact(Uuid::from_u128(6_101));
+    let harness = Harness::new();
+    harness.audiences.set(lost, &["viewer"]);
+    harness.audiences.set(later, &["viewer"]);
+    harness
+        .panic_next
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+
+    harness.changes.records_created(vec![lost]);
+    harness.tasks.close();
+    harness.tasks.wait().await;
+    harness.tasks.reopen();
+    harness.changes.records_created(vec![later]);
+
+    assert_eq!(
+        harness.published().await,
+        vec![sent("viewer", Patch::Updated(record_entity(later)))]
+    );
+}
+
+#[test]
+fn a_create_after_its_publisher_was_dropped_mid_publish_still_reaches_its_viewers() {
+    let lost = ChangedRecord::Contact(Uuid::from_u128(6_200));
+    let later = ChangedRecord::Contact(Uuid::from_u128(6_201));
+    let runtime = || {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime")
+    };
+    // The realtime service's worker runs here, where the later create goes.
+    let lasting = runtime();
+    let harness = lasting.block_on(async { Harness::new() });
+    harness.audiences.set(lost, &["viewer"]);
+    harness.audiences.set(later, &["viewer"]);
+
+    // Shutting this runtime down drops the publisher while it waits on the
+    // gate, without a panic.
+    let stopping = runtime();
+    let held = stopping.block_on(async {
+        let held = harness.gate.lock().await;
+        harness.changes.records_created(vec![lost]);
+        while harness.batches.lock().unwrap().is_empty() {
+            tokio::task::yield_now().await;
+        }
+        held
+    });
+    drop(stopping);
+    drop(held);
+
+    let published = lasting.block_on(async move {
+        harness.changes.records_created(vec![later]);
+        harness.published().await
+    });
+    assert_eq!(
+        published,
+        vec![sent("viewer", Patch::Updated(record_entity(later)))]
+    );
+}
+
+#[tokio::test]
+async fn an_imports_creates_go_out_two_hundred_records_at_a_time() {
+    let harness = Harness::new();
+    let people = (0..450)
+        .map(|n| ChangedRecord::Contact(Uuid::from_u128(7_000 + n)))
+        .collect::<Vec<_>>();
+    for person in &people {
+        harness.audiences.set(*person, &["viewer"]);
+    }
+
+    for pair in people.chunks(2) {
+        harness.changes.records_created(pair.to_vec());
+    }
+
+    let batches = harness.batches.clone();
+    assert_eq!(harness.published().await.len(), 450);
+    assert_eq!(*batches.lock().unwrap(), [200, 200, 50]);
 }
 
 #[tokio::test]

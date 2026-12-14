@@ -4,8 +4,8 @@
 #[cfg(test)]
 mod test;
 
-use std::collections::HashMap;
-use std::sync::Arc;
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crm_core::record_changes::{ChangedRecord, RecordChanges, RecordViewers};
 use entity_kind::{Entity, EntityType};
@@ -17,9 +17,9 @@ use tokio_util::task::TaskTracker;
 use tracing::Instrument as _;
 
 /// Records per `notify_users` call when an archive, restore or visibility
-/// change patches a company and its people, or a deletion the people it left:
-/// each record takes up to two patches, and the Soup consumer bounds its own
-/// batches at 500.
+/// change patches a company and its people, a deletion the people it left, or
+/// creates the records they made: each record takes up to two patches, and the
+/// Soup consumer bounds its own batches at 500.
 const VISIBILITY_RECORDS_PER_BATCH: usize = 200;
 
 /// Records whose viewers are read at once before an archive: one read each,
@@ -38,6 +38,7 @@ pub struct SoupCrmRecordChanges<S, A> {
     soup: Arc<S>,
     access: Arc<A>,
     tasks: TaskTracker,
+    created: Arc<Mutex<CreatedQueue>>,
 }
 
 impl<S, A> SoupCrmRecordChanges<S, A> {
@@ -48,7 +49,117 @@ impl<S, A> SoupCrmRecordChanges<S, A> {
             soup,
             access,
             tasks,
+            created: Arc::default(),
         }
+    }
+}
+
+/// Creates waiting for the publish of earlier ones. One task publishes them
+/// at a time, so the records an import makes while a publish is in flight go
+/// out together in the next, one audience read for up to
+/// [`VISIBILITY_RECORDS_PER_BATCH`] of them, while a lone create goes out at
+/// once.
+#[derive(Default)]
+struct CreatedQueue {
+    /// Each waiting create's records, with its span.
+    waiting: VecDeque<(Vec<ChangedRecord>, tracing::Span)>,
+    /// Whether a task is publishing.
+    publishing: bool,
+}
+
+fn lock(queue: &Mutex<CreatedQueue>) -> MutexGuard<'_, CreatedQueue> {
+    queue.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Lets the next create start a publisher when this one stops early (a panic,
+/// or its task dropped), instead of queueing behind it forever. A publisher
+/// that finishes says so itself, in the same lock as its last look at the
+/// queue, and sets `finished`.
+struct PublisherGone {
+    queue: Arc<Mutex<CreatedQueue>>,
+    finished: bool,
+}
+
+impl Drop for PublisherGone {
+    fn drop(&mut self) {
+        if !self.finished {
+            lock(&self.queue).publishing = false;
+        }
+    }
+}
+
+/// Publish the waiting creates, a batch at a time, until none wait.
+async fn publish_created<S: SoupRealtimeService>(soup: Arc<S>, queue: Arc<Mutex<CreatedQueue>>) {
+    let mut gone = PublisherGone {
+        queue: Arc::clone(&queue),
+        finished: false,
+    };
+    loop {
+        let round = {
+            let mut queue = lock(&queue);
+            let mut records = 0;
+            let fit = queue
+                .waiting
+                .iter()
+                .take_while(|(made, _)| {
+                    records += made.len();
+                    records <= VISIBILITY_RECORDS_PER_BATCH
+                })
+                .count()
+                .max(1)
+                .min(queue.waiting.len());
+            let round = queue.waiting.drain(..fit).collect::<Vec<_>>();
+            if round.is_empty() {
+                queue.publishing = false;
+                gone.finished = true;
+                return;
+            }
+            round
+        };
+        publish_round(soup.as_ref(), round).await;
+    }
+}
+
+/// Patch the records of `round`'s creates for whoever sees them now, under
+/// the first create's span, which the others link to, and record on each
+/// create's span the batch that carried it.
+async fn publish_round<S: SoupRealtimeService>(
+    soup: &S,
+    round: Vec<(Vec<ChangedRecord>, tracing::Span)>,
+) {
+    let Some((_, first)) = round.first() else {
+        return;
+    };
+    let first = first.clone();
+    for (_, span) in round.iter().skip(1) {
+        span.follows_from(&first);
+    }
+    let records = round
+        .iter()
+        .flat_map(|(made, _)| made.iter().copied())
+        .collect::<Vec<_>>();
+    let mut publish_count = 0;
+    let mut outcome = "published";
+    for batch in records.chunks(VISIBILITY_RECORDS_PER_BATCH) {
+        let patches = batch
+            .iter()
+            .map(|record| SoupRealtimePatch::for_entity(Patch::Updated(record_entity(*record))))
+            .collect();
+        match soup.notify_users(patches).instrument(first.clone()).await {
+            Ok(delivery) => publish_count += delivery.publish_count,
+            Err(error) => {
+                first.in_scope(|| {
+                    tracing::warn!(error = ?error, "failed to tell new CRM records' viewers of them");
+                });
+                outcome = "failed";
+                break;
+            }
+        }
+    }
+    for (_, span) in &round {
+        span.record("crm.batch_record_count", records.len());
+        span.record("publish_count", publish_count);
+        span.record("outcome", outcome);
     }
 }
 
@@ -108,6 +219,38 @@ impl<S: SoupRealtimeService, A: UserAccessExpander> RecordChanges for SoupCrmRec
             outcome = tracing::field::Empty,
         );
         self.publish_in_batches(records, span, |_| None);
+    }
+
+    fn records_created(&self, records: Vec<ChangedRecord>) {
+        let Some(first) = records.first().copied().map(record_entity) else {
+            return;
+        };
+        let companies = records
+            .iter()
+            .filter(|record| matches!(record, ChangedRecord::Company(_)))
+            .count();
+        let span = tracing::info_span!(
+            "crm.records_created.soup_patch",
+            crm.record_type = %first.entity_type,
+            crm.record_id = %first.entity_id,
+            crm.record_count = records.len(),
+            crm.company_count = companies,
+            crm.contact_count = records.len() - companies,
+            crm.batch_record_count = tracing::field::Empty,
+            publish_count = tracing::field::Empty,
+            outcome = tracing::field::Empty,
+        );
+        {
+            let mut queue = lock(&self.created);
+            queue.waiting.push_back((records, span));
+            if std::mem::replace(&mut queue.publishing, true) {
+                return;
+            }
+        }
+        self.tasks.spawn(publish_created(
+            Arc::clone(&self.soup),
+            Arc::clone(&self.created),
+        ));
     }
 
     #[tracing::instrument(

@@ -59,6 +59,7 @@ email_outbound = { workspace = true }
 entity_access_core = { workspace = true, default-features = true }
 entity_access_db_utils = { workspace = true }
 entity_access_outbound = { workspace = true }
+entity_kind = { workspace = true }
 entity_registry_core = { workspace = true }
 entity_registry_db_utils = { workspace = true }
 external_chat_core = { workspace = true, features = ["schema"] }
@@ -88,6 +89,8 @@ scheduled_action_inbound = { workspace = true }
 scheduled_action_outbound = { workspace = true }
 serde_json = { workspace = true }
 shared_types = { workspace = true, default-features = true }
+soup_realtime_core = { workspace = true }
+soup_realtime_outbound = { workspace = true }
 sqlx = { workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustls", "uuid"] }
 system_properties_core = { workspace = true }
 system_skills = { workspace = true }
@@ -162,3 +165,7 @@ path = "tests/agent_harness/cursor_manager.rs"
 [[test]]
 name = "crm_http"
 path = "tests/crm/http/main.rs"
+
+[[test]]
+name = "crm_record_creates"
+path = "tests/crm/record_creates.rs"

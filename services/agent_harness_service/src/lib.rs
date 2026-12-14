@@ -495,6 +495,24 @@ pub async fn run() -> anyhow::Result<()> {
     let session_list_tasks = tokio_util::task::TaskTracker::new();
     // An approved CRM deletion's patches to the deleted records' viewers.
     let crm_change_tasks = tokio_util::task::TaskTracker::new();
+    let crm_record_changes: Arc<dyn crm_core::record_changes::RecordChanges> = Arc::new(
+        soup_realtime_outbound::crm_records::SoupCrmRecordChanges::new(
+            Arc::new(soup_realtime_core::service::SoupRealtimeServiceImpl::new(
+                soup_realtime_outbound::entity_access::EntityAccessExpander::new(
+                    (*entity_access).clone(),
+                ),
+                soup_realtime_outbound::kafka_publisher::KafkaSoupRealtimePublisher::new(
+                    broker.clone(),
+                ),
+            )),
+            Arc::new(
+                soup_realtime_outbound::entity_access::EntityAccessExpander::new(
+                    (*entity_access).clone(),
+                ),
+            ),
+            crm_change_tasks.clone(),
+        ),
+    );
     let session_realtime_tasks = tokio_util::task::TaskTracker::new();
     let session_realtime_shutdown = tokio_util::sync::CancellationToken::new();
     let service_shutdown = tokio_util::sync::CancellationToken::new();
@@ -881,6 +899,7 @@ pub async fn run() -> anyhow::Result<()> {
         ),
         &flag_settings,
         Arc::clone(&dss_rpc_client),
+        Some(crm_record_changes.clone()),
     )
     .await
     .context("failed to build the in-memory agent tool context")?;
@@ -905,6 +924,7 @@ pub async fn run() -> anyhow::Result<()> {
             schedule_tool_context: late_bound_routines.tool_context(),
             auth_rpc_client: auth_rpc_client.clone(),
             search_service_client: Arc::clone(&dss_rpc_client),
+            crm_record_changes: crm_record_changes.clone(),
         },
     )
     .await
@@ -2358,22 +2378,7 @@ pub async fn run() -> anyhow::Result<()> {
                 removals: crm_core::mailbox_removal::service::MailboxRemovalService::new(
                     crm_outbound::companies_repo::CompaniesRepositoryImpl::new(pool.clone()),
                 )
-                .with_record_changes(Arc::new(
-                    soup_realtime_outbound::crm_records::SoupCrmRecordChanges::new(
-                        Arc::new(soup_realtime_core::service::SoupRealtimeServiceImpl::new(
-                            soup_realtime_outbound::entity_access::EntityAccessExpander::new(
-                                (*entity_access).clone(),
-                            ),
-                            soup_realtime_outbound::kafka_publisher::KafkaSoupRealtimePublisher::new(
-                                broker.clone(),
-                            ),
-                        )),
-                        Arc::new(soup_realtime_outbound::entity_access::EntityAccessExpander::new(
-                            (*entity_access).clone(),
-                        )),
-                        crm_change_tasks.clone(),
-                    ),
-                )),
+                .with_record_changes(crm_record_changes.clone()),
                 access: (*entity_access).clone(),
                 flags: feature_flags.clone().ok_or_else(|| {
                     anyhow::anyhow!("CRM deletion reviews need the feature flag client")

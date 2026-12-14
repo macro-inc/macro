@@ -69,6 +69,7 @@ pub async fn build_tool_service_context(
         email_core::senders::UnavailableEmailSenderProvider,
         &config.flags,
         Arc::new(UnavailableSearch),
+        None,
     )
     .await
 }

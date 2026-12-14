@@ -49,6 +49,13 @@ pub trait RecordChanges: std::fmt::Debug + Send + Sync {
         }
     }
 
+    /// Tell the viewers of `records`, which a create just made (a company and
+    /// the person filed under it at once, say), as [`Self::records_changed`]
+    /// does for changed ones: lists open elsewhere show them without a reload.
+    fn records_created(&self, records: Vec<ChangedRecord>) {
+        self.records_changed(records);
+    }
+
     /// Who can see each of `records` now. Records whose viewers can't be read
     /// are left out.
     async fn viewers(&self, records: &[ChangedRecord]) -> Vec<RecordViewers>;
@@ -93,6 +100,16 @@ where
     pub(crate) fn record_changed(&self, record: ChangedRecord) {
         if let Some(changes) = &self.record_changes {
             changes.record_changed(record);
+        }
+    }
+
+    /// Call after the create of `records` committed. A replayed create,
+    /// which returns the record it made before, tells its viewers again.
+    pub(crate) fn records_created(&self, records: Vec<ChangedRecord>) {
+        if let Some(changes) = &self.record_changes
+            && !records.is_empty()
+        {
+            changes.records_created(records);
         }
     }
 

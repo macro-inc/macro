@@ -230,6 +230,7 @@ pub async fn build_tool_service_context_from_env(
     sender_provider: impl email_core::senders::EmailSenderProvider,
     flags: &feature_flags_outbound::FlagSettings,
     search_client: Arc<dyn document_storage_rpc::DynSearch>,
+    crm_record_changes: Option<Arc<dyn crm_core::record_changes::RecordChanges>>,
 ) -> anyhow::Result<ToolServiceContext> {
     let env = ToolContextEnvVars::new()?;
     let maybe_env = ToolContextMaybeEnvVars::new();
@@ -719,6 +720,7 @@ pub async fn build_tool_service_context_from_env(
         pool.clone(),
         side_effect_clients.feature_flags.clone(),
         company_logo_images,
+        crm_record_changes,
     );
     let pipeline_tool_context = crate::tool_context::build_pipeline_tool_context(
         pool.clone(),

@@ -56,6 +56,9 @@ struct StubRepo {
     /// Contact updates change the person's visibility, so the store refuses
     /// them without the authority to.
     contact_updates_change_visibility: bool,
+    /// A company, or a person under one, is created instead of the company
+    /// not being found.
+    creates_succeed: bool,
 }
 
 /// A manual create as storage received it.
@@ -334,22 +337,42 @@ impl CompaniesRepository for StubRepo {
 
     async fn create_company_for_team_with_id(
         &self,
-        _team_id: &uuid::Uuid,
+        team_id: &uuid::Uuid,
         _domain: Option<&str>,
-        _name: &str,
-        _now: DateTime<Utc>,
+        name: &str,
+        now: DateTime<Utc>,
         options: crate::companies_repo::ManualCreateOptions<'_>,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
         self.creates
             .lock()
             .unwrap()
             .push(StoredCreate::of(&options));
-        Err(CrmError::CompanyNotFoundForTeam)
+        if !self.creates_succeed {
+            return Err(CrmError::CompanyNotFoundForTeam);
+        }
+        Ok(CrmCompanyWithContacts {
+            company: crate::model::CrmCompany {
+                id: options.id.unwrap_or_else(uuid::Uuid::now_v7),
+                team_id: *team_id,
+                email_sync: true,
+                hidden: false,
+                created_at: now,
+                updated_at: now,
+                domains: Vec::new(),
+            },
+            name: Some(name.to_owned()),
+            description: None,
+            icon_url: None,
+            custom_logo_file_id: None,
+            contacts: Vec::new(),
+            email_blocked: false,
+            private: options.private,
+        })
     }
 
     async fn create_contact_for_company_with_id(
         &self,
-        _target: crate::companies_repo::ContactCompanyTarget,
+        target: crate::companies_repo::ContactCompanyTarget,
         email: Option<&str>,
         _name: &str,
         _now: DateTime<Utc>,
@@ -363,7 +386,13 @@ impl CompaniesRepository for StubRepo {
             .lock()
             .unwrap()
             .push(StoredCreate::of(&options));
-        Err(CrmError::CompanyNotFoundForTeam)
+        if !self.creates_succeed {
+            return Err(CrmError::CompanyNotFoundForTeam);
+        }
+        Ok(bare_contact(
+            options.id.unwrap_or_else(uuid::Uuid::now_v7),
+            Some(target.company_id),
+        ))
     }
 
     async fn create_contact_with_domain_company(
@@ -1727,6 +1756,41 @@ async fn stored_field_edits_tell_the_record_viewers_and_refused_ones_do_not() {
             Told::Changed(ChangedRecord::Company(company_id)),
         ]
     );
+}
+
+#[tokio::test]
+async fn a_create_storage_accepts_tells_the_new_records_viewers_and_a_refused_one_tells_no_one() {
+    use crate::record_changes::ChangedRecord;
+    use crate::record_visibility::RecordVisibility::Team;
+    for creates_succeed in [false, true] {
+        let repo = StubRepo {
+            creates_succeed,
+            ..StubRepo::default()
+        };
+        let told = repo.told.clone();
+        let svc = CrmServiceImpl::new(repo, NoOpCompanyMetadataResolver)
+            .with_record_changes(Arc::new(RecordedChanges(told.clone())));
+        let member = receipt_with_role(TeamRole::Member);
+        let person = person_company_receipt(uuid::Uuid::now_v7());
+
+        let company = svc
+            .create_company_with_request_id(&member, new_company(Team), None)
+            .await;
+        let contact = svc
+            .create_contact_with_request_id(&person, NewContact::team("Jane", None), None)
+            .await;
+
+        let expected = match (company, contact) {
+            (Ok(company), Ok(contact)) => vec![
+                Told::Changed(ChangedRecord::Company(company.company.id)),
+                Told::Changed(ChangedRecord::Contact(contact.id)),
+            ],
+            (Err(_), Err(_)) => Vec::new(),
+            other => panic!("creates disagree: {other:?}"),
+        };
+        assert_eq!(expected.is_empty(), !creates_succeed);
+        assert_eq!(*told.lock().unwrap(), expected);
+    }
 }
 
 #[tokio::test]

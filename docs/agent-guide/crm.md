@@ -593,6 +593,18 @@ unavailable, while admins' copies show it archived; on restore, it comes back fo
 everyone who can see it. A company's people are sent with it however many there
 are, each private person to their owner alone, so open People lists drop them on
 archive and show them again on restore without reading the list again.
+Creates reach them too: a company or person added by hand, by a CSV, HubSpot or
+Attio import, or by an agent tool, with the company a new person's address
+makes, reaches everyone who can see it (a Just me record its owner alone). A
+list the cache doesn't keep (a search, or A to Z order) reads again for a
+record it doesn't show and could: its archived filter matches the record, and
+its search finds it (a person's name, primary address or role; a company's name
+or domain, a website address by its host) or, with no search, the record is new
+(its last change within a minute of its create), so an older record a teammate
+or email sync changes doesn't read an A to Z list again.
+Patches arriving together read it once, and a stream of them (an import) at
+most every five seconds. Records email sync adds send nothing and show on the
+next read.
 An open person card (hover card or phone sheet) follows too: a member's
 **Open contact** goes away when the person is archived and returns on restore,
 and a card opened after a change made while no card was open shows it.

@@ -646,11 +646,14 @@ pub fn build_booking_management_tool_context(
 pub type ToolCrmToolContext =
     CrmToolContext<ToolCrmService, ToolEntityAccessService, ToolPropertiesService>;
 
-/// Build the CRM AI tool context from a Postgres pool.
+/// Build the CRM AI tool context from a Postgres pool. `record_changes`, the
+/// host's, tells the people who can see a record its tools and imports
+/// create or change, as the host's own CRM service does.
 pub fn build_crm_tool_context(
     pool: sqlx::PgPool,
     flags: Option<feature_flags_outbound::FeatureFlagsClient>,
     logo_images: Arc<dyn crm_core::company_logo::CompanyLogoImages>,
+    record_changes: Option<Arc<dyn crm_core::record_changes::RecordChanges>>,
 ) -> ToolCrmToolContext {
     let entity_access_service =
         Arc::new(entity_access_core::service::EntityAccessServiceImpl::new(
@@ -672,6 +675,9 @@ pub fn build_crm_tool_context(
             .with_multi_inbox_email_gate(Arc::new(
                 crm_outbound::multi_inbox::FlaggedMultiInboxEmail(flags),
             ));
+    }
+    if let Some(record_changes) = record_changes {
+        service = service.with_record_changes(record_changes);
     }
     CrmToolContext {
         service: Arc::new(service),
