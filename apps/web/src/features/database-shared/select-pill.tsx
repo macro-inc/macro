@@ -1,7 +1,10 @@
 import { TagDot } from '@property/tags/TagDot';
 import { Badge } from '@ui';
 import { Show } from 'solid-js';
-import { type DatabaseViewColumn, optionOf } from '../core/database-view';
+import {
+  type DatabaseViewColumn,
+  optionOf,
+} from '../database/core/database-view';
 
 /** An option value drawn like a task's: tags and coloured options carry a dot. */
 export function OptionPill(props: {

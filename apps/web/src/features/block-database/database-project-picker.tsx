@@ -1,6 +1,6 @@
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { Show } from 'solid-js';
-import type { DatabaseMentionPickerProps } from '../database/components/grid-cell';
+import type { DatabaseMentionPickerProps } from '../database-shared/cell-editors';
 import { DatabaseProjectPicker as DesktopProjectPicker } from './views/database-project-picker';
 import { MobileDatabaseProjectPicker } from './views/mobile/database-project-picker';
 

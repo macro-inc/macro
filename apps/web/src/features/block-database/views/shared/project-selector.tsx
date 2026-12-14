@@ -3,7 +3,7 @@ import { PropertyEntitySelector } from '@property/editors/selectors/PropertyEnti
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import { Skeleton } from '@ui/components/Skeleton';
 import { Suspense } from 'solid-js';
-import type { DatabaseMentionPickerProps } from '../../../database/components/grid-cell';
+import type { DatabaseMentionPickerProps } from '../../../database-shared/cell-editors';
 
 /**
  * The task Project field's own selector over a Projects cell. Picking applies

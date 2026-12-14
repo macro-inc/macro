@@ -1,0 +1,64 @@
+id: ts-database-v2-no-old-editor-ui
+snapshots:
+  "const view = await import('../../database/views/database-records');\n":
+    labels:
+    - source: "'../../database/views/database-records'"
+      style: primary
+      start: 26
+      end: 65
+    - source: import
+      style: secondary
+      start: 19
+      end: 25
+    - source: import('../../database/views/database-records')
+      style: secondary
+      start: 19
+      end: 66
+    - source: ('../../database/views/database-records')
+      style: secondary
+      start: 25
+      end: 66
+  "export { OptionPicker } from '../../database/components/option-picker';\n":
+    labels:
+    - source: "'../../database/components/option-picker'"
+      style: primary
+      start: 29
+      end: 70
+    - source: export { OptionPicker } from '../../database/components/option-picker';
+      style: secondary
+      start: 0
+      end: 71
+  "import type { DatabaseTableProps } from '../../database/components/database-table';\n":
+    labels:
+    - source: "'../../database/components/database-table'"
+      style: primary
+      start: 40
+      end: 82
+    - source: >-
+        import type { DatabaseTableProps } from
+        '../../database/components/database-table';
+      style: secondary
+      start: 0
+      end: 83
+  "import { DatabaseBoardView } from '@app/features/database/views/database-board-view';\n":
+    labels:
+    - source: "'@app/features/database/views/database-board-view'"
+      style: primary
+      start: 34
+      end: 84
+    - source: >-
+        import { DatabaseBoardView } from
+        '@app/features/database/views/database-board-view';
+      style: secondary
+      start: 0
+      end: 85
+  "import { GridCell } from '../../database/components/grid-cell';\n":
+    labels:
+    - source: "'../../database/components/grid-cell'"
+      style: primary
+      start: 25
+      end: 62
+    - source: import { GridCell } from '../../database/components/grid-cell';
+      style: secondary
+      start: 0
+      end: 63

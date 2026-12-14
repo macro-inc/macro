@@ -3,7 +3,7 @@ import { queryReadyGate } from '@queries/gate';
 import type { DatabaseView } from '@service-storage/generated/schemas/databaseView';
 import type { Accessor } from 'solid-js';
 import type { BoardPositionsState } from '../../database/primitives/board-layout';
-import type { BoardPositions } from '../../database/views/database-board-view';
+import type { BoardPositions } from '../../database-shared/board-positions';
 import { moveDatabaseCard, setCardPositions, useCardPositions } from './views';
 
 /** The database host's saved board positions and move capabilities. */

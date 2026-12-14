@@ -4,7 +4,7 @@ import PercentIcon from '@icon/system/regular/percent.svg';
 import { PropertyDataTypeIcon } from '@property/utils/PropertyDataTypeIcon';
 import { DataType } from '@service-properties/generated/schemas/dataType';
 import { Show } from 'solid-js';
-import type { DatabaseEntityType } from '../core/column-inference';
+import type { DatabaseEntityType } from '../database/core/column-inference';
 
 const dataTypes = new Set<string>(Object.values(DataType));
 const isDataType = (type: string): type is DataType => dataTypes.has(type);

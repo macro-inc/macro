@@ -21,11 +21,15 @@ import {
   Switch,
 } from 'solid-js';
 import { match } from 'ts-pattern';
-import type { CellTextEditorProps } from '../../../components/cell-text-editor/types';
 import {
   startUiOperation,
   type UiOperation,
 } from '../../../observability/ui-operation';
+import type {
+  DatabaseMentionPickerProps,
+  DatabaseTextEditorProps,
+} from '../../database-shared/cell-editors';
+import { SelectPill } from '../../database-shared/select-pill';
 import { useOptionEditing } from '../context/option-editing';
 import { fromCellDate, toCellDate } from '../core/cell-date';
 import { cellTimeRange, toCellTimeRange } from '../core/cell-date-range';
@@ -51,26 +55,6 @@ import { canEditCell, formatCellValue } from '../core/table';
 import { focusAdjacent } from './cell-focus';
 import { OptionPicker } from './option-picker';
 import { createPopupCellKeys, isComposingKey } from './popup-cell-keys';
-import { SelectPill } from './select-pill';
-
-export type DatabaseMentionPickerProps = {
-  anchor?: HTMLElement;
-  specificEntityType?: DatabaseEntityType;
-  value: string | null;
-  search: string;
-  onSearchChange?: (search: string) => void;
-  onSelect: (mention: DatabaseMention, direction?: 1 | -1) => void;
-  onClose: (restoreFocus?: boolean) => void;
-  /** Tab or Shift+Tab out of the picker without choosing, keeping the value. */
-  onLeave?: (direction: 1 | -1) => void;
-  /** Where the picker mounts in place of the page body. */
-  mount?: HTMLElement;
-};
-
-export type DatabaseTextEditorProps = CellTextEditorProps & {
-  inferType?: boolean;
-  onInferMention?: (mention: DatabaseMention) => void;
-};
 
 /**
  * `property` fits a label and value list, such as a record's pipeline card:

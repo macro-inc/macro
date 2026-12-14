@@ -5,7 +5,7 @@ import { type Accessor, ErrorBoundary, Show, Suspense } from 'solid-js';
 import {
   DatabaseMentionLabel,
   DatabaseMentionPlaceholder,
-} from '../database/components/database-mention-label';
+} from '../database-shared/database-mention-label';
 import { usePipelineRecordPreview } from './queries/pipeline-record-previews';
 
 type PipelineRecordProps = {

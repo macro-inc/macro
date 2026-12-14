@@ -1,0 +1,25 @@
+id: tsx-database-v2-no-old-editor-ui
+valid:
+  - |
+    import { createTableController } from '../../database/primitives/table-controller';
+  - |
+    import type { DatabaseViewColumn } from '../../database/core/database-view';
+  - |
+    import { FilterPanel } from '../../database-shared/database-view-filters';
+  - |
+    import { boardPositions } from '../../block-database/queries/board-positions';
+  - |
+    import { DatabaseRecordsV2 } from '../views/database-records-v2';
+  - |
+    import { MobileToolbar } from '../../block-database/views/mobile/toolbar';
+invalid:
+  - |
+    import { GridCell } from '../../database/components/grid-cell';
+  - |
+    import type { DatabaseTableProps } from '../../database/components/database-table';
+  - |
+    import { DatabaseBoardView } from '@app/features/database/views/database-board-view';
+  - |
+    export { OptionPicker } from '../../database/components/option-picker';
+  - |
+    const view = await import('../../database/views/database-records');

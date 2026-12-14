@@ -98,8 +98,10 @@ Hosts can mark select columns with `fixedOptions` and `defaultValue` for system
 fields. Pair a numeric column with `currencyColumnId` to format its values and
 group monetary summaries by denomination; pass the row's cells to `GridCell`.
 View preferences in the example are local; hosts that save views pass their own
-view state and authorized persistence callback. Shared filter, sort, toolbar and
-view components are in `components/`.
+view state and authorized persistence callback. Sort, toolbar and view
+components are in `components/`. The filter panel, option pills, property icons,
+mention labels, picker prop types and `BoardPositions` are in
+`features/database-shared/`, because other features and the v2 editor use them.
 
 The Macro app's `DatabaseGrid` supplies an optimized `DatabaseDataSource` to the
 same provider, preserving SQL caching, incremental updates and first-value type

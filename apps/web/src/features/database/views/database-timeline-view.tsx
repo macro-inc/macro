@@ -21,8 +21,8 @@ import {
   Switch,
 } from 'solid-js';
 import { match } from 'ts-pattern';
+import { SelectPill } from '../../database-shared/select-pill';
 import { RowName } from '../components/row-name';
-import { SelectPill } from '../components/select-pill';
 import {
   TimelineBarText,
   TimelineBarTrailing,

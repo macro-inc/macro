@@ -10,17 +10,17 @@ import { createSignal, onMount } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CellMentionEditor } from '../../../components/cell-text-editor/CellMentionEditor';
 import { installTimeInputResizeObserver } from '../../../components/date-time-range/test-support';
+import type {
+  DatabaseMentionPickerProps,
+  DatabaseTextEditorProps,
+} from '../../database-shared/cell-editors';
 import type { DatabaseMention } from '../core/column-inference';
 import type {
   DatabaseCellValue,
   DatabaseViewColumn,
 } from '../core/database-view';
 import type { GridCellControl } from '../core/grid-cell-editor';
-import {
-  type DatabaseMentionPickerProps,
-  type DatabaseTextEditorProps,
-  GridCell,
-} from './grid-cell';
+import { GridCell } from './grid-cell';
 
 // JSDOM has no intersection observer to drive the date selector's focus.
 vi.mock('@property/utils/focus', () => ({

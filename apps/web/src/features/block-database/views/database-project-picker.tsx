@@ -1,6 +1,6 @@
 import { EditorPopover } from '@property/editors/popover/EditorPopover';
 import { Dropdown } from '@ui/components/Dropdown';
-import type { DatabaseMentionPickerProps } from '../../database/components/grid-cell';
+import type { DatabaseMentionPickerProps } from '../../database-shared/cell-editors';
 import { ProjectSelector } from './shared/project-selector';
 
 /** A Projects cell's picker on desktop: a popover at the cell. */

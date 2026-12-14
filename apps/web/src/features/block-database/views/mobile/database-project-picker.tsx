@@ -1,6 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { PickerSheet } from '@components/app/mobile/PickerSheet';
-import type { DatabaseMentionPickerProps } from '../../../database/components/grid-cell';
+import type { DatabaseMentionPickerProps } from '../../../database-shared/cell-editors';
 import { ProjectSelector } from '../shared/project-selector';
 
 /** A Projects cell's picker on touch: a picker sheet, as a task's Project field opens. */

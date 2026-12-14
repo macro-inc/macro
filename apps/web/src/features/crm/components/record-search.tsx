@@ -4,7 +4,7 @@ import type { CollectionNode } from '@kobalte/core';
 import { Combobox } from '@kobalte/core/combobox';
 import { Button, Layer } from '@ui';
 import { createMemo, createSignal, Show } from 'solid-js';
-import { PropertyIcon } from '../../database/components/property-icon';
+import { PropertyIcon } from '../../database-shared/property-icon';
 import type { PipelineRecordType } from '../core/pipeline';
 import { type RecordOption, recordDetail } from '../core/pipeline-record';
 import {

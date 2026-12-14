@@ -11,11 +11,11 @@ import {
   Switch,
 } from 'solid-js';
 import { match } from 'ts-pattern';
+import { OptionPill } from '../../database-shared/select-pill';
 import type { OptionEditing } from '../context/option-editing';
 import { inferDatabaseNumber } from '../core/column-inference';
 import type { DatabaseOption, DatabaseViewColumn } from '../core/database-view';
 import { OptionEditor } from './option-editor';
-import { OptionPill } from './select-pill';
 
 type PickerRow =
   | { kind: 'option'; option: DatabaseOption }

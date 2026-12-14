@@ -44,13 +44,13 @@ import {
   ViewOptions,
 } from '../database/components/database-editor-toolbar';
 import { DatabaseTitle } from '../database/components/database-title';
-import { ViewSelect } from '../database/components/view-select';
 import type { DatabaseRelatedDestination } from '../database/core/database-relations';
 import type { ViewChange } from '../database/core/view-state';
 import { allRecordsView } from '../database/core/views';
 import { databaseEntityMessage } from '../database/core/write-failure';
 import { createDatabaseUndo } from '../database/primitives/undo-controller';
 import type { DatabaseRecordsActions } from '../database/views/database-records-view';
+import { ViewSelect } from '../database-shared/view-select';
 import { useDatabaseEditor } from '../database-v2/primitives/database-editor';
 import { DatabaseGridSkeleton } from './component/DatabaseCardSkeleton';
 import {

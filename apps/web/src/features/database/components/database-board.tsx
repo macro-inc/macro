@@ -35,6 +35,8 @@ import type {
   LaneKey,
 } from '../../../lib/core/database-sql/generated/types';
 import { isEditableInput } from '../../../lib/core/util/isEditableInput';
+import { PropertyIcon } from '../../database-shared/property-icon';
+import { SelectPill } from '../../database-shared/select-pill';
 import type { DatabaseEntityType } from '../core/column-inference';
 import {
   type DatabaseOption,
@@ -55,9 +57,7 @@ import { BoardLaneHeader } from './board-lane-header';
 import type { DatabaseTableProps } from './database-table';
 import { isOnLink } from './grid-cell';
 import { NewBoardGroup } from './new-board-group';
-import { PropertyIcon } from './property-icon';
 import { RowName } from './row-name';
-import { SelectPill } from './select-pill';
 
 /** A new board group's option, added or refused. */
 type DatabaseGroupAdded = Result<void, DatabaseOpsError>;

@@ -6,6 +6,7 @@ import FunctionIcon from '@icon/system/regular/function.svg';
 import { Dropdown } from '@ui/components/Dropdown';
 import { Skeleton } from '@ui/components/Skeleton';
 import { type Accessor, createSignal, For, type JSX, Show } from 'solid-js';
+import { PropertyIcon } from '../../database-shared/property-icon';
 import {
   castFor,
   castTargetOf,
@@ -18,7 +19,6 @@ import {
   type DatabaseRelationTargets,
 } from '../core/column-schema';
 import type { DatabaseViewColumn } from '../core/database-view';
-import { PropertyIcon } from './property-icon';
 
 const types: { label: string; to: DatabaseColumnKind }[] = [
   { label: 'Text', to: { type: 'text' } },

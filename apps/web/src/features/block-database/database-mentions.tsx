@@ -18,18 +18,18 @@ import { usePropertyEntityDisplay } from '@property/hooks/usePropertyEntityDispl
 import { Skeleton } from '@ui/components/Skeleton';
 import { ErrorBoundary, Show, Suspense } from 'solid-js';
 import { match } from 'ts-pattern';
-import {
-  DatabaseMentionLabel,
-  DatabaseMentionPlaceholder,
-} from '../database/components/database-mention-label';
-import type {
-  DatabaseMentionPickerProps,
-  DatabaseTextEditorProps,
-} from '../database/components/grid-cell';
 import type {
   DatabaseEntityType,
   DatabaseMention,
 } from '../database/core/column-inference';
+import type {
+  DatabaseMentionPickerProps,
+  DatabaseTextEditorProps,
+} from '../database-shared/cell-editors';
+import {
+  DatabaseMentionLabel,
+  DatabaseMentionPlaceholder,
+} from '../database-shared/database-mention-label';
 import {
   databaseMentionFromItem,
   databaseMentionScope,

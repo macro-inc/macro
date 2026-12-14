@@ -11,10 +11,10 @@ import { createVerticalReorder } from '../../../components/drag-drop/create-vert
 import { DragSessionSensors } from '../../../components/drag-drop/drag-session-sensors';
 import { VerticalInsertionLine } from '../../../components/drag-drop/insertion-line';
 import type { SortKey } from '../../../lib/core/database-sql/generated/types';
+import { ViewSelect } from '../../database-shared/view-select';
 import type { DatabaseViewColumn } from '../core/database-view';
 import { withSort, withSortMoved } from '../core/view-query';
 import type { DatabaseViewState, ViewChange } from '../core/view-state';
-import { ViewSelect } from './view-select';
 
 /** A view's sort levels, first first; drag a level's handle to change its priority. */
 export function SortPanel(props: {

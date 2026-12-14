@@ -8,10 +8,13 @@ import { ButtonGroup } from '@ui';
 import { Button } from '@ui/components/Button';
 import { Dropdown } from '@ui/components/Dropdown';
 import { For, type JSX, type ParentProps, Show } from 'solid-js';
+import {
+  FilterPanel,
+  filterConditionCount,
+} from '../../database-shared/database-view-filters';
 import type { DatabaseViewColumn } from '../core/database-view';
 import type { DatabaseViewState, ViewChange } from '../core/view-state';
 import { boardGroupColumns } from '../core/views';
-import { FilterPanel, filterConditionCount } from './database-view-filters';
 import { SortPanel } from './sort-panel';
 import { ToolbarPopover } from './view-control-popover';
 

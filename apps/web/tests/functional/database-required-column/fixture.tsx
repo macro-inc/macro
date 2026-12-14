@@ -7,8 +7,8 @@ import {
   optimisticRows,
 } from '@app/features/database/core/table';
 import { allRecordsView } from '@app/features/database/core/views';
-import type { BoardPositions } from '@app/features/database/views/database-board-view';
 import { DatabaseRecordsView } from '@app/features/database/views/database-records-view';
+import type { BoardPositions } from '@app/features/database-shared/board-positions';
 import { okAsync } from 'neverthrow';
 import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';

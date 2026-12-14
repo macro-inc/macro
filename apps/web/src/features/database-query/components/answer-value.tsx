@@ -1,6 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { For, Match, Show, Switch } from 'solid-js';
-import { OptionPill } from '../../database/components/select-pill';
+import { OptionPill } from '../../database-shared/select-pill';
 import type { AnswerRenderers } from '../context/answer-display';
 import {
   namedRows,

@@ -29,7 +29,6 @@ import {
   GridCell,
   type GridCellProps,
 } from '../../database/components/grid-cell';
-import { PropertyIcon } from '../../database/components/property-icon';
 import type {
   DatabaseCellValue,
   DatabaseViewColumn,
@@ -37,6 +36,7 @@ import type {
 import type { GridCellControl } from '../../database/core/grid-cell-editor';
 import { canEditCell, titleColumn } from '../../database/core/table';
 import type { RecordCreation } from '../../database/primitives/record-actions';
+import { PropertyIcon } from '../../database-shared/property-icon';
 import {
   type CompanyOption,
   CompanySelect,

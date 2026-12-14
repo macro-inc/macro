@@ -32,6 +32,8 @@ import {
   MenuItem,
   MenuSeparator,
 } from '../../../lib/core/component/ContextMenu';
+import { PropertyIcon } from '../../database-shared/property-icon';
+import { OptionPill } from '../../database-shared/select-pill';
 import { type ColumnMenuAction, useColumnMenu } from '../context/column-menu';
 import { useColumnUsage } from '../context/column-usage';
 import { useEntityPropertyEditing } from '../context/entity-property-editing';
@@ -66,8 +68,6 @@ import {
 import { FormulaEditor } from './formula-editor';
 import { createInlineRename } from './inline-rename';
 import { OptionEditor } from './option-editor';
-import { PropertyIcon } from './property-icon';
-import { OptionPill } from './select-pill';
 
 export type DatabaseColumnHeaderProps = {
   column: DatabaseViewColumn;

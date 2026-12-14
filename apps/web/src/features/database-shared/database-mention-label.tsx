@@ -1,6 +1,6 @@
 import type { JSX } from 'solid-js';
 import { match } from 'ts-pattern';
-import type { DatabaseEntityType } from '../core/column-inference';
+import type { DatabaseEntityType } from '../database/core/column-inference';
 
 function mentionTypeLabel(type: DatabaseEntityType): string {
   return match(type)

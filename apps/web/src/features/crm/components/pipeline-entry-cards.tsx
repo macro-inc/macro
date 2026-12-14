@@ -14,7 +14,7 @@ import {
   Show,
 } from 'solid-js';
 import { createStore } from 'solid-js/store';
-import { PropertyIcon } from '../../database/components/property-icon';
+import { PropertyIcon } from '../../database-shared/property-icon';
 import type { PipelineEntry, PipelineEntryCell } from '../core/pipeline-entry';
 import {
   isEmptyCell,

@@ -12,6 +12,7 @@ import { TruncatedText } from '@ui';
 import { Button, buttonClasses } from '@ui/components/Button';
 import { Dialog } from '@ui/components/Dialog';
 import { type Accessor, createSignal, type JSX, Show } from 'solid-js';
+import { PropertyIcon } from '../../database-shared/property-icon';
 import type { DatabaseEntityType } from '../core/column-inference';
 import type { DatabaseViewColumn } from '../core/database-view';
 import type {
@@ -24,7 +25,6 @@ import {
   rowTitle,
   titleColumn,
 } from '../core/table';
-import { PropertyIcon } from './property-icon';
 import { RowName } from './row-name';
 
 type RecordPanelProps = {

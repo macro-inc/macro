@@ -1,0 +1,29 @@
+id: ts-database-v2-no-old-editor-ui
+language: typescript
+# Twin of tsx-database-v2-no-old-editor-ui: ast-grep rules are single-language.
+severity: error
+message: The v2 database editor never imports the old editor's UI (features/database/components or views).
+note: |-
+  features/database-v2 builds on features/database/{core,primitives,context,queries},
+  features/database-shared and block-database/queries. UI that both editors
+  need moves to features/database-shared first. See
+  apps/web/src/features/database-v2/AGENTS.md.
+files:
+  - apps/web/src/features/database-v2/**
+rule:
+  kind: string
+  regex: ^['"`](.*/)?database/(components|views)(/|['"`])
+  any:
+    - inside:
+        kind: import_statement
+        field: source
+    - inside:
+        kind: export_statement
+        field: source
+    - inside:
+        kind: arguments
+        inside:
+          kind: call_expression
+          has:
+            field: function
+            kind: import

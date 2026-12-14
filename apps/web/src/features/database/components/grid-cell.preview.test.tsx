@@ -8,16 +8,13 @@ import {
 } from '@solidjs/testing-library';
 import { createSignal, For, onCleanup } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
+import type { DatabaseMentionPickerProps } from '../../database-shared/cell-editors';
+import { DatabaseMentionLabel } from '../../database-shared/database-mention-label';
 import type {
   DatabaseCellValue,
   DatabaseViewColumn,
 } from '../core/database-view';
-import { DatabaseMentionLabel } from './database-mention-label';
-import {
-  type DatabaseMentionPickerProps,
-  GridCell,
-  GridCellPreview,
-} from './grid-cell';
+import { GridCell, GridCellPreview } from './grid-cell';
 
 afterEach(() => {
   cleanup();

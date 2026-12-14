@@ -9,9 +9,9 @@ import type {
   FilterGroup,
   FilterNode,
   FilterTest,
-} from '../../../lib/core/database-sql/generated/types';
-import { percentagePointsText } from '../core/column-inference';
-import type { DatabaseViewColumn } from '../core/database-view';
+} from '../../lib/core/database-sql/generated/types';
+import { percentagePointsText } from '../database/core/column-inference';
+import type { DatabaseViewColumn } from '../database/core/database-view';
 import {
   addCondition,
   addGroup,
@@ -24,7 +24,7 @@ import {
   setConjunction,
   updateCondition,
   withOperator,
-} from '../core/view-query';
+} from '../database/core/view-query';
 import { OptionPill } from './select-pill';
 import { ViewSelect } from './view-select';
 

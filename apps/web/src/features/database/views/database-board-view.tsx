@@ -1,12 +1,10 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { DatabaseOpsError } from '@service-storage/databases';
-import type { CardPosition } from '@service-storage/generated/schemas/cardPosition';
 import type { ViewLayout } from '@service-storage/generated/schemas/viewLayout';
 import { Button } from '@ui/components/Button';
 import { ConfirmDialog } from '@ui/components/ConfirmDialog';
-import { Result, type ResultAsync } from 'neverthrow';
+import { Result } from 'neverthrow';
 import {
-  type Accessor,
   createMemo,
   createSignal,
   type JSX,
@@ -18,6 +16,7 @@ import {
 import { toast } from '../../../lib/core/component/Toast/Toast';
 import { engineFailure } from '../../../lib/core/database-sql/driver';
 import type { LaneKey } from '../../../lib/core/database-sql/generated/types';
+import type { BoardPositions } from '../../database-shared/board-positions';
 import { BoardMenu } from '../components/board-menu';
 import {
   DatabaseBoard,
@@ -44,36 +43,13 @@ import {
   isOptionColumn,
 } from '../core/database-view';
 import type { DatabaseRow } from '../core/table';
-import type {
-  CardMoved,
-  DatabaseViewState,
-  ViewChange,
-} from '../core/view-state';
+import type { DatabaseViewState, ViewChange } from '../core/view-state';
 import { laneValue, withLaneHidden, withLaneOrder } from '../core/views';
-import {
-  type DatabaseOpFailure,
-  databaseOpMessage,
-} from '../core/write-failure';
-import {
-  type BoardPositionsState,
-  boardViewState,
-  createBoardEngine,
-} from '../primitives/board-layout';
+import { databaseOpMessage } from '../core/write-failure';
+import { boardViewState, createBoardEngine } from '../primitives/board-layout';
 import type { RecordCreation } from '../primitives/record-actions';
 
 type BoardLayout = Extract<ViewLayout, { kind: 'board' }>;
-
-/** Where a board's card places come from, and how a move is written. */
-export type BoardPositions = {
-  /** Stable view identity; switching it retires pending visual moves and sort prompts. */
-  viewId?: string;
-  state: Accessor<BoardPositionsState>;
-  /** Reading this capability binds it to the current view for a pending move. */
-  setPositions?: (
-    change: (positions: CardPosition[]) => CardPosition[]
-  ) => void;
-  move?: (move: CardMove) => ResultAsync<CardMoved, DatabaseOpFailure>;
-};
 
 type DatabaseBoardViewProps = {
   view: DatabaseViewState;

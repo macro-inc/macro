@@ -17,6 +17,8 @@ import {
   untrack,
 } from 'solid-js';
 import { match } from 'ts-pattern';
+import type { BoardPositions } from '../../database-shared/board-positions';
+import { filterConditionCount } from '../../database-shared/database-view-filters';
 import { CompactTableMessage } from '../components/compact-table-message';
 import type { DatabaseBoardControls } from '../components/database-board';
 import {
@@ -35,7 +37,6 @@ import {
   SaveFailureNotice,
   SchemaErrorNotice,
 } from '../components/database-table-notices';
-import { filterConditionCount } from '../components/database-view-filters';
 import {
   GridCell,
   GridCellPreview,
@@ -83,7 +84,7 @@ import {
   type RecordCreation,
 } from '../primitives/record-actions';
 import { createTableController } from '../primitives/table-controller';
-import { type BoardPositions, DatabaseBoardView } from './database-board-view';
+import { DatabaseBoardView } from './database-board-view';
 import { DatabaseTableView } from './database-table-view';
 import { DatabaseTimelineView } from './database-timeline-view';
 

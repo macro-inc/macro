@@ -10,6 +10,7 @@ import { Button } from '@ui/components/Button';
 import { inputClasses } from '@ui/components/Input';
 import { Skeleton } from '@ui/components/Skeleton';
 import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
+import { PropertyIcon } from '../../database-shared/property-icon';
 import type { EntityPropertyEditing } from '../context/entity-property-editing';
 import {
   columnSchemaMessage,
@@ -24,7 +25,6 @@ import {
   groupEntityPropertyDefinitions,
   isPersonalPropertyDefinition,
 } from '../core/entity-property';
-import { PropertyIcon } from './property-icon';
 
 export type EntityPropertyEditorResult = {
   name: string;

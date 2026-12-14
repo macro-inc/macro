@@ -1,14 +1,12 @@
 import '../../../src/index.css';
-import { DatabaseMentionLabel } from '@app/features/database/components/database-mention-label';
-import {
-  type DatabaseMentionPickerProps,
-  GridCell,
-} from '@app/features/database/components/grid-cell';
+import { GridCell } from '@app/features/database/components/grid-cell';
 import type { DatabaseMention } from '@app/features/database/core/column-inference';
 import type { DatabaseViewColumn } from '@app/features/database/core/database-view';
 import type { GridCellEditorOptions } from '@app/features/database/core/grid-cell-editor';
 import type { DatabaseRow } from '@app/features/database/core/table';
 import { DatabaseTableView } from '@app/features/database/views/database-table-view';
+import type { DatabaseMentionPickerProps } from '@app/features/database-shared/cell-editors';
+import { DatabaseMentionLabel } from '@app/features/database-shared/database-mention-label';
 import {
   type Accessor,
   createSignal,

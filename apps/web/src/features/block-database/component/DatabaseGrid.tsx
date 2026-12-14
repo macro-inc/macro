@@ -33,10 +33,6 @@ import {
 import { RecordsSkeleton } from '../../database/components/database-load-state';
 import { DatabaseRelationCell } from '../../database/components/database-relation-cell';
 import type { DatabaseCellFocus } from '../../database/components/database-table';
-import type {
-  DatabaseMentionPickerProps,
-  DatabaseTextEditorProps,
-} from '../../database/components/grid-cell';
 import { ColumnUsageContext } from '../../database/context/column-usage';
 import { DatabaseProvider } from '../../database/context/database';
 import {
@@ -54,6 +50,10 @@ import type {
   DatabaseRecordsActions,
   DatabaseRecordsViewProps,
 } from '../../database/views/database-records-view';
+import type {
+  DatabaseMentionPickerProps,
+  DatabaseTextEditorProps,
+} from '../../database-shared/cell-editors';
 import { useDatabaseEditor } from '../../database-v2/primitives/database-editor';
 import { DatabaseRecordsV2 } from '../../database-v2/views/database-records-v2';
 import {

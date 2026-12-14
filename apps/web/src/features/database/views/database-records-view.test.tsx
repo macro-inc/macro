@@ -25,7 +25,8 @@ import type {
   Catalog,
   Outcome,
 } from '../../../lib/core/database-sql/generated/types';
-import type { DatabaseMentionPickerProps } from '../components/grid-cell';
+import type { BoardPositions } from '../../database-shared/board-positions';
+import type { DatabaseMentionPickerProps } from '../../database-shared/cell-editors';
 import type { DatabaseWriteResult } from '../context/table-source';
 import { toCellTimeRange } from '../core/cell-date-range';
 import type { DatabaseViewColumn } from '../core/database-view';
@@ -36,7 +37,6 @@ import type { DatabaseWriteFailure } from '../core/write-failure';
 import { boardLane } from '../tests/board-layout';
 import { createFakeRowsSource, titleContains } from '../tests/fake-rows-source';
 import { GridResizeObserver } from '../tests/grid-resize-observer';
-import type { BoardPositions } from './database-board-view';
 import {
   type DatabaseRecordsActions,
   DatabaseRecordsView,

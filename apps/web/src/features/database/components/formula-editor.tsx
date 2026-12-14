@@ -12,6 +12,7 @@ import {
   Show,
   Switch,
 } from 'solid-js';
+import { PropertyIcon } from '../../database-shared/property-icon';
 import {
   columnSchemaMessage,
   type DatabaseSchemaChange,
@@ -23,7 +24,6 @@ import {
   formulaInputs,
   loadFormulaTools,
 } from '../core/formula';
-import { PropertyIcon } from './property-icon';
 
 /**
  * Writes a derived column's formula, suggesting columns as their names are

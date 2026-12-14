@@ -1,6 +1,5 @@
 import '../../../src/index.css';
 import { DatabaseBoard } from '@app/features/database/components/database-board';
-import { DatabaseMentionLabel } from '@app/features/database/components/database-mention-label';
 import { GridCell } from '@app/features/database/components/grid-cell';
 import { RowName } from '@app/features/database/components/row-name';
 import { toCellTimeRange } from '@app/features/database/core/cell-date-range';
@@ -9,6 +8,7 @@ import type { GridCellEditorOptions } from '@app/features/database/core/grid-cel
 import type { DatabaseRow } from '@app/features/database/core/table';
 import { DatabaseTableView } from '@app/features/database/views/database-table-view';
 import { DatabaseTimelineView } from '@app/features/database/views/database-timeline-view';
+import { DatabaseMentionLabel } from '@app/features/database-shared/database-mention-label';
 import { addDays, startOfDay } from 'date-fns';
 import type { Accessor, JSX } from 'solid-js';
 import { Match, Switch } from 'solid-js';

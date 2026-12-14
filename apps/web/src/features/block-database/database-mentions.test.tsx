@@ -9,7 +9,7 @@ import {
   Show,
 } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DatabaseMentionPickerProps } from '../database/components/grid-cell';
+import type { DatabaseMentionPickerProps } from '../database-shared/cell-editors';
 import {
   databaseMentionFromItem,
   databaseMentionScope,

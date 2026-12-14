@@ -3,7 +3,7 @@ import type { IUser } from '@core/user';
 import { isRealNamePart, useOwnUserName } from '@queries/auth/user-name-self';
 import { Show } from 'solid-js';
 import { DatabaseMentionPicker } from '../block-database/database-mentions';
-import type { DatabaseMentionPickerProps } from '../database/components/grid-cell';
+import type { DatabaseMentionPickerProps } from '../database-shared/cell-editors';
 import { includeCurrentUser } from './core/pipeline';
 
 /**

@@ -20,12 +20,12 @@ import {
   Show,
   Switch,
 } from 'solid-js';
+import { PropertyIcon } from '../../../database-shared/property-icon';
 import {
   type ColumnTypeMenuProps,
   castDescription,
   createColumnTypeChoices,
 } from '../../components/column-type-menu';
-import { PropertyIcon } from '../../components/property-icon';
 import type { ColumnMenuProps } from '../../context/column-menu';
 import {
   castTargetOf,

@@ -4,8 +4,8 @@
  */
 
 import { match } from 'ts-pattern';
-import { FilterPanel } from '../database/components/database-view-filters';
 import type { DatabaseViewColumn } from '../database/core/database-view';
+import { FilterPanel } from '../database-shared/database-view-filters';
 import type { ConditionEditorProps } from './context/form-context';
 import type { FormColumn } from './core/form-model';
 
