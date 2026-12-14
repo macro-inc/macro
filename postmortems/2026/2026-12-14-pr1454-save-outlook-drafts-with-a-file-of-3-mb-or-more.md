@@ -59,7 +59,8 @@ Graph takes files of 3 MB or more through an upload session: a preauthorized
 URL that accepts byte ranges. Before every range the draft worker sent a GET to
 that URL to read the session's progress, and failed the step when it did not
 succeed. Microsoft documents no status read on an Outlook upload session (only
-OneDrive's has one), and on dev it failed every time, so no range was ever
+OneDrive's has one), and Graph refused it every time with HTTP 405
+`ErrorInvalidRequest` (measured on dev on 2026-12-14), so no range was ever
 sent. Behind it was a second fault: a range reply names `ExpirationDateTime` in
 PascalCase, which the camelCase parser refused, so even an accepted range would
 have failed the step.
