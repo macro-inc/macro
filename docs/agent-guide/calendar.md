@@ -109,6 +109,12 @@ is out, by either path, its chip cannot be dragged or resized; it can be once
 the create lands with its server id, normally as it is answered. A queued
 create answered without its event lands only once the cache can be read.
 
+Press an editable chip or a resize handle and refresh the grid before moving.
+The chip stays in place through the gesture. On release, the grid applies the
+latest events and saves the new time once. If the occurrence disappeared,
+the grid discards the change and shows the failure message. Escape or losing
+window focus during a drag releases incoming updates and cancels the change.
+
 A moved event keeps its id, but its occurrence is keyed by its start, so the
 server's answer to a drag or a time edit that changes the start replaces the
 occurrence. Details opened on it stay open while the move is answered, then

@@ -14,7 +14,11 @@ import {
 import type { CalendarTask } from '../core/calendar-task';
 import type { CalendarEvent, CalendarGridPeriodView } from '../types';
 import { calendarEventTimeFromFullCalendar } from '../utils/event-interaction';
-import { CalendarGrid, type CalendarGridHandle } from './CalendarGrid';
+import {
+  CalendarGrid,
+  type CalendarGridHandle,
+  type CalendarGridProps,
+} from './CalendarGrid';
 
 const WEEK_EVENT_COUNT = 10;
 
@@ -56,6 +60,8 @@ function weekEvent(index: number): CalendarEvent {
 function renderWeek(
   initial: CalendarEvent[],
   options?: {
+    onEventInteractionChange?: (active: boolean) => void;
+    onEventTimeChange?: CalendarGridProps['onEventTimeChange'];
     previewId?: string;
     onSelect?: () => void;
     immovableEventIds?: () => ReadonlySet<string>;
@@ -84,7 +90,8 @@ function renderWeek(
       }}
       composerPreviewId={options?.previewId}
       immovableEventIds={options?.immovableEventIds?.()}
-      onEventTimeChange={() => undefined}
+      onEventInteractionChange={options?.onEventInteractionChange}
+      onEventTimeChange={options?.onEventTimeChange ?? (() => undefined)}
       children={(value) => {
         handle = value;
         return null;
@@ -97,6 +104,8 @@ function renderWeek(
   const chipTitled = (title: string) =>
     chips().find((chip) => chip.textContent?.includes(title));
   return {
+    container,
+    handle: () => handle!,
     events,
     setEvents,
     setSelectedId,
@@ -533,6 +542,224 @@ describe('CalendarGrid chips', () => {
     expect(chip!.textContent).toContain('0:00');
   });
 
+  it.each([
+    ['start', '07:30', '08:45'],
+    ['end', '08:00', '09:15'],
+    ['move', '08:30', '09:15'],
+  ] as const)(
+    'saves the %s change across a refresh while pressed',
+    async (action, start, end) => {
+      vi.useFakeTimers();
+      process.env.TZ = 'UTC';
+      const event = weekEvent(1);
+      const saved: string[][] = [];
+      const week = renderWeek([event], {
+        onEventTimeChange(change, original) {
+          saved.push([
+            original!.id,
+            change.event.start!.toISOString(),
+            change.event.end!.toISOString(),
+          ]);
+        },
+      });
+
+      await dragTimeGridEvent(
+        week.container,
+        week.handle(),
+        event.id,
+        '08:00:00',
+        '2026-11-03',
+        action === 'start' ? '07:30:00' : '08:30:00',
+        {
+          action,
+          pressed: () => {
+            week.setEvents([]);
+            week.setEvents([{ ...event, title: 'Updated' }]);
+          },
+          dragging: () =>
+            week.setEvents([{ ...event, title: 'Latest' }, weekEvent(2)]),
+        }
+      );
+
+      expect(saved).toEqual([
+        [event.id, `2026-11-03T${start}:00.000Z`, `2026-11-03T${end}:00.000Z`],
+      ]);
+      expect(week.api()?.getEvents()).toHaveLength(2);
+      expect(week.api()?.getEventById(event.id)?.title).toBe('Latest');
+    }
+  );
+
+  it.each(['end', 'move'] as const)(
+    'rejects the %s change when the event disappears during the drag',
+    async (action) => {
+      vi.useFakeTimers();
+      process.env.TZ = 'UTC';
+      const event = weekEvent(1);
+      const saved: string[] = [];
+      const week = renderWeek([event], {
+        onEventTimeChange: (change) => saved.push(change.event.id),
+      });
+      await dragTimeGridEvent(
+        week.container,
+        week.handle(),
+        event.id,
+        '08:00:00',
+        '2026-11-03',
+        '08:30:00',
+        { action, dragging: () => week.setEvents([weekEvent(2)]) }
+      );
+      expect(saved).toEqual([]);
+      expect(
+        week
+          .api()
+          ?.getEvents()
+          .map((item) => item.id)
+      ).toEqual(['event-2']);
+    }
+  );
+
+  it.each([
+    'mouseup',
+    'touchend',
+    'touchcancel',
+    'touch scroll',
+    'pointercancel',
+    'Escape',
+    'blur',
+    'timeout',
+  ])('applies queued events after %s without a drag', async (release) => {
+    vi.useFakeTimers();
+    const event = weekEvent(1);
+    const week = renderWeek([event]);
+    const chip = week.handle().eventElements.get(event.id)!;
+    if (release.startsWith('touch')) {
+      chip.dispatchEvent(new TouchEvent('touchstart', { bubbles: true }));
+    } else {
+      chip.dispatchEvent(pageMouseEvent('mousedown', 0, 0));
+    }
+    week.setEvents([weekEvent(2)]);
+    expect(week.api()?.getEventById(event.id)).toBeTruthy();
+
+    const cancels: number[] = [];
+    chip.addEventListener('touchcancel', (event) =>
+      cancels.push(event.touches.length)
+    );
+    if (release === 'timeout') await vi.advanceTimersByTimeAsync(60_000);
+    else if (release === 'Escape')
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    else if (release === 'blur') window.dispatchEvent(new Event('blur'));
+    else if (release.startsWith('touch')) {
+      if (release === 'touch scroll')
+        chip.dispatchEvent(new Event('pointercancel', { bubbles: true }));
+      const type = release === 'touchcancel' ? 'touchcancel' : 'touchend';
+      chip.dispatchEvent(new TouchEvent(type, { bubbles: true }));
+      // FullCalendar ignores compatibility mouse events after a touch.
+      await vi.advanceTimersByTimeAsync(500);
+    } else document.dispatchEvent(new Event(release, { bubbles: true }));
+
+    expect(cancels).toEqual(release === 'touchcancel' ? [0] : []);
+    expect(week.api()?.getEventById(event.id)).toBeNull();
+    expect(week.api()?.getEventById('event-2')).toBeTruthy();
+  });
+
+  it.each(['Escape', 'blur', 'pointercancel'] as const)(
+    'unlocks paging and ignores a late resize after %s',
+    async (reason) => {
+      vi.useFakeTimers();
+      process.env.TZ = 'UTC';
+      const event = weekEvent(1);
+      let locked = false;
+      const saved: string[] = [];
+      const week = renderWeek([event], {
+        onEventInteractionChange: (active) => {
+          locked = active;
+        },
+        onEventTimeChange: (change) => saved.push(change.event.id),
+      });
+      await dragTimeGridEvent(
+        week.container,
+        week.handle(),
+        event.id,
+        '08:00:00',
+        '2026-11-03',
+        '08:30:00',
+        {
+          action: 'end',
+          dragging: () => {
+            expect(locked).toBe(true);
+            week.setEvents([weekEvent(2)]);
+            if (reason === 'Escape')
+              window.dispatchEvent(
+                new KeyboardEvent('keydown', { key: 'Escape' })
+              );
+            else window.dispatchEvent(new Event(reason));
+            expect(locked).toBe(false);
+            expect(week.api()?.getEventById('event-2')).toBeTruthy();
+          },
+        }
+      );
+      expect(saved).toEqual([]);
+      expect(week.api()?.getEventById(event.id)).toBeNull();
+    }
+  );
+
+  it('unlocks paging without saving when the grid unmounts during a resize', async () => {
+    vi.useFakeTimers();
+    process.env.TZ = 'UTC';
+    const event = weekEvent(1);
+    const active: boolean[] = [];
+    const saved: string[] = [];
+    const week = renderWeek([event], {
+      onEventInteractionChange: (locked) => active.push(locked),
+      onEventTimeChange: (change) => saved.push(change.event.id),
+    });
+    await dragTimeGridEvent(
+      week.container,
+      week.handle(),
+      event.id,
+      '08:00:00',
+      '2026-11-03',
+      '08:30:00',
+      { action: 'end', dragging: () => cleanup() }
+    );
+    expect(active).toEqual([true, false]);
+    expect(saved).toEqual([]);
+  });
+
+  it('accepts the next resize when focus loss swallowed mouseup', async () => {
+    vi.useFakeTimers();
+    process.env.TZ = 'UTC';
+    const event = weekEvent(1);
+    const saved: string[] = [];
+    const week = renderWeek([event], {
+      onEventTimeChange: (change) =>
+        saved.push(change.event.end!.toISOString()),
+    });
+    await dragTimeGridEvent(
+      week.container,
+      week.handle(),
+      event.id,
+      '08:00:00',
+      '2026-11-03',
+      '08:30:00',
+      {
+        action: 'end',
+        lostMouseUp: true,
+        dragging: () => window.dispatchEvent(new Event('blur')),
+      }
+    );
+    await dragTimeGridEvent(
+      week.container,
+      week.handle(),
+      event.id,
+      '08:00:00',
+      '2026-11-03',
+      '09:00:00',
+      { action: 'end' }
+    );
+    expect(saved).toEqual(['2026-11-03T09:45:00.000Z']);
+  });
+
   it('moves rows, labels, now indicator, and drop times together when the device time zone changes mid-session', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-11T22:24:00Z'));
@@ -771,7 +998,13 @@ async function dragTimeGridEvent(
   eventId: string,
   fromTime: string,
   toDate: string,
-  toTime: string
+  toTime: string,
+  interaction?: {
+    action: 'start' | 'end' | 'move';
+    pressed?: () => void;
+    dragging?: () => void;
+    lostMouseUp?: boolean;
+  }
 ) {
   const { cols, rows } = layoutTimeGrid(container, handle);
   const eventEl = handle.eventElements.get(eventId)!;
@@ -795,8 +1028,18 @@ async function dragTimeGridEvent(
   const startY = fromRowIndex * 24 + 12;
   const endX = toColIndex * 100 + 50;
   const endY = toRowIndex * 24 + 12;
-  eventEl.dispatchEvent(pageMouseEvent('mousedown', startX, startY));
+  const target =
+    interaction && interaction.action !== 'move'
+      ? eventEl.querySelector<HTMLElement>(
+          `.fc-event-resizer-${interaction.action}`
+        )!
+      : eventEl;
+  target.getBoundingClientRect = eventEl.getBoundingClientRect;
+  target.dispatchEvent(pageMouseEvent('mousedown', startX, startY));
+  interaction?.pressed?.();
   document.dispatchEvent(pageMouseEvent('mousemove', endX, endY));
-  document.dispatchEvent(pageMouseEvent('mouseup', endX, endY));
+  interaction?.dragging?.();
+  if (!interaction?.lostMouseUp)
+    document.dispatchEvent(pageMouseEvent('mouseup', endX, endY));
   await vi.advanceTimersByTimeAsync(0);
 }
