@@ -1,4 +1,10 @@
-import { type Browser, expect, type Locator, test } from '@playwright/test';
+import {
+  type Browser,
+  expect,
+  type Locator,
+  type Page,
+  test,
+} from '@playwright/test';
 
 const LONG = {
   name: 'Northwind Regional Logistics and Freight Holdings',
@@ -17,13 +23,13 @@ async function openFixture(browser: Browser, phone: boolean, query = '') {
   });
   const page = await context.newPage();
   // This fixture renders only the production picker and styles, never a backend.
-  await page.route('**/*', (route) => {
-    const url = new URL(route.request().url());
-    return url.origin === new URL(test.info().project.use.baseURL!).origin &&
-      !/^\/(cognition|api|graphql|auth)(\/|$)/.test(url.pathname)
-      ? route.continue()
-      : route.fulfill({ status: 404, body: '' });
-  });
+  const origin = new URL(test.info().project.use.baseURL!).origin;
+  await page.route(
+    (url) =>
+      url.origin !== origin ||
+      /^\/(cognition|api|graphql|auth)(\/|$)/.test(url.pathname),
+    (route) => route.fulfill({ status: 404, body: '' })
+  );
   await page.goto(`/tests/ui/database/company-select.html${query}`);
   const press = (target: Locator) => (phone ? target.tap() : target.click());
   // The menu is narrower than the dialog and lines up with the picker's left
@@ -34,6 +40,21 @@ async function openFixture(browser: Browser, phone: boolean, query = '') {
     return phone ? target.tap({ position }) : target.click({ position });
   };
   return { context, page, press, pressRightEnd };
+}
+
+/**
+ * Waits a few frames, as a person does between keys. A phone sheet's focus
+ * trap picks up a newly opened menu two frames after it renders.
+ */
+function nextFrames(page: Page) {
+  return page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        let frames = 4;
+        const tick = () => (--frames ? requestAnimationFrame(tick) : resolve());
+        requestAnimationFrame(tick);
+      })
+  );
 }
 
 type Part = {
@@ -170,6 +191,7 @@ for (const phone of [true, false]) {
         await press(trigger);
         await expect(listbox).toBeVisible();
         await page.keyboard.type('Ox');
+        await nextFrames(page);
       };
       await expect(trigger).toBeVisible({ timeout: 60_000 });
       if (phone)
@@ -203,8 +225,9 @@ for (const phone of [true, false]) {
         )
       ).toBe(true);
 
-      // Escape and Tab close only the list and return to the company.
-      for (const key of ['Escape', 'Tab']) {
+      // Escape and Tab close only the list and return to the company, also
+      // where Tab from the search would wrap through a phone sheet.
+      for (const key of ['Escape', 'Tab', 'Shift+Tab']) {
         await openAndType();
         await page.keyboard.press(key);
         await expect(listbox).toBeHidden();

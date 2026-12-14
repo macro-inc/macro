@@ -323,9 +323,11 @@ rows take their ids from their companies and the highlighted row stays
 rendered while the list scrolls, so the search's `aria-activedescendant`
 always names a row in the page. In the chosen field and the list's rows the
 domain takes only the room the name leaves, so a short name stays whole and a
-long name is cut only once its domain is gone. A pick, Escape or Tab returns
-focus to the company field; pressing or tapping another control closes the list
-and leaves focus there, and the dialog or phone sheet stays open.
+long name is cut only once its domain is gone. A pick, Escape, Tab or Shift+Tab
+returns focus to the company field, also in the phone sheet, where Tab from the
+last field would otherwise wrap to the first; pressing or tapping another
+control closes the list and leaves focus there, and the dialog or phone sheet
+stays open.
 While a deploy rolls out, a server older than the web refuses the new input
 fields as unknown; the dialog says Just me or the details can't be added yet
 instead of a generic failure, and never retries a Just me create as Team.

@@ -291,7 +291,23 @@ export function CompanySelect(props: {
               trigger?.focus({ preventScroll: true });
             }}
           >
-            <div class="flex items-center gap-2 border-b border-edge-muted px-3 py-2">
+            <div
+              class="flex items-center gap-2 border-b border-edge-muted px-3 py-2"
+              // Tab returns to the company, as Escape does. It is handled
+              // before the search box sees it: a phone sheet's focus trap
+              // sends Tab from the sheet's last field, which this search box
+              // is, back to its first field.
+              on:keydown={{
+                capture: true,
+                handleEvent: (event: KeyboardEvent) => {
+                  if (event.key !== 'Tab') return;
+                  if (event.isComposing || event.keyCode === 229) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  combobox?.close();
+                },
+              }}
+            >
               <SearchIcon class="size-3.5 shrink-0 text-ink-muted" />
               <Combobox.Input
                 ref={input}
