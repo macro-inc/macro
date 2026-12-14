@@ -274,36 +274,38 @@ impl MacroEntrypoint {
                     let otel_filter = otel_env_filter();
                     let rootcause_filter = rust_log_filter.clone().or(otel_filter.clone());
                     let otel_layer = otel_layer_with_error_mapping(provider.tracer(service_name()))
-                        .with_filter(otel_filter);
+                        .with_filter(dependency_filter.and(otel_filter));
                     let log_bridge = logger_provider.as_ref().map(|p| {
-                        OpenTelemetryTracingBridge::new(p).with_filter(otel_logs_filter())
+                        OpenTelemetryTracingBridge::new(p)
+                            .with_filter(dependency_filter.and(otel_logs_filter()))
                     });
 
                     Registry::default()
-                        .with(dependency_filter)
-                        .with(RootcauseLayer.with_filter(rootcause_filter))
+                        .with(RootcauseLayer.with_filter(dependency_filter.and(rootcause_filter)))
                         .with(
                             tracing_subscriber::fmt::layer()
                                 .with_ansi(true)
                                 .with_file(true)
                                 .with_line_number(true)
                                 .pretty()
-                                .with_filter(rust_log_filter),
+                                .with_filter(dependency_filter.and(rust_log_filter)),
                         )
                         .with(otel_layer)
                         .with(log_bridge)
                         .init();
                 } else {
                     Registry::default()
-                        .with(dependency_filter)
-                        .with(RootcauseLayer.with_filter(rust_log_filter.clone()))
+                        .with(
+                            RootcauseLayer
+                                .with_filter(dependency_filter.and(rust_log_filter.clone())),
+                        )
                         .with(
                             tracing_subscriber::fmt::layer()
                                 .with_ansi(true)
                                 .with_file(true)
                                 .with_line_number(true)
                                 .pretty()
-                                .with_filter(rust_log_filter),
+                                .with_filter(dependency_filter.and(rust_log_filter)),
                         )
                         .init();
                 }
@@ -322,9 +324,13 @@ impl MacroEntrypoint {
             ) => {
                 let rust_log_filter = rust_log_env_filter();
                 let subscriber = Registry::default()
-                    .with(dependency_filter)
-                    .with(RootcauseLayer.with_filter(rust_log_filter.clone()))
-                    .with(HierarchicalLayer::new(level).with_filter(rust_log_filter));
+                    .with(
+                        RootcauseLayer.with_filter(dependency_filter.and(rust_log_filter.clone())),
+                    )
+                    .with(
+                        HierarchicalLayer::new(level)
+                            .with_filter(dependency_filter.and(rust_log_filter)),
+                    );
                 tracing::subscriber::set_global_default(subscriber).unwrap();
                 InitializedEntrypoint {
                     tracer_provider: None,
@@ -347,7 +353,8 @@ impl MacroEntrypoint {
                 let otel_filter = otel_env_filter();
                 // Capture anything already enabled for logs or OTEL without enabling new callsites.
                 let rootcause_filter = rust_log_filter.clone().or(otel_filter.clone());
-                let otel_layer = otel_layer_with_error_mapping(tracer).with_filter(otel_filter);
+                let otel_layer = otel_layer_with_error_mapping(tracer)
+                    .with_filter(dependency_filter.and(otel_filter));
 
                 // Build the JSON event format, then wrap it with DatadogFormat
                 // to inject dd.trace_id / dd.span_id (and the W3C otel.* IDs) for
@@ -364,11 +371,10 @@ impl MacroEntrypoint {
                     .with_ansi(false)
                     .fmt_fields(tracing_subscriber::fmt::format::JsonFields::new())
                     .event_format(datadog_fmt::DatadogFormat { inner: json_format })
-                    .with_filter(rust_log_filter);
+                    .with_filter(dependency_filter.and(rust_log_filter));
 
                 Registry::default()
-                    .with(dependency_filter)
-                    .with(RootcauseLayer.with_filter(rootcause_filter))
+                    .with(RootcauseLayer.with_filter(dependency_filter.and(rootcause_filter)))
                     .with(fmt_layer)
                     .with(otel_layer)
                     .init();
@@ -588,8 +594,15 @@ struct LocalOptions {
     tree_tracing: Option<usize>,
 }
 
-/// The global filter for dependency diagnostics: drops suppressed targets,
-/// quiet targets below info, and dropped callsites, by callsite.
+/// The filter for dependency diagnostics: drops suppressed targets, quiet
+/// targets below info, and dropped callsites, by callsite.
+///
+/// It is combined into every sink's own filter (`dependency_filter.and(..)`),
+/// never added as a layer of its own: a layer without a filter enables every
+/// callsite it doesn't refuse, so `tracing::enabled!(Level::TRACE)` would hold
+/// at `RUST_LOG=info`. Dependencies then build their trace payloads for
+/// nothing, and code that refuses to run while a payload dump is enabled
+/// (Gemini 4 in `agent_loop`) refuses every call.
 #[derive(Debug, Clone, Copy)]
 struct DependencyLogFilter {
     suppressed: &'static [&'static str],
@@ -597,14 +610,32 @@ struct DependencyLogFilter {
     dropped: &'static [DroppedCallsite],
 }
 
-impl<S: tracing::Subscriber> Layer<S> for DependencyLogFilter {
+impl DependencyLogFilter {
+    fn allows(&self, metadata: &tracing::Metadata<'_>) -> bool {
+        dependency_logs_allowed(self.suppressed, self.quiet, metadata)
+            && !is_dropped_callsite(self.dropped, metadata)
+    }
+}
+
+impl<S> tracing_subscriber::layer::Filter<S> for DependencyLogFilter {
     fn enabled(
         &self,
         metadata: &tracing::Metadata<'_>,
-        _: tracing_subscriber::layer::Context<'_, S>,
+        _: &tracing_subscriber::layer::Context<'_, S>,
     ) -> bool {
-        dependency_logs_allowed(self.suppressed, self.quiet, metadata)
-            && !is_dropped_callsite(self.dropped, metadata)
+        self.allows(metadata)
+    }
+
+    fn callsite_enabled(
+        &self,
+        metadata: &'static tracing::Metadata<'static>,
+    ) -> tracing::subscriber::Interest {
+        // Every rule reads only the callsite's metadata, so the answer is final.
+        if self.allows(metadata) {
+            tracing::subscriber::Interest::always()
+        } else {
+            tracing::subscriber::Interest::never()
+        }
     }
 }
 

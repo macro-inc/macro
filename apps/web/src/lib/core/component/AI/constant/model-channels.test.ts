@@ -23,6 +23,8 @@ describe('channelOf', () => {
     [{ id: 'anthropic/claude-sonnet-5-5' }, 'sonnet', [5, 5]],
     [{ id: 'anthropic/claude-haiku-5-5' }, 'haiku', [5, 5]],
     [{ id: 'google/gemini-4-hydrogen' }, 'hydrogen', [4]],
+    [{ id: 'google/gemini-4-neon' }, 'neon', [4]],
+    [{ id: 'google/gemini-4-carbon' }, 'carbon', [4]],
     [{ id: 'claude-3-7-sonnet-20250219' }, 'sonnet', [3, 7]],
     [{ id: 'claude-opus-4-1-2025-08-05' }, 'opus', [4, 1]],
     // Selector options, with a display label.

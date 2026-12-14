@@ -34,6 +34,8 @@ fn ids_read_as_channel_releases() {
         ),
         ("openai/gpt-6.2-sol", ModelChannel::Sol, vec![6, 2]),
         ("google/gemini-4-hydrogen", ModelChannel::Hydrogen, vec![4]),
+        ("google/gemini-4-neon", ModelChannel::Neon, vec![4]),
+        ("google/gemini-4-carbon", ModelChannel::Carbon, vec![4]),
     ] {
         assert_eq!(
             channel_of(model),
@@ -44,7 +46,7 @@ fn ids_read_as_channel_releases() {
     for model in [
         "anthropic/claude-opus-4-8-unreleased",
         "openai/gpt-5-mini",
-        "google/gemini-4-neon",
+        "google/gemini-4-live",
         "openai/claude-sonnet-4-5",
         "fireworks/kimi-k3",
         "auto",

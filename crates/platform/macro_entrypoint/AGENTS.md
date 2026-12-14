@@ -36,9 +36,12 @@ service.
   `OTEL_RESOURCE_ATTRIBUTES`: ECS sets `service.version` there from the image
   digest, which Datadog reads as the `version` tag marking deploys. Never switch
   to `builder_empty`.
-- Dependency diagnostics are filtered once, before every sink:
-  `suppress_dependency_logs` (a target), `quiet_dependency_debug_logs` (its
-  debug and trace) and `drop_dependency_callsites` (one statement by target,
-  level, file and line). Filter by callsite only: an `event_enabled` veto
-  leaves `tracing-subscriber` 0.3's per-sink filter state behind, which aborts
-  a debug build and loses the next event in release.
+- Dependency diagnostics are filtered in every sink's filter
+  (`dependency_filter.and(..)`): `suppress_dependency_logs` (a target),
+  `quiet_dependency_debug_logs` (its debug and trace) and
+  `drop_dependency_callsites` (one statement by target, level, file and line).
+  Never add a filter as a layer of its own: an unfiltered layer enables every
+  callsite, so `enabled!(TRACE)` holds at `RUST_LOG=info`. Filter by callsite
+  only: an `event_enabled` veto leaves `tracing-subscriber` 0.3's per-sink
+  filter state behind, which aborts a debug build and loses the next event in
+  release.

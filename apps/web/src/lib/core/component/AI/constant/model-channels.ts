@@ -24,7 +24,9 @@ export type ModelChannelId =
   | 'astra'
   | 'sol'
   | 'luna'
-  | 'hydrogen';
+  | 'hydrogen'
+  | 'neon'
+  | 'carbon';
 
 export type ModelChannel = {
   id: ModelChannelId;
@@ -46,6 +48,8 @@ export const MODEL_CHANNELS: readonly ModelChannel[] = [
   { id: 'fable', keyword: 'fable', provider: 'anthropic' },
   { id: 'haiku', keyword: 'haiku', provider: 'anthropic' },
   { id: 'luna', keyword: 'luna', provider: 'openai' },
+  { id: 'neon', keyword: 'neon', provider: 'google' },
+  { id: 'carbon', keyword: 'carbon', provider: 'google' },
 ];
 
 /**

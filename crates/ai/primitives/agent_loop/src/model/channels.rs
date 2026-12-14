@@ -34,9 +34,13 @@ pub enum ModelChannel {
     Luna,
     /// Gemini Hydrogen.
     Hydrogen,
+    /// Gemini Neon.
+    Neon,
+    /// Gemini Carbon.
+    Carbon,
 }
 
-const CHANNELS: [ModelChannel; 8] = [
+const CHANNELS: [ModelChannel; 10] = [
     ModelChannel::Opus,
     ModelChannel::Sonnet,
     ModelChannel::Haiku,
@@ -45,6 +49,8 @@ const CHANNELS: [ModelChannel; 8] = [
     ModelChannel::Sol,
     ModelChannel::Luna,
     ModelChannel::Hydrogen,
+    ModelChannel::Neon,
+    ModelChannel::Carbon,
 ];
 
 impl ModelChannel {
@@ -59,6 +65,8 @@ impl ModelChannel {
             Self::Sol => "sol",
             Self::Luna => "luna",
             Self::Hydrogen => "hydrogen",
+            Self::Neon => "neon",
+            Self::Carbon => "carbon",
         }
     }
 
@@ -67,7 +75,7 @@ impl ModelChannel {
         match self {
             Self::Opus | Self::Sonnet | Self::Haiku | Self::Fable => "anthropic",
             Self::Astra | Self::Sol | Self::Luna => "openai",
-            Self::Hydrogen => "google",
+            Self::Hydrogen | Self::Neon | Self::Carbon => "google",
         }
     }
 
@@ -79,7 +87,13 @@ impl ModelChannel {
         match self {
             Self::Sonnet => Some(&[4, 6]),
             Self::Opus | Self::Haiku => Some(&[4, 5]),
-            Self::Fable | Self::Astra | Self::Sol | Self::Luna | Self::Hydrogen => None,
+            Self::Fable
+            | Self::Astra
+            | Self::Sol
+            | Self::Luna
+            | Self::Hydrogen
+            | Self::Neon
+            | Self::Carbon => None,
         }
     }
 }
@@ -95,6 +109,8 @@ impl fmt::Display for ModelChannel {
             Self::Sol => "GPT Sol",
             Self::Luna => "GPT Luna",
             Self::Hydrogen => "Gemini Hydrogen",
+            Self::Neon => "Gemini Neon",
+            Self::Carbon => "Gemini Carbon",
         })
     }
 }

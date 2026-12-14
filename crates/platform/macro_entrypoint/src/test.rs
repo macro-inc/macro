@@ -540,30 +540,66 @@ fn rmcp_drain_rules(line: u32, file: &'static str) -> &'static [DroppedCallsite]
 }
 
 /// One subscriber with a strict and a lenient sink, as services run (an error
-/// sink beside an info one), behind the global dependency filter.
+/// sink beside an info one), each behind the dependency filter.
 fn two_sinks(
     dropped: &'static [DroppedCallsite],
     errors: &SharedWriter,
     infos: &SharedWriter,
 ) -> impl tracing::Subscriber + Send + Sync {
+    let dependencies = DependencyLogFilter {
+        suppressed: &[],
+        quiet: &[],
+        dropped,
+    };
     Registry::default()
-        .with(DependencyLogFilter {
-            suppressed: &[],
-            quiet: &[],
-            dropped,
-        })
         .with(
             tracing_subscriber::fmt::layer()
                 .with_ansi(false)
                 .with_writer(errors.clone())
-                .with_filter(EnvFilter::new("error")),
+                .with_filter(dependencies.and(EnvFilter::new("error"))),
         )
         .with(
             tracing_subscriber::fmt::layer()
                 .with_ansi(false)
                 .with_writer(infos.clone())
-                .with_filter(EnvFilter::new("info")),
+                .with_filter(dependencies.and(EnvFilter::new("info"))),
         )
+}
+
+/// The dependency filter only ever refuses: a trace event no sink takes stays
+/// disabled, so dependencies don't build trace payloads and code that refuses
+/// to run while one would be recorded (Gemini 4 in `agent_loop`) still runs.
+#[test]
+fn the_dependency_filter_enables_nothing_the_sinks_drop() {
+    let _dispatch = one_dispatcher_at_a_time();
+    let infos = SharedWriter::default();
+    let dependencies = DependencyLogFilter {
+        suppressed: &["russh"],
+        quiet: &["rmcp"],
+        dropped: &[],
+    };
+    let subscriber = Registry::default().with(
+        tracing_subscriber::fmt::layer()
+            .with_ansi(false)
+            .with_writer(infos.clone())
+            .with_filter(dependencies.and(EnvFilter::new("info"))),
+    );
+    tracing::subscriber::with_default(subscriber, || {
+        assert!(!tracing::event_enabled!(
+            target: "rig::streaming",
+            tracing::Level::TRACE
+        ));
+        assert!(!tracing::enabled!(tracing::Level::DEBUG));
+        assert!(tracing::event_enabled!(
+            target: "rig::streaming",
+            tracing::Level::INFO
+        ));
+        tracing::info!(target: "russh::server", "suppressed dependency");
+        tracing::info!(target: "agent_harness_service", "service info");
+    });
+    let text = infos.contents();
+    assert!(!text.contains("suppressed dependency"), "{text}");
+    assert!(text.contains("service info"), "{text}");
 }
 
 #[test]

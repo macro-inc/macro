@@ -2816,15 +2816,22 @@ Cursor and paired external runtimes keep their own model rules.
 
 The Gemini 4 catalog adds **Gemini 4 Neon** and **Gemini 4 Carbon** under
 Google for paid Macro users. Carbon becomes eligible on December 1, 2026 UTC.
-Any conversation can switch to Neon or Carbon, including one another model
-replied in or one that was compacted. If a saved Neon or Carbon selection
-becomes unavailable, choose another model before sending.
+Both are release channels, so the model selector suggests them beside
+Hydrogen and a channel pick follows the line's newest release. Any
+conversation can switch to Neon or Carbon, including one another model
+replied in or one that was compacted. Subagents on the Neon tiers (Neon Low,
+Med and High) run Neon at that reasoning effort. If a saved Neon or Carbon
+selection becomes unavailable, choose another model before sending.
 
 The catalog is on wherever the `agent-harness-service` Doppler config sets
 `GOOGLE_GEMINI_FRONTIER_API_KEY`, and always off locally. The service reads it
 only at startup, so restart it after changing it. When Neon or Carbon is
 missing from the picker, check that key in that environment, that the owner is
-on a paid plan, and that the agent doesn't run on its own provider key.
+on a paid plan, and that the agent doesn't run on its own provider key. A turn
+that fails with "Gemini 4 requires provider request tracing to be disabled"
+ran where rig's trace-level request dump would be recorded (`RUST_LOG` enabling
+`rig` at trace); `agent-harness-service` keeps rig's debug and trace out of
+every sink.
 
 To verify, start a Macro conversation as a free user with a previously saved
 paid-model preference: the composer should show Gemini and send that model.
