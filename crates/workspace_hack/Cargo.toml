@@ -161,7 +161,7 @@ slab = { version = "0.4.12" }
 smallvec = { version = "1.15.1", default-features = false, features = ["const_new", "serde", "write"] }
 specta = { version = "2.0.0-rc.25", features = ["chrono", "derive", "uuid"] }
 spin = { version = "0.9.9", default-features = false, features = ["once", "spin_mutex"] }
-sqlx-core = { version = "0.8.6", features = ["_rt-tokio", "_tls-rustls-ring-webpki", "any", "chrono", "json", "migrate", "offline", "uuid"] }
+sqlx-core = { path = "../../vendor/sqlx-core", features = ["_rt-tokio", "_tls-rustls-ring-webpki", "any", "chrono", "json", "migrate", "offline", "uuid"] }
 sqlx-postgres = { path = "../../vendor/sqlx-postgres", default-features = false, features = ["any", "chrono", "json", "migrate", "offline", "uuid"] }
 sse-core = { version = "0.2.3", default-features = false, features = ["std", "stream"] }
 stable_deref_trait = { version = "1.2.1" }
@@ -350,7 +350,7 @@ smallvec = { version = "1.15.1", default-features = false, features = ["const_ne
 specta = { version = "2.0.0-rc.25", features = ["chrono", "derive", "uuid"] }
 specta-macros = { version = "2.0.0-rc.25", features = ["serde"] }
 spin = { version = "0.9.9", default-features = false, features = ["once", "spin_mutex"] }
-sqlx-core = { version = "0.8.6", features = ["_rt-tokio", "_tls-rustls-ring-webpki", "any", "chrono", "json", "migrate", "offline", "uuid"] }
+sqlx-core = { path = "../../vendor/sqlx-core", features = ["_rt-tokio", "_tls-rustls-ring-webpki", "any", "chrono", "json", "migrate", "offline", "uuid"] }
 sqlx-postgres = { path = "../../vendor/sqlx-postgres", default-features = false, features = ["any", "chrono", "json", "migrate", "offline", "uuid"] }
 sse-core = { version = "0.2.3", default-features = false, features = ["std", "stream"] }
 stable_deref_trait = { version = "1.2.1" }

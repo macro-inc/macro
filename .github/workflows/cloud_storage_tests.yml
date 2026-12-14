@@ -28,6 +28,7 @@ jobs:
       should_run: ${{ (inputs.base == '' || steps.filter.outputs.should_run == 'true' || steps.filter.outputs.suite_changed == 'true') && 'true' || 'false' }}
       doppler_candidates: ${{ steps.filter.outputs.doppler_candidates }}
       rpc_kms_interop: ${{ steps.filter.outputs.rpc_kms_interop }}
+      sqlx_core_pool: ${{ steps.filter.outputs.sqlx_core_pool }}
       query_data: ${{ steps.filter.outputs.query_data }}
       graphql_schema: ${{ steps.filter.outputs.graphql_schema }}
       rust_packages: ${{ steps.nextest-filter.outputs.rust_packages }}
@@ -66,6 +67,10 @@ jobs:
               - '.sqlx/**'
               - 'crates/**'
               - 'services/**'
+              - 'vendor/chrono-tz/**'
+              - 'vendor/sqlx-core/**'
+              - 'vendor/sqlx-postgres/**'
+              - 'vendor/utoipa-swagger-ui/**'
               - 'tooling/xtask/**'
               - 'static_assets/**'
               - 'nix/**'
@@ -97,6 +102,12 @@ jobs:
               - 'crates/platform/http/macro_rpc/**'
               - 'infra/stacks/internal-pki/**'
               - 'tooling/xtask/crates/xtask_workflows/src/workflows/scripts/check_rpc_kms_interop.sh'
+            sqlx_core_pool:
+              - 'vendor/sqlx-core/**'
+              - 'crates/platform/db/readonly_pool/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'tooling/xtask/crates/xtask_workflows/src/workflows/scripts/check_sqlx_core_pool.sh'
             graphql_schema:
               - 'static_assets/schema.graphql'
               - 'tooling/xtask/crates/xtask_graphql_schema_compat/**'

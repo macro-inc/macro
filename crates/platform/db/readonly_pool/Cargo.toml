@@ -7,3 +7,9 @@ version = "0.1.0"
 [dependencies]
 sqlx = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+
+[dev-dependencies]
+futures = { workspace = true }
+log = { workspace = true }
+sqlx-core = { workspace = true }
+tokio = { workspace = true }

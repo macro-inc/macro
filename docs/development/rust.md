@@ -135,6 +135,17 @@ TLS keeps its pool slot until the process exits. Drop the copy once the
 workspace is on sqlx 0.9.1 or later and upstream also handles a SAVEPOINT the
 server refuses; the README names the tests that tell.
 
+## sqlx-core
+
+The workspace patches `sqlx-core` to
+[`vendor/sqlx-core`](../../vendor/sqlx-core/README-MACRO.md), the published
+0.8.6 with upstream's fix (`transact-rs/sqlx#4289`) for a `PoolInner::num_idle`
+underflow race. Without it, a concurrent `try_acquire` can decrement `num_idle`
+before `release` increments it, wrapping `usize` to `usize::MAX` and wedging
+the pool maintenance task in a non-yielding 100% CPU spin. Drop the copy once
+the workspace upgrades to a sqlx release that includes `#4289`; the README
+names the regression tests that guard it.
+
 ## Crate layers
 
 Put reusable packages in `crates/<group>/<name>`, or in one optional subgroup,

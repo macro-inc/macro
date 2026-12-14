@@ -264,6 +264,32 @@ fn with_family_roots_expanded(graph: &PackageGraph, changed_files: &[PathBuf]) -
     expanded
 }
 
+/// Non-workspace path packages (e.g. `[patch.crates-io]` crates under
+/// `vendor/`) whose directory contains any of `changed_files`. `determinator`
+/// matches workspace-member paths only, so path-only edits inside a vendored
+/// patch crate would otherwise map to nothing.
+fn changed_non_workspace_path_packages<'g>(
+    graph: &'g PackageGraph,
+    changed_files: &[PathBuf],
+) -> BTreeSet<&'g PackageId> {
+    let root = graph.workspace().root();
+    let mut matched = BTreeSet::new();
+    for package in graph.packages().filter(|package| !package.in_workspace()) {
+        let Some(dir) = package
+            .manifest_path()
+            .parent()
+            .and_then(|parent| parent.strip_prefix(root).ok())
+        else {
+            continue;
+        };
+        let dir = Path::new(dir.as_str());
+        if changed_files.iter().any(|path| path.starts_with(dir)) {
+            matched.insert(package.id());
+        }
+    }
+    matched
+}
+
 /// Selection for a change that leaves the package graph untouched: packages
 /// owning a changed path (or named by a determinator path rule) plus every
 /// workspace package whose own build compiles one of them. That is the set
@@ -293,6 +319,7 @@ fn select_by_paths(
             return Ok(PackageSelection::All);
         }
     }
+    changed.extend(changed_non_workspace_path_packages(graph, changed_files));
 
     // An unbroken chain of mandatory normal dependencies compiles on every
     // platform with any feature set. A path through a dev, build, optional or
@@ -388,14 +415,25 @@ fn compute_packages(
     }
 
     let affected = determinator.compute().affected_set;
-    workspace_selection(
-        new_graph,
-        affected
-            .packages(DependencyDirection::Forward)
-            .filter(|package| package.in_workspace())
-            .map(|package| package.name().to_owned())
-            .collect(),
-    )
+    let mut selected: BTreeSet<String> = affected
+        .packages(DependencyDirection::Forward)
+        .filter(|package| package.in_workspace())
+        .map(|package| package.name().to_owned())
+        .collect();
+    let patched = changed_non_workspace_path_packages(new_graph, &changed_files);
+    if !patched.is_empty() {
+        let rdeps = new_graph
+            .query_reverse(patched.iter().copied())
+            .context("querying reverse dependencies of patched path packages")?
+            .resolve();
+        selected.extend(
+            rdeps
+                .packages(DependencyDirection::Forward)
+                .filter(|package| package.in_workspace())
+                .map(|package| package.name().to_owned()),
+        );
+    }
+    workspace_selection(new_graph, selected)
 }
 
 struct BaseWorktree {

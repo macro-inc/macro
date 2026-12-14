@@ -98,6 +98,31 @@ fn family_root_files_select_the_family_layers() {
     );
 }
 
+/// Edits inside a vendored `[patch.crates-io]` crate (excluded from
+/// `workspace.members`) must still select its workspace dependents; non-Rust
+/// vendor directories (like `vendor/ironcalc`) stay unmapped.
+#[test]
+fn vendored_patch_change_selects_dependents() {
+    let graph = build_graph(false).expect("cargo metadata");
+    let selection = select_in_repo(&graph, &["vendor/sqlx-core/src/pool/inner.rs"]);
+    assert_ne!(
+        selection,
+        PackageSelection::None,
+        "vendored sqlx-core edit must select dependents"
+    );
+    if let PackageSelection::Packages(packages) = &selection {
+        assert!(
+            packages.contains("readonly_pool"),
+            "readonly_pool depends on sqlx-core: {selection:?}"
+        );
+    }
+    assert_eq!(
+        select_in_repo(&graph, &["vendor/ironcalc/README.md"]),
+        PackageSelection::None,
+        "non-Rust vendor directories must not select Rust packages"
+    );
+}
+
 /// Shared assets embedded into crates from outside their directories select
 /// their consumers (and those consumers' reverse deps).
 #[test]

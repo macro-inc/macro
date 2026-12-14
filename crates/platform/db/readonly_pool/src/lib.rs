@@ -14,3 +14,6 @@ impl std::ops::Deref for ReadOnlyPool {
         &self.0
     }
 }
+
+#[cfg(test)]
+mod test;

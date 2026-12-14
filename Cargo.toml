@@ -1747,6 +1747,9 @@ chrono-tz = { path = "vendor/chrono-tz" }
 # A begin dropped mid-flight no longer strands its connection inside a
 # transaction; see vendor/sqlx-postgres/README-MACRO.md.
 sqlx-postgres = { path = "vendor/sqlx-postgres" }
+# Prevents PoolInner::num_idle underflow that wedges the maintenance task in a
+# CPU spin; see vendor/sqlx-core/README-MACRO.md.
+sqlx-core = { path = "vendor/sqlx-core" }
 
 # cache-turso's storage tests load thousands of rows into the embedded SQL engine
 # to assert VM step budgets. Unoptimized, the engine made them the slowest tests

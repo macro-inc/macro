@@ -43,6 +43,8 @@ pub(crate) struct PathCheckOutputs {
     doppler_candidates: JobOutput<Flag>,
     /// Whether RPC TLS or KMS certificate issuance changed.
     rpc_kms_interop: JobOutput<Flag>,
+    /// Whether vendored sqlx-core pool code or its regression test changed.
+    sqlx_core_pool: JobOutput<Flag>,
     /// Whether the GraphQL schema or its compat check changed.
     graphql_schema: JobOutput<Flag>,
     /// The nextest package set: `all`, `none`, or package names.
@@ -59,6 +61,7 @@ pub(crate) const PATH_CHECK: JobHandle<PathCheckOutputs> = JobHandle::new(
         should_run: JobOutput::new("path-check", "should_run"),
         doppler_candidates: JobOutput::new("path-check", "doppler_candidates"),
         rpc_kms_interop: JobOutput::new("path-check", "rpc_kms_interop"),
+        sqlx_core_pool: JobOutput::new("path-check", "sqlx_core_pool"),
         graphql_schema: JobOutput::new("path-check", "graphql_schema"),
         rust_packages: JobOutput::new("path-check", "rust_packages"),
         skip_tests: JobOutput::new("path-check", "skip_tests"),
@@ -78,6 +81,8 @@ struct FilterOutputs {
     doppler_candidates: StepOutput<Flag>,
     /// The `rpc_kms_interop` filter's match.
     rpc_kms_interop: StepOutput<Flag>,
+    /// The `sqlx_core_pool` filter's match.
+    sqlx_core_pool: StepOutput<Flag>,
     /// The `graphql_schema` filter's match.
     graphql_schema: StepOutput<Flag>,
     /// The `query_data` filter's match.
@@ -93,6 +98,7 @@ const FILTER: StepHandle<FilterOutputs> = StepHandle::new(
         should_run: StepOutput::new("filter", "should_run"),
         doppler_candidates: StepOutput::new("filter", "doppler_candidates"),
         rpc_kms_interop: StepOutput::new("filter", "rpc_kms_interop"),
+        sqlx_core_pool: StepOutput::new("filter", "sqlx_core_pool"),
         graphql_schema: StepOutput::new("filter", "graphql_schema"),
         query_data: StepOutput::new("filter", "query_data"),
         suite_changed: StepOutput::new("filter", "suite_changed"),
@@ -228,6 +234,10 @@ pub(crate) fn path_check_against(base: Option<Expr<Str>>) -> Job {
             FILTER.outputs.rpc_kms_interop.read(),
         )
         .add_output(
+            PATH_CHECK.outputs.sqlx_core_pool.name(),
+            FILTER.outputs.sqlx_core_pool.read(),
+        )
+        .add_output(
             PATH_CHECK.outputs.query_data.name(),
             FILTER.outputs.query_data.read(),
         )
@@ -295,6 +305,11 @@ fn check() -> Job {
             Step::new("verify KMS certificates with Rust mTLS")
                 .run(include_str!("scripts/check_rpc_kms_interop.sh"))
                 .if_condition(PATH_CHECK.outputs.rpc_kms_interop.read().is_set()),
+        )
+        .add_step(
+            Step::new("verify sqlx-core pool num_idle underflow regression")
+                .run(include_str!("scripts/check_sqlx_core_pool.sh"))
+                .if_condition(PATH_CHECK.outputs.sqlx_core_pool.read().is_set()),
         )
         .add_step(cargo_clippy())
         .add_step(steps::show_sccache_stats())
@@ -595,6 +610,10 @@ const FILTERS: &str = indoc::indoc! {r#"
                   - '.sqlx/**'
                   - 'crates/**'
                   - 'services/**'
+                  - 'vendor/chrono-tz/**'
+                  - 'vendor/sqlx-core/**'
+                  - 'vendor/sqlx-postgres/**'
+                  - 'vendor/utoipa-swagger-ui/**'
                   - 'tooling/xtask/**'
                   - 'static_assets/**'
                   - 'nix/**'
@@ -626,6 +645,12 @@ const FILTERS: &str = indoc::indoc! {r#"
                   - 'crates/platform/http/macro_rpc/**'
                   - 'infra/stacks/internal-pki/**'
                   - 'tooling/xtask/crates/xtask_workflows/src/workflows/scripts/check_rpc_kms_interop.sh'
+                sqlx_core_pool:
+                  - 'vendor/sqlx-core/**'
+                  - 'crates/platform/db/readonly_pool/**'
+                  - 'Cargo.toml'
+                  - 'Cargo.lock'
+                  - 'tooling/xtask/crates/xtask_workflows/src/workflows/scripts/check_sqlx_core_pool.sh'
                 graphql_schema:
                   - 'static_assets/schema.graphql'
                   - 'tooling/xtask/crates/xtask_graphql_schema_compat/**'
