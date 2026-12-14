@@ -1658,7 +1658,12 @@
                 # time), and the wrapper keeps incremental state for crates
                 # rebuilt in place, so the edit loop stays fast. kache's
                 # scheduler is off: it slowed parallel builds by pacing their
-                # compilers. To use another cache, set RUSTC_WRAPPER after
+                # compilers. Seeding is off too: before a new target dir's first
+                # build, it made the build wait while the daemon copied another
+                # worktree's 400-1,000 registry units into it, most of them
+                # unused (a new worktree's item_filters build: 5.5s with it,
+                # 3.1s without); the build restores what it needs from the
+                # cache instead. To use another cache, set RUSTC_WRAPPER after
                 # entering the shell.
                 # Line tables keep backtrace locations while shrinking test
                 # binaries; set CARGO_PROFILE_DEV_DEBUG=full to use a debugger.
@@ -1667,6 +1672,7 @@
                   export RUSTC_WRAPPER=${kacheRustcWrapper}
                   export KACHE_SCHEDULER="''${KACHE_SCHEDULER:-false}"
                   export KACHE_LOCAL_ONLY="''${KACHE_LOCAL_ONLY:-true}"
+                  export KACHE_SEED_NEW_TARGETS="''${KACHE_SEED_NEW_TARGETS:-false}"
                   export CARGO_PROFILE_DEV_DEBUG="''${CARGO_PROFILE_DEV_DEBUG:-line-tables-only}"
                   ${pkgs.lib.optionalString isLinux ''
                     # Link host binaries with mold. Scoped to the host target, so
