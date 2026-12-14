@@ -90,8 +90,10 @@ pub(crate) async fn post_team_welcome(
     owner: MacroUserIdStr<'static>,
 ) -> Result<(), Report> {
     let welcome = format!(
-        "Hey {}, welcome to your team’s support channel! 👋\n\n\
-Everyone on your team and the Macro team can see this conversation. Ask us about setup, report bugs, or share feedback here. For anything private, use your personal Macro Support channel.",
+        "Hey {},\n\n\
+Welcome to your team’s support channel! Everyone on your team and the Macro team can see this conversation.\n\n\
+Ask us about setup or pricing, report bugs, request features, or share feedback here.\n\n\
+For anything private, use your personal Macro Support channel.",
         user_mention(&owner)?,
     );
     post_welcome(gateway, sender, channel_id, owner, welcome).await
