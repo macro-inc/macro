@@ -134,12 +134,16 @@ impl Rule {
     /// Whether a repeat starting on `first` comes round once in every
     /// `unit`, so `weekly for 5 weeks` counts occurrences. `every other
     /// week for 4 weeks` and `weekdays for 2 weeks` don't, and neither does
-    /// `monthly on the 31st` (months without one are skipped) or a February
-    /// 29 each year: those end on a date instead.
+    /// `monthly on the 31st` or `every 5th monday` (months without one are
+    /// skipped) or a February 29 each year: those end on a date instead.
     pub(crate) fn counts_in(self, unit: Unit, first: NaiveDate) -> bool {
         let once_a_unit = match (self.frequency, unit) {
             (Frequency::Daily, Unit::Day) | (Frequency::Weekly, Unit::Week) => true,
-            (Frequency::Monthly, Unit::Month) => self.nth.is_some() || first.day() <= 28,
+            // Most months have no fifth monday.
+            (Frequency::Monthly, Unit::Month) => match self.nth {
+                Some((nth, _)) => nth != 5,
+                None => first.day() <= 28,
+            },
             (Frequency::Yearly, Unit::Year) => !(first.month() == 2 && first.day() == 29),
             _ => false,
         };
@@ -442,10 +446,11 @@ impl Phrase {
         let repeat_placed = self
             .repeat
             .is_some_and(|repeat| !repeat.rule.days.is_empty() || repeat.rule.nth.is_some());
+        let end_weekday = matches!(end.date, Some(DateRef::Day(DayRef::Weekday(..))));
         if self.start.date.is_none()
             && self.start.time.is_some()
             && end.time.is_some()
-            && !repeat_placed
+            && !(repeat_placed && end_weekday)
         {
             self.start.date = end.date.take();
             self.start.weekday = end.weekday.take();
@@ -608,16 +613,28 @@ fn take_repeat(items: &mut Vec<Item>) -> Result<Option<Repeat>, Error> {
     let monthly_open = |rule: Rule| {
         rule.frequency == Frequency::Monthly && rule.days.is_empty() && rule.nth.is_none()
     };
+    // Once a range's start names a date, a day after its `to` is the
+    // range's end ("weekly on nov 6 5pm to sunday 6pm"), not the repeat's.
+    let ends_range = items.iter().position(|item| *item == Item::To).map(|to| {
+        let dated_start = items
+            .iter()
+            .take(to)
+            .any(|item| matches!(item, Item::Day(_) | Item::Span(_) | Item::Nth(..)));
+        (to, dated_start)
+    });
     let mut folded = Vec::with_capacity(items.len());
-    for item in std::mem::take(items) {
+    for (at, item) in std::mem::take(items).into_iter().enumerate() {
+        let selects = !ends_range.is_some_and(|(to, ends)| ends && at > to);
         match item {
             Item::Repeat(_) => {}
-            Item::DayList(days) if weekly_open(rule) => rule.days = days,
-            Item::Day(DayRef::Weekday(day, WeekRef::Upcoming)) if weekly_open(rule) => {
+            Item::DayList(days) if selects && weekly_open(rule) => rule.days = days,
+            Item::Day(DayRef::Weekday(day, WeekRef::Upcoming)) if selects && weekly_open(rule) => {
                 rule.days = Days::of(day);
             }
-            Item::Nth(nth, weekday) if monthly_open(rule) => rule.nth = Some((nth, weekday)),
-            Item::Day(DayRef::Weekday(weekday, WeekRef::Last)) if monthly_open(rule) => {
+            Item::Nth(nth, weekday) if selects && monthly_open(rule) => {
+                rule.nth = Some((nth, weekday));
+            }
+            Item::Day(DayRef::Weekday(weekday, WeekRef::Last)) if selects && monthly_open(rule) => {
                 rule.nth = Some((-1, weekday));
             }
             Item::DayList(_) => return Err(Error::Conflict),
@@ -639,6 +656,14 @@ fn take_until(items: &mut Vec<Item>) -> Result<Option<Ending>, Error> {
         && after
             .iter()
             .all(|item| matches!(item, Item::Day(_) | Item::Span(_) | Item::Nth(..)));
+    // "9am-5pm every 15th": a range written before the repeat, not its end.
+    let ranged = items
+        .iter()
+        .take(at)
+        .any(|item| !matches!(item, Item::Repeat(_)));
+    if ranged && after.iter().any(|item| matches!(item, Item::Repeat(_))) {
+        return Ok(None);
+    }
     if !dates_only {
         // "every tuesday at 9am until dec 1 at 5pm": an ending with a time
         // of day, which a repeat's end can't hold. A weekday with a time

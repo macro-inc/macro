@@ -5,7 +5,7 @@ use nom::{
     Parser,
     branch::alt,
     character::complete::char,
-    combinator::{map, map_opt, opt, peek, recognize, value, verify},
+    combinator::{map, map_opt, not, opt, peek, recognize, value, verify},
     multi::many0,
     sequence::{preceded, terminated},
 };
@@ -73,6 +73,17 @@ fn unsupported_repeat(i: &str) -> Res<'_, Item> {
                 kws(&[
                     "hour", "hours", "hr", "hrs", "minute", "minutes", "min", "mins",
                 ]),
+            )),
+            // "every 4th thursday of november": a counted weekday once a
+            // year, which a repeat can't hold.
+            recognize((
+                kws(&["every", "each"]),
+                sp,
+                nth_day,
+                sp,
+                kws(&["of", "in"]),
+                sp,
+                month_name,
             )),
             // "every 30min", "every 2 h": any spelling a length takes.
             recognize((
@@ -178,6 +189,14 @@ fn every(i: &str) -> Res<'_, Vec<Item>> {
                     ..Rule::every(Frequency::Monthly, 1)
                 })]
             }),
+            // "every 4th of july", "every 25 dec": before an interval, so
+            // "every 25 dec 9" isn't December 9 every 25 years.
+            map_opt(
+                (day_number, sp, opt(spaced(kw("of"))), month_name),
+                |(day, _, _, month)| {
+                    Some(vec![rule(Frequency::Yearly, 1), date(month, day, None)?])
+                },
+            ),
             map(
                 (opt(spaced(interval)), every_unit),
                 |(interval, mut items)| {
@@ -187,13 +206,6 @@ fn every(i: &str) -> Res<'_, Vec<Item>> {
                         }
                     }
                     items
-                },
-            ),
-            // "every 4th of july", "every 25 dec"
-            map_opt(
-                (day_number, sp, opt(spaced(kw("of"))), month_name),
-                |(day, _, _, month)| {
-                    Some(vec![rule(Frequency::Yearly, 1), date(month, day, None)?])
                 },
             ),
             // "every 15th", "every 1st of the month"
@@ -222,6 +234,7 @@ fn every_unit(i: &str) -> Res<'_, Vec<Item>> {
             vec![days_rule(Days::WEEKEND)],
             kws(&["weekend", "weekends"]),
         ),
+        map(day_range, |days| vec![days_rule(days)]),
         map(day_names, |(days, _)| vec![days_rule(days)]),
         map(map_opt(word, words::daypart), |part| {
             vec![rule(Frequency::Daily, 1), Item::Daypart(part)]
@@ -245,6 +258,34 @@ fn day_name(i: &str) -> Res<'_, (Weekday, bool)> {
 
 /// `mon wed and fri`, `tue/thu`, `tuesdays or thursdays`: the days, and
 /// whether any was plural.
+/// `mon-fri`, `friday to monday`: every day from one weekday to the other.
+fn day_range(i: &str) -> Res<'_, Days> {
+    map(
+        (
+            day_name,
+            alt((
+                recognize((opt(sp), char('-'), opt(sp))),
+                recognize((sp, kws(&["to", "through", "thru"]), sp)),
+            )),
+            // "every tuesday through fri nov 13" ends on a date.
+            terminated(
+                day_name,
+                not(peek((sp, alt((super::numeric_date, super::named_date))))),
+            ),
+        ),
+        |((from, _), _, (to, _))| {
+            let mut days = Days::of(from);
+            let mut day = from;
+            while day != to {
+                day = day.succ();
+                days = days.with(Days::of(day));
+            }
+            days
+        },
+    )
+    .parse(i)
+}
+
 fn day_names(i: &str) -> Res<'_, (Days, bool)> {
     let separator = (
         opt(sp),

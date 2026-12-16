@@ -52,7 +52,8 @@
 //! - A repeat reads as its first occurrence plus a [`Repeat`]:
 //!   - how often: `daily`, `every other week`, `biweekly`, `quarterly`,
 //!     `once a month`, `yearly`;
-//!   - on which days: `every tue and thu`, `mondays`, `weekdays`, `weekends`;
+//!   - on which days: `every tue and thu`, `every mon-fri`, `mondays`,
+//!     `weekdays`, `weekends`;
 //!   - or on which weekday of the month: `every first monday`,
 //!     `monthly on the last friday`, `every 2nd tuesday`;
 //!   - or on which date: `monthly on the 15th`, `every year on dec 25`;
@@ -70,13 +71,16 @@
 //!   of the phrase's date (`starting next week`), or today, skipping today
 //!   once its time has passed. A yearless date in a repeat is its next one
 //!   (`every nov 5` on November 6 is next year's); one written with its
-//!   year stays. A repeat's end before its first occurrence isn't read.
+//!   year stays, and so does a yearless end the repeat hasn't reached
+//!   (`daily starting dec 1 until the 15th` ends December 15). A repeat's
+//!   end before its first occurrence isn't read.
 //!   A repeat's `start` is its first occurrence's start for every
 //!   [`Pick`]; [`Pick::Span`] adds its end.
 //!   A bare count of minutes or hours beside a repeat is each occurrence's
 //!   length (`every thu 2pm 1h`); one of days or weeks (`weekly 5 weeks`)
 //!   isn't read, since it could also say how long the repeat runs.
-//! - `every hour`, `twice a week` and other repeats a calendar can't hold
+//! - `every hour`, `twice a week`, `every 4th thursday of november` and
+//!   other repeats a calendar can't hold
 //!   aren't read, nor is a repeat word that doesn't say how often
 //!   (`recurring friday`).
 //! - A counted weekday is in the month written after it (`the last friday

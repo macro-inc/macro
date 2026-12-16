@@ -153,6 +153,20 @@ fn repeats_end_on_a_date_or_count() {
                 "2026-11-09 09:30 ↻ weekly mo,tu,we,th,fr until 2026-12-31 [meridiem]",
             ),
             ("every tuesday until nov 1", "error: EndBeforeStart"),
+            (
+                "daily starting dec 15 until dec 1",
+                "2026-12-15 ↻ daily until 2027-12-01 [year]",
+            ),
+            (
+                "every tuesday through fri nov 13",
+                "2026-11-10 ↻ weekly tu until 2026-11-13",
+            ),
+            (
+                "every tuesday through fri 11/13",
+                "2026-11-10 ↻ weekly tu until 2026-11-13",
+            ),
+            ("every tuesday through thu nov 13", "error: WeekdayMismatch"),
+            ("weekly until dec 1 on mondays", "error: Conflict"),
         ],
     );
 }
@@ -329,7 +343,7 @@ fn a_repeat_starts_on_its_next_date() {
             // 9am today has passed.
             ("every 6th at 9am", "2026-12-06 09:00 ↻ monthly"),
             ("monthly on the 6th at 9am", "2026-12-06 09:00 ↻ monthly"),
-            ("every nov 6 at 9am", "2027-11-06 09:00 ↻ yearly"),
+            ("every nov 6 at 9am", "2027-11-06 09:00 ↻ yearly [year]"),
             ("every 15th at 9am", "2026-11-15 09:00 ↻ monthly"),
             ("every 15th of the month", "2026-11-15 ↻ monthly"),
             ("every 31st", "2026-12-31 ↻ monthly"),
@@ -420,5 +434,86 @@ fn repeats_read_lengths_days_and_cutoffs_as_written() {
         FRIDAY,
         Caller::TaskDue,
         &[("every thu 2pm 1h", "2026-11-12 14:00 ↻ weekly th")],
+    );
+}
+
+#[test]
+fn repeats_keep_ranges_dates_and_endings_apart() {
+    check(
+        FRIDAY,
+        Caller::Event,
+        &[
+            // A day before the month is the date, not an interval.
+            ("every 25 dec 9", "2026-12-25 09:00 ↻ yearly [meridiem]"),
+            ("every 4th july 3 pm", "2027-07-04 15:00 ↻ yearly [year]"),
+            (
+                "every 15th nov 2-3pm",
+                "2026-11-15 14:00 → 2026-11-15 15:00 ↻ yearly",
+            ),
+            ("every other dec 25", "2026-12-25 ↻ yearly/2"),
+            // Once the range's start has a date, a day after `to` ends it.
+            (
+                "weekly on nov 6 5pm to sunday 6pm",
+                "2026-11-06 17:00 → 2026-11-08 18:00 ↻ weekly",
+            ),
+            (
+                "2pm nov 6 to 6pm sunday every week",
+                "2026-11-06 14:00 → 2026-11-08 18:00 ↻ weekly",
+            ),
+            (
+                "9am to 5pm every week on monday",
+                "2026-11-09 09:00 → 2026-11-09 17:00 ↻ weekly mo",
+            ),
+            // A counted weekday of a named month comes once a year.
+            ("every 4th thursday of november", "error: UnsupportedRepeat"),
+            ("every last monday of may", "error: UnsupportedRepeat"),
+            // A range written before the repeat isn't its end.
+            (
+                "9am-5pm every 15th",
+                "2026-11-15 09:00 → 2026-11-15 17:00 ↻ monthly",
+            ),
+            (
+                "2-3pm the first monday of every month",
+                "2026-12-07 14:00 → 2026-12-07 15:00 ↻ monthly 1st mo",
+            ),
+            (
+                "2-3pm every tuesday starting nov 17",
+                "2026-11-17 14:00 → 2026-11-17 15:00 ↻ weekly tu",
+            ),
+            // Most months have no fifth monday.
+            (
+                "every 5th monday for 3 months",
+                "2026-11-30 ↻ monthly 5th mo until 2027-02-28",
+            ),
+            // A run of weekdays.
+            ("every mon-fri", "2026-11-06 ↻ weekly mo,tu,we,th,fr"),
+            (
+                "every mon-fri 2-3pm",
+                "2026-11-06 14:00 → 2026-11-06 15:00 ↻ weekly mo,tu,we,th,fr",
+            ),
+            (
+                "every monday to friday 9-5",
+                "2026-11-09 09:00 → 2026-11-09 17:00 ↻ weekly mo,tu,we,th,fr [meridiem]",
+            ),
+            (
+                "every monday to friday 9am",
+                "2026-11-09 09:00 ↻ weekly mo,tu,we,th,fr",
+            ),
+            ("every fri-mon", "2026-11-06 ↻ weekly mo,fr,sa,su"),
+            // A yearless end the repeat hasn't reached is its next one.
+            (
+                "daily starting dec 1 until the 15th",
+                "2026-12-01 ↻ daily until 2026-12-15",
+            ),
+            (
+                "every monday starting jan 5 until dec 1",
+                "2027-01-11 ↻ weekly mo until 2027-12-01 [year]",
+            ),
+            ("every tuesday until nov 1", "error: EndBeforeStart"),
+            (
+                "daily starting dec 1 until next monday",
+                "error: EndBeforeStart",
+            ),
+        ],
     );
 }

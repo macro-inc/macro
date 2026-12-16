@@ -142,7 +142,19 @@ pub(crate) fn resolve(
     };
     let passed_today = start_wall.is_some_and(|wall| !wall.next_day && wall.time < now.time());
     date = match &phrase.repeat {
-        Some(repeat) => first_occurrence(repeat.rule, date, today, passed_today, roll)?,
+        Some(repeat) => {
+            let first = first_occurrence(repeat.rule, date, today, passed_today, roll)?;
+            // "every nov 6 at 9am" once 9am has passed: next year's.
+            let yearless = matches!(
+                phrase.start.date,
+                Some(
+                    DateRef::Day(DayRef::Date { year: None, .. })
+                        | DateRef::Span(Span::NamedMonth { year: None, .. })
+                )
+            );
+            assumed.year |= yearless && first.year() != today.year();
+            first
+        }
         None if passed_today && date == today => match roll {
             Roll::Never => date,
             Roll::Day => add_days(date, 1)?,
@@ -265,7 +277,27 @@ fn repeat_from(
             })
         }
         Some(Ending::Until(until)) => {
-            let (day, _) = start_date(&until, today, Pick::End, Anchor::Today, assumed)?;
+            let (mut day, _) = start_date(&until, today, Pick::End, Anchor::Today, assumed)?;
+            // A yearless date the repeat hasn't reached yet is its next one
+            // after the first occurrence: "daily starting dec 1 until the
+            // 15th". One already past stays past.
+            let yearless = matches!(
+                until.date,
+                Some(
+                    DateRef::Day(DayRef::Date { year: None, .. } | DayRef::DayOfMonth(_))
+                        | DateRef::Span(Span::NamedMonth { year: None, .. })
+                )
+            );
+            if yearless && (today..first).contains(&day) {
+                (day, _) = start_date(
+                    &until,
+                    first,
+                    Pick::End,
+                    Anchor::From(first),
+                    &mut Assumed::default(),
+                )?;
+                assumed.year |= day.year() != today.year();
+            }
             if day < first {
                 return Err(Error::EndBeforeStart);
             }
