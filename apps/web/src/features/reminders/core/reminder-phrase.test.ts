@@ -148,6 +148,9 @@ describe('readReminderPhrase in New York', () => {
     expect(offered('every hour', friday)).toBe(
       'Repeating reminders aren’t supported.'
     );
+    expect(offered('recurring friday at 3pm', friday)).toBe(
+      'Repeating reminders aren’t supported.'
+    );
     expect(offered('3pm-3pm', friday)).toBe(
       'That range ends before it starts.'
     );

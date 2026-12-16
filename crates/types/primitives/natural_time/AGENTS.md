@@ -26,9 +26,10 @@ the spec; every rule has cases in `src/test.rs`. The browser calls it through
   Item parsers in `src/grammar.rs` are ordered: longer readings first in
   `element`.
 - A repeat reads as its first occurrence plus a `Repeat`: `repeat` in
-  `src/grammar.rs` emits `Item::Repeat`, `take_repeat` in `src/phrase.rs`
-  folds in the days written beside it, and `first_occurrence` in
-  `src/resolve.rs` places it. Browser callers that can't hold a repeat must
-  reject a reading whose `repeat` is set.
+  `src/grammar/repeat.rs` emits `Item::Repeat`; in `src/phrase.rs`,
+  `take_until` takes the ending off first, then `take_repeat` folds in the
+  days written beside it; `first_occurrence` in `src/resolve.rs` places it.
+  Browser callers that can't hold a repeat must reject a reading whose
+  `repeat` is set.
 - A change to what the browser receives also changes the types in
   `apps/web/src/lib/core/natural-time/wasm-module.ts`.

@@ -56,17 +56,28 @@
 //!   - or on which weekday of the month: `every first monday`,
 //!     `monthly on the last friday`, `every 2nd tuesday`;
 //!   - or on which date: `monthly on the 15th`, `every year on dec 25`;
-//!   - and until when: `until dec 1`, `for 10 weeks`, `5 times`. A length in
-//!     the repeat's own unit counts occurrences; another unit ends on a date.
+//!   - and until when: `until dec 1`, `for 10 weeks`, `for 6 months`,
+//!     `5 times`. A length in the unit the repeat comes round once in
+//!     (`weekly for 5 weeks`) counts occurrences; any other
+//!     (`every other week for 4 weeks`, `weekdays for 2 weeks`) ends on a
+//!     date. Days named in the ending (`weekly until friday`) are the
+//!     ending's, not the repeat's.
 //!
-//!   The first occurrence is the first selected day on or after the phrase's
-//!   date (`starting next week`), or today, skipping today once its time has
-//!   passed. A repeat's end before its first occurrence isn't read.
+//!   The first occurrence is the first selected day on or after the start
+//!   of the phrase's date (`starting next week`), or today, skipping today
+//!   once its time has passed. A date the repeat names that has passed
+//!   (`every nov 5` on November 6) moves to its next one. A repeat's end
+//!   before its first occurrence isn't read.
 //!   A bare count of minutes or hours beside a repeat is each occurrence's
 //!   length (`every thu 2pm 1h`); one of days or weeks (`weekly 5 weeks`)
 //!   isn't read, since it could also say how long the repeat runs.
 //! - `every hour`, `twice a week` and other repeats a calendar can't hold
-//!   aren't read.
+//!   aren't read, nor is a repeat word that doesn't say how often
+//!   (`recurring friday`).
+//! - A counted weekday is in the month written after it (`the last friday
+//!   of next month`), or the next month that has it ahead (`the first
+//!   monday`). `last friday` alone, `last friday in the morning` too, is
+//!   the most recent Friday.
 #![deny(missing_docs)]
 
 use chrono::{NaiveDate, NaiveDateTime, NaiveTime, TimeDelta, Weekday};

@@ -131,16 +131,20 @@ impl Rule {
         }
     }
 
-    /// Whether `unit` is the one this repeats in, so `weekly for 5 weeks`
-    /// counts occurrences.
+    /// Whether `unit` is the one this repeats in, once each, so `weekly for
+    /// 5 weeks` counts occurrences. `every other week for 4 weeks` and
+    /// `weekdays for 2 weeks` don't come round once a unit, so they end on a
+    /// date instead.
     fn counts_in(self, unit: Unit) -> bool {
-        matches!(
-            (self.frequency, unit),
-            (Frequency::Daily, Unit::Day)
-                | (Frequency::Weekly, Unit::Week)
-                | (Frequency::Monthly, Unit::Month)
-                | (Frequency::Yearly, Unit::Year)
-        )
+        self.interval == 1
+            && self.days.iter().nth(1).is_none()
+            && matches!(
+                (self.frequency, unit),
+                (Frequency::Daily, Unit::Day)
+                    | (Frequency::Weekly, Unit::Week)
+                    | (Frequency::Monthly, Unit::Month)
+                    | (Frequency::Yearly, Unit::Year)
+            )
     }
 }
 
@@ -149,10 +153,12 @@ impl Rule {
 pub(crate) enum Ending {
     /// `5 times`, `weekly for 5 weeks`.
     Count(u32),
-    /// `until dec 1`.
-    Until(DateRef),
+    /// `until dec 1`, with a weekday the date must fall on.
+    Until(Side),
     /// `daily for 2 weeks`: this many days from the first occurrence.
     For(i64),
+    /// `weekly for 6 months`: this many months from the first occurrence.
+    ForMonths(u32),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -244,14 +250,39 @@ impl Phrase {
         if items.contains(&Item::Unsupported) {
             return Err(Error::UnsupportedRepeat);
         }
-        let mut items = items.to_vec();
-        // A leading "until" or "to" only introduces the date.
+        let repeats = items.iter().any(|item| matches!(item, Item::Repeat(_)));
+        // "repeating friday" says it repeats, but not how often.
+        if !repeats && items.contains(&Item::RepeatWord) {
+            return Err(Error::UnsupportedRepeat);
+        }
+        let forever = items.contains(&Item::Forever);
+        if !repeats && forever {
+            return Err(Error::Conflict);
+        }
+        let mut items: Vec<Item> = items
+            .iter()
+            .copied()
+            .filter(|item| !matches!(item, Item::RepeatWord | Item::Forever))
+            .collect();
+        // A leading "until" or "to" only introduces the date. Before a
+        // repeat ("until dec 1 every friday") it would end the repeat,
+        // which isn't read.
         if items.first() == Some(&Item::To) {
+            if repeats {
+                return Err(Error::Conflict);
+            }
             items.remove(0);
         }
+        // The ending comes off first, so the days it names aren't taken as
+        // the repeat's: "weekly until friday".
+        let ending = if repeats {
+            take_until(&mut items)?
+        } else {
+            None
+        };
         let mut repeat = take_repeat(&mut items)?;
         if let Some(repeat) = &mut repeat {
-            repeat.ending = take_until(&mut items)?;
+            repeat.ending = ending;
         }
 
         let mut sides = items.split(|item| *item == Item::To);
@@ -284,6 +315,11 @@ impl Phrase {
                 match *item {
                     // "3-5pm 2 days": the quantity belongs to the whole range.
                     Item::Quantity(found) if quantity.is_none() => quantity = Some(found),
+                    // "every tuesday 2-3pm 5 times": the repeat's ending.
+                    Item::Count(count) => phrase.end_repeat(Ending::Count(count))?,
+                    Item::Lasting { length, count } if phrase.repeat.is_some() => {
+                        phrase.lasting(length, count)?;
+                    }
                     item => end.add(item)?,
                 }
             }
@@ -293,6 +329,9 @@ impl Phrase {
             phrase.place(quantity)?;
         }
         phrase.settle_range()?;
+        if forever && phrase.repeat.is_some_and(|repeat| repeat.ending.is_some()) {
+            return Err(Error::Conflict);
+        }
 
         let has_start = phrase.start.date.is_some() || phrase.start.time.is_some();
         match (phrase.offset, phrase.repeat) {
@@ -345,13 +384,22 @@ impl Phrase {
     }
 
     /// `for 45 minutes` is how long an event lasts; with a repeat, `for 10
-    /// weeks` is how long the repeat runs.
+    /// weeks` is how long the repeat runs. Without a repeat, months and
+    /// years (`for 6 months`) aren't a length.
     fn lasting(&mut self, length: Option<Length>, count: Option<(u32, Unit)>) -> Result<(), Error> {
         match (self.repeat, length, count) {
             (Some(repeat), _, Some((count, unit))) if repeat.rule.counts_in(unit) => {
                 self.end_repeat(Ending::Count(count))
             }
             (Some(_), Some(Length::Days(days)), _) => self.end_repeat(Ending::For(days)),
+            (Some(_), None, Some((count, Unit::Month))) => {
+                self.end_repeat(Ending::ForMonths(count))
+            }
+            (Some(_), None, Some((count, Unit::Year))) => count
+                .checked_mul(12)
+                .ok_or(Error::OutOfRange)
+                .and_then(|months| self.end_repeat(Ending::ForMonths(months))),
+            (None, None, _) => Err(Error::Unrecognized),
             (_, Some(length), _) if self.length.is_none() => {
                 self.length = Some(length);
                 Ok(())
@@ -433,7 +481,9 @@ impl Side {
             | Item::Repeat(_)
             | Item::DayList(_)
             | Item::Count(_)
-            | Item::Unsupported => Err(Error::Conflict),
+            | Item::Unsupported
+            | Item::RepeatWord
+            | Item::Forever => Err(Error::Conflict),
         }
     }
 
@@ -577,5 +627,5 @@ fn take_until(items: &mut Vec<Item>) -> Result<Option<Ending>, Error> {
         until.add(item)?;
     }
     items.truncate(at);
-    Ok(until.date.map(Ending::Until))
+    Ok(until.date.is_some().then_some(Ending::Until(until)))
 }

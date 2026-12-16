@@ -6,7 +6,7 @@ use crate::phrase::{
     DateRef, DayRef, Daypart, Edge, Ending, Length, Meridiem, MonthRef, Period, Phrase, Rule, Side,
     Span, Time, WeekRef,
 };
-use crate::{Assumed, Error, Moment, NthWeekday, Pick, Reading, Repeat, RepeatEnd};
+use crate::{Assumed, Error, Frequency, Moment, NthWeekday, Pick, Reading, Repeat, RepeatEnd};
 
 /// How far back a month and day may lie and still be this year's.
 const RECENT_MONTHS: u32 = 1;
@@ -111,6 +111,9 @@ pub(crate) fn resolve(
     let (mut date, roll) = match (phrase.start.date, phrase.start.time, phrase.repeat) {
         // A repeat alone, as in "weekly", starts from today.
         (None, None, Some(_)) => (today, Roll::Day),
+        // A repeat starts at the start of the week or month it names
+        // (`starting next week`), whatever part the caller picks.
+        (.., Some(_)) => start_date(&phrase.start, today, Pick::Start, &mut assumed)?,
         _ => start_date(&phrase.start, today, pick, &mut assumed)?,
     };
     let (start_wall, end_wall) = walls(
@@ -162,7 +165,9 @@ pub(crate) fn resolve(
 }
 
 /// The first day on or after `from` that a repeat falls on, passing over
-/// today once its time has gone by.
+/// today once its time has gone by. A date already past (`every nov 5`
+/// on November 6, `monthly on the 6th at 9am` at 10am that day) moves to
+/// its next one.
 fn first_occurrence(
     rule: Rule,
     from: NaiveDate,
@@ -185,11 +190,31 @@ fn first_occurrence(
             .find(|day| *day >= from && open(day))
             .ok_or(Error::OutOfRange);
     }
-    match roll {
-        Roll::Day | Roll::Week if from == today && passed_today => add_days(from, 1),
-        _ => Ok(from),
+    let passed = |day: NaiveDate| day < today || !open(&day);
+    if !passed(from) {
+        return Ok(from);
     }
+    if matches!(roll, Roll::Day | Roll::Week) {
+        return add_days(from, 1);
+    }
+    let day = from.day();
+    let month = first_of_month(from)?;
+    (1..=MAX_SKIPPED)
+        .filter_map(|step| match rule.frequency {
+            Frequency::Daily => add_days(from, i64::from(step)).ok(),
+            Frequency::Weekly => add_days(from, 7 * i64::from(step)).ok(),
+            Frequency::Monthly => month.checked_add_months(Months::new(step))?.with_day(day),
+            Frequency::Yearly => month
+                .checked_add_months(Months::new(12 * step))?
+                .with_day(day),
+        })
+        .find(|day| !passed(*day))
+        .ok_or(Error::OutOfRange)
 }
+
+/// How many repeats a passed first date may skip: enough to find a 31st
+/// or a February 29.
+const MAX_SKIPPED: u32 = 8;
 
 /// A repeat as the caller sees it, with its end placed on the calendar.
 fn repeat_from(
@@ -203,12 +228,14 @@ fn repeat_from(
         None => RepeatEnd::Never,
         Some(Ending::Count(count)) => RepeatEnd::After(count),
         Some(Ending::For(days)) => RepeatEnd::On(add_days(first, days - 1)?),
+        Some(Ending::ForMonths(months)) => RepeatEnd::On(add_days(
+            first
+                .checked_add_months(Months::new(months))
+                .ok_or(Error::OutOfRange)?,
+            -1,
+        )?),
         Some(Ending::Until(until)) => {
-            let side = Side {
-                date: Some(until),
-                ..Side::default()
-            };
-            let (day, _) = start_date(&side, today, Pick::End, assumed)?;
+            let (day, _) = start_date(&until, today, Pick::End, assumed)?;
             if day < first {
                 return Err(Error::EndBeforeStart);
             }
