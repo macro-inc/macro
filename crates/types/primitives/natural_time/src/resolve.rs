@@ -6,6 +6,7 @@ use crate::phrase::{
     DateRef, DayRef, Daypart, Edge, Ending, Length, Meridiem, MonthRef, Period, Phrase, Rule, Side,
     Span, Time, WeekRef,
 };
+use crate::words::Unit;
 use crate::{Assumed, Error, Frequency, Moment, NthWeekday, Pick, Reading, Repeat, RepeatEnd};
 
 /// How far back a month and day may lie and still be this year's.
@@ -162,6 +163,12 @@ pub(crate) fn resolve(
             .transpose()?,
     };
 
+    // A repeat's start is its first occurrence's, whatever the pick; only
+    // `Pick::Span` adds its end.
+    let pick = match (&repeat, pick) {
+        (Some(_), Pick::End) => Pick::Start,
+        (_, pick) => pick,
+    };
     let (start, end) = picked(pick, start, end);
     Ok(Reading {
         start: start.moment(),
@@ -233,12 +240,30 @@ fn repeat_from(
         None => RepeatEnd::Never,
         Some(Ending::Count(count)) => RepeatEnd::After(count),
         Some(Ending::For(days)) => RepeatEnd::On(add_days(first, days - 1)?),
-        Some(Ending::ForMonths(months)) => RepeatEnd::On(add_days(
-            first
-                .checked_add_months(Months::new(months))
-                .ok_or(Error::OutOfRange)?,
-            -1,
-        )?),
+        Some(Ending::Lasting { count, unit }) if rule.counts_in(unit, first) => {
+            RepeatEnd::After(count)
+        }
+        Some(Ending::Lasting { count, unit }) => {
+            // The window's last day. A day the month lacks (`dec 31` for two
+            // months) ends it on that month's last day.
+            let months = |per: u32| {
+                let after = count
+                    .checked_mul(per)
+                    .and_then(|months| first.checked_add_months(Months::new(months)))
+                    .ok_or(Error::OutOfRange)?;
+                if after.day() == first.day() {
+                    add_days(after, -1)
+                } else {
+                    Ok(after)
+                }
+            };
+            RepeatEnd::On(match unit {
+                Unit::Week => add_days(first, 7 * i64::from(count) - 1)?,
+                Unit::Month => months(1)?,
+                Unit::Year => months(12)?,
+                Unit::Day | Unit::Hour | Unit::Minute => add_days(first, i64::from(count) - 1)?,
+            })
+        }
         Some(Ending::Until(until)) => {
             let (day, _) = start_date(&until, today, Pick::End, Anchor::Today, assumed)?;
             if day < first {

@@ -11,12 +11,12 @@ use nom::{
 };
 
 use super::{
-    Item, Res, boundary, date, day_number, digits, kw, kws, month_name, one, ordinal_day, relation,
-    sp, spaced, suffix, word,
+    Item, Res, boundary, date, day_number, digits, kw, kws, month_name, one, ordinal_day, quantity,
+    relation, sp, spaced, suffix, word,
 };
 use crate::Frequency;
 use crate::phrase::{DayRef, Days, Rule};
-use crate::words;
+use crate::words::{self, Unit};
 
 fn rule(frequency: Frequency, interval: u32) -> Item {
     Item::Repeat(Rule::every(frequency, interval))
@@ -73,6 +73,16 @@ fn unsupported_repeat(i: &str) -> Res<'_, Item> {
                 kws(&[
                     "hour", "hours", "hr", "hrs", "minute", "minutes", "min", "mins",
                 ]),
+            )),
+            // "every 30min", "every 2 h": any spelling a length takes.
+            recognize((
+                kws(&["every", "each"]),
+                sp,
+                verify(quantity, |quantity: &[(f64, Unit)]| {
+                    quantity
+                        .iter()
+                        .all(|(_, unit)| matches!(unit, Unit::Minute | Unit::Hour))
+                }),
             )),
             recognize((
                 alt((

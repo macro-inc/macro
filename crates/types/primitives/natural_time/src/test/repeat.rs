@@ -370,3 +370,55 @@ fn a_counted_last_weekday_needs_its_month() {
         ],
     );
 }
+
+#[test]
+fn repeats_read_lengths_days_and_cutoffs_as_written() {
+    check(
+        FRIDAY,
+        Caller::Event,
+        &[
+            // Any spelling of minutes or hours is a repeat a calendar can't hold.
+            ("every 30min", "error: UnsupportedRepeat"),
+            ("every 30m", "error: UnsupportedRepeat"),
+            ("every 2 h", "error: UnsupportedRepeat"),
+            // Plural days beside an open weekly repeat are its days.
+            ("weekly on mondays", "2026-11-09 ↻ weekly mo"),
+            ("every other week on mondays", "2026-11-09 ↻ weekly/2 mo"),
+            ("weekdays weekly", "2026-11-06 ↻ weekly mo,tu,we,th,fr"),
+            ("weekly monthly", "error: Conflict"),
+            // Months without the day are skipped, so a window ends on a date.
+            (
+                "monthly on the 31st for 2 months",
+                "2026-12-31 ↻ monthly until 2027-02-28",
+            ),
+            ("monthly on the 6th for 2 months", "2026-11-06 ↻ monthly ×2"),
+            (
+                "every first monday for 3 months",
+                "2026-12-07 ↻ monthly 1st mo ×3",
+            ),
+            (
+                "every feb 29 for 2 years",
+                "2028-02-29 ↻ yearly until 2030-02-28 [year]",
+            ),
+            ("every year on dec 25 for 3 years", "2026-12-25 ↻ yearly ×3"),
+            // A bare length beside a repeat is minutes and hours only.
+            ("daily 9am 1 day 1 hour", "error: Conflict"),
+            (
+                "daily 9am 1h30m",
+                "2026-11-07 09:00 → 2026-11-07 10:30 ↻ daily",
+            ),
+            // A repeat's end can't hold a time of day.
+            ("every tuesday at 9am until dec 1 at 5pm", "error: Conflict"),
+            (
+                "every friday 5pm to sunday 6pm",
+                "2026-11-06 17:00 → 2026-11-08 18:00 ↻ weekly fr",
+            ),
+        ],
+    );
+    // A repeat's start is its first occurrence's, even for the end pick.
+    check(
+        FRIDAY,
+        Caller::TaskDue,
+        &[("every thu 2pm 1h", "2026-11-12 14:00 ↻ weekly th")],
+    );
+}

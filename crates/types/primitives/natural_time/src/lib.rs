@@ -60,14 +60,19 @@
 //!     `5 times`. A length in the unit the repeat comes round once in
 //!     (`weekly for 5 weeks`) counts occurrences; any other
 //!     (`every other week for 4 weeks`, `weekdays for 2 weeks`) ends on a
-//!     date. Days named in the ending (`weekly until friday`) are the
-//!     ending's, not the repeat's.
+//!     date. A monthly repeat skips months without its day, so on the 29th
+//!     to 31st (or a yearly one on February 29) a length ends on a date
+//!     too. Days named in the ending (`weekly until friday`) are the
+//!     ending's, not the repeat's, and an ending with a time of day
+//!     (`until dec 1 at 5pm`) isn't read.
 //!
 //!   The first occurrence is the first selected day on or after the start
 //!   of the phrase's date (`starting next week`), or today, skipping today
 //!   once its time has passed. A yearless date in a repeat is its next one
 //!   (`every nov 5` on November 6 is next year's); one written with its
 //!   year stays. A repeat's end before its first occurrence isn't read.
+//!   A repeat's `start` is its first occurrence's start for every
+//!   [`Pick`]; [`Pick::Span`] adds its end.
 //!   A bare count of minutes or hours beside a repeat is each occurrence's
 //!   length (`every thu 2pm 1h`); one of days or weeks (`weekly 5 weeks`)
 //!   isn't read, since it could also say how long the repeat runs.
