@@ -113,8 +113,15 @@ pub(crate) fn resolve(
         (None, None, Some(_)) => (today, Roll::Day),
         // A repeat starts at the start of the week or month it names
         // (`starting next week`), whatever part the caller picks.
-        (.., Some(_)) => start_date(&phrase.start, today, Pick::Start, &mut assumed)?,
-        _ => start_date(&phrase.start, today, pick, &mut assumed)?,
+        // A yearless date in it is the next one, never last month's.
+        (.., Some(_)) => start_date(
+            &phrase.start,
+            today,
+            Pick::Start,
+            Anchor::From(today),
+            &mut assumed,
+        )?,
+        _ => start_date(&phrase.start, today, pick, Anchor::Today, &mut assumed)?,
     };
     let (start_wall, end_wall) = walls(
         phrase.start.time.as_ref(),
@@ -165,9 +172,8 @@ pub(crate) fn resolve(
 }
 
 /// The first day on or after `from` that a repeat falls on, passing over
-/// today once its time has gone by. A date already past (`every nov 5`
-/// on November 6, `monthly on the 6th at 9am` at 10am that day) moves to
-/// its next one.
+/// today once its time has gone by: `monthly on the 6th at 9am` at 10am
+/// on the 6th starts next month.
 fn first_occurrence(
     rule: Rule,
     from: NaiveDate,
@@ -190,8 +196,7 @@ fn first_occurrence(
             .find(|day| *day >= from && open(day))
             .ok_or(Error::OutOfRange);
     }
-    let passed = |day: NaiveDate| day < today || !open(&day);
-    if !passed(from) {
+    if open(&from) {
         return Ok(from);
     }
     if matches!(roll, Roll::Day | Roll::Week) {
@@ -208,12 +213,12 @@ fn first_occurrence(
                 .checked_add_months(Months::new(12 * step))?
                 .with_day(day),
         })
-        .find(|day| !passed(*day))
+        .next()
         .ok_or(Error::OutOfRange)
 }
 
-/// How many repeats a passed first date may skip: enough to find a 31st
-/// or a February 29.
+/// How many months or years a date whose time passed today may look ahead
+/// for its next one: enough to find a 31st or a February 29.
 const MAX_SKIPPED: u32 = 8;
 
 /// A repeat as the caller sees it, with its end placed on the calendar.
@@ -235,7 +240,7 @@ fn repeat_from(
             -1,
         )?),
         Some(Ending::Until(until)) => {
-            let (day, _) = start_date(&until, today, Pick::End, assumed)?;
+            let (day, _) = start_date(&until, today, Pick::End, Anchor::Today, assumed)?;
             if day < first {
                 return Err(Error::EndBeforeStart);
             }
@@ -278,6 +283,7 @@ fn start_date(
     side: &Side,
     today: NaiveDate,
     pick: Pick,
+    anchor: Anchor,
     assumed: &mut Assumed,
 ) -> Result<(NaiveDate, Roll), Error> {
     let (date, roll) = match side.date {
@@ -288,7 +294,7 @@ fn start_date(
                 DayRef::Weekday(_, WeekRef::Upcoming) => Roll::Week,
                 _ => Roll::Never,
             };
-            (day_date(day, today, Anchor::Today, assumed)?, roll)
+            (day_date(day, today, anchor, assumed)?, roll)
         }
         Some(DateRef::Span(span)) => {
             let (first, last) = span_days(span, today, assumed)?;

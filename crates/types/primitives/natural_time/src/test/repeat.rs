@@ -337,6 +337,10 @@ fn a_repeat_starts_on_its_next_date() {
             ("every nov 5", "2027-11-05 ↻ yearly [year]"),
             ("every year on oct 10", "2027-10-10 ↻ yearly [year]"),
             ("every 4th of july", "2027-07-04 ↻ yearly [year]"),
+            ("daily starting oct 25", "2027-10-25 ↻ daily [year]"),
+            // A start written with its year stays where it is.
+            ("every other day starting 11/1/26", "2026-11-01 ↻ daily/2"),
+            ("monthly starting 1/1/26", "2026-01-01 ↻ monthly"),
         ],
     );
     // A due date takes a week's end, but a repeat starts at its start.

@@ -65,9 +65,9 @@
 //!
 //!   The first occurrence is the first selected day on or after the start
 //!   of the phrase's date (`starting next week`), or today, skipping today
-//!   once its time has passed. A date the repeat names that has passed
-//!   (`every nov 5` on November 6) moves to its next one. A repeat's end
-//!   before its first occurrence isn't read.
+//!   once its time has passed. A yearless date in a repeat is its next one
+//!   (`every nov 5` on November 6 is next year's); one written with its
+//!   year stays. A repeat's end before its first occurrence isn't read.
 //!   A bare count of minutes or hours beside a repeat is each occurrence's
 //!   length (`every thu 2pm 1h`); one of days or weeks (`weekly 5 weeks`)
 //!   isn't read, since it could also say how long the repeat runs.
