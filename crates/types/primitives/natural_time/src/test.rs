@@ -1,7 +1,7 @@
 //! Phrases people write, read at fixed times. Each table lists the phrase and
 //! the expected reading: `2026-11-13` is a whole day, `2026-11-13 15:00` a
 //! time, `+90m` elapsed time, `a → b` a range, and `[...]` what was assumed.
-use chrono::{NaiveDateTime, NaiveTime};
+use chrono::{NaiveDateTime, NaiveTime, Weekday};
 
 use super::*;
 
@@ -49,10 +49,53 @@ fn moment(moment: Moment) -> String {
     }
 }
 
+/// `↻ weekly/2 tu,th until 2026-12-01`: frequency, interval, days or counted
+/// weekday, and ending.
+fn repeat_text(repeat: &Repeat) -> String {
+    let frequency = match repeat.frequency {
+        Frequency::Daily => "daily",
+        Frequency::Weekly => "weekly",
+        Frequency::Monthly => "monthly",
+        Frequency::Yearly => "yearly",
+    };
+    let short = |day: Weekday| {
+        day.to_string()
+            .to_lowercase()
+            .chars()
+            .take(2)
+            .collect::<String>()
+    };
+    let mut text = format!("↻ {frequency}");
+    if repeat.interval > 1 {
+        text = format!("{text}/{}", repeat.interval);
+    }
+    if !repeat.weekdays.is_empty() {
+        let days: Vec<String> = repeat.weekdays.iter().map(|day| short(*day)).collect();
+        text = format!("{text} {}", days.join(","));
+    }
+    if let Some(NthWeekday { nth, weekday }) = repeat.nth_weekday {
+        let nth = match nth {
+            1 => "1st",
+            2 => "2nd",
+            3 => "3rd",
+            4 => "4th",
+            5 => "5th",
+            _ => "last",
+        };
+        text = format!("{text} {nth} {}", short(weekday));
+    }
+    match repeat.ends {
+        RepeatEnd::Never => text,
+        RepeatEnd::After(count) => format!("{text} ×{count}"),
+        RepeatEnd::On(day) => format!("{text} until {}", day.format("%Y-%m-%d")),
+    }
+}
+
 fn show(result: Result<Reading, Error>) -> String {
     let Reading {
         start,
         end,
+        repeat,
         assumed,
     } = match result {
         Ok(reading) => reading,
@@ -61,6 +104,9 @@ fn show(result: Result<Reading, Error>) -> String {
     let mut text = moment(start);
     if let Some(end) = end {
         text = format!("{text} → {}", moment(end));
+    }
+    if let Some(repeat) = &repeat {
+        text = format!("{text} {}", repeat_text(repeat));
     }
     let guessed: Vec<&str> = [
         (assumed.meridiem, "meridiem"),
@@ -607,6 +653,7 @@ fn event_ranges_and_lengths() {
             ("tomorrow for 3 days", "2026-11-07 → 2026-11-09"),
             ("in 2 hours for 30 minutes", "+120m → +150m"),
             ("nov 14 2026 - nov 12 2026", "error: EndBeforeStart"),
+            ("tomorrow 3pm-3pm", "error: EndBeforeStart"),
             ("tomorrow for 2 hours", "error: DurationWithoutTime"),
         ],
     );
@@ -877,11 +924,16 @@ fn phrases_it_does_not_read() {
             ("next", "error: Unrecognized"),
             ("in a few days", "error: Unrecognized"),
             ("for 2 hours", "error: Unrecognized"),
-            ("every friday", "error: Repeating"),
-            ("every other tuesday", "error: Repeating"),
-            ("daily", "error: Repeating"),
-            ("mondays", "error: Repeating"),
-            ("weekdays at 9", "error: Repeating"),
+            ("hourly", "error: UnsupportedRepeat"),
+            ("every hour", "error: UnsupportedRepeat"),
+            ("every 30 minutes", "error: UnsupportedRepeat"),
+            ("twice a week", "error: UnsupportedRepeat"),
+            ("3 times a week", "error: UnsupportedRepeat"),
+            ("every", "error: Unrecognized"),
+            ("every other", "error: Unrecognized"),
+            // A list of days only reads as a repeat's days.
+            ("mon wed fri", "error: Conflict"),
+            ("weekly monthly", "error: Conflict"),
             ("tomorrow yesterday", "error: Conflict"),
             ("3pm 4pm", "error: Conflict"),
             ("next month friday", "error: Conflict"),
@@ -961,7 +1013,10 @@ fn the_other_meridiem_turns_only_a_guess() {
         ("tomorrow", "2026-11-07 09:00 [time]"),
         // A side that says am or pm still settles the other.
         ("tomorrow 2-3pm", "2026-11-07 14:00"),
-        ("every friday at 3", "error: Repeating"),
+        (
+            "every friday at 3",
+            "2026-11-13 03:00 ↻ weekly fr [meridiem]",
+        ),
     ]
     .iter()
     .filter_map(|(phrase, want)| {
@@ -970,4 +1025,248 @@ fn the_other_meridiem_turns_only_a_guess() {
     })
     .collect();
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+}
+
+#[test]
+fn repeats_by_day_and_week() {
+    check(
+        FRIDAY,
+        Caller::Event,
+        &[
+            ("daily", "2026-11-06 ↻ daily"),
+            ("every day", "2026-11-06 ↻ daily"),
+            ("everyday", "2026-11-06 ↻ daily"),
+            ("each day", "2026-11-06 ↻ daily"),
+            ("repeat daily", "2026-11-06 ↻ daily"),
+            // 9am today has passed, so the first is tomorrow's.
+            ("every day at 9am", "2026-11-07 09:00 ↻ daily"),
+            ("every morning", "2026-11-07 09:00 ↻ daily"),
+            ("every evening", "2026-11-06 18:00 ↻ daily"),
+            ("every night at 11", "2026-11-06 23:00 ↻ daily"),
+            ("nightly at 10pm", "2026-11-06 22:00 ↻ daily"),
+            ("every other day", "2026-11-06 ↻ daily/2"),
+            ("every 3 days", "2026-11-06 ↻ daily/3"),
+            ("every three days", "2026-11-06 ↻ daily/3"),
+            ("weekly", "2026-11-06 ↻ weekly"),
+            ("every week", "2026-11-06 ↻ weekly"),
+            ("once a week", "2026-11-06 ↻ weekly"),
+            ("repeat weekly", "2026-11-06 ↻ weekly"),
+            ("every other week", "2026-11-06 ↻ weekly/2"),
+            ("every second week", "2026-11-06 ↻ weekly/2"),
+            ("biweekly", "2026-11-06 ↻ weekly/2"),
+            ("fortnightly", "2026-11-06 ↻ weekly/2"),
+        ],
+    );
+}
+
+#[test]
+fn repeats_on_weekdays() {
+    check(
+        FRIDAY,
+        Caller::Event,
+        &[
+            ("every tuesday", "2026-11-10 ↻ weekly tu"),
+            ("every tues at 2pm", "2026-11-10 14:00 ↻ weekly tu"),
+            ("each thursday", "2026-11-12 ↻ weekly th"),
+            ("tuesdays", "2026-11-10 ↻ weekly tu"),
+            ("on tuesdays and thursdays", "2026-11-10 ↻ weekly tu,th"),
+            ("mondays at 9", "2026-11-09 09:00 ↻ weekly mo [meridiem]"),
+            ("every week on tuesday", "2026-11-10 ↻ weekly tu"),
+            ("weekly on tue and thu", "2026-11-10 ↻ weekly tu,th"),
+            ("weekly starting monday", "2026-11-09 ↻ weekly mo"),
+            (
+                "every mon wed and fri at 8am",
+                "2026-11-09 08:00 ↻ weekly mo,we,fr",
+            ),
+            ("every mon/wed/fri", "2026-11-06 ↻ weekly mo,we,fr"),
+            (
+                "every monday, wednesday, and friday",
+                "2026-11-06 ↻ weekly mo,we,fr",
+            ),
+            // Today is Friday: 3pm is still ahead, 9am has passed.
+            ("every friday at 3pm", "2026-11-06 15:00 ↻ weekly fr"),
+            ("every friday at 9am", "2026-11-13 09:00 ↻ weekly fr"),
+            ("every other tuesday", "2026-11-10 ↻ weekly/2 tu"),
+            ("every 2 weeks on monday", "2026-11-09 ↻ weekly/2 mo"),
+            ("every weekday", "2026-11-06 ↻ weekly mo,tu,we,th,fr"),
+            (
+                "weekdays at 9:30",
+                "2026-11-09 09:30 ↻ weekly mo,tu,we,th,fr [meridiem]",
+            ),
+            ("every weekend", "2026-11-07 ↻ weekly sa,su"),
+            ("weekends", "2026-11-07 ↻ weekly sa,su"),
+            ("every thrusday", "2026-11-12 ↻ weekly th"),
+        ],
+    );
+}
+
+#[test]
+fn repeats_by_month_and_year() {
+    check(
+        FRIDAY,
+        Caller::Event,
+        &[
+            ("monthly", "2026-11-06 ↻ monthly"),
+            ("every month", "2026-11-06 ↻ monthly"),
+            ("once a month", "2026-11-06 ↻ monthly"),
+            ("every 3 months", "2026-11-06 ↻ monthly/3"),
+            ("quarterly", "2026-11-06 ↻ monthly/3"),
+            ("monthly on the 15th", "2026-11-15 ↻ monthly"),
+            ("on the 15th of every month", "2026-11-15 ↻ monthly"),
+            ("every 15th", "2026-11-15 ↻ monthly"),
+            ("the 1st of each month", "2026-12-01 ↻ monthly"),
+            // November's first Monday has passed.
+            ("every first monday", "2026-12-07 ↻ monthly 1st mo"),
+            (
+                "the first monday of every month",
+                "2026-12-07 ↻ monthly 1st mo",
+            ),
+            ("monthly on the first monday", "2026-12-07 ↻ monthly 1st mo"),
+            ("every 2nd tuesday", "2026-11-10 ↻ monthly 2nd tu"),
+            ("monthly on the last friday", "2026-11-27 ↻ monthly last fr"),
+            (
+                "every last friday of the month",
+                "2026-11-27 ↻ monthly last fr",
+            ),
+            ("yearly", "2026-11-06 ↻ yearly"),
+            ("annually", "2026-11-06 ↻ yearly"),
+            ("every year on dec 25", "2026-12-25 ↻ yearly"),
+            ("annually on march 1", "2027-03-01 ↻ yearly [year]"),
+            ("every nov 12", "2026-11-12 ↻ yearly"),
+        ],
+    );
+}
+
+#[test]
+fn repeats_end_on_a_date_or_count() {
+    check(
+        FRIDAY,
+        Caller::Event,
+        &[
+            (
+                "every tuesday until dec 1",
+                "2026-11-10 ↻ weekly tu until 2026-12-01",
+            ),
+            (
+                "every tuesday until december",
+                "2026-11-10 ↻ weekly tu until 2026-12-31",
+            ),
+            (
+                "every tuesday through dec 1",
+                "2026-11-10 ↻ weekly tu until 2026-12-01",
+            ),
+            (
+                "every tuesday ending dec 1",
+                "2026-11-10 ↻ weekly tu until 2026-12-01",
+            ),
+            (
+                "daily until next friday",
+                "2026-11-06 ↻ daily until 2026-11-13",
+            ),
+            // A length in the repeat's own unit counts; another ends on a date.
+            ("weekly for 5 weeks", "2026-11-06 ↻ weekly ×5"),
+            ("every tuesday for 10 weeks", "2026-11-10 ↻ weekly tu ×10"),
+            ("monthly for 6 months", "2026-11-06 ↻ monthly ×6"),
+            ("daily for 2 weeks", "2026-11-06 ↻ daily until 2026-11-19"),
+            ("every monday 5 times", "2026-11-09 ↻ weekly mo ×5"),
+            (
+                "every monday for 5 occurrences",
+                "2026-11-09 ↻ weekly mo ×5",
+            ),
+            ("daily forever", "2026-11-06 ↻ daily"),
+            (
+                "every weekday at 9:30 until the end of the year",
+                "2026-11-09 09:30 ↻ weekly mo,tu,we,th,fr until 2026-12-31 [meridiem]",
+            ),
+            ("every tuesday until nov 1", "error: EndBeforeStart"),
+        ],
+    );
+}
+
+#[test]
+fn repeats_with_a_start_and_times() {
+    check(
+        FRIDAY,
+        Caller::Event,
+        &[
+            ("every tuesday starting next week", "2026-11-10 ↻ weekly tu"),
+            ("every tuesday starting nov 17", "2026-11-17 ↻ weekly tu"),
+            ("every tuesday from nov 17", "2026-11-17 ↻ weekly tu"),
+            (
+                "every tuesday from 2 to 3pm",
+                "2026-11-10 14:00 → 2026-11-10 15:00 ↻ weekly tu",
+            ),
+            (
+                "every tuesday 2-3pm until dec 15",
+                "2026-11-10 14:00 → 2026-11-10 15:00 ↻ weekly tu until 2026-12-15",
+            ),
+            (
+                "every tuesday at 2 for an hour",
+                "2026-11-10 14:00 → 2026-11-10 15:00 ↻ weekly tu [meridiem]",
+            ),
+        ],
+    );
+    check(
+        FRIDAY,
+        Caller::TaskDue,
+        &[("every friday", "2026-11-06 ↻ weekly fr")],
+    );
+    check(
+        FRIDAY,
+        Caller::Reminder,
+        &[
+            ("every monday", "2026-11-09 09:00 ↻ weekly mo [time]"),
+            // 9am today has passed.
+            ("every day", "2026-11-07 09:00 ↻ daily [time]"),
+        ],
+    );
+}
+
+#[test]
+fn counted_weekdays_of_a_month() {
+    check(
+        FRIDAY,
+        Caller::TaskDue,
+        &[
+            ("first monday of december", "2026-12-07"),
+            ("the first monday of december", "2026-12-07"),
+            ("first monday", "2026-12-07"),
+            ("3rd thursday of the month", "2026-11-19"),
+            ("last friday of the month", "2026-11-27"),
+            ("the last friday of next month", "2026-12-25"),
+            ("second tuesday in january", "2027-01-12 [year]"),
+            ("fifth monday of november", "2026-11-30"),
+            ("fifth friday of february", "error: InvalidDate"),
+        ],
+    );
+}
+
+#[test]
+fn repeats_read_shorthand_and_bare_lengths() {
+    check(
+        FRIDAY,
+        Caller::Event,
+        &[
+            ("every 2 wk on mon", "2026-11-09 ↻ weekly/2 mo"),
+            ("every mond at 9am", "2026-11-09 09:00 ↻ weekly mo"),
+            ("tues and thurs every week", "2026-11-10 ↻ weekly tu,th"),
+            (
+                "every thurs 2pm 1h",
+                "2026-11-12 14:00 → 2026-11-12 15:00 ↻ weekly th",
+            ),
+            (
+                "every thurs 2pm 2 hours",
+                "2026-11-12 14:00 → 2026-11-12 16:00 ↻ weekly th",
+            ),
+            ("every monday 1h", "error: DurationWithoutTime"),
+            ("every tue 3pm-3pm", "error: EndBeforeStart"),
+            // Days or weeks beside a repeat could be how long it runs.
+            ("weekly 5 weeks", "error: Conflict"),
+            ("mondays 2 weeks", "error: Conflict"),
+            ("daily 2 days", "error: Conflict"),
+            // Next week's Monday comes before the first Tuesday.
+            ("every tuesday until next mon", "error: EndBeforeStart"),
+            ("daily until nxt fri", "2026-11-06 ↻ daily until 2026-11-13"),
+        ],
+    );
 }

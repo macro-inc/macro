@@ -128,7 +128,6 @@ describe('readPlanPhrase in New York', () => {
 
   it('refuses a span longer than a day', () => {
     expect(planned('tue 2pm 25h', monday)).toBe('tooLong');
-    expect(planned('tue 2pm-2pm', monday)).toMatchObject([{ minutes: 1440 }]);
   });
 
   it('refuses a span that has ended, and keeps one under way', () => {
@@ -149,6 +148,8 @@ describe('readPlanPhrase in New York', () => {
   it('passes natural_time’s own reasons on', () => {
     expect(planned('tue 2pm 45', monday)).toBe('conflict');
     expect(planned('tue 2pm 1h every week', monday)).toBe('repeating');
+    expect(planned('tue 2pm 1h twice a week', monday)).toBe('repeating');
+    expect(planned('tue 2pm-2pm', monday)).toBe('endBeforeStart');
     expect(planned('blue', monday)).toBe('unrecognized');
   });
 });

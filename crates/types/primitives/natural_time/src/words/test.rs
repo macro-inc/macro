@@ -88,10 +88,10 @@ fn month_abbreviations_name_their_month() {
 
 #[test]
 fn plural_day_names_mark_a_repeat() {
-    assert!(weekday_plural("mondays"));
-    assert!(weekday_plural("fridays"));
-    assert!(!weekday_plural("monday"));
-    assert!(!weekday_plural("mons"));
+    assert_eq!(plural_weekday("mondays"), Some(Weekday::Mon));
+    assert_eq!(plural_weekday("fridays"), Some(Weekday::Fri));
+    assert_eq!(plural_weekday("monday"), None);
+    assert_eq!(plural_weekday("mons"), None);
 }
 
 #[test]

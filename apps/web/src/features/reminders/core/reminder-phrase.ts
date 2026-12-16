@@ -19,6 +19,8 @@ export type ReminderPhraseReading =
   | { kind: 'read'; options: ReminderTimeOption[] }
   | { kind: 'unread'; reason: string };
 
+const REPEATING_REASON = 'Repeating reminders aren’t supported.';
+
 /** Dates written without a time remind when the Tomorrow preset does. */
 const DEFAULT_TIME = [
   REMINDER_DEFAULT_TIME.hours,
@@ -43,6 +45,8 @@ export function readReminderPhrase(
   if (guess.outcome === 'unread') {
     return { kind: 'unread', reason: unreadReason(guess.error) };
   }
+  // A reminder shows up once.
+  if (guess.repeat) return { kind: 'unread', reason: REPEATING_REASON };
 
   const readings: NaturalTimeOutcome[] = [guess];
   if (guess.assumed.meridiem) {
@@ -107,7 +111,7 @@ function unreadReason(error: NaturalTimeError): string {
       'unrecognized',
       () => 'Couldn’t read that as a time. Try in 2 hours or next friday at 3.'
     )
-    .with('repeating', () => 'Repeating reminders aren’t supported.')
+    .with('unsupportedRepeat', () => REPEATING_REASON)
     .with('conflict', () => 'That names two dates or times. Use one.')
     .with('invalidDate', () => 'There’s no such date.')
     .with('invalidTime', () => 'There’s no such time.')

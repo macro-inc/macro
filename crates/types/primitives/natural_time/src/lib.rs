@@ -30,6 +30,8 @@
 //!   to its next occurrence.
 //! - A date with no time is at the caller's default time when one is given,
 //!   and otherwise a whole day.
+//! - A time range that ends earlier than it starts runs past midnight
+//!   (`10pm-1am`); one that ends when it starts (`3pm-3pm`) isn't read.
 //! - A range end or a length (`for 45 min`) is kept by [`Pick::Span`];
 //!   [`Pick::End`] takes the end and [`Pick::Start`] the start. `in 2 hours`
 //!   is elapsed time from now, so `in 2 hours for 30 min` ends 150 minutes
@@ -47,10 +49,27 @@
 //!   name of six or seven letters (`fridya`), two from eight letters up
 //!   (`thrsdy`). The closest name wins; a word that could be two isn't read.
 //! - Filler such as `by`, `due`, `on`, `at` and `the` is ignored.
-//! - Repeating phrases (`every friday`) are not read yet.
+//! - A repeat reads as its first occurrence plus a [`Repeat`]:
+//!   - how often: `daily`, `every other week`, `biweekly`, `quarterly`,
+//!     `once a month`, `yearly`;
+//!   - on which days: `every tue and thu`, `mondays`, `weekdays`, `weekends`;
+//!   - or on which weekday of the month: `every first monday`,
+//!     `monthly on the last friday`, `every 2nd tuesday`;
+//!   - or on which date: `monthly on the 15th`, `every year on dec 25`;
+//!   - and until when: `until dec 1`, `for 10 weeks`, `5 times`. A length in
+//!     the repeat's own unit counts occurrences; another unit ends on a date.
+//!
+//!   The first occurrence is the first selected day on or after the phrase's
+//!   date (`starting next week`), or today, skipping today once its time has
+//!   passed. A repeat's end before its first occurrence isn't read.
+//!   A bare count of minutes or hours beside a repeat is each occurrence's
+//!   length (`every thu 2pm 1h`); one of days or weeks (`weekly 5 weeks`)
+//!   isn't read, since it could also say how long the repeat runs.
+//! - `every hour`, `twice a week` and other repeats a calendar can't hold
+//!   aren't read.
 #![deny(missing_docs)]
 
-use chrono::{NaiveDate, NaiveDateTime, NaiveTime, TimeDelta};
+use chrono::{NaiveDate, NaiveDateTime, NaiveTime, TimeDelta, Weekday};
 
 mod grammar;
 mod phrase;
@@ -105,14 +124,71 @@ pub struct Assumed {
 }
 
 /// Where a phrase lands on the calendar.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reading {
-    /// The date or time picked.
+    /// The date or time picked; for a repeat, its first occurrence.
     pub start: Moment,
     /// With [`Pick::Span`], the end the phrase writes as a range or a length.
     pub end: Option<Moment>,
+    /// How the phrase repeats, if it does.
+    pub repeat: Option<Repeat>,
     /// What was guessed.
     pub assumed: Assumed,
+}
+
+/// How often a repeat comes round, in units of [`Repeat::interval`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(
+    target_arch = "wasm32",
+    derive(serde::Serialize),
+    serde(rename_all = "camelCase")
+)]
+pub enum Frequency {
+    /// Every day.
+    Daily,
+    /// Every week.
+    Weekly,
+    /// Every month.
+    Monthly,
+    /// Every year.
+    Yearly,
+}
+
+/// A weekday counted within its month: the first Monday, the last Friday.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NthWeekday {
+    /// 1 to 5 from the start of the month, or -1 for the last.
+    pub nth: i8,
+    /// The weekday counted.
+    pub weekday: Weekday,
+}
+
+/// When a repeat stops.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RepeatEnd {
+    /// It doesn't.
+    Never,
+    /// After this many occurrences.
+    After(u32),
+    /// After the occurrence on or before this day.
+    On(NaiveDate),
+}
+
+/// A repeat, in the shape a calendar's repeat setting holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Repeat {
+    /// The unit it repeats in.
+    pub frequency: Frequency,
+    /// Every this many units: 2 for every other week.
+    pub interval: u32,
+    /// For a weekly repeat, the days it falls on, Monday first. Empty means
+    /// the first occurrence's weekday.
+    pub weekdays: Vec<Weekday>,
+    /// For a monthly repeat, the weekday of the month it falls on. None
+    /// means the first occurrence's day of the month.
+    pub nth_weekday: Option<NthWeekday>,
+    /// When it stops.
+    pub ends: RepeatEnd,
 }
 
 /// Why a phrase couldn't be read.
@@ -126,9 +202,9 @@ pub enum Error {
     /// The phrase isn't a date or time this can read.
     #[error("not a date or time this can read")]
     Unrecognized,
-    /// The phrase repeats, as in "every friday".
-    #[error("repeating dates aren't read yet")]
-    Repeating,
+    /// A repeat a calendar can't hold, as in "every hour" or "twice a week".
+    #[error("a calendar can't repeat that way")]
+    UnsupportedRepeat,
     /// Two dates or two times where one belongs, as in "tomorrow friday 3pm 4pm".
     #[error("two dates or times where one belongs")]
     Conflict,

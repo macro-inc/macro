@@ -32,7 +32,10 @@ export type PlanOption = {
 };
 
 export type PlanUnreadReason =
-  | NaturalTimeError
+  /** natural_time's own reasons; any repeat is `repeating`. */
+  | Exclude<NaturalTimeError, 'unsupportedRepeat'>
+  /** A planned session happens once. */
+  | 'repeating'
   /** A day with no time on it. */
   | 'noTime'
   /** A length or "in 2 hours" with no day or time. */
@@ -69,8 +72,11 @@ export function readPlanPhrase(
   const wallClock = localWallClock(now);
   const guess = reader.read(phrase, wallClock, 'span');
   if (guess.outcome === 'unread') {
-    return { kind: 'unread', reason: guess.error };
+    const reason =
+      guess.error === 'unsupportedRepeat' ? 'repeating' : guess.error;
+    return { kind: 'unread', reason };
   }
+  if (guess.repeat) return { kind: 'unread', reason: 'repeating' };
   if (guess.start.kind === 'day') return { kind: 'unread', reason: 'noTime' };
   if (guess.start.kind === 'after') {
     return { kind: 'unread', reason: 'noStart' };

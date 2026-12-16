@@ -17,10 +17,29 @@ export type NaturalTimeMoment =
   /** Elapsed time from now, as in "in 2 hours". */
   | { kind: 'after'; minutes: number };
 
+type NaturalTimeWeekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+
+/** How a phrase repeats, as `natural_time::Repeat`. */
+export type NaturalTimeRepeat = {
+  frequency: 'daily' | 'weekly' | 'monthly' | 'yearly';
+  /** Every this many frequency units: 2 for every other week. */
+  interval: number;
+  /** A weekly repeat's days, Monday first; empty means the start's weekday. */
+  weekdays: NaturalTimeWeekday[];
+  /** A monthly repeat's weekday of the month; `nth` is 1–5, or -1 for the last. */
+  nthWeekday: { nth: number; weekday: NaturalTimeWeekday } | undefined;
+  ends:
+    | { kind: 'never' }
+    | { kind: 'after'; count: number }
+    /** After the occurrence on or before this day, `2026-12-01`. */
+    | { kind: 'on'; date: string };
+};
+
 /** Why a phrase couldn't be read, as `natural_time::Error`. */
 export type NaturalTimeError =
   | 'unrecognized'
-  | 'repeating'
+  /** A repeat a calendar can't hold, as in "every hour". */
+  | 'unsupportedRepeat'
   | 'conflict'
   | 'invalidDate'
   | 'invalidTime'
@@ -34,6 +53,8 @@ export type NaturalTimeOutcome =
       outcome: 'read';
       start: NaturalTimeMoment;
       end: NaturalTimeMoment | undefined;
+      /** How the phrase repeats; `start` is then its first occurrence. */
+      repeat: NaturalTimeRepeat | undefined;
       /** Parts that were guessed rather than written. */
       assumed: { meridiem: boolean; year: boolean; time: boolean };
     }

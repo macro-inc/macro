@@ -1,9 +1,10 @@
 //! What a phrase says, before it is placed on the calendar: each side of a
-//! range with its date and time, plus a length or an elapsed offset.
+//! range with its date and time, plus a length, an elapsed offset, or a repeat.
 use chrono::Weekday;
 
-use crate::Error;
 use crate::grammar::{Item, Quantity, When};
+use crate::words::Unit;
+use crate::{Error, Frequency};
 
 /// Which occurrence of a weekday.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,6 +51,114 @@ pub(crate) enum DayRef {
     DayOfMonth(u32),
     /// `end of next month`: an edge of the period this many periods away.
     Edge(Edge, Period, i32),
+    /// `the first monday of december`: a weekday counted within a month.
+    Nth {
+        nth: i8,
+        weekday: Weekday,
+        month: MonthRef,
+    },
+}
+
+/// Which month a counted weekday is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MonthRef {
+    /// The next one that still has it ahead: `the first monday`.
+    Upcoming,
+    /// `of december`, with the year when written.
+    Named { month: u32, year: Option<i32> },
+    /// `of next month`: this many months from the current one.
+    Relative(i32),
+}
+
+/// A set of weekdays, one bit each from Monday.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Days(u8);
+
+impl Days {
+    pub(crate) const WEEKDAYS: Self = Self(0b001_1111);
+    pub(crate) const WEEKEND: Self = Self(0b110_0000);
+
+    pub(crate) fn of(day: Weekday) -> Self {
+        Self(1 << day.num_days_from_monday())
+    }
+
+    pub(crate) fn with(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    pub(crate) fn contains(self, day: Weekday) -> bool {
+        self.0 & Self::of(day).0 != 0
+    }
+
+    pub(crate) fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    /// The days in the set, Monday first.
+    pub(crate) fn iter(self) -> impl Iterator<Item = Weekday> {
+        [
+            Weekday::Mon,
+            Weekday::Tue,
+            Weekday::Wed,
+            Weekday::Thu,
+            Weekday::Fri,
+            Weekday::Sat,
+            Weekday::Sun,
+        ]
+        .into_iter()
+        .filter(move |day| self.contains(*day))
+    }
+}
+
+/// How a phrase repeats, before its first occurrence is found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Rule {
+    pub(crate) frequency: Frequency,
+    pub(crate) interval: u32,
+    /// Weekly selectors: `every tue and thu`.
+    pub(crate) days: Days,
+    /// A monthly selector: `every first monday`.
+    pub(crate) nth: Option<(i8, Weekday)>,
+}
+
+impl Rule {
+    pub(crate) fn every(frequency: Frequency, interval: u32) -> Self {
+        Self {
+            frequency,
+            interval,
+            days: Days::default(),
+            nth: None,
+        }
+    }
+
+    /// Whether `unit` is the one this repeats in, so `weekly for 5 weeks`
+    /// counts occurrences.
+    fn counts_in(self, unit: Unit) -> bool {
+        matches!(
+            (self.frequency, unit),
+            (Frequency::Daily, Unit::Day)
+                | (Frequency::Weekly, Unit::Week)
+                | (Frequency::Monthly, Unit::Month)
+                | (Frequency::Yearly, Unit::Year)
+        )
+    }
+}
+
+/// When a repeat stops, as written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Ending {
+    /// `5 times`, `weekly for 5 weeks`.
+    Count(u32),
+    /// `until dec 1`.
+    Until(DateRef),
+    /// `daily for 2 weeks`: this many days from the first occurrence.
+    For(i64),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Repeat {
+    pub(crate) rule: Rule,
+    pub(crate) ending: Option<Ending>,
 }
 
 /// A run of days, counted in periods from the current one.
@@ -126,19 +235,25 @@ pub(crate) struct Phrase {
     pub(crate) length: Option<Length>,
     /// Elapsed minutes from now: `in 2 hours`.
     pub(crate) offset: Option<i64>,
+    pub(crate) repeat: Option<Repeat>,
 }
 
 impl Phrase {
     /// Combines items written in any order into the sides of a range.
     pub(crate) fn from_items(items: &[Item]) -> Result<Self, Error> {
-        if items.contains(&Item::Repeat) {
-            return Err(Error::Repeating);
+        if items.contains(&Item::Unsupported) {
+            return Err(Error::UnsupportedRepeat);
         }
+        let mut items = items.to_vec();
         // A leading "until" or "to" only introduces the date.
-        let items = match items {
-            [Item::To, rest @ ..] => rest,
-            items => items,
-        };
+        if items.first() == Some(&Item::To) {
+            items.remove(0);
+        }
+        let mut repeat = take_repeat(&mut items)?;
+        if let Some(repeat) = &mut repeat {
+            repeat.ending = take_until(&mut items)?;
+        }
+
         let mut sides = items.split(|item| *item == Item::To);
         let first = sides.next().unwrap_or_default();
         let second = sides.next();
@@ -151,11 +266,13 @@ impl Phrase {
             end: None,
             length: None,
             offset: None,
+            repeat,
         };
         let mut quantity = None;
         for item in first {
             match *item {
-                Item::Duration(length) if phrase.length.is_none() => phrase.length = Some(length),
+                Item::Lasting { length, count } => phrase.lasting(length, count)?,
+                Item::Count(count) => phrase.end_repeat(Ending::Count(count))?,
                 Item::Offset(minutes) if phrase.offset.is_none() => phrase.offset = Some(minutes),
                 Item::Quantity(found) if quantity.is_none() => quantity = Some(found),
                 item => phrase.start.add(item)?,
@@ -178,9 +295,11 @@ impl Phrase {
         phrase.settle_range()?;
 
         let has_start = phrase.start.date.is_some() || phrase.start.time.is_some();
-        match phrase.offset {
-            Some(_) if has_start || phrase.end.is_some() => Err(Error::Conflict),
-            None if !has_start => Err(Error::Unrecognized),
+        match (phrase.offset, phrase.repeat) {
+            (Some(_), _) if has_start || phrase.end.is_some() || phrase.repeat.is_some() => {
+                Err(Error::Conflict)
+            }
+            (None, None) if !has_start => Err(Error::Unrecognized),
             _ => Ok(phrase),
         }
     }
@@ -191,7 +310,19 @@ impl Phrase {
     /// 2 days`, `3pm 2 hours`.
     /// Weeks beside a weekday (`friday 2 weeks`) would mean that weekday
     /// weeks out, which isn't read.
+    /// Beside a repeat, a count of minutes or hours is how long each
+    /// occurrence lasts (`every thu 2pm 1h`); days or weeks (`weekly 5
+    /// weeks`) could also be how long the repeat runs, so they aren't read.
     fn place(&mut self, quantity: Quantity) -> Result<(), Error> {
+        if self.repeat.is_some() {
+            return match (quantity.length, self.length) {
+                (Some(length @ Length::Minutes(_)), None) => {
+                    self.length = Some(length);
+                    Ok(())
+                }
+                _ => Err(Error::Conflict),
+            };
+        }
         let says_when = self.start.date.is_some() || self.start.time.is_some();
         let on_weekday = matches!(self.start.date, Some(DateRef::Day(DayRef::Weekday(..))));
         let dated =
@@ -210,6 +341,35 @@ impl Phrase {
                 }
                 _ => Err(Error::Conflict),
             },
+        }
+    }
+
+    /// `for 45 minutes` is how long an event lasts; with a repeat, `for 10
+    /// weeks` is how long the repeat runs.
+    fn lasting(&mut self, length: Option<Length>, count: Option<(u32, Unit)>) -> Result<(), Error> {
+        match (self.repeat, length, count) {
+            (Some(repeat), _, Some((count, unit))) if repeat.rule.counts_in(unit) => {
+                self.end_repeat(Ending::Count(count))
+            }
+            (Some(_), Some(Length::Days(days)), _) => self.end_repeat(Ending::For(days)),
+            (_, Some(length), _) if self.length.is_none() => {
+                self.length = Some(length);
+                Ok(())
+            }
+            _ => Err(Error::Conflict),
+        }
+    }
+
+    fn end_repeat(&mut self, ending: Ending) -> Result<(), Error> {
+        match &mut self.repeat {
+            Some(Repeat {
+                ending: slot @ None,
+                ..
+            }) => {
+                *slot = Some(ending);
+                Ok(())
+            }
+            _ => Err(Error::Conflict),
         }
     }
 
@@ -261,9 +421,19 @@ impl Side {
                     Some(_) => Err(Error::Conflict),
                 }
             }
-            Item::Duration(_) | Item::Offset(_) | Item::Quantity(_) | Item::To | Item::Repeat => {
-                Err(Error::Conflict)
-            }
+            Item::Nth(nth, weekday) => self.set_date(DateRef::Day(DayRef::Nth {
+                nth,
+                weekday,
+                month: MonthRef::Upcoming,
+            })),
+            Item::Lasting { .. }
+            | Item::Offset(_)
+            | Item::Quantity(_)
+            | Item::To
+            | Item::Repeat(_)
+            | Item::DayList(_)
+            | Item::Count(_)
+            | Item::Unsupported => Err(Error::Conflict),
         }
     }
 
@@ -276,6 +446,31 @@ impl Side {
             | (Some(Run(Span::Week(weeks))), Day(DayRef::Weekday(day, WeekRef::Upcoming))) => {
                 Day(DayRef::Weekday(day, WeekRef::Week(weeks)))
             }
+            // "the first monday of december", "the last friday of next month"
+            (
+                Some(Day(DayRef::Nth {
+                    nth,
+                    weekday,
+                    month: MonthRef::Upcoming,
+                })),
+                Run(month @ (Span::NamedMonth { .. } | Span::Month(_))),
+            )
+            | (
+                Some(Run(month @ (Span::NamedMonth { .. } | Span::Month(_)))),
+                Day(DayRef::Nth {
+                    nth,
+                    weekday,
+                    month: MonthRef::Upcoming,
+                }),
+            ) => Day(DayRef::Nth {
+                nth,
+                weekday,
+                month: match month {
+                    Span::NamedMonth { month, year } => MonthRef::Named { month, year },
+                    Span::Month(months) => MonthRef::Relative(months),
+                    Span::Week(_) | Span::Weekend(_) | Span::Year(_) => MonthRef::Upcoming,
+                },
+            }),
             // "friday november 13": the date must fall on that weekday.
             (Some(Day(DayRef::Weekday(day, WeekRef::Upcoming))), Day(other))
                 if self.weekday.is_none() =>
@@ -319,4 +514,68 @@ fn lone_day(side: &Side) -> Option<u32> {
         ) if (1..=31).contains(&hour) => Some(hour),
         _ => None,
     }
+}
+
+/// Takes the phrase's repeat out of `items`, folding in the days written
+/// beside it: `weekly on tue and thu`, `monthly on the last friday`.
+fn take_repeat(items: &mut Vec<Item>) -> Result<Option<Repeat>, Error> {
+    let mut rules = items.iter().filter_map(|item| match item {
+        Item::Repeat(rule) => Some(*rule),
+        _ => None,
+    });
+    let mut rule = match (rules.next(), rules.next()) {
+        // A list of days only reads as a repeat's days.
+        (None, _) if items.iter().any(|item| matches!(item, Item::DayList(_))) => {
+            return Err(Error::Conflict);
+        }
+        (None, _) => return Ok(None),
+        (Some(rule), None) => rule,
+        (Some(_), Some(_)) => return Err(Error::Conflict),
+    };
+    let weekly_open = |rule: Rule| {
+        rule.frequency == Frequency::Weekly && rule.days.is_empty() && rule.nth.is_none()
+    };
+    let monthly_open = |rule: Rule| {
+        rule.frequency == Frequency::Monthly && rule.days.is_empty() && rule.nth.is_none()
+    };
+    let mut folded = Vec::with_capacity(items.len());
+    for item in std::mem::take(items) {
+        match item {
+            Item::Repeat(_) => {}
+            Item::DayList(days) if weekly_open(rule) => rule.days = days,
+            Item::Day(DayRef::Weekday(day, WeekRef::Upcoming)) if weekly_open(rule) => {
+                rule.days = Days::of(day);
+            }
+            Item::Nth(nth, weekday) if monthly_open(rule) => rule.nth = Some((nth, weekday)),
+            Item::Day(DayRef::Weekday(weekday, WeekRef::Last)) if monthly_open(rule) => {
+                rule.nth = Some((-1, weekday));
+            }
+            Item::DayList(_) => return Err(Error::Conflict),
+            item => folded.push(item),
+        }
+    }
+    *items = folded;
+    Ok(Some(Repeat { rule, ending: None }))
+}
+
+/// `every tuesday 2-3pm until dec 15`: a date after the last separator ends
+/// the repeat rather than the event.
+fn take_until(items: &mut Vec<Item>) -> Result<Option<Ending>, Error> {
+    let Some(at) = items.iter().rposition(|item| *item == Item::To) else {
+        return Ok(None);
+    };
+    let after = items.get(at + 1..).unwrap_or_default();
+    let dates_only = !after.is_empty()
+        && after
+            .iter()
+            .all(|item| matches!(item, Item::Day(_) | Item::Span(_) | Item::Nth(..)));
+    if !dates_only {
+        return Ok(None);
+    }
+    let mut until = Side::default();
+    for item in items.split_off(at + 1) {
+        until.add(item)?;
+    }
+    items.truncate(at);
+    Ok(until.date.map(Ending::Until))
 }

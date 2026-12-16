@@ -3,9 +3,10 @@
 use chrono::{Datelike, Months, NaiveDate, NaiveDateTime, NaiveTime, TimeDelta, Weekday};
 
 use crate::phrase::{
-    DateRef, DayRef, Daypart, Edge, Length, Meridiem, Period, Phrase, Side, Span, Time, WeekRef,
+    DateRef, DayRef, Daypart, Edge, Ending, Length, Meridiem, MonthRef, Period, Phrase, Rule, Side,
+    Span, Time, WeekRef,
 };
-use crate::{Assumed, Error, Moment, Pick, Reading};
+use crate::{Assumed, Error, Moment, NthWeekday, Pick, Reading, Repeat, RepeatEnd};
 
 /// How far back a month and day may lie and still be this year's.
 const RECENT_MONTHS: u32 = 1;
@@ -101,12 +102,17 @@ pub(crate) fn resolve(
         return Ok(Reading {
             start: Moment::After(start),
             end: end.map(Moment::After),
+            repeat: None,
             assumed,
         });
     }
 
     let today = now.date();
-    let (mut date, roll) = start_date(&phrase.start, today, pick, &mut assumed)?;
+    let (mut date, roll) = match (phrase.start.date, phrase.start.time, phrase.repeat) {
+        // A repeat alone, as in "weekly", starts from today.
+        (None, None, Some(_)) => (today, Roll::Day),
+        _ => start_date(&phrase.start, today, pick, &mut assumed)?,
+    };
     let (start_wall, end_wall) = walls(
         phrase.start.time.as_ref(),
         phrase.end.as_ref().and_then(|side| side.time.as_ref()),
@@ -123,17 +129,20 @@ pub(crate) fn resolve(
         }
         (wall, _) => wall,
     };
-    if let Some(wall) = start_wall
-        && !wall.next_day
-        && date == today
-        && wall.time < now.time()
-    {
-        date = match roll {
+    let passed_today = start_wall.is_some_and(|wall| !wall.next_day && wall.time < now.time());
+    date = match &phrase.repeat {
+        Some(repeat) => first_occurrence(repeat.rule, date, today, passed_today, roll)?,
+        None if passed_today && date == today => match roll {
             Roll::Never => date,
             Roll::Day => add_days(date, 1)?,
             Roll::Week => add_days(date, 7)?,
-        };
-    }
+        },
+        None => date,
+    };
+    let repeat = phrase
+        .repeat
+        .map(|repeat| repeat_from(repeat.rule, repeat.ending, date, today, &mut assumed))
+        .transpose()?;
     let start = point(date, start_wall)?;
     let end = match &phrase.end {
         Some(side) => Some(range_end(side, start, date, end_wall, today, &mut assumed)?),
@@ -147,8 +156,85 @@ pub(crate) fn resolve(
     Ok(Reading {
         start: start.moment(),
         end: end.map(Point::moment),
+        repeat,
         assumed,
     })
+}
+
+/// The first day on or after `from` that a repeat falls on, passing over
+/// today once its time has gone by.
+fn first_occurrence(
+    rule: Rule,
+    from: NaiveDate,
+    today: NaiveDate,
+    passed_today: bool,
+    roll: Roll,
+) -> Result<NaiveDate, Error> {
+    let open = |day: &NaiveDate| !(*day == today && passed_today);
+    if !rule.days.is_empty() {
+        return (0..14)
+            .filter_map(|days| add_days(from, days).ok())
+            .find(|day| rule.days.contains(day.weekday()) && open(day))
+            .ok_or(Error::OutOfRange);
+    }
+    if let Some((nth, weekday)) = rule.nth {
+        let first = first_of_month(from)?;
+        return (0..24)
+            .filter_map(|months| first.checked_add_months(Months::new(months)))
+            .filter_map(|month| nth_in_month(month, nth, weekday))
+            .find(|day| *day >= from && open(day))
+            .ok_or(Error::OutOfRange);
+    }
+    match roll {
+        Roll::Day | Roll::Week if from == today && passed_today => add_days(from, 1),
+        _ => Ok(from),
+    }
+}
+
+/// A repeat as the caller sees it, with its end placed on the calendar.
+fn repeat_from(
+    rule: Rule,
+    ending: Option<Ending>,
+    first: NaiveDate,
+    today: NaiveDate,
+    assumed: &mut Assumed,
+) -> Result<Repeat, Error> {
+    let ends = match ending {
+        None => RepeatEnd::Never,
+        Some(Ending::Count(count)) => RepeatEnd::After(count),
+        Some(Ending::For(days)) => RepeatEnd::On(add_days(first, days - 1)?),
+        Some(Ending::Until(until)) => {
+            let side = Side {
+                date: Some(until),
+                ..Side::default()
+            };
+            let (day, _) = start_date(&side, today, Pick::End, assumed)?;
+            if day < first {
+                return Err(Error::EndBeforeStart);
+            }
+            RepeatEnd::On(day)
+        }
+    };
+    Ok(Repeat {
+        frequency: rule.frequency,
+        interval: rule.interval,
+        weekdays: rule.days.iter().collect(),
+        nth_weekday: rule.nth.map(|(nth, weekday)| NthWeekday { nth, weekday }),
+        ends,
+    })
+}
+
+/// The `nth` `weekday` of the month starting on `first`; -1 is the last.
+fn nth_in_month(first: NaiveDate, nth: i8, weekday: Weekday) -> Option<NaiveDate> {
+    let wanted = i64::from(weekday.num_days_from_monday());
+    if nth > 0 {
+        let offset = (wanted - i64::from(first.weekday().num_days_from_monday())).rem_euclid(7);
+        let day = first.checked_add_signed(TimeDelta::days(offset + 7 * (i64::from(nth) - 1)))?;
+        return (day.month() == first.month()).then_some(day);
+    }
+    let last = first.checked_add_months(Months::new(1))?.pred_opt()?;
+    let offset = (i64::from(last.weekday().num_days_from_monday()) - wanted).rem_euclid(7);
+    last.checked_sub_signed(TimeDelta::days(offset))
 }
 
 /// The part of a start and an optional end that `pick` names.
@@ -213,8 +299,10 @@ fn range_end(
     check_weekday(date, side.weekday)?;
     let end = point(date, wall)?;
     match (start, end) {
+        // A time range that ends when it starts has no length.
+        (Point::At(start), Point::At(end)) if end == start => Err(Error::EndBeforeStart),
         // A time range that ends earlier than it starts runs past midnight.
-        (Point::At(start), Point::At(end)) if end <= start && side.date.is_none() => end
+        (Point::At(start), Point::At(end)) if end < start && side.date.is_none() => end
             .checked_add_signed(TimeDelta::days(1))
             .map(Point::At)
             .ok_or(Error::OutOfRange),
@@ -289,6 +377,27 @@ fn day_date(
                 .ok_or(Error::InvalidDate)
         }
         DayRef::Edge(edge, period, periods) => edge_date(edge, period, periods, today),
+        DayRef::Nth {
+            nth,
+            weekday,
+            month,
+        } => match month {
+            MonthRef::Upcoming => {
+                let first = first_of_month(base)?;
+                (0..24)
+                    .filter_map(|months| first.checked_add_months(Months::new(months)))
+                    .filter_map(|month| nth_in_month(month, nth, weekday))
+                    .find(|day| *day >= base)
+            }
+            MonthRef::Named { month, year } => {
+                let (first, _) = span_days(Span::NamedMonth { month, year }, today, assumed)?;
+                nth_in_month(first, nth, weekday)
+            }
+            MonthRef::Relative(months) => {
+                nth_in_month(add_months(first_of_month(today)?, months)?, nth, weekday)
+            }
+        }
+        .ok_or(Error::InvalidDate),
     }
 }
 

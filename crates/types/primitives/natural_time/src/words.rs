@@ -152,10 +152,11 @@ pub(crate) fn weekday(word: &str) -> Option<Weekday> {
     named(word, WEEKDAYS)
 }
 
-/// A day name in the plural, as in "mondays", which describes a repeat.
-pub(crate) fn weekday_plural(word: &str) -> bool {
-    WEEKDAYS.iter().any(|(_, name, ..)| {
-        word.len() == name.len() + 1 && word.starts_with(name) && word.ends_with('s')
+/// The day a plural day name ("mondays") repeats on.
+pub(crate) fn plural_weekday(word: &str) -> Option<Weekday> {
+    WEEKDAYS.iter().find_map(|(day, name, ..)| {
+        (word.len() == name.len() + 1 && word.starts_with(name) && word.ends_with('s'))
+            .then_some(*day)
     })
 }
 
