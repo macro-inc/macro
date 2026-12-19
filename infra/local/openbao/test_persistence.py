@@ -48,6 +48,10 @@ class PersistenceIntegration(unittest.TestCase):
                     raise RuntimeError(error.stderr.decode() + output) from None
 
             try:
+                # A failed first init can leave an empty redirected output file.
+                run("run", "--rm", "--no-deps", "--entrypoint", "/bin/sh", "openbao",
+                    "-ec", "umask 077; touch /openbao/file/bootstrap.json.tmp; "
+                    "chown openbao:openbao /openbao/file/bootstrap.json.tmp")
                 run("up", "-d", "--wait", "--wait-timeout", "90")
                 credentials = run("exec", "-T", "openbao", "cat", "/openbao/file/bootstrap.json")
                 self.assertEqual(run("exec", "-T", "openbao", "stat", "-c", "%a", "/openbao/file/bootstrap.json").strip(), b"600")
