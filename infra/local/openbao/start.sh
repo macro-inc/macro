@@ -42,8 +42,9 @@ while :; do
             ;;
         2)
             # Raft may report uninitialized briefly while loading existing data.
-            if [ ! -e "$state/bootstrap.json" ] && [ ! -e "$state/bootstrap.json.tmp" ]; then
-                bao operator init -recovery-shares=1 -recovery-threshold=1 -format=json > "$state/bootstrap.json.tmp"
+            # Redirection can leave an empty file when init fails before writing credentials.
+            if [ ! -e "$state/bootstrap.json" ] && [ ! -s "$state/bootstrap.json.tmp" ] &&
+                bao operator init -recovery-shares=1 -recovery-threshold=1 -format=json > "$state/bootstrap.json.tmp"; then
                 mv "$state/bootstrap.json.tmp" "$state/bootstrap.json"
                 echo 'Initialized local OpenBao; bootstrap credentials remain in /openbao/file/bootstrap.json.'
                 break
