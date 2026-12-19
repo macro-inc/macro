@@ -995,7 +995,7 @@ export function Channel(props: ChannelProps) {
     >
       <EntityLoadGate
         result={messagesLoadResult}
-        loadingFallback={<ChannelLoading />}
+        loadingFallback={<ChannelLoading inPlace={!!callPanel} />}
         loadErrorTitle="Unable to load this channel"
         onRetry={() => fireAndForget(messagesQuery.refetch(), 'channel')}
         unauthorized={
@@ -1007,7 +1007,7 @@ export function Channel(props: ChannelProps) {
           />
         }
       >
-        <Suspense fallback={<ChannelLoading />}>
+        <Suspense fallback={<ChannelLoading inPlace={!!callPanel} />}>
           <deleteConfirmation.ConfirmationDialog />
           <StaticMarkdownContext host="channel">
             <SearchHighlightTermsProvider
