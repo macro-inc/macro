@@ -22,10 +22,14 @@ VALUES ('00000000-0000-0000-0000-00000000b004',
         '00000000-0000-0000-0000-00000000b003',
         '00000000-0000-0000-0000-00000000b001',
         'provider-msg-b004',
-        FALSE,
+        TRUE,
         '00000000-0000-0000-0000-00000000b002',
         '2025-01-05 10:00:00 +00:00',
         true, false, false, false, NOW(), NOW());
+
+-- A contacted participant makes this thread eligible for the final backfill pass.
+INSERT INTO email_message_recipients (message_id, contact_id, recipient_type)
+VALUES ('00000000-0000-0000-0000-00000000b004', '00000000-0000-0000-0000-00000000b002', 'TO');
 
 INSERT INTO email_attachments (id, message_id, provider_attachment_id, filename, mime_type, created_at)
 VALUES ('00000000-0000-0000-0000-00000000a001', '00000000-0000-0000-0000-00000000b004', 'att-pending', 'pending.pdf', 'application/pdf', NOW()),

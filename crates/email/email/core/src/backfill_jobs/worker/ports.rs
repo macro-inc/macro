@@ -81,7 +81,7 @@ pub trait BackfillRepository:
         owner: &str,
         email: &str,
     ) -> impl Future<Output = Result<Option<Link>, Self::Err>> + Send;
-    /// Read the attachment's existing document mapping.
+    /// Return the linked document only if backfill can skip the upload.
     fn attachment_document(
         &self,
         link: Uuid,
