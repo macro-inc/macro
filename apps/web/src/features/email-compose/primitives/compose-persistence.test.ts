@@ -240,12 +240,38 @@ it('discards a new empty reply when leaving the editor', async () => {
   const setShowReply = vi.fn();
   const reply = mountReplyComposer(createComposeContext(), undefined, {
     setShowReply,
+    preloadedHtml: '<p></p>',
   });
-  reply.edit('');
   await reply.leaveReply();
   expect(setShowReply).toHaveBeenCalledWith(false);
   reply.dispose();
 });
+
+it.each(['mobile', 'desktop'])(
+  'discards a locally saved reply cleared before autosave on %s',
+  async (surface) => {
+    const context = createComposeContext();
+    context.drafts.saveLocalDraft = async (input) => localSnapshot(input);
+    context.drafts.requestDiscard = vi.fn(async () => {});
+    const setShowReply = vi.fn();
+    const reply = mountReplyComposer(context, undefined, { setShowReply });
+    reply.edit('x');
+    await reply.flushLocal();
+    const draftId = reply.savedDraftId();
+    expect(draftId).toBeDefined();
+
+    reply.edit('');
+    await reply.leaveReply(surface === 'mobile' ? vi.fn() : undefined);
+    expect(setShowReply).toHaveBeenCalledWith(false);
+    expect(context.drafts.requestDiscard).toHaveBeenCalledWith(
+      expect.objectContaining({ draftId })
+    );
+    reply.dispose();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(context.drafts.deleteDraft).toHaveBeenCalledOnce();
+    expect(context.drafts.saveDraft).not.toHaveBeenCalled();
+  }
+);
 
 it('discards a reply draft at its server generation', async () => {
   const composeContext = createComposeContext();

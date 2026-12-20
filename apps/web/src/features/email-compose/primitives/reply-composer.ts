@@ -1652,7 +1652,8 @@ export function createReplyComposer(
 
   const leaveReply = async (onClose?: () => void) => {
     // A saved reply can contain markup the editor cannot import.
-    if (!savedDraftId() && !collectDraft()) return deleteDraftAndReset();
+    if ((!savedDraftId() || hasLocalChanges) && !collectDraft())
+      return deleteDraftAndReset();
     if (!onClose) return;
 
     // Flush the last keystroke before closing the full-screen composer.

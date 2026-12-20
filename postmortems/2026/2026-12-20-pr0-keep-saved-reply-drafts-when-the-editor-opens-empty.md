@@ -4,7 +4,7 @@ title: "fix(email): keep saved reply drafts when the editor opens empty"
 date: 2026-12-20
 area: "email"
 crates:
-  - "apps/web"
+  - "web"
 paths:
   - "apps/web/src/features/email-compose/primitives/compose-persistence.test.ts"
   - "apps/web/src/features/email-compose/primitives/reply-composer.ts"
@@ -26,8 +26,8 @@ close paths treated an empty editor as proof that the reply had no saved draft.
 
 ## Fix
 
-Both paths now discard an empty reply only when it has no draft ID. Explicit
-discard still deletes saved replies.
+Both paths keep untouched drafts with an ID. A new empty reply or a reply
+cleared during editing still follows the normal discard path.
 
 ## How it was found
 
@@ -37,7 +37,8 @@ returned null even though the reply still had a draft ID.
 ## Prevention
 
 Controller tests leave an image-only draft on mobile and desktop and check
-that neither path writes or deletes it. A new empty reply still closes.
+that neither path writes or deletes it. They also check that clearing a reply
+after its first local save discards it immediately, before autosave runs.
 
 ## Prior art
 
