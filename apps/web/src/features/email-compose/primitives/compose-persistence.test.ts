@@ -210,6 +210,43 @@ it.each([
   }
 );
 
+it.each(['mobile', 'desktop'])(
+  'keeps an untouched image-only reply draft when leaving on %s',
+  async (surface) => {
+    const context = createComposeContext();
+    const close = vi.fn();
+    const reply = mountReplyComposer(context, undefined, {
+      draft: message('draft', {
+        is_draft: true,
+        replying_to_id: 'parent',
+        subject: 'Re: Review',
+      }),
+      preloadedHtml: '<img src="cid:photo">',
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reply.collectDraft()).toBeNull();
+
+    await reply.leaveReply(surface === 'mobile' ? close : undefined);
+    expect(close).toHaveBeenCalledTimes(surface === 'mobile' ? 1 : 0);
+    expect(reply.savedDraftId()).toBe('draft');
+    reply.dispose();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(context.drafts.deleteDraft).not.toHaveBeenCalled();
+    expect(context.drafts.saveDraft).not.toHaveBeenCalled();
+  }
+);
+
+it('discards a new empty reply when leaving the editor', async () => {
+  const setShowReply = vi.fn();
+  const reply = mountReplyComposer(createComposeContext(), undefined, {
+    setShowReply,
+  });
+  reply.edit('');
+  await reply.leaveReply();
+  expect(setShowReply).toHaveBeenCalledWith(false);
+  reply.dispose();
+});
+
 it('discards a reply draft at its server generation', async () => {
   const composeContext = createComposeContext();
   const root = mountReplyComposer(composeContext, () => message('parent'), {

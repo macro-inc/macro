@@ -1650,6 +1650,22 @@ export function createReplyComposer(
     }
   };
 
+  const leaveReply = async (onClose?: () => void) => {
+    // A saved reply can contain markup the editor cannot import.
+    if (!savedDraftId() && !collectDraft()) return deleteDraftAndReset();
+    if (!onClose) return;
+
+    // Flush the last keystroke before closing the full-screen composer.
+    autosave.flushPending();
+    try {
+      await autosave.flushLocal();
+    } catch (error) {
+      props.notices.reportError(error);
+      return;
+    }
+    onClose();
+  };
+
   const handleUserMention = (mention: UserMentionRecord) => {
     if (recipients.disabled()) return;
     addUserMentionToCc({
@@ -2029,7 +2045,7 @@ export function createReplyComposer(
     operationSource,
     retryDraft,
     flushLocal: autosave.flushLocal,
-    flushPending: autosave.flushPending,
+    leaveReply,
     localSaveState: autosave.localSaveState,
     onContentChange: handleChange,
     handleUserMention,
