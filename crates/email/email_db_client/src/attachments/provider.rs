@@ -381,7 +381,7 @@ pub async fn get_document_id_by_att_id_and_link(
         INNER JOIN email_attachments ea on de.email_attachment_id = ea.id
         INNER JOIN email_messages em on ea.message_id = em.id
         WHERE em.link_id = $1 AND email_attachment_id = $2 AND d."deletedAt" IS NULL
-            AND (d.uploaded OR d."fileType" IN ('docx', 'spreadsheet'))
+            AND (d.uploaded OR d."contentState" <> 'pending' OR d."fileType" IN ('docx', 'spreadsheet'))
         "#,
         link_id,
         email_attachment_id,

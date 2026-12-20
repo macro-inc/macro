@@ -351,7 +351,14 @@ async fn backfill_retries_pending_document_uploads(pool: Pool<Postgres>) -> Resu
     let link = Uuid::from_u128(0xb001);
     let queued = fetch_job_attachments_for_backfill(&pool, link).await?;
 
-    for (id, skip) in [(0xa001, false), (0xa002, true), (0xa003, true)] {
+    for (id, skip) in [
+        (0xa001, false), // pending PDF
+        (0xa002, true),  // uploaded
+        (0xa003, true),  // converting DOCX
+        (0xa006, true),  // spreadsheet
+        (0xa007, true),  // ready with stale upload flag
+        (0xa008, true),  // failed
+    ] {
         let attachment = Uuid::from_u128(id);
         let existing = get_document_id_by_att_id_and_link(&pool, link, attachment).await?;
         assert_eq!(existing.is_some(), skip, "worker for {attachment}");

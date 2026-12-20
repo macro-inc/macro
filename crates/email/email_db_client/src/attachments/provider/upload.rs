@@ -194,7 +194,7 @@ pub async fn fetch_job_attachments_for_backfill(
                     JOIN public."Document" d ON d.id = de.document_id
                     WHERE de.email_attachment_id = a.id
                         AND d."deletedAt" IS NULL
-                        AND (d.uploaded OR d."fileType" IN ('docx', 'spreadsheet'))
+                        AND (d.uploaded OR d."contentState" <> 'pending' OR d."fileType" IN ('docx', 'spreadsheet'))
                 )
                 -- attachment mime type filters injected below
                 {}

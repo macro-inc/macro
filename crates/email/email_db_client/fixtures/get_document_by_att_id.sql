@@ -1,5 +1,5 @@
 -- SQL fixture for get_document_by_att_id tests
--- One attachment per document state the attachment opener distinguishes.
+-- One attachment per document state the opener and backfill distinguish.
 
 INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider, is_sync_active, created_at, updated_at)
 VALUES ('00000000-0000-0000-0000-00000000b001', 'macro|user@example.com', '00000000-0000-0000-0000-00000000b001',
@@ -36,7 +36,10 @@ VALUES ('00000000-0000-0000-0000-00000000a001', '00000000-0000-0000-0000-0000000
        ('00000000-0000-0000-0000-00000000a002', '00000000-0000-0000-0000-00000000b004', 'att-uploaded', 'uploaded.pdf', 'application/pdf', NOW()),
        ('00000000-0000-0000-0000-00000000a003', '00000000-0000-0000-0000-00000000b004', 'att-docx', 'converting.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', NOW()),
        ('00000000-0000-0000-0000-00000000a004', '00000000-0000-0000-0000-00000000b004', 'att-deleted', 'deleted.pdf', 'application/pdf', NOW()),
-       ('00000000-0000-0000-0000-00000000a005', '00000000-0000-0000-0000-00000000b004', 'att-unlinked', 'unlinked.pdf', 'application/pdf', NOW());
+       ('00000000-0000-0000-0000-00000000a005', '00000000-0000-0000-0000-00000000b004', 'att-unlinked', 'unlinked.pdf', 'application/pdf', NOW()),
+       ('00000000-0000-0000-0000-00000000a006', '00000000-0000-0000-0000-00000000b004', 'att-sheet', 'sheet.txt', 'text/plain', NOW()),
+       ('00000000-0000-0000-0000-00000000a007', '00000000-0000-0000-0000-00000000b004', 'att-ready', 'ready.pdf', 'application/pdf', NOW()),
+       ('00000000-0000-0000-0000-00000000a008', '00000000-0000-0000-0000-00000000b004', 'att-failed', 'failed.pdf', 'application/pdf', NOW());
 
 INSERT INTO "macro_user" (id, username, email, stripe_customer_id)
 VALUES ('00000000-0000-0000-0000-00000000b001',
@@ -56,8 +59,16 @@ VALUES ('doc-pending', 'pending', '00000000-0000-0000-0000-00000000b001', 'pdf',
        ('doc-docx', 'converting', '00000000-0000-0000-0000-00000000b001', 'docx', false, NULL, NOW(), NOW()),
        ('doc-deleted', 'deleted', '00000000-0000-0000-0000-00000000b001', 'pdf', false, NOW(), NOW(), NOW());
 
+INSERT INTO "Document" (id, name, owner, "fileType", uploaded, "contentState", "contentFailure")
+VALUES ('doc-sheet', 'sheet', '00000000-0000-0000-0000-00000000b001', 'spreadsheet', false, 'pending', NULL),
+       ('doc-ready', 'ready', '00000000-0000-0000-0000-00000000b001', 'pdf', false, 'ready', NULL),
+       ('doc-failed', 'failed', '00000000-0000-0000-0000-00000000b001', 'pdf', false, 'failed', 'damaged');
+
 INSERT INTO document_email (document_id, email_attachment_id)
 VALUES ('doc-pending', '00000000-0000-0000-0000-00000000a001'),
        ('doc-uploaded', '00000000-0000-0000-0000-00000000a002'),
        ('doc-docx', '00000000-0000-0000-0000-00000000a003'),
-       ('doc-deleted', '00000000-0000-0000-0000-00000000a004');
+       ('doc-deleted', '00000000-0000-0000-0000-00000000a004'),
+       ('doc-sheet', '00000000-0000-0000-0000-00000000a006'),
+       ('doc-ready', '00000000-0000-0000-0000-00000000a007'),
+       ('doc-failed', '00000000-0000-0000-0000-00000000a008');
