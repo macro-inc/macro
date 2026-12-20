@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 15014
 title: "fix(email): keep saved reply drafts when the editor opens empty"
 date: 2026-12-20
 area: "email"
