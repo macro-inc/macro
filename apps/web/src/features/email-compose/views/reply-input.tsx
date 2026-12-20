@@ -268,7 +268,6 @@ function LoadedReplyInputView(
     savedDraftId,
     handleEditorConnect,
     isSending,
-    collectDraft,
     scheduleDraftSave,
     persistDraftOnSenderSwitch,
     hasPaidAccess,
@@ -311,28 +310,13 @@ function LoadedReplyInputView(
         .join('\n\n'),
     });
   };
-  // Leaving the full-screen reply (Back, Escape, a swipe, navigating away)
-  // keeps what was written as its draft; deleting is the composer's trash or
-  // the draft's card in the thread. A reply with nothing written has nothing
-  // to keep, so it is discarded and leaves no empty card behind.
   const requestClose = () => {
-    // Back is a composer action even before the user types. A newer draft
-    // snapshot must not replace the composer while its close flow is active.
+    // Keep a newer draft snapshot from replacing the composer during close.
     props.onEngaged?.();
-    if (collectDraft()) fireAndForget(saveAndClose(), 'email-compose');
-    else fireAndForget(deleteDraftAndReset(), 'email-compose');
-  };
-  const saveAndClose = async () => {
-    // Leaving can follow the last keystroke at once: send the edit the
-    // autosave still holds now, not on unmount.
-    state.flushPending();
-    try {
-      await state.flushLocal();
-    } catch (error) {
-      composeContext.notices.reportError(error);
-      return;
-    }
-    props.mobileCompose?.onClose();
+    fireAndForget(
+      state.leaveReply(props.mobileCompose?.onClose),
+      'email-compose'
+    );
   };
   const reloadForRecovery = async () => {
     try {
@@ -360,10 +344,7 @@ function LoadedReplyInputView(
     }
     // Move focus back to the message
     handBackToThread('selected');
-    if (collectDraft() === null) {
-      // Delete draft and close reply
-      fireAndForget(deleteDraftAndReset(), 'email-compose');
-    }
+    fireAndForget(state.leaveReply(), 'email-compose');
     return true;
   };
   const composePortalScope = () =>
