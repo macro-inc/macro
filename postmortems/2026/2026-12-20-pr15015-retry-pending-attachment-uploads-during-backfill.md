@@ -20,7 +20,7 @@ source: written
 
 # fix(email): retry pending attachment uploads during backfill
 
-[#0](https://github.com/macro-inc/macro/pull/0).
+[#15015](https://github.com/macro-inc/macro/pull/15015).
 
 ## Symptom
 
