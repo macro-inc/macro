@@ -151,10 +151,9 @@ pub async fn thread_media_atts_for_backfill(
 /// of job completion, as we don't know everyone the user has sent messages to until all their
 /// messages have been backfilled.
 ///
-/// Attachments that already have a live document are left out, using the same check the
-/// BackfillAttachment job runs before importing. Imports from
-/// fetch_attachment_threads_for_backfill that are still in flight can still overlap; the job's
-/// check skips those. Drafts' attachments are left out, as in [`new_email_document_atts`].
+/// Keep pending uploads eligible even after the document is linked. The
+/// BackfillAttachment job repeats this check in case the upload finishes first.
+/// Drafts' attachments are left out, as in [`new_email_document_atts`].
 ///
 /// This reads the whole mailbox once per backfill, so it starts from the mailbox's document
 /// attachments and only reads the threads that hold them, instead of every message in every
@@ -195,6 +194,7 @@ pub async fn fetch_job_attachments_for_backfill(
                     JOIN public."Document" d ON d.id = de.document_id
                     WHERE de.email_attachment_id = a.id
                         AND d."deletedAt" IS NULL
+                        AND (d.uploaded OR d."contentState" <> 'pending' OR d."fileType" IN ('docx', 'spreadsheet'))
                 )
                 -- attachment mime type filters injected below
                 {}

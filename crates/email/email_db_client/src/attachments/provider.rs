@@ -365,7 +365,8 @@ pub async fn get_attachments_by_thread_ids(
     Ok(result)
 }
 
-/// Get document_id for email attachment if record exists
+/// Return a live document only when backfill can skip uploading its bytes.
+/// DOCX stays pending during conversion and spreadsheets use sync storage.
 #[tracing::instrument(skip(db), err)]
 pub async fn get_document_id_by_att_id_and_link(
     db: &Pool<Postgres>,
@@ -380,6 +381,7 @@ pub async fn get_document_id_by_att_id_and_link(
         INNER JOIN email_attachments ea on de.email_attachment_id = ea.id
         INNER JOIN email_messages em on ea.message_id = em.id
         WHERE em.link_id = $1 AND email_attachment_id = $2 AND d."deletedAt" IS NULL
+            AND (d.uploaded OR d."contentState" <> 'pending' OR d."fileType" IN ('docx', 'spreadsheet'))
         "#,
         link_id,
         email_attachment_id,

@@ -1,5 +1,6 @@
 use crate::attachments::provider::{
     LinkedAttachmentDocument, fetch_db_attachments_in_bulk, get_document_by_att_id,
+    get_document_id_by_att_id_and_link, upload::fetch_job_attachments_for_backfill,
 };
 use anyhow::Result;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -338,6 +339,35 @@ async fn get_document_by_att_id_reports_documents_awaiting_their_upload(
         get_document_by_att_id(&pool, attachment("a005")?).await?,
         None
     );
+
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("get_document_by_att_id"))
+)]
+async fn backfill_retries_pending_document_uploads(pool: Pool<Postgres>) -> Result<()> {
+    let link = Uuid::from_u128(0xb001);
+    let queued = fetch_job_attachments_for_backfill(&pool, link).await?;
+
+    for (id, skip) in [
+        (0xa001, false), // pending PDF
+        (0xa002, true),  // uploaded
+        (0xa003, true),  // converting DOCX
+        (0xa006, true),  // spreadsheet
+        (0xa007, true),  // ready with stale upload flag
+        (0xa008, true),  // failed
+    ] {
+        let attachment = Uuid::from_u128(id);
+        let existing = get_document_id_by_att_id_and_link(&pool, link, attachment).await?;
+        assert_eq!(existing.is_some(), skip, "worker for {attachment}");
+        assert_eq!(
+            queued.iter().any(|a| a.attachment_db_id == attachment),
+            !skip,
+            "queue for {attachment}"
+        );
+    }
 
     Ok(())
 }

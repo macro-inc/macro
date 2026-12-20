@@ -5,9 +5,7 @@ use email_types::service::{
     link,
     pubsub::{DetailedError, FailureReason, ProcessingError},
 };
-/// this step is invoked by the UpdateMetadata step. it uploads the specified attachment as a
-/// Macro document for the user. first checks the attachment doesn't already exist by querying
-/// document_email table before fetching and uploading the attachment data.
+/// Upload the attachment unless its linked document no longer needs the bytes.
 #[tracing::instrument(
     skip(ctx, p),
     fields(attachment_id = %p.metadata.attachment_metadata.attachment_db_id)
@@ -24,7 +22,6 @@ where
     E: BackfillEffects,
     C: BackfillCrm,
 {
-    // Check if a document for this attachment already exists before uploading.
     if ctx
         .repository
         .attachment_document(link.id, p.metadata.attachment_metadata.attachment_db_id)
