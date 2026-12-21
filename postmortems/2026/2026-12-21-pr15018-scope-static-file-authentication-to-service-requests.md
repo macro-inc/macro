@@ -1,5 +1,5 @@
 ---
-pr: 20261221
+pr: 15018
 title: "fix(static-files): scope internal authentication to service requests"
 date: 2026-12-21
 area: "static-files"
@@ -14,8 +14,6 @@ source: written
 ---
 
 # fix(static-files): scope internal authentication to service requests
-
-Local change pending a pull request. The numeric identifier is the date until a pull request is assigned.
 
 ## Symptom
 
