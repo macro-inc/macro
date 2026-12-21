@@ -76,3 +76,30 @@ async fn a_failed_upload_names_no_part_of_its_presigned_url() {
         assert!(!logged.contains(secret), "{secret} in {logged}");
     }
 }
+
+#[tokio::test]
+async fn only_the_file_reservation_gets_internal_authentication() {
+    let service = storage().await;
+    let source = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).insert_header("content-type", "image/png"))
+        .mount(&source)
+        .await;
+    let client = StaticFileServiceClient::new("key".to_string(), service.uri());
+
+    client.put_file(&source.uri()).await.unwrap();
+
+    let downloads = source.received_requests().await.unwrap();
+    let requests = service.received_requests().await.unwrap();
+    assert_eq!(requests[0].headers[crate::INTERNAL_ACCESS_HEADER], "key");
+    assert!(
+        !downloads[0]
+            .headers
+            .contains_key(crate::INTERNAL_ACCESS_HEADER)
+    );
+    assert!(
+        !requests[1]
+            .headers
+            .contains_key(crate::INTERNAL_ACCESS_HEADER)
+    );
+}

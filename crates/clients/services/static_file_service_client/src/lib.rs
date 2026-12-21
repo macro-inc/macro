@@ -12,11 +12,12 @@ pub static INTERNAL_MACRO_USER_ID_HEADER: &str = "x-internal-macro-user-id";
 pub struct StaticFileServiceClient {
     url: String,
     client: reqwest::Client,
+    external: reqwest::Client,
 }
 
 impl StaticFileServiceClient {
     pub fn new(internal_auth_key: String, url: String) -> Self {
-        Self::from_builder(internal_auth_key, url, reqwest::Client::builder())
+        Self::from_builder(internal_auth_key, url, reqwest::Client::builder)
     }
 
     /// For callers on a request path, which must not wait forever. Transfers of
@@ -26,23 +27,29 @@ impl StaticFileServiceClient {
         url: String,
         timeout: std::time::Duration,
     ) -> Self {
-        Self::from_builder(
-            internal_auth_key,
-            url,
-            reqwest::Client::builder().timeout(timeout),
-        )
+        Self::from_builder(internal_auth_key, url, || {
+            reqwest::Client::builder().timeout(timeout)
+        })
     }
 
     fn from_builder(
         internal_auth_key: String,
         url: String,
-        builder: reqwest::ClientBuilder,
+        builder: impl Fn() -> reqwest::ClientBuilder,
     ) -> Self {
         let mut headers = reqwest::header::HeaderMap::new();
         headers.insert(INTERNAL_ACCESS_HEADER, internal_auth_key.parse().unwrap());
 
-        let client = builder.default_headers(headers).build().unwrap();
+        let client = builder()
+            .default_headers(headers)
+            .build()
+            .expect("build service client");
+        let external = builder().build().expect("build external client");
 
-        Self { url, client }
+        Self {
+            url,
+            client,
+            external,
+        }
     }
 }

@@ -37,7 +37,7 @@ pub struct PutFileResponse {
 impl StaticFileServiceClient {
     pub async fn put_file(&self, file_url: &str) -> Result<PutFileResponse> {
         let response = self
-            .client
+            .external
             .get(file_url)
             .send()
             .await
@@ -233,7 +233,7 @@ impl StaticFileServiceClient {
         // Without the explicit length an empty file goes out with no
         // Content-Length at all, which storage refuses with 411.
         let upload_response = self
-            .client
+            .external
             .put(&presigned_url)
             .header(CONTENT_TYPE, content_type)
             .header(CONTENT_LENGTH, bytes.len())
