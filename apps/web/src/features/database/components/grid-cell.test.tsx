@@ -573,6 +573,139 @@ describe('grid cell', () => {
     ).toBeTruthy();
   });
 
+  it('clears multi-select search after picking an existing option', async () => {
+    const user = userEvent.setup();
+    const write = vi.fn(async (_value: DatabaseCellValue) => true);
+
+    render(() => {
+      const [value, setValue] = createSignal<DatabaseCellValue>(null);
+
+      return (
+        <GridCell
+          column={{
+            ...column,
+            name: 'Industry',
+            dataType: 'SELECT_STRING',
+            isMultiSelect: true,
+            options: [
+              { id: 'enterprise', label: 'Enterprise', color: null },
+              {
+                id: 'enterprise-software',
+                label: 'Enterprise Software',
+                color: null,
+              },
+            ],
+          }}
+          value={value()}
+          canEdit
+          onAddOption={vi.fn(async () => true)}
+          onWrite={async (next) => {
+            const saved = await write(next);
+            if (saved) setValue(next);
+            return saved;
+          }}
+        />
+      );
+    });
+
+    await user.click(screen.getByRole('button', { name: /Industry: Empty/ }));
+
+    const search = await screen.findByRole('combobox', {
+      name: 'Search Industry options',
+    });
+
+    await user.type(search, 'Enter');
+    expect(search.value).toBe('Enter');
+
+    // Select the first matching option using the keyboard.
+    await user.keyboard('{Enter}');
+
+    await waitFor(() =>
+      expect(write).toHaveBeenLastCalledWith('["Enterprise"]')
+    );
+
+    // Search is cleared, focused, and ready for another selection.
+    expect(search.value).toBe('');
+    expect(document.activeElement).toBe(search);
+    expect(
+      screen.getByRole('listbox', { name: 'Industry options' })
+    ).toBeTruthy();
+
+    // A second selection should work without reopening the picker.
+    await user.type(search, 'Software');
+    await user.keyboard('{Enter}');
+
+    await waitFor(() =>
+      expect(write).toHaveBeenLastCalledWith(
+        '["Enterprise","Enterprise Software"]'
+      )
+    );
+
+    expect(search.value).toBe('');
+    expect(document.activeElement).toBe(search);
+  });
+
+  it('does not change selected values when a multi-select write fails', async () => {
+    const user = userEvent.setup();
+    const onWrite = vi.fn(async (_value: DatabaseCellValue) => false);
+
+    render(() => (
+      <GridCell
+        column={{
+          ...column,
+          name: 'Industry',
+          dataType: 'SELECT_STRING',
+          isMultiSelect: true,
+          options: [
+            { id: 'enterprise', label: 'Enterprise', color: null },
+            {
+              id: 'enterprise-software',
+              label: 'Enterprise Software',
+              color: null,
+            },
+          ],
+        }}
+        value={'["Enterprise"]'}
+        canEdit
+        onWrite={onWrite}
+        onAddOption={vi.fn(async () => true)}
+      />
+    ));
+
+    await user.click(
+      screen.getByRole('button', { name: /Industry: Enterprise/ })
+    );
+
+    const search = await screen.findByRole('combobox', {
+      name: 'Search Industry options',
+    });
+
+    await user.type(search, 'Software');
+    await user.keyboard('{Enter}');
+
+    await waitFor(() =>
+      expect(onWrite).toHaveBeenCalledWith(
+        '["Enterprise","Enterprise Software"]'
+      )
+    );
+
+    // The search resets even if persistence fails.
+    expect(search.value).toBe('');
+
+    // The original selected value must remain unchanged.
+    expect(
+      screen
+        .getByRole('option', { name: 'Enterprise' })
+        .getAttribute('aria-selected')
+    ).toBe('true');
+
+    expect(
+      screen
+        .getByRole('option', { name: 'Enterprise Software' })
+        .getAttribute('aria-selected')
+    ).toBe('false');
+  });
+
   it('keeps explicit text columns as literal text when @ is typed', async () => {
     const onWrite = vi.fn(async () => true);
     const picker = vi.fn((props: DatabaseMentionPickerProps) => (

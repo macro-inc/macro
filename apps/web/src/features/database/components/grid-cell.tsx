@@ -1287,12 +1287,14 @@ function SelectCell(props: GridCellProps) {
     keys.leave(event.shiftKey ? -1 : 1);
   }
   function pick(option: string) {
-    if (props.column.isMultiSelect)
+    if (props.column.isMultiSelect) {
       fireAndForget(
         props.onWrite(withOption(option, !selected().includes(option))),
         'database'
       );
-    else {
+      setSearch('');
+      searchInput?.focus();
+    } else {
       fireAndForget(props.onWrite(option), 'database');
       setOpen(false);
     }
