@@ -645,6 +645,67 @@ describe('grid cell', () => {
     expect(document.activeElement).toBe(search);
   });
 
+  it('does not select another option when tabbing after a multi-select pick', async () => {
+    const user = userEvent.setup();
+    const onWrite = vi.fn(async (_value: DatabaseCellValue) => true);
+    const onNavigate = vi.fn(() => true);
+
+    render(() => {
+      const [value, setValue] = createSignal<DatabaseCellValue>(null);
+
+      return (
+        <GridCell
+          column={{
+            ...column,
+            name: 'Industry',
+            dataType: 'SELECT_STRING',
+            isMultiSelect: true,
+            options: [
+              { id: 'enterprise', label: 'Enterprise', color: null },
+              {
+                id: 'enterprise-software',
+                label: 'Enterprise Software',
+                color: null,
+              },
+            ],
+          }}
+          value={value()}
+          canEdit
+          onNavigate={onNavigate}
+          onAddOption={vi.fn(async () => true)}
+          onWrite={async (next) => {
+            const saved = await onWrite(next);
+            if (saved) setValue(next);
+            return saved;
+          }}
+        />
+      );
+    });
+
+    await user.click(screen.getByRole('button', { name: /Industry: Empty/ }));
+
+    const search = await screen.findByRole('combobox', {
+      name: 'Search Industry options',
+    });
+
+    await user.type(search, 'Software');
+    await user.keyboard('{Enter}');
+
+    await waitFor(() =>
+      expect(onWrite).toHaveBeenCalledWith('["Enterprise Software"]')
+    );
+
+    expect(search.value).toBe('');
+
+    await user.keyboard('{Tab}');
+
+    await waitFor(() => expect(onNavigate).toHaveBeenCalledWith(1));
+
+    // Tab must not add the first option in the unfiltered list.
+    expect(onWrite).toHaveBeenCalledTimes(1);
+    expect(onWrite).toHaveBeenLastCalledWith('["Enterprise Software"]');
+  });
+
   it('does not change selected values when a multi-select write fails', async () => {
     const user = userEvent.setup();
     const onWrite = vi.fn(async (_value: DatabaseCellValue) => false);

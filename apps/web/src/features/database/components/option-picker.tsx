@@ -104,7 +104,10 @@ export function OptionPicker(props: {
   const activate = (row: PickerRow | undefined) =>
     match(row)
       .with(undefined, () => undefined)
-      .with({ kind: 'option' }, ({ option }) => props.onPick(option.label))
+      .with({ kind: 'option' }, ({ option }) => {
+        setActive(-1);
+        props.onPick(option.label);
+      })
       .with({ kind: 'create' }, ({ label }) => props.onCreate(label))
       .exhaustive();
   const move = (step: 1 | -1) => {
