@@ -1827,7 +1827,7 @@ jobs:
         run: echo "Native iOS changes detected, but the skip-ios-update label says they don't break the native/web contract — skipping the App Store release gate."
       - name: Update iOS gate status on the PR
         if: '!cancelled() && github.event.pull_request.head.repo.full_name == github.repository'
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         with:
           script: |
             const marker = '<!-- ios-native-check-status -->';
