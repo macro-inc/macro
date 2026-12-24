@@ -25,7 +25,7 @@
     "@types/node": "^24.8.0",
     "jsdom": "^26.1.0",
     "solid-js": "^1.9.7",
-    "typescript": "7.1.0-beta",
+    "typescript": "7.1.0-dev.20261202.1",
     "vite-plugin-solid": "2.11.16",
     "vitest": "5.1.0"
   }

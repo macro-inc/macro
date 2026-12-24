@@ -249,7 +249,7 @@
     "lightningcss": "^1.30.2",
     "openai": "^6.25.0",
     "orval": "^8.22.0",
-    "typescript": "7.1.0-beta",
+    "typescript": "7.1.0-dev.20261202.1",
     "vite": "8.3.7",
     "vite-plugin-solid": "2.11.16",
     "vite-plugin-solid-svg": "^0.8.1",
