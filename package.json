@@ -104,7 +104,7 @@
 		}
 	},
 	"devDependencies": {
-		"oxlint": "1.73.0",
-		"oxlint-tsgolint": "7.0.2004"
+		"oxlint": "1.98.0",
+		"oxlint-tsgolint": "7.0.2009"
 	}
 }
