@@ -7,8 +7,8 @@
     "preview:prod": "pulumi preview --stack macro-inc/prod"
   },
   "dependencies": {
-    "@pulumi/aws": "^6.83.0",
-    "@pulumi/command": "^1.1.0",
+    "@pulumi/aws": "^7.58.0",
+    "@pulumi/command": "^1.3.0",
     "@pulumi/pulumi": "^3.181.0"
   }
 }

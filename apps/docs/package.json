@@ -7,6 +7,6 @@
     "lint": "mint broken-links"
   },
   "devDependencies": {
-    "mint": "^4.2.63"
+    "mint": "^4.3.187"
   }
 }

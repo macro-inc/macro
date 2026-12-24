@@ -5,7 +5,7 @@
   "license": "MIT",
   "main": "index.ts",
   "dependencies": {
-    "@aws-sdk/client-kms": "^3.1186.0",
+    "@aws-sdk/client-kms": "^3.1192.0",
     "asn1js": "^4.1.0",
     "pkijs": "^4.0.1"
   }
