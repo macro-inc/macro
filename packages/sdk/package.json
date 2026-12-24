@@ -61,9 +61,9 @@
     "check:pack": "bun scripts/check-pack.ts"
   },
   "dependencies": {
-    "ts-pattern": "^5.8.0",
+    "ts-pattern": "^5.9.2",
     "uuid": "^11.1.1",
-    "@opentelemetry/api": "^1.9.1"
+    "@opentelemetry/api": "^1.10.0"
   },
   "devDependencies": {
     "typescript6": "npm:typescript@6.0.3",
@@ -75,12 +75,12 @@
     "hono": "^4.12.27",
     "semver": "^7.8.5",
     "typescript": "7.1.0-beta",
-    "@livekit/rtc-node": "^1.2.1",
-    "livekit-client": "^2.18.0"
+    "@livekit/rtc-node": "^1.2.4",
+    "livekit-client": "^2.26.3"
   },
   "peerDependencies": {
-    "@livekit/rtc-node": "^1.2.1",
-    "livekit-client": "^2.18.0"
+    "@livekit/rtc-node": "^1.2.4",
+    "livekit-client": "^2.26.3"
   },
   "peerDependenciesMeta": {
     "@livekit/rtc-node": {

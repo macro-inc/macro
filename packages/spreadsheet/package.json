@@ -11,7 +11,7 @@
     "@loro-mirror/core": "workspace:*",
     "loro-crdt": "catalog:",
     "ssf": "0.11.2",
-    "ts-pattern": "^5.9.0"
+    "ts-pattern": "^5.9.2"
   },
   "scripts": {
     "type-check": "tsc --noEmit --project tsconfig.json",
