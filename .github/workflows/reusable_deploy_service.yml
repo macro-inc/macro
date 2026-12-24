@@ -92,7 +92,7 @@ jobs:
         with:
           bun-version: '1.3.13'
       - name: Mount /nix cache volume
-        uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
+        uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9
         with:
           cache: nix
         continue-on-error: true
@@ -196,7 +196,7 @@ jobs:
         with:
           bun-version: '1.3.13'
       - name: Mount /nix cache volume
-        uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
+        uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9
         with:
           cache: nix
         continue-on-error: true
@@ -330,7 +330,7 @@ jobs:
           RUN_ATTEMPT: ${{ github.run_attempt }}
           SERVICE: ${{ inputs.service-name }}
       - name: Cache Pulumi plugins
-        uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
+        uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9
         with:
           path: /pulumi/plugins
         continue-on-error: true
