@@ -216,3 +216,127 @@ fn test_transform_leaves_an_endpoint_by_address_alone() {
         input
     );
 }
+
+fn unix_time(seconds: u64) -> std::time::SystemTime {
+    std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds)
+}
+
+fn signature_of(url: &str) -> String {
+    let parsed = url::Url::parse(url).expect("url");
+    parsed
+        .query_pairs()
+        .find(|(name, _)| name == "X-Amz-Signature")
+        .map(|(_, value)| value.into_owned())
+        .expect("signed url has a signature")
+}
+
+const PROXIED_URL: &str = "https://dev-machine:21909/local-storage/doc-storage/owner/doc/7";
+
+fn sign_proxied(
+    flag: Option<&str>,
+    public_url: &str,
+) -> Result<Option<String>, LocalObjectSigningError> {
+    sign_when_enabled(
+        true,
+        flag,
+        public_url,
+        Some("https://dev-machine:21909/local-storage"),
+        3600,
+        unix_time(1_770_144_199),
+    )
+}
+
+#[test]
+fn local_signing_is_off_unless_the_flag_is_true() {
+    for flag in [None, Some("false")] {
+        assert_eq!(sign_proxied(flag, PROXIED_URL).unwrap(), None);
+    }
+    assert_eq!(
+        sign_when_enabled(false, Some("true"), PROXIED_URL, None, 3600, unix_time(0)).unwrap(),
+        None
+    );
+    assert!(matches!(
+        sign_proxied(Some("yes"), PROXIED_URL),
+        Err(LocalObjectSigningError::InvalidFlag)
+    ));
+}
+
+#[test]
+fn enabled_signing_keeps_the_public_url_and_adds_a_sigv4_query() {
+    let signed = sign_proxied(Some("true"), PROXIED_URL).unwrap().unwrap();
+    let (base, query) = signed.split_once('?').expect("has a query");
+    assert_eq!(base, PROXIED_URL);
+    let names: Vec<&str> = query
+        .split('&')
+        .filter_map(|pair| pair.split_once('=').map(|(name, _)| name))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "X-Amz-Algorithm",
+            "X-Amz-Credential",
+            "X-Amz-Date",
+            "X-Amz-Expires",
+            "X-Amz-SignedHeaders",
+            "X-Amz-Signature"
+        ]
+    );
+    assert!(query.contains("X-Amz-Credential=ANOTREAL%2F20260203%2Fus-east-1%2Fs3%2Faws4_request"));
+    assert!(query.contains("X-Amz-Expires=3600&"));
+}
+
+/// The proxy strips its prefix and forwards the public Host unchanged, so the
+/// signature is for the public host and the unprefixed path.
+#[test]
+fn proxied_url_is_signed_for_the_public_host_and_stripped_path() {
+    let proxied = sign_proxied(Some("true"), PROXIED_URL).unwrap().unwrap();
+    let received = sign_proxied(
+        Some("true"),
+        "https://dev-machine:21909/doc-storage/owner/doc/7",
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(signature_of(&proxied), signature_of(&received));
+
+    let other_host = sign_proxied(
+        Some("true"),
+        "https://localstack:4566/doc-storage/owner/doc/7",
+    )
+    .unwrap()
+    .unwrap();
+    assert_ne!(signature_of(&proxied), signature_of(&other_host));
+}
+
+/// Attachment keys are `urlencoding::encode`d, so `/` is `%2F`. The path is
+/// signed as sent: the signature differs from the one for the decoded path.
+#[test]
+fn encoded_attachment_key_is_signed_as_sent() {
+    let key = "temp/1/2-r\u{e9}sum\u{e9} v1.pdf";
+    let encoded = format!(
+        "https://dev-machine:21909/local-storage/email-attachments/{}",
+        urlencoding::encode(key)
+    );
+    let signed = sign_proxied(Some("true"), &encoded).unwrap().unwrap();
+    assert!(signed.starts_with(&format!("{encoded}?")));
+
+    let segmented = sign_proxied(
+        Some("true"),
+        "https://dev-machine:21909/local-storage/email-attachments/temp/1/2-r%C3%A9sum%C3%A9%20v1.pdf",
+    )
+    .unwrap()
+    .unwrap();
+    assert_ne!(signature_of(&signed), signature_of(&segmented));
+}
+
+#[test]
+fn enabled_signing_fails_instead_of_returning_an_unsigned_url() {
+    for url in [
+        "https://dev-machine:21909/local-storage/doc-storage/key?x=1",
+        "not a url",
+    ] {
+        assert!(matches!(
+            sign_proxied(Some("true"), url),
+            Err(LocalObjectSigningError::UnsignableUrl(_))
+        ));
+    }
+}

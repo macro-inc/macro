@@ -54,6 +54,10 @@ impl crate::models::DocumentUrlSigningMode for TestSigningMode {
     fn should_sign_urls(&self) -> bool {
         true
     }
+
+    fn signed_local_url(&self, _: &str, _: u64) -> anyhow::Result<Option<String>> {
+        Ok(None)
+    }
 }
 
 fn test_cloudfront_config() -> CloudFrontConfig {
@@ -4145,6 +4149,93 @@ fn presigned_url_path_for_bot_and_team_owners_uses_their_principals() {
     assert_eq!(
         service.cloudfront_url_for_key(&build_cloud_storage_bucket_document_key(&team, "doc-1", 7)),
         "https://cdn.example.test/00000000-0000-0000-0000-000000000456/doc-1/7"
+    );
+}
+
+/// A local deployment (no CloudFront signing) with the given local signer.
+struct LocalSigningMode(fn(&str, u64) -> anyhow::Result<Option<String>>);
+
+impl crate::models::DocumentUrlSigningMode for LocalSigningMode {
+    fn should_sign_urls(&self) -> bool {
+        false
+    }
+
+    fn signed_local_url(
+        &self,
+        unsigned_url: &str,
+        expires_in_seconds: u64,
+    ) -> anyhow::Result<Option<String>> {
+        (self.0)(unsigned_url, expires_in_seconds)
+    }
+}
+
+fn make_local_test_service(
+    repo: MockDocumentRepo,
+    signer: fn(&str, u64) -> anyhow::Result<Option<String>>,
+) -> TestDocumentService {
+    DocumentServiceImpl::new(
+        repo,
+        CloudFrontConfig {
+            signing_mode: Arc::new(LocalSigningMode(signer)),
+            ..test_cloudfront_config()
+        },
+        crate::ports::sync::MockDocumentSyncPort::new(),
+        TestUploadUrlPort,
+        TestTaskPropertiesPort,
+        TestConnectionService::default(),
+        TestEntityAccessManagementService::default(),
+        TestForeignEntityService::new(Vec::new()),
+        TestEventBroker::default(),
+    )
+}
+
+#[test]
+fn local_document_url_uses_the_local_signature_when_there_is_one() {
+    let service = make_local_test_service(make_mock_repo(), |url, expires| {
+        Ok(Some(format!("{url}?expires={expires}")))
+    });
+
+    assert_eq!(
+        service.make_presigned_url("owner/doc-1/7").unwrap(),
+        "https://cdn.example.test/owner/doc-1/7?expires=60"
+    );
+}
+
+#[test]
+fn local_document_url_without_a_local_signature_is_unchanged() {
+    let service = make_local_test_service(make_mock_repo(), |_, _| Ok(None));
+
+    assert_eq!(
+        service.make_presigned_url("owner/doc-1/7").unwrap(),
+        "https://cdn.example.test/owner/doc-1/7"
+    );
+}
+
+#[test]
+fn failed_local_signing_fails_the_document_url() {
+    let service = make_local_test_service(make_mock_repo(), |_, _| anyhow::bail!("signing failed"));
+
+    assert!(service.make_presigned_url("owner/doc-1/7").is_err());
+}
+
+#[tokio::test]
+async fn local_docx_part_urls_use_the_local_signature() {
+    let mut repo = make_mock_repo();
+    repo.expect_get_document_shas()
+        .returning(|_| Box::pin(std::future::ready(Ok(vec!["sha-1".to_string()]))));
+    let service = make_local_test_service(repo, |url, expires| {
+        Ok(Some(format!("{url}?expires={expires}")))
+    });
+
+    let LocationResponseData::PresignedUrls(urls) =
+        service.get_docx_urls("doc-1", Some(7)).await.unwrap()
+    else {
+        panic!("expected docx part urls");
+    };
+    assert_eq!(urls.len(), 1);
+    assert_eq!(
+        urls[0].presigned_url,
+        "https://cdn.example.test/sha-1?expires=60"
     );
 }
 

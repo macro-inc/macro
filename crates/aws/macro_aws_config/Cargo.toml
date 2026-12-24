@@ -10,7 +10,11 @@ sqs = ["dep:aws-sdk-sqs"]
 
 [dependencies]
 aws-config = { workspace = true }
+# `test-util` provides `Credentials::for_tests`, the credentials `local_aws_config` uses.
+aws-credential-types = { workspace = true, features = ["test-util"] }
+aws-sigv4 = { workspace = true }
 macro_env_var = { workspace = true }
+thiserror = { workspace = true }
 url = { workspace = true }
 aws-sdk-s3 = { workspace = true, optional = true }
 aws-sdk-sqs = { workspace = true, optional = true }
@@ -18,4 +22,5 @@ workspace-hack = { version = "0.1", path = "../../workspace_hack" }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt"] }
+urlencoding = { workspace = true }
 wiremock = { workspace = true }

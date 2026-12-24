@@ -444,6 +444,15 @@ impl EmailImportRepoOutcome {
 pub trait DocumentUrlSigningMode: Send + Sync {
     /// Read the current signing mode without caching environment configuration.
     fn should_sign_urls(&self) -> bool;
+
+    /// A signed GET URL for local object storage, when this deployment opts in
+    /// to signing one. `None` keeps the URL the service would otherwise return;
+    /// a signing failure is an error, never an unsigned URL.
+    fn signed_local_url(
+        &self,
+        unsigned_url: &str,
+        expires_in_seconds: u64,
+    ) -> anyhow::Result<Option<String>>;
 }
 
 /// Configuration for CloudFront presigned URL generation.

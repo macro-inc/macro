@@ -559,10 +559,36 @@ impl<
         let signed_url = if self.cloudfront_config.signing_mode.should_sign_urls() {
             get_signed_url(&constructed_url, &options)?
         } else {
-            constructed_url
+            self.signed_local_url(&constructed_url)?
+                .unwrap_or(constructed_url)
         };
 
         Ok(signed_url)
+    }
+
+    /// The opted-in local signature for an object URL. Only asked where
+    /// CloudFront signing does not apply.
+    fn signed_local_url(&self, constructed_url: &str) -> anyhow::Result<Option<String>> {
+        self.cloudfront_config.signing_mode.signed_local_url(
+            constructed_url,
+            self.cloudfront_config.presigned_url_expiry_seconds,
+        )
+    }
+
+    /// A docx part URL: the opted-in local signature where CloudFront signing
+    /// does not apply, otherwise the CloudFront signature.
+    fn make_docx_part_url(
+        &self,
+        constructed_url: &str,
+        options: &SignedOptions,
+    ) -> anyhow::Result<String> {
+        if !self.cloudfront_config.signing_mode.should_sign_urls()
+            && let Some(url) = self.signed_local_url(constructed_url)?
+        {
+            return Ok(url);
+        }
+
+        Ok(get_signed_url(constructed_url, options)?)
     }
 
     async fn get_editable_url(
@@ -643,7 +669,8 @@ impl<
             .iter()
             .filter_map(|sha| {
                 let constructed_url = format!("{}/{}", distribution_url, sha);
-                match get_signed_url(&constructed_url, &options) {
+                let signed_url = self.make_docx_part_url(&constructed_url, &options);
+                match signed_url {
                     Ok(url) => Some(PresignedUrl {
                         presigned_url: url,
                         sha: sha.to_string(),

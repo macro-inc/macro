@@ -49,7 +49,7 @@ pub async fn get_macro_aws_config() -> aws_config::SdkConfig {
 /// Creates an AWS SDK config pointed at a LocalStack endpoint.
 pub async fn local_aws_config(local_aws_url: &str) -> aws_config::SdkConfig {
     aws_config::defaults(aws_config::BehaviorVersion::latest())
-        .region("us-east-1")
+        .region(LOCAL_AWS_REGION)
         .test_credentials()
         .endpoint_url(local_aws_url)
         .load()
@@ -151,6 +151,156 @@ pub fn transform_aws_url_for_internal_fetch(url: &str) -> String {
         );
     }
     url.to_string()
+}
+
+maybe_env_var! {
+    /// Opt-in flag (`true` or `false`) for signing local object and attachment URLs.
+    struct LocalAwsSignObjectUrls;
+}
+
+/// The region local AWS clients use, and so the one a local signature is scoped to.
+const LOCAL_AWS_REGION: &str = "us-east-1";
+
+/// Why a local object URL could not be signed.
+#[derive(Debug, thiserror::Error)]
+pub enum LocalObjectSigningError {
+    /// `LOCAL_AWS_SIGN_OBJECT_URLS` holds something other than `true` or `false`.
+    #[error("LOCAL_AWS_SIGN_OBJECT_URLS must be true or false")]
+    InvalidFlag,
+    /// The URL is not an absolute URL without a query.
+    #[error("local object url cannot be signed: {0}")]
+    UnsignableUrl(String),
+    /// The signer rejected the request.
+    #[error("local object url signing failed: {0}")]
+    Signing(String),
+}
+
+/// Adds a SigV4 GET query to a browser-facing local object URL.
+///
+/// Off by default: returns `Ok(None)` outside local AWS or unless
+/// `LOCAL_AWS_SIGN_OBJECT_URLS=true`, and callers keep their current URL. When
+/// enabled the URL is presigned with the credentials the local AWS config uses,
+/// and the URL then expires after `expires_in_seconds`. A signing failure is an
+/// error, never an unsigned URL.
+///
+/// The signature covers the request the storage endpoint receives: the public
+/// host (the proxy forwards it unchanged) and the path without the
+/// `LOCAL_AWS_PUBLIC_URL` proxy prefix. The URL path must already be
+/// percent-encoded, as it is signed exactly as given.
+pub fn sign_local_object_get(
+    public_url: &str,
+    expires_in_seconds: u64,
+) -> Result<Option<String>, LocalObjectSigningError> {
+    let flag = LocalAwsSignObjectUrls::new();
+    let public_aws_url = LocalAwsPublicUrl::new();
+    sign_when_enabled(
+        is_local_aws(),
+        flag.as_ref().map(|value| value.as_ref()),
+        public_url,
+        public_aws_url.as_ref().map(|url| url.as_ref()),
+        expires_in_seconds,
+        std::time::SystemTime::now(),
+    )
+}
+
+fn sign_when_enabled(
+    is_local: bool,
+    flag: Option<&str>,
+    public_url: &str,
+    public_aws_url: Option<&str>,
+    expires_in_seconds: u64,
+    time: std::time::SystemTime,
+) -> Result<Option<String>, LocalObjectSigningError> {
+    if !is_local {
+        return Ok(None);
+    }
+    let enabled = flag
+        .map(str::parse::<bool>)
+        .transpose()
+        .map_err(|_| LocalObjectSigningError::InvalidFlag)?
+        .unwrap_or(false);
+    if !enabled {
+        return Ok(None);
+    }
+    presign_local_get(public_url, public_aws_url, expires_in_seconds, time).map(Some)
+}
+
+/// The URL the storage endpoint receives for a browser-facing one: the same
+/// host, without the proxy prefix of the configured public endpoint.
+fn received_url(public_url: &url::Url, public_aws_url: Option<&str>) -> url::Url {
+    let Some(public) = public_aws_url.and_then(|url| url::Url::parse(url).ok()) else {
+        return public_url.clone();
+    };
+    let prefix = format!("{}/", public.path().trim_end_matches('/'));
+    let Some(path) = public_url.path().strip_prefix(&prefix) else {
+        return public_url.clone();
+    };
+    if public_url.origin() != public.origin() {
+        return public_url.clone();
+    }
+    let mut received = public_url.clone();
+    received.set_path(&format!("/{path}"));
+    received
+}
+
+fn presign_local_get(
+    public_url: &str,
+    public_aws_url: Option<&str>,
+    expires_in_seconds: u64,
+    time: std::time::SystemTime,
+) -> Result<String, LocalObjectSigningError> {
+    use aws_sigv4::http_request::{
+        PercentEncodingMode, SignableBody, SignableRequest, SignatureLocation, SigningSettings,
+        UriPathNormalizationMode, sign,
+    };
+
+    let unsignable = |reason: &str| LocalObjectSigningError::UnsignableUrl(reason.to_string());
+    let parsed = url::Url::parse(public_url).map_err(|error| unsignable(&error.to_string()))?;
+    if parsed.query().is_some() {
+        return Err(unsignable("it already has a query"));
+    }
+    let received = received_url(&parsed, public_aws_url);
+
+    // S3 settings: single percent-encoding, no path normalization, unsigned payload.
+    let mut settings = SigningSettings::default();
+    settings.signature_location = SignatureLocation::QueryParams;
+    settings.expires_in = Some(std::time::Duration::from_secs(expires_in_seconds));
+    settings.percent_encoding_mode = PercentEncodingMode::Single;
+    settings.uri_path_normalization_mode = UriPathNormalizationMode::Disabled;
+
+    // The same credentials `local_aws_config` gives the SDK.
+    let identity = aws_credential_types::Credentials::for_tests().into();
+    let params = aws_sigv4::sign::v4::SigningParams::builder()
+        .identity(&identity)
+        .region(LOCAL_AWS_REGION)
+        .name("s3")
+        .time(time)
+        .settings(settings)
+        .build()
+        .map_err(|error| LocalObjectSigningError::Signing(error.to_string()))?
+        .into();
+    let request = SignableRequest::new(
+        "GET",
+        received.as_str(),
+        std::iter::empty(),
+        SignableBody::UnsignedPayload,
+    )
+    .map_err(|error| LocalObjectSigningError::Signing(error.to_string()))?;
+    let (instructions, _signature) = sign(request, &params)
+        .map_err(|error| LocalObjectSigningError::Signing(error.to_string()))?
+        .into_parts();
+
+    let query = instructions
+        .into_parts()
+        .1
+        .iter()
+        .map(|(name, value)| {
+            let value: String = url::form_urlencoded::byte_serialize(value.as_bytes()).collect();
+            format!("{name}={value}")
+        })
+        .collect::<Vec<_>>()
+        .join("&");
+    Ok(format!("{public_url}?{query}"))
 }
 
 #[cfg(test)]
