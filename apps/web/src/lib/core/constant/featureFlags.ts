@@ -283,6 +283,18 @@ export const enableDriveRedesign = defineFlag({
 });
 
 /**
+ * New tall/subtext variant of Drive's New / Create context menu (with inline
+ * folder, project, and folder-with-files entries at the top). Off by default
+ * everywhere so Drive keeps the compact single-line create menu; PostHog
+ * decides who gets the new variant. Override locally with
+ * VITE_ENABLE_NEW_CREATE_MENU=true.
+ */
+export const enableNewCreateMenu = defineFlag({
+  key: 'enable-new-create-menu',
+  env: 'ENABLE_NEW_CREATE_MENU',
+});
+
+/**
  * Unified project containers in Drive and Projects: projects appear in Drive,
  * can nest inside folders, contain documents and subfolders in a Files tab,
  * and support per-item parent-access inheritance restrictions in the Share

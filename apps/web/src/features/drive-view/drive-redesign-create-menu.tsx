@@ -5,11 +5,13 @@ import {
   type CreatableName,
   useCreatableEnabled,
 } from '@app/features/command/Launcher';
+import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { type TranslationKey, t } from '@app/lib/i18n';
 import {
   ContextMenuContent,
   ContextMenuTrigger,
 } from '@core/component/ContextMenu';
+import { enableNewCreateMenu } from '@core/constant/featureFlags';
 import CubeIcon from '@icon/system/regular/cube.svg';
 import FileIcon from '@icon/system/regular/file.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
@@ -30,9 +32,22 @@ const CREATION_DESCRIPTIONS: Partial<Record<CreatableName, TranslationKey>> = {
   canvas: 'create.guideCanvas',
   slides: 'create.guideSlides',
   code: 'create.guideCode',
+  project: 'create.guideFolderProject',
   database: 'create.guideDatabase',
   form: 'create.guideForm',
 };
+
+const COMPACT_CREATABLE_BLOCKS: readonly CreatableName[] = [
+  'md',
+  'snippet',
+  'spreadsheet',
+  'canvas',
+  'slides',
+  'code',
+  'project',
+  'database',
+  'form',
+];
 
 const CREATABLE_ORDER: readonly CreatableName[] = [
   'md',
@@ -44,6 +59,77 @@ const CREATABLE_ORDER: readonly CreatableName[] = [
   'code',
   'snippet',
 ];
+
+/** Compact single-line Drive create menu (default when `enable-new-create-menu` is off). */
+function DriveCompactCreateMenuItems(props: {
+  onStartInlineFolder: () => void;
+}) {
+  const { state, sidebar, actions } = useDriveView();
+  const { host } = useDriveRedesign();
+  const isEnabled = useCreatableEnabled();
+
+  const destination = () =>
+    driveCreateDestinationLabel(state.projectId(), sidebar.folders());
+
+  const options = () =>
+    CREATABLE_BLOCKS.filter(
+      (block) =>
+        COMPACT_CREATABLE_BLOCKS.includes(block.blockName) &&
+        isEnabled(block.blockName)
+    );
+
+  const select = (blockName: CreatableName) => {
+    if (blockName === 'project') {
+      props.onStartInlineFolder();
+      return;
+    }
+    host.createNewItem(blockName);
+  };
+
+  return (
+    <>
+      <Dropdown.Group>
+        <Dropdown.GroupLabel class="min-w-0 gap-1.5">
+          <span class="shrink-0">{t('create.createIn')}</span>
+          <FolderIcon aria-hidden="true" class="size-3.5 shrink-0" />
+          <span class="min-w-0 truncate font-medium text-ink-muted">
+            {destination()}
+          </span>
+        </Dropdown.GroupLabel>
+        <For each={options()}>
+          {(option) => (
+            <CreateMenuItem
+              icon={option.icon ?? FileIcon}
+              title={option.label}
+              description={t(
+                CREATION_DESCRIPTIONS[option.blockName] ??
+                  'create.guideInThisFolder'
+              )}
+              singleLine
+              onSelect={() => select(option.blockName)}
+            />
+          )}
+        </For>
+      </Dropdown.Group>
+      <Dropdown.Group>
+        <CreateMenuItem
+          icon={UploadIcon}
+          title={t('create.uploadFiles')}
+          description={t('create.guideUploadFiles')}
+          singleLine
+          onSelect={actions.uploadFiles}
+        />
+        <CreateMenuItem
+          icon={FolderIcon}
+          title={t('create.uploadFolder')}
+          description={t('create.guideUploadFolder')}
+          singleLine
+          onSelect={actions.uploadFolder}
+        />
+      </Dropdown.Group>
+    </>
+  );
+}
 
 /** Every creation choice in the current Drive location, in menu groups. */
 function DriveCreateMenuItems(props: { onStartInlineFolder: () => void }) {
@@ -138,15 +224,18 @@ function DriveCreateMenuItems(props: { onStartInlineFolder: () => void }) {
 }
 
 /**
- * Redesigned Drive "New" menu: instant inline folder creation, folder-with-files
- * composer, every creatable block (including Databases & Forms inside folders),
- * and local file/folder uploads.
+ * Redesigned Drive "New" menu: compact single-line menu by default, or the
+ * tall subtext variant (inline folder, project, folder-with-files at top)
+ * when `enable-new-create-menu` is enabled.
  */
 export function DriveRedesignCreateMenu(props: {
   presentation?: 'sidebar' | 'toolbar';
   onStartInlineFolder: () => void;
 }) {
   const { state, sidebar } = useDriveView();
+  const newCreateMenuFlag = useFeatureFlag(enableNewCreateMenu);
+  const showNewCreateMenu = () =>
+    !newCreateMenuFlag().loading && newCreateMenuFlag().enabled;
 
   const isToolbar = () => props.presentation === 'toolbar';
   const label = () =>
@@ -165,8 +254,25 @@ export function DriveRedesignCreateMenu(props: {
         menu
         aria-label={label()}
       />
-      <Dropdown.Content class="max-h-[75vh] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto">
-        <DriveCreateMenuItems onStartInlineFolder={props.onStartInlineFolder} />
+      <Dropdown.Content
+        class={
+          showNewCreateMenu()
+            ? 'max-h-[75vh] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto'
+            : 'max-h-[70vh] w-[32rem] max-w-[calc(100vw-2rem)] overflow-y-auto'
+        }
+      >
+        <Show
+          when={showNewCreateMenu()}
+          fallback={
+            <DriveCompactCreateMenuItems
+              onStartInlineFolder={props.onStartInlineFolder}
+            />
+          }
+        >
+          <DriveCreateMenuItems
+            onStartInlineFolder={props.onStartInlineFolder}
+          />
+        </Show>
       </Dropdown.Content>
     </Dropdown>
   );
@@ -184,6 +290,10 @@ export function DriveCreateContextMenu(
     onStartInlineFolder: () => void;
   }>
 ) {
+  const newCreateMenuFlag = useFeatureFlag(enableNewCreateMenu);
+  const showNewCreateMenu = () =>
+    !newCreateMenuFlag().loading && newCreateMenuFlag().enabled;
+
   return (
     <ContextMenu>
       <ContextMenuTrigger
@@ -195,10 +305,25 @@ export function DriveCreateContextMenu(
         <KeepTextFieldMenu>{props.children}</KeepTextFieldMenu>
       </ContextMenuTrigger>
       <ContextMenu.Portal>
-        <ContextMenuContent class="max-h-[75vh] w-80 max-w-[calc(100vw-2rem)]">
-          <DriveCreateMenuItems
-            onStartInlineFolder={props.onStartInlineFolder}
-          />
+        <ContextMenuContent
+          class={
+            showNewCreateMenu()
+              ? 'max-h-[75vh] w-80 max-w-[calc(100vw-2rem)]'
+              : 'max-h-[70vh] w-[32rem] max-w-[calc(100vw-2rem)]'
+          }
+        >
+          <Show
+            when={showNewCreateMenu()}
+            fallback={
+              <DriveCompactCreateMenuItems
+                onStartInlineFolder={props.onStartInlineFolder}
+              />
+            }
+          >
+            <DriveCreateMenuItems
+              onStartInlineFolder={props.onStartInlineFolder}
+            />
+          </Show>
         </ContextMenuContent>
       </ContextMenu.Portal>
     </ContextMenu>
