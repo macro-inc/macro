@@ -1,5 +1,5 @@
 use anyhow::Context;
-pub use dictation_outbound::OpenaiApiKey;
+pub use dictation_outbound::{OpenaiApiKey, WhisperApiBase, WhisperModel};
 use entity_registry_core::NonUserOwners;
 use macro_auth::InternalApiKey;
 pub use macro_env::Environment;
@@ -158,6 +158,10 @@ pub struct Config {
     pub livekit_api_secret: LivekitApiSecret,
     /// Shared server credential for task embeddings and Whisper, supplied by Doppler.
     pub openai_api_key: OpenaiApiKey,
+    /// Optional OpenAI-compatible transcription API base for dictation.
+    pub whisper_api_base: WhisperApiBase,
+    /// Optional transcription model for dictation.
+    pub whisper_model: WhisperModel,
     pub cohere_api_key: CohereApiKey,
     pub github_webhook_secret_key: LocalOrRemoteSecret<GithubWebhookSecretKey>,
     pub github_sync_app_pem_secret_key: LocalOrRemoteSecret<GithubSyncAppPemSecretKey>,

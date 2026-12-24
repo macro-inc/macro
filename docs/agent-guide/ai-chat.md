@@ -1761,6 +1761,7 @@ user to 60 attempts per hour (failed requests and retries count). Hourly limits
 show “Dictation limit reached. Please try again later.” and are not automatically retried.
 The backend records provider-reported audio seconds in the shared AI usage system
 and uses Whisper's per-minute model pricing without charging user credits.
+A model set through `WHISPER_MODEL` needs its own `ai_pricing` row keyed by the bare model id, without any `provider/` prefix. Otherwise its usage is recorded unpriced.
 
 Desktop composer and conversation body text use 15px type. Mobile keeps its
 existing text sizing.
