@@ -1192,7 +1192,7 @@ jobs:
         env:
           RAW_REF: ${{ needs.resolve-ref.outputs.ref }}
       - name: Download Build Artifacts
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           path: release-artifacts
           merge-multiple: 'true'
@@ -1247,37 +1247,37 @@ jobs:
           RAW_REF: ${{ needs.resolve-ref.outputs.ref }}
       - name: Download linux-x86_64
         if: needs.build-daemon-linux-x86-64.result == 'success'
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: macrod-linux-x86_64-${{ steps.metadata.outputs.safe_tag }}
           path: release-artifacts
       - name: Download linux-aarch64
         if: needs.build-daemon-linux-aarch64.result == 'success'
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: macrod-linux-aarch64-${{ steps.metadata.outputs.safe_tag }}
           path: release-artifacts
       - name: Download macos-aarch64
         if: needs.build-daemon-macos-aarch64.result == 'success'
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: macrod-macos-aarch64-${{ steps.metadata.outputs.safe_tag }}
           path: release-artifacts
       - name: Download macos-x86_64
         if: needs.build-daemon-macos-x86-64.result == 'success'
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: macrod-macos-x86_64-${{ steps.metadata.outputs.safe_tag }}
           path: release-artifacts
       - name: Download windows-x86_64
         if: needs.build-daemon-windows-x86-64.result == 'success'
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: macrod-windows-x86_64-${{ steps.metadata.outputs.safe_tag }}
           path: release-artifacts
       - name: Download daemon installers
         if: needs.daemon-installers.result == 'success'
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: macrod-installers
           path: release-artifacts

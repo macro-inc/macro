@@ -144,7 +144,7 @@ jobs:
         env:
           RAW_REF: ${{ github.ref }}
       - name: Download frontend
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: windows-frontend-${{ steps.metadata.outputs.safe_tag }}
           path: windows-input
@@ -764,7 +764,7 @@ jobs:
         env:
           RAW_REF: ${{ github.ref }}
       - name: Download installer
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: windows-installer-${{ steps.metadata.outputs.safe_tag }}
           path: artifacts
