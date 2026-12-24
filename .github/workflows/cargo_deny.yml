@@ -47,7 +47,7 @@ jobs:
         shell: bash
       - name: Save cargo-deny
         if: steps.restore-cargo-deny.outputs.cache-hit != 'true'
-        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/.cache/cargo-deny
           key: cargo-deny-0.19.8-70e769ae3872e34d45132b17040859175e11401dc12dddb0303e0b8c7d088f3f
