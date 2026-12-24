@@ -1,7 +1,7 @@
 //! Gmail send capability implementation.
 
 use email_api_client_core::models::{
-    AccessToken, EmailApiError, SendRejectionReason, SendRequest, SentIds,
+    AccessToken, EmailApiError, MessageIdPage, SendRejectionReason, SendRequest, SentIds,
 };
 use email_api_client_core::ports::{MailboxSendClient, MailboxSendRecoveryClient};
 
@@ -53,6 +53,50 @@ impl MailboxSendRecoveryClient for GmailApiClientRepository {
     ) -> Result<Option<SentIds>, EmailApiError> {
         self.client
             .find_sent_message(access_token.expose_secret(), message_id)
+            .await
+            .map(|found| {
+                found.map(|sent| SentIds {
+                    provider_message_id: sent.id,
+                    provider_thread_id: sent.thread_id,
+                })
+            })
+            .map_err(map_gmail_error)
+    }
+
+    async fn list_sent_messages(
+        &self,
+        access_token: &AccessToken,
+        sent_after: i64,
+        page_token: Option<&str>,
+    ) -> Result<MessageIdPage, EmailApiError> {
+        let page = self
+            .client
+            .list_sent_messages(access_token.expose_secret(), sent_after, page_token)
+            .await
+            .map_err(map_gmail_error)?;
+        Ok(MessageIdPage {
+            ids: page
+                .messages
+                .unwrap_or_default()
+                .into_iter()
+                .map(|message| message.id)
+                .collect(),
+            next_page_token: page.next_page_token,
+        })
+    }
+
+    async fn match_sent_message(
+        &self,
+        access_token: &AccessToken,
+        provider_message_id: &str,
+        message_id: &str,
+    ) -> Result<Option<SentIds>, EmailApiError> {
+        self.client
+            .match_sent_message(
+                access_token.expose_secret(),
+                provider_message_id,
+                message_id,
+            )
             .await
             .map(|found| {
                 found.map(|sent| SentIds {

@@ -88,6 +88,10 @@ pub struct SentMessageResource {
     pub thread_id: String,
 }
 
+/// Header carrying a send's stable delivery identifier. Gmail replaces the
+/// Message-ID of a message it sends but keeps this header on the Sent copy.
+pub const DELIVERY_ID_HEADER: &str = "X-Macro-Delivery-Id";
+
 /// Request payload for sending a message to Gmail API
 #[derive(Serialize, Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]

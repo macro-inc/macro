@@ -468,7 +468,14 @@ where
                 };
                 let Some(ids) = self
                     .email_api
-                    .find_sent_message(claim.link.id, header)
+                    .find_sent_message(
+                        claim.link.id,
+                        header,
+                        claim
+                            .delivery
+                            .submitted_at
+                            .map(|submitted| submitted.timestamp()),
+                    )
                     .await?
                 else {
                     return Ok(None);

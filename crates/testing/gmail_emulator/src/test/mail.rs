@@ -197,6 +197,74 @@ async fn a_sent_message_is_stored_as_sent_and_arrives_in_the_recipients_mailbox(
 }
 
 #[tokio::test]
+async fn a_send_whose_answer_was_lost_is_found_although_gmail_replaced_its_message_id() {
+    use email_api_client_core::models::SendRequest;
+    use email_api_client_core::ports::MailboxSendRecoveryClient;
+    use email_types::email::service::address::ContactInfo;
+    use email_types::email::service::message::MessageToSend;
+
+    let emulator = two_mailboxes().await;
+    let repository = repository(&emulator);
+    let ada = token(&emulator, ADA);
+    let request = SendRequest {
+        message_id: Some("scheduled-1.attempt@send.macro.com".to_string()),
+        message: MessageToSend {
+            db_id: None,
+            provider_id: None,
+            replying_to_id: None,
+            provider_thread_id: None,
+            thread_db_id: None,
+            link_id: Uuid::nil(),
+            subject: "Lunch".to_string(),
+            to: Some(vec![ContactInfo {
+                email: BOB.to_string(),
+                name: None,
+                photo_url: None,
+            }]),
+            cc: None,
+            bcc: None,
+            body_text: Some("Noon?".to_string()),
+            body_html: None,
+            body_macro: None,
+            attachments: None,
+            headers_json: None,
+            send_time: None,
+        },
+        from: ContactInfo {
+            email: ADA.to_string(),
+            name: None,
+            photo_url: None,
+        },
+        parent_message_id: None,
+        references: None,
+    };
+
+    // Gmail accepts the send, but the worker stops before recording its ids.
+    let submitted_at = chrono::Utc::now().timestamp();
+    let sent = repository
+        .send_prepared(&ada, &request.build_recoverable_mime().unwrap(), None)
+        .await
+        .unwrap();
+
+    let message_id = "scheduled-1.attempt@send.macro.com";
+    let by_message_id = repository
+        .find_sent_message(&ada, message_id)
+        .await
+        .unwrap();
+    assert_eq!(by_message_id, None);
+    let page = repository
+        .list_sent_messages(&ada, submitted_at, None)
+        .await
+        .unwrap();
+    assert_eq!(page.ids, vec![sent.provider_message_id.clone()]);
+    let found = repository
+        .match_sent_message(&ada, &page.ids[0], message_id)
+        .await
+        .unwrap();
+    assert_eq!(found, Some(sent));
+}
+
+#[tokio::test]
 async fn labels_can_be_created_applied_and_deleted() {
     let emulator = GmailEmulator::start(Seed {
         mailboxes: vec![SeedMailbox {

@@ -1,13 +1,16 @@
+use std::sync::{Arc, Mutex};
+
 use email_types::email::service::address::ContactInfo;
 use email_types::email::service::message::MessageToSend;
 use uuid::Uuid;
 
 use super::super::super::models::{
-    AccessToken, EmailApiError, RateLimitRefusal, SendRequest, SentIds, TokenError, TokenFreshness,
+    AccessToken, EmailApiError, MessageIdPage, RateLimitRefusal, RequestPermit, SendRequest,
+    SentIds, TokenError, TokenFreshness,
 };
 use super::super::super::ports::{MailboxSendClient, MailboxSendRecoveryClient};
 use super::super::test_support::{Call, FakeGate, FakeTokenSource, call_log};
-use super::EmailApiClientServiceImpl;
+use super::{ApiOperationKind, EmailApiClientServiceImpl, ProviderRequestGate};
 
 #[derive(Clone)]
 struct SendClient {
@@ -71,6 +74,152 @@ impl MailboxSendRecoveryClient for SendClient {
             provider_thread_id: "thread-1".into(),
         }))
     }
+
+    async fn list_sent_messages(
+        &self,
+        _: &AccessToken,
+        _: i64,
+        _: Option<&str>,
+    ) -> Result<MessageIdPage, EmailApiError> {
+        unreachable!("the Message-ID lookup finds the message")
+    }
+
+    async fn match_sent_message(
+        &self,
+        _: &AccessToken,
+        _: &str,
+        _: &str,
+    ) -> Result<Option<SentIds>, EmailApiError> {
+        unreachable!("the Message-ID lookup finds the message")
+    }
+}
+
+/// A mailbox whose sent message is only found by its delivery header.
+struct ReplacedMessageIdClient;
+
+impl MailboxSendRecoveryClient for ReplacedMessageIdClient {
+    async fn send_prepared(
+        &self,
+        _: &AccessToken,
+        _: &[u8],
+        _: Option<&str>,
+    ) -> Result<SentIds, EmailApiError> {
+        unreachable!("recovery never sends")
+    }
+
+    async fn find_sent_message(
+        &self,
+        _: &AccessToken,
+        _: &str,
+    ) -> Result<Option<SentIds>, EmailApiError> {
+        Ok(None)
+    }
+
+    async fn list_sent_messages(
+        &self,
+        _: &AccessToken,
+        sent_after: i64,
+        page_token: Option<&str>,
+    ) -> Result<MessageIdPage, EmailApiError> {
+        assert_eq!(sent_after, 1_700_000_000);
+        Ok(match page_token {
+            None => MessageIdPage {
+                ids: vec!["later-copy".into()],
+                next_page_token: Some("page-2".into()),
+            },
+            Some(token) => {
+                assert_eq!(token, "page-2");
+                MessageIdPage {
+                    ids: vec!["original".into(), "unrelated".into()],
+                    next_page_token: None,
+                }
+            }
+        })
+    }
+
+    async fn match_sent_message(
+        &self,
+        _: &AccessToken,
+        provider_message_id: &str,
+        message_id: &str,
+    ) -> Result<Option<SentIds>, EmailApiError> {
+        assert_eq!(message_id, "attempt@example.com");
+        Ok((provider_message_id != "unrelated").then(|| SentIds {
+            provider_message_id: provider_message_id.into(),
+            provider_thread_id: "thread-1".into(),
+        }))
+    }
+}
+
+/// Admits the first `admitted` requests and refuses the rest.
+struct AdmitsFirst {
+    operations: Arc<Mutex<Vec<ApiOperationKind>>>,
+    admitted: usize,
+}
+
+impl ProviderRequestGate for AdmitsFirst {
+    async fn acquire(
+        &self,
+        link_id: Uuid,
+        operation: ApiOperationKind,
+    ) -> Result<RequestPermit, RateLimitRefusal> {
+        let mut operations = self.operations.lock().unwrap();
+        operations.push(operation);
+        if operations.len() > self.admitted {
+            return Err(RateLimitRefusal::new(None));
+        }
+        Ok(RequestPermit::new(link_id, Uuid::nil(), |_, _| {}))
+    }
+
+    async fn finish(&self, permit: RequestPermit, _: Option<&EmailApiError>) {
+        permit.disarm();
+    }
+}
+
+/// Runs the delivery header scan and returns its result with the operations
+/// that asked for admission.
+async fn scan_sent_mail(
+    admitted: usize,
+) -> (Result<Option<SentIds>, EmailApiError>, Vec<ApiOperationKind>) {
+    let operations = Arc::new(Mutex::new(Vec::new()));
+    let service = EmailApiClientServiceImpl::new(
+        ReplacedMessageIdClient,
+        FakeTokenSource::new(call_log(), Ok(AccessToken::new("access-token"))),
+        AdmitsFirst {
+            operations: operations.clone(),
+            admitted,
+        },
+    );
+    let result = service
+        .find_sent_message(Uuid::nil(), "attempt@example.com", Some(1_700_000_000))
+        .await;
+    let operations = operations.lock().unwrap().clone();
+    (result, operations)
+}
+
+#[tokio::test]
+async fn delivery_header_scan_admits_each_request_and_finds_the_original() {
+    let (result, operations) = scan_sent_mail(usize::MAX).await;
+    assert_eq!(result.unwrap().unwrap().provider_message_id, "original");
+    assert_eq!(
+        operations,
+        [
+            ApiOperationKind::ListMessages,
+            ApiOperationKind::ListMessages,
+            ApiOperationKind::GetMessage,
+            ApiOperationKind::ListMessages,
+            ApiOperationKind::GetMessage,
+            ApiOperationKind::GetMessage,
+        ]
+    );
+}
+
+#[tokio::test]
+async fn refused_admission_stops_the_delivery_header_scan() {
+    // The refusal comes after a match, which must not count as the answer.
+    let (result, operations) = scan_sent_mail(3).await;
+    assert!(matches!(result, Err(EmailApiError::RateLimited { .. })));
+    assert_eq!(operations.len(), 4);
 }
 
 #[tokio::test]
@@ -196,7 +345,7 @@ async fn recovery_uses_read_quota_and_does_not_send() {
         FakeGate::new(calls.clone(), Ok(())),
     );
     let sent = service
-        .find_sent_message(Uuid::nil(), "attempt@example.com")
+        .find_sent_message(Uuid::nil(), "attempt@example.com", None)
         .await
         .unwrap()
         .unwrap();

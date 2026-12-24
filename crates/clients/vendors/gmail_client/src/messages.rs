@@ -3,8 +3,8 @@ use std::cmp::min;
 use base64::Engine;
 use base64::engine::general_purpose::{URL_SAFE, URL_SAFE_NO_PAD};
 use email_types::gmail::{
-    ListMessagesResponse, MessageResource, MinimalMessageResource, SendMessagePayload,
-    SentMessageResource,
+    DELIVERY_ID_HEADER, Header, ListMessagesResponse, MessageResource, MinimalMessageResource,
+    SendMessagePayload, SentMessageResource,
 };
 
 use crate::error::{decode_json_response, unsuccessful_response};
@@ -101,6 +101,92 @@ pub(crate) async fn list_messages_since(
     decode_json_response(response).await
 }
 
+/// Lists one page of messages sent within minutes of `sent_after` (Unix
+/// seconds), newest first, including messages moved into spam or trash.
+#[tracing::instrument(skip(client, access_token, page_token), err)]
+pub(crate) async fn list_sent_messages(
+    client: &GmailClient,
+    access_token: &str,
+    sent_after: i64,
+    page_token: Option<&str>,
+) -> Result<ListMessagesResponse, GmailApiHttpError> {
+    // The send is dispatched right after `sent_after` and times out within
+    // a minute, so a fixed window with slack for clock skew holds the copy
+    // and keeps the scan small however long reconciliation retries.
+    let mut query_params = vec![
+        (
+            "q",
+            format!(
+                "after:{} before:{}",
+                sent_after.saturating_sub(60),
+                sent_after.saturating_add(600)
+            ),
+        ),
+        ("labelIds", "SENT".to_string()),
+        ("includeSpamTrash", "true".to_string()),
+        ("maxResults", LIST_MESSAGES_BATCH_SIZE.to_string()),
+    ];
+    if let Some(token) = page_token {
+        query_params.push(("pageToken", token.to_string()));
+    }
+    let response = client
+        .inner
+        .get(format!("{}/users/me/messages", client.base_url))
+        .bearer_auth(access_token)
+        .query(&query_params)
+        .send()
+        .await
+        .map_err(GmailApiHttpError::transport)?;
+    if !response.status().is_success() {
+        return Err(unsuccessful_response(response).await);
+    }
+    decode_json_response(response).await
+}
+
+/// Gets a message's identifiers if its delivery identifier header is
+/// `message_id`. Gmail replaces the Message-ID of a message it sends but keeps
+/// this header.
+#[tracing::instrument(skip(client, access_token, message_id), err)]
+pub(crate) async fn match_sent_message(
+    client: &GmailClient,
+    access_token: &str,
+    message_provider_id: &str,
+    message_id: &str,
+) -> Result<Option<SentMessageResource>, GmailApiHttpError> {
+    let response = client
+        .inner
+        .get(format!(
+            "{}/users/me/messages/{}",
+            client.base_url, message_provider_id
+        ))
+        .bearer_auth(access_token)
+        .query(&[
+            ("format", "metadata"),
+            ("metadataHeaders", DELIVERY_ID_HEADER),
+        ])
+        .send()
+        .await
+        .map_err(GmailApiHttpError::transport)?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    if !response.status().is_success() {
+        return Err(unsuccessful_response(response).await);
+    }
+    let metadata: SentMessageMetadata = decode_json_response(response).await?;
+    let matches = metadata.payload.headers.iter().any(|header| {
+        header.name.eq_ignore_ascii_case(DELIVERY_ID_HEADER)
+            && header.value.trim().trim_matches(['<', '>']) == message_id
+    });
+    if !matches || metadata.id.is_empty() || metadata.thread_id.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(SentMessageResource {
+        id: metadata.id,
+        thread_id: metadata.thread_id,
+    }))
+}
+
 /// Finds a unique sent message, including messages moved into spam or trash.
 /// Ambiguous or incomplete search responses must never count as proof of absence.
 #[tracing::instrument(skip(client, access_token, message_id), err)]
@@ -148,6 +234,20 @@ pub(crate) async fn find_sent_message(
 struct SentMessageMatches {
     messages: Option<Vec<SentMessageResource>>,
     next_page_token: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SentMessageMetadata {
+    id: String,
+    thread_id: String,
+    payload: SentMessageHeaders,
+}
+
+#[derive(serde::Deserialize)]
+struct SentMessageHeaders {
+    #[serde(default)]
+    headers: Vec<Header>,
 }
 
 #[tracing::instrument(skip(client, access_token), err)]
