@@ -54,7 +54,7 @@ jobs:
           GIT_HTTP_LOW_SPEED_LIMIT: '10000'
           GIT_HTTP_LOW_SPEED_TIME: '60'
       - name: Mount /nix cache volume
-        uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
+        uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9
         with:
           cache: nix
         continue-on-error: true
@@ -263,7 +263,7 @@ jobs:
         run: bun install --cwd tooling/releases --frozen-lockfile
         shell: bash
       - name: Assume release publisher role
-        uses: aws-actions/configure-aws-credentials@e7f100cf4c008499ea8adda475de1042d6975c7b
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739
         with:
           aws-region: us-east-1
           role-to-assume: arn:aws:iam::569036502058:role/releases/releases-publish-prod

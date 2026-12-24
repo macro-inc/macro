@@ -485,7 +485,7 @@ jobs:
         run: bun install --cwd tooling/releases --frozen-lockfile
         shell: bash
       - name: Assume release publisher role
-        uses: aws-actions/configure-aws-credentials@e7f100cf4c008499ea8adda475de1042d6975c7b
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739
         with:
           aws-region: us-east-1
           role-to-assume: arn:aws:iam::569036502058:role/releases/releases-cef-publish-prod

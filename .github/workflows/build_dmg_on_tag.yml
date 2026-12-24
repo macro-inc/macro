@@ -55,7 +55,7 @@ jobs:
           fi
         shell: bash
       - name: Mount macOS Nix binary cache
-        uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
+        uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9
         with:
           path: ~/.cache/macro-desktop-nix
         continue-on-error: true
