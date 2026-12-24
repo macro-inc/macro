@@ -14,7 +14,7 @@
         "@pulumi/pulumi": "^3.209.0",
         "@pulumi/tls": "*",
         "@pulumiverse/doppler": "^0.9.0",
-        "dotenv": "^17.2.3",
+        "dotenv": "^18.0.10",
         "minimist": "^1.2.8",
       },
       "devDependencies": {
@@ -695,7 +695,7 @@
 
     "doppler-projects-stack": ["doppler-projects-stack@workspace:stacks/doppler-projects"],
 
-    "dotenv": ["dotenv@17.4.2", "", {}, "sha512-nI4U3TottKAcAD9LLud4Cb7b2QztQMUEfHbvhTH09bqXTxnSie8WnjPALV/WMCrJZ6UV/qHJ6L03OqO3LcdYZw=="],
+    "dotenv": ["dotenv@18.0.10", "", { "bin": { "dotenv": "dist/cli.cjs" } }, "sha512-89FAA1xchzK2mxVWdr5F/0rldwiueXs6zJM86rO66EzekR1iBdiXRthyG+m5GvkJaFH3C2LESzamTkgndmLT2A=="],
 
     "email-service-stack": ["email-service-stack@workspace:stacks/email-service"],
 
