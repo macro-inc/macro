@@ -25,7 +25,7 @@
 		"@opentelemetry/core": "^2.9.0",
 		"@opentelemetry/exporter-logs-otlp-http": "^0.220.0",
 		"@opentelemetry/exporter-trace-otlp-http": "^0.220.0",
-		"@opentelemetry/resources": "^2.9.0",
+		"@opentelemetry/resources": "^3.2.0",
 		"@opentelemetry/sdk-logs": "^0.220.0",
 		"@opentelemetry/sdk-trace-base": "^2.9.0",
 		"@opentelemetry/sdk-trace-web": "^2.9.0",
