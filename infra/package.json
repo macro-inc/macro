@@ -33,7 +33,7 @@
     "@pulumi/aws": "^7.34.0",
     "@pulumi/aws-native": "*",
     "@pulumi/awsx": "^3.1.0",
-    "@pulumi/datadog": "^4.51.0",
+    "@pulumi/datadog": "^5.23.0",
     "@pulumi/docker-build": "^0.0.15",
     "@pulumi/gcp": "^9.0.0",
     "@pulumi/pulumi": "^3.209.0",
