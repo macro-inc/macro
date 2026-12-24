@@ -17,7 +17,7 @@
 		"@ai-sdk/cerebras": "^2.0.57",
 		"@ai-sdk/google": "^3.0.83",
 		"@ai-sdk/openai": "^3.0.73",
-		"@cloudflare/puppeteer": "^1.4.0",
+		"@cloudflare/puppeteer": "^2.0.1",
 		"@hono/zod-validator": "^0.8.0",
 		"@ironcalc/wasm": "workspace:*",
 		"@loro-mirror/core": "workspace:*",
