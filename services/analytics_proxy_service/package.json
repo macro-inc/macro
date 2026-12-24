@@ -14,11 +14,11 @@
   },
   "devDependencies": {
     "typescript": "7.1.0-dev.20261202.1",
-    "wrangler": "^4.25.1"
+    "wrangler": "^4.175.0"
   },
   "dependencies": {
     "hono": "^4.6.20",
-    "jose": "6.2.18",
+    "jose": "6.3.1",
     "zod": "^4.4.3"
   }
 }

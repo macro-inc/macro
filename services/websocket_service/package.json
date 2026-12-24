@@ -8,6 +8,6 @@
     "start": "bun run src/index.ts"
   },
   "devDependencies": {
-    "@types/bun": "^1.2.19"
+    "@types/bun": "^1.4.5"
   }
 }

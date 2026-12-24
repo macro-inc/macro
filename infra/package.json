@@ -21,7 +21,7 @@
     "test:internal-pki": "bun test stacks/internal-pki/certificates.test.ts && node stacks/internal-pki/serialized-provider.test.cjs"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.4.12",
+    "@biomejs/biome": "2.6.11",
     "@types/node": "^20.8.10",
     "typescript6": "npm:typescript@6.0.3",
     "ts-node": "^10.9.2",
@@ -30,11 +30,11 @@
     "typescript": "7.1.0-dev.20261202.1"
   },
   "dependencies": {
-    "@pulumi/aws": "^7.34.0",
+    "@pulumi/aws": "^7.58.0",
     "@pulumi/aws-native": "*",
-    "@pulumi/awsx": "^3.1.0",
+    "@pulumi/awsx": "^3.16.0",
     "@pulumi/datadog": "^4.51.0",
-    "@pulumi/docker-build": "^0.0.15",
+    "@pulumi/docker-build": "^0.0.23",
     "@pulumi/gcp": "^9.0.0",
     "@pulumi/pulumi": "^3.209.0",
     "@pulumi/tls": "*",
@@ -43,7 +43,7 @@
     "minimist": "^1.2.8"
   },
   "resolutions": {
-    "ts-node": "10.8.0"
+    "ts-node": "10.9.2"
   },
   "packageManager": "bun@1.2.0",
   "engines": {

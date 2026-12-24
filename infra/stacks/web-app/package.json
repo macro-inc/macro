@@ -8,11 +8,11 @@
     "deploy:prod": "pulumi stack select macro-inc/prod && pulumi up"
   },
   "dependencies": {
-    "@pulumi/aws": "^6.83.0",
-    "@pulumi/aws-native": "^1.30.0",
-    "@pulumi/command": "^1.1.0",
+    "@pulumi/aws": "^7.58.0",
+    "@pulumi/aws-native": "^1.89.0",
+    "@pulumi/command": "^1.3.0",
     "@pulumi/datadog": "^4.51.0",
     "@pulumi/pulumi": "^3.181.0",
-    "@pulumi/synced-folder": "^0.11.1"
+    "@pulumi/synced-folder": "^0.13.0"
   }
 }
