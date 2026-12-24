@@ -74,7 +74,7 @@
     "esbuild": "^0.28.1",
     "hono": "^4.12.27",
     "semver": "^7.8.5",
-    "typescript": "7.1.0-beta",
+    "typescript": "7.1.0-dev.20261202.1",
     "@livekit/rtc-node": "^1.2.1",
     "livekit-client": "^2.18.0"
   },
