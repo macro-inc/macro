@@ -11,7 +11,7 @@
     "@pulumi/aws": "^6.83.0",
     "@pulumi/aws-native": "^1.30.0",
     "@pulumi/command": "^1.1.0",
-    "@pulumi/datadog": "^4.51.0",
+    "@pulumi/datadog": "^5.23.0",
     "@pulumi/pulumi": "^3.181.0",
     "@pulumi/synced-folder": "^0.11.1"
   }
