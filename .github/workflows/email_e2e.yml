@@ -2866,13 +2866,13 @@ jobs:
           sccache: 'false'
           rust-cache: 'false'
       - name: download the scenarios' records
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: email-e2e-results-*
           path: target/email-e2e-results
       - name: download the results of the scenarios for known bugs
         if: github.event_name == 'schedule' || inputs.known_bugs == true
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: email-e2e-known-bugs-*
           path: target/email-e2e-known-bugs
@@ -2934,7 +2934,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: download the coverage report
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: email-e2e-coverage
           path: ${{ runner.temp }}/email-e2e-reports

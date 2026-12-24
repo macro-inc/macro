@@ -1868,7 +1868,7 @@ jobs:
         env:
           RAW_REF: ${{ needs.resolve-ref.outputs.ref }}
       - name: Download frontend
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: windows-frontend-${{ steps.metadata.outputs.safe_tag }}
           path: windows-input
@@ -2489,7 +2489,7 @@ jobs:
         env:
           RAW_REF: ${{ needs.resolve-ref.outputs.ref }}
       - name: Download installer
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: windows-installer-${{ steps.metadata.outputs.safe_tag }}
           path: artifacts
@@ -2890,7 +2890,7 @@ jobs:
         env:
           RAW_REF: ${{ needs.resolve-ref.outputs.ref }}
       - name: Download Build Artifacts
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: macro-appimage-${{ steps.metadata.outputs.safe_tag }}
           path: release-artifacts
@@ -2926,7 +2926,7 @@ jobs:
         env:
           RAW_REF: ${{ needs.resolve-ref.outputs.ref }}
       - name: Download Build Artifacts
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: macro-dmg-${{ steps.metadata.outputs.safe_tag }}
           path: release-artifacts
@@ -2962,7 +2962,7 @@ jobs:
         env:
           RAW_REF: ${{ needs.resolve-ref.outputs.ref }}
       - name: Download Build Artifacts
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: macro-dmg-x86_64-${{ steps.metadata.outputs.safe_tag }}
           path: release-artifacts
@@ -3000,7 +3000,7 @@ jobs:
         env:
           RAW_REF: ${{ needs.resolve-ref.outputs.ref }}
       - name: Download Build Artifacts
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: macro-windows-${{ steps.metadata.outputs.safe_tag }}
           path: release-artifacts
@@ -3132,7 +3132,7 @@ jobs:
         env:
           RAW_REF: ${{ needs.resolve-ref.outputs.ref }}
       - name: Download macOS DMG
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: macro-dmg-${{ steps.metadata.outputs.safe_tag }}
           path: qa-dmg
@@ -3264,25 +3264,25 @@ jobs:
           RAW_REF: ${{ needs.resolve-ref.outputs.ref }}
       - name: Download macro-appimage
         if: needs.publish-linux.result == 'success'
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: macro-appimage-${{ steps.metadata.outputs.safe_tag }}
           path: release-artifacts
       - name: Download macro-dmg
         if: needs.publish-macos.result == 'success' && needs.qa-macos.result == 'success'
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: macro-dmg-${{ steps.metadata.outputs.safe_tag }}
           path: release-artifacts
       - name: Download macro-dmg-x86_64
         if: needs.publish-macos-x86_64.result == 'success' && needs.qa-macos.result == 'success'
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: macro-dmg-x86_64-${{ steps.metadata.outputs.safe_tag }}
           path: release-artifacts
       - name: Download macro-windows
         if: needs.publish-windows.result == 'success'
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: macro-windows-${{ steps.metadata.outputs.safe_tag }}
           path: release-artifacts
@@ -3604,7 +3604,7 @@ jobs:
         env:
           RAW_REF: ${{ needs.resolve-ref.outputs.ref }}
       - name: Download signed desktop artifacts
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: desktop-signed-release-artifacts-${{ steps.metadata.outputs.safe_tag }}
           path: release-artifacts
