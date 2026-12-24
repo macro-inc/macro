@@ -10,7 +10,7 @@
     "deploy": "wrangler deploy"
   },
   "dependencies": {
-    "stripe": "^22.4.0"
+    "stripe": "^23.3.0"
   },
   "devDependencies": {
     "@types/node": "^25.9.3",
