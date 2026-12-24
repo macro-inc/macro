@@ -290,7 +290,7 @@ jobs:
         working-directory: apps/web
       - name: Save Vitest module cache
         if: failure()
-        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: /home/runner/.cache/vitest-modules
           key: vitest-modules-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
