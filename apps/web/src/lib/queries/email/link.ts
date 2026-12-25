@@ -12,6 +12,7 @@ import { revalidateMailFolderLists } from '@queries/soup/graphql/mail-list-reval
 import { invalidateAllSoup } from '@queries/soup/normalized-cache';
 import { emailClient } from '@service-email/client';
 import type { ListLinksResponse } from '@service-email/generated/schemas';
+import { SyncStatus } from '@service-email/generated/schemas/syncStatus';
 import { type Query, useMutation, useQuery } from '@tanstack/solid-query';
 import { type Accessor, createMemo } from 'solid-js';
 import {
@@ -37,7 +38,7 @@ import {
 import { refreshMailAccounts } from './mail-accounts';
 
 const LINK_STALE_TIME = 5 * 60 * 1000;
-const REMOVAL_REFETCH_INTERVAL = 30 * 1000;
+const LINK_RECOVERY_INTERVAL = 30 * 1000;
 
 const HEALTH_PROBE_STALE_TIME = 15 * 60 * 1000;
 
@@ -131,15 +132,20 @@ export function emailLinksQueryOptions(
     enabled: !!account && enabled,
     staleTime: LINK_STALE_TIME,
     refetchOnWindowFocus: 'always' as const,
-    // Recover a missed completion event without polling ordinary inbox lists.
+    // Outlook and IMAP imports have no progress events. Recover a missed
+    // completion even when the tab stays focused for the whole import.
     // Use the raw list: most observers select out removing inboxes.
     refetchInterval: (query: Query<ListLinksResponse>) =>
       account &&
       isCurrentQueryAccount(account) &&
       query.state.data?.links.some(
-        (link) => link.removing && link.macro_id === account.userId
+        (link) =>
+          link.macro_id === account.userId &&
+          (link.removing ||
+            ((link.provider === 'OUTLOOK' || link.provider === 'IMAP') &&
+              link.sync_status === SyncStatus.SYNCING))
       )
-        ? REMOVAL_REFETCH_INTERVAL
+        ? LINK_RECOVERY_INTERVAL
         : false,
   };
 }
