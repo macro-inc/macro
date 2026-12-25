@@ -375,6 +375,46 @@ it('reads server removal state after a failed disconnect rolls back an older sna
   expect(refreshed.links[0].removing).toBe(true);
 });
 
+it.each([
+  ['OUTLOOK', 'UP_TO_DATE'],
+  ['OUTLOOK', 'NEEDS_REAUTH'],
+  ['IMAP', 'UP_TO_DATE'],
+])(
+  'recovers a missed %s sync event and stops polling at %s',
+  async (provider, status) => {
+    vi.useFakeTimers();
+    const options = emailLinksQueryOptions(currentQueryAccount(), true);
+    const inbox = {
+      id: 'importing',
+      macro_id: viewer(),
+      provider,
+      is_sync_active: true,
+      sync_status: 'SYNCING',
+    };
+    client.setQueryData(options.queryKey, { links: [inbox] });
+    const observer = new QueryObserver(client, options);
+    const unsubscribe = observer.subscribe(() => {});
+    try {
+      // No gateway event or change of focus while the server state changes.
+      const next = {
+        ...inbox,
+        sync_status: status,
+        needs_reauth: status === 'NEEDS_REAUTH',
+      };
+      api.links.mockResolvedValue(ok({ links: [next] }));
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(observer.getCurrentResult().data?.links[0].sync_status).toBe(
+        status
+      );
+      await vi.advanceTimersByTimeAsync(90_000);
+      expect(api.links).toHaveBeenCalledOnce();
+    } finally {
+      unsubscribe();
+      vi.useRealTimers();
+    }
+  }
+);
+
 it('recovers a missed removal event only while an owned inbox is removing', async () => {
   vi.useFakeTimers();
   const account = currentQueryAccount();
