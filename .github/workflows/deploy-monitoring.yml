@@ -56,7 +56,7 @@ jobs:
         shell: bash
         working-directory: infra
       - name: Preview monitoring/prod
-        uses: pulumi/actions@8e5e406f4007fca908480587cb9893c07090f58d
+        uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551
         with:
           command: preview
           stack-name: macro-inc/prod
@@ -104,7 +104,7 @@ jobs:
         shell: bash
         working-directory: infra
       - name: Install Pulumi
-        uses: pulumi/actions@8e5e406f4007fca908480587cb9893c07090f58d
+        uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551
       - name: Deploy monitoring/prod
         run: |
           set -euo pipefail

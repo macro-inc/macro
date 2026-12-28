@@ -50,9 +50,9 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
       - name: Install Pulumi
-        uses: pulumi/actions@8e5e406f4007fca908480587cb9893c07090f58d
+        uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551
       - name: Assume the OpenBao-account role
-        uses: aws-actions/configure-aws-credentials@e7f100cf4c008499ea8adda475de1042d6975c7b
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739
         with:
           aws-region: us-east-1
           role-to-assume: arn:aws:iam::169344408001:role/openbao-deploy/openbao-preview
@@ -61,7 +61,7 @@ jobs:
           aws-profile: openbao
           output-env-credentials: 'false'
       - name: Assume the main-account role
-        uses: aws-actions/configure-aws-credentials@e7f100cf4c008499ea8adda475de1042d6975c7b
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739
         with:
           aws-region: us-east-1
           role-to-assume: arn:aws:iam::569036502058:role/openbao-ci/openbao-preview-main
@@ -125,9 +125,9 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
       - name: Install Pulumi
-        uses: pulumi/actions@8e5e406f4007fca908480587cb9893c07090f58d
+        uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551
       - name: Assume the OpenBao-account role
-        uses: aws-actions/configure-aws-credentials@e7f100cf4c008499ea8adda475de1042d6975c7b
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739
         with:
           aws-region: us-east-1
           role-to-assume: arn:aws:iam::169344408001:role/openbao-deploy/openbao-deploy-${{ inputs.env }}
@@ -136,7 +136,7 @@ jobs:
           aws-profile: openbao
           output-env-credentials: 'false'
       - name: Assume the main-account role
-        uses: aws-actions/configure-aws-credentials@e7f100cf4c008499ea8adda475de1042d6975c7b
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739
         with:
           aws-region: us-east-1
           role-to-assume: arn:aws:iam::569036502058:role/openbao-ci/openbao-deploy-main-${{ inputs.env }}
