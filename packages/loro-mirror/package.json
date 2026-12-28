@@ -48,9 +48,9 @@
         "loro-crdt": "^1.4.4"
     },
     "devDependencies": {
-        "@biomejs/biome": "2.4.12",
+        "@biomejs/biome": "2.6.11",
         "loro-crdt": "catalog:",
         "typescript": "7.1.0-beta",
-        "vitest": "5.1.0"
+        "vitest": "5.1.2"
     }
 }
