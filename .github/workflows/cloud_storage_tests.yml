@@ -186,7 +186,7 @@ jobs:
           MAIN_TESTS_BASE: ${{ inputs.base }}
       - name: Mount nextest-filter and cargo registry cache
         if: (inputs.base == '' || steps.filter.outputs.should_run == 'true' || steps.filter.outputs.suite_changed == 'true') && ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository)
-        uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
+        uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9
         with:
           path: |-
             /home/runner/.cache/macro-nextest-filter
@@ -425,7 +425,7 @@ jobs:
             --env OPENSEARCH_JAVA_OPTS="-Xms1g -Xmx1g" \
             search-opensearch
       - name: Mount Namespace cache volume
-        uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
+        uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9
         with:
           path: |-
             /nix
