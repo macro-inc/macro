@@ -11,14 +11,14 @@
     "@loro-mirror/core": "workspace:*",
     "loro-crdt": "catalog:",
     "ssf": "0.11.2",
-    "ts-pattern": "^5.9.0"
+    "ts-pattern": "^5.9.2"
   },
   "scripts": {
     "type-check": "tsc --noEmit --project tsconfig.json",
     "test": "vitest run --config ../../services/ai_editing_service/src/spreadsheet/vitest.config.ts"
   },
   "devDependencies": {
-    "typescript": "7.1.0-beta",
+    "typescript": "7.1.2",
     "vitest": "5.1.0"
   }
 }

@@ -12,14 +12,14 @@
 		"type-check": "bun scripts/generate.ts && tsc --noEmit --project tsconfig.json"
 	},
 	"dependencies": {
-		"ts-pattern": "^5.8.0",
-		"zod": "^4.4.3"
+		"ts-pattern": "^5.9.2",
+		"zod": "^4.6.7"
 	},
 	"devDependencies": {
 		"typescript6": "npm:typescript@6.0.3",
 		"@types/node": "^25.9.3",
 		"bun-types": "^1.3.14",
-		"typescript": "7.1.0-beta",
+		"typescript": "7.1.2",
 		"vitest": "5.1.0"
 	}
 }
